@@ -380,38 +380,49 @@ export class CampaignDb {
 
   // ── Speichern ────────────────────────────────────────────────────────────
 
-  /** Schreibt alle wartenden Änderungen. Fehler bleiben in der Warteschlange. */
+  /**
+   * Schreibt alle wartenden Änderungen. Fehler bleiben in der Warteschlange. Kehrt erst zurück,
+   * wenn kein Speicherlauf mehr unterwegs ist – darauf wartet auch das Schließen der App.
+   */
   async flush(): Promise<void> {
     if (this.closed) return;
     if (this.flushTimer) {
       clearTimeout(this.flushTimer);
       this.flushTimer = null;
     }
-    if (this.writing) await this.writing;
+    // Immer nur ein Speicherlauf: Warten mehrere auf denselben, beginnt danach nur der erste einen
+    // neuen, die anderen warten auch auf diesen. Sonst könnte ein spät fertiger Lauf eine ältere
+    // Fassung über die neuere schreiben (G27).
+    while (this.writing) await this.writing;
     if (!this.pending.size) return;
-    this.writing = (async () => {
-      try {
-        while (this.pending.size) {
-          const [path, content] = this.pending.entries().next().value as [string, string | null];
-          if (content === null) {
-            await this.store.remove(path);
-            this.lastWritten.delete(path);
-          } else {
-            await this.store.write(path, content);
-            this.lastWritten.set(path, content);
-          }
-          if (this.pending.get(path) === content) this.pending.delete(path);
+    // Freigegeben wird erst nach der Zuweisung (`finally` läuft nie sofort) und nur der eigene Lauf.
+    const run: Promise<void> = this.writePending().finally(() => {
+      if (this.writing === run) this.writing = null;
+    });
+    this.writing = run;
+    await run;
+  }
+
+  /** Ein Speicherlauf: schreibt der Reihe nach, bis nichts mehr wartet oder etwas scheitert. */
+  private async writePending(): Promise<void> {
+    try {
+      while (this.pending.size) {
+        const [path, content] = this.pending.entries().next().value as [string, string | null];
+        if (content === null) {
+          await this.store.remove(path);
+          this.lastWritten.delete(path);
+        } else {
+          await this.store.write(path, content);
+          this.lastWritten.set(path, content);
         }
-        this.setStatus('saved');
-      } catch (error) {
-        this.setStatus('error', error instanceof Error ? error.message : String(error));
-        // Von selbst erneut versuchen (z. B. wenn ein Laufwerk kurz nicht erreichbar war).
-        if (!this.flushTimer) this.flushTimer = setTimeout(() => void this.flush(), RETRY_MS);
-      } finally {
-        this.writing = null;
+        if (this.pending.get(path) === content) this.pending.delete(path);
       }
-    })();
-    await this.writing;
+      this.setStatus('saved');
+    } catch (error) {
+      this.setStatus('error', error instanceof Error ? error.message : String(error));
+      // Von selbst erneut versuchen (z. B. wenn ein Laufwerk kurz nicht erreichbar war).
+      if (!this.flushTimer) this.flushTimer = setTimeout(() => void this.flush(), RETRY_MS);
+    }
   }
 
   hasUnsavedChanges(): boolean {

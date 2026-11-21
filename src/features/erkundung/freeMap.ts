@@ -40,13 +40,42 @@ export const SCALE_PRESETS: readonly { label: string; km: number }[] = [
 /** Größte freie Karte, damit sie bedienbar bleibt. */
 export const MAX_SIDE = 60;
 
-/** Ein Maßstab in Worten: „6 Meilen je Feld“, „1,5 km je Feld“, „100 m je Feld“. */
+/**
+ * Ein Maßstab in Worten: „6 Meilen je Feld“, „0,5 Meilen je Feld“, „1,5 km je Feld“, „100 m je
+ * Feld“. In Meilen Eingegebenes bleibt in Meilen – auch mit ein oder zwei Stellen hinter dem Komma.
+ */
 export function scaleWords(hexKm: number): string {
   const miles = hexKm / MILE_KM;
   if (Math.abs(miles - Math.round(miles)) < 0.02 && miles >= 1)
     return `${Math.round(miles)} ${Math.round(miles) === 1 ? 'Meile' : 'Meilen'} je Feld`;
+  // Genau ein Bruchteil einer Meile (0,5 oder 1,25 Meilen): so, wie er eingegeben wurde.
+  const hundredths = miles * 100;
+  if (miles >= 0.1 && Math.abs(hundredths - Math.round(hundredths)) < 1e-6)
+    return `${(Math.round(hundredths) / 100).toLocaleString('de-DE', { maximumFractionDigits: 2 })} Meilen je Feld`;
   if (hexKm < 1) return `${Math.round(hexKm * 1000)} m je Feld`;
   return `${hexKm.toLocaleString('de-DE', { maximumFractionDigits: 1 })} km je Feld`;
+}
+
+/**
+ * Wie groß eine Karte ungefähr ist, Breite × Höhe in km – unter einem Kilometer in Metern:
+ * „12 × 9 km“, „1,2 × 0,9 km“, „500 × 433 m“.
+ */
+export function extentWords(widthKm: number, heightKm: number): string {
+  if (Math.max(widthKm, heightKm) < 1)
+    return `${Math.round(widthKm * 1000)} × ${Math.round(heightKm * 1000)} m`;
+  const km = (n: number) =>
+    n.toLocaleString('de-DE', { maximumFractionDigits: Math.max(widthKm, heightKm) < 10 ? 1 : 0 });
+  return `${km(widthKm)} × ${km(heightKm)} km`;
+}
+
+/**
+ * Womit das Fenster „Neue Hexkarte“ beginnt: Zwischen zwei Orten geht erst, wenn es zwei Orte gibt –
+ * vorher beginnt es bei der freien Karte. Umschalten geht immer.
+ */
+export function startsFree(entities: Record<string, { kind: string }>): boolean {
+  let places = 0;
+  for (const entity of Object.values(entities)) if (entity.kind === 'place' && ++places >= 2) return false;
+  return true;
 }
 
 export interface BlankInput {

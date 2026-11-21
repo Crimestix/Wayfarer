@@ -18,7 +18,9 @@ import {
 import { isStub } from '../../domain/stub';
 import { createArticle, savePageText } from '../wiki/actions';
 import { relate, unrelate } from './actions';
-import { addFromWriting, finishStub, newEntry } from './writing';
+import { rememberBeforeCreated, withoutMissingRefs } from '../erkundung/created';
+import { blankArea } from '../erkundung/freeMap';
+import { addFromWriting, finishStub, newEntry, withoutEntityOnHexes } from './writing';
 
 async function setup() {
   const db = await CampaignDb.create(new MemoryStore(), elarisCampaign());
@@ -198,6 +200,108 @@ describe('Anlegen beim Schreiben', () => {
     // Ein zweites Mal geschieht nichts.
     grotte.undo();
     expect(db.getSnapshot().stories[zoll.id]!.refs).toEqual([mira.id]);
+  });
+});
+
+describe('Anlegen beim Schreiben auf der Hexkarte', () => {
+  it('nimmt einen an Ort und Stelle angelegten Ort beim Zurücknehmen auch vom Feld', async () => {
+    const { db } = await setup();
+    const area = db.put(
+      'areas',
+      blankArea({ name: 'Grenzland', cols: 3, rows: 2, hexKm: 9.66, terrain: 'grassland' }),
+    );
+    const furt = addFromWriting(db, { name: 'Furt am Grauwasser', kind: 'place' })!;
+    const gegend = addFromWriting(db, { name: 'Grauwasser-Senke', kind: 'place' })!;
+    db.patch('areas', area.id, {
+      hexes: area.hexes.map((hex, i) =>
+        i === 0
+          ? { ...hex, placeId: furt.entity.id, regionId: gegend.entity.id }
+          : i === 1
+            ? { ...hex, regionId: gegend.entity.id }
+            : hex,
+      ),
+    });
+    furt.undo();
+    const hexes = db.getSnapshot().areas[area.id]!.hexes;
+    expect(hexes.some((hex) => hex.placeId === furt.entity.id)).toBe(false);
+    // Die Gegend bleibt, wo sie war – sie wurde nicht zurückgenommen.
+    expect(hexes.filter((hex) => hex.regionId === gegend.entity.id)).toHaveLength(2);
+    gegend.undo();
+    expect(db.getSnapshot().areas[area.id]!.hexes.some((hex) => hex.regionId)).toBe(false);
+  });
+
+  it('lässt Felder ohne Verweis unverändert – dieselbe Liste', () => {
+    const area = blankArea({ name: 'Leer', cols: 2, rows: 2, hexKm: 9.66, terrain: 'grassland' });
+    expect(withoutEntityOnHexes(area.hexes, 'gibt-es-nicht')).toBe(area.hexes);
+  });
+
+  it('nimmt auch eine gemalte Landschaft vom Feld', async () => {
+    const { db } = await setup();
+    const heide = addFromWriting(db, { name: 'Graue Heide', kind: 'landscape' })!;
+    const area = db.put(
+      'areas',
+      blankArea({ name: 'Heideland', cols: 2, rows: 1, hexKm: 9.66, terrain: 'grassland' }),
+    );
+    db.patch('areas', area.id, {
+      hexes: area.hexes.map((hex) => ({ ...hex, landscapeId: heide.entity.id })),
+    });
+    heide.undo();
+    expect(db.getSnapshot().areas[area.id]!.hexes.some((hex) => hex.landscapeId)).toBe(false);
+  });
+
+  it('holt beim Zurücknehmen zurück, was der neue Eintrag auf den Feldern ersetzt hat', async () => {
+    const { db } = await setup();
+    const alt = addFromWriting(db, { name: 'Alte Mühle', kind: 'place' })!;
+    const ost = addFromWriting(db, { name: 'Ostmark', kind: 'place' })!;
+    const area = db.put(
+      'areas',
+      blankArea({ name: 'Grenzland', cols: 3, rows: 1, hexKm: 9.66, terrain: 'grassland' }),
+    );
+    const [a, b, c] = area.hexes;
+    db.patch('areas', area.id, {
+      hexes: [
+        { ...a!, placeId: alt.entity.id, regionId: ost.entity.id },
+        { ...b!, river: 'Grauwasser' },
+        c!,
+      ],
+    });
+    // Auf der Karte angelegt: Der Stand davor wird gemerkt, dann kommt der Eintrag aufs Feld.
+    const senke = addFromWriting(db, { name: 'Senke', kind: 'place' })!;
+    rememberBeforeCreated(senke.entity.id, area.id, db.getSnapshot().areas[area.id]!.hexes);
+    const bach = addFromWriting(db, { name: 'Silberbach', kind: 'place' })!;
+    rememberBeforeCreated(bach.entity.id, area.id, db.getSnapshot().areas[area.id]!.hexes);
+    const now = db.getSnapshot().areas[area.id]!.hexes;
+    db.patch('areas', area.id, {
+      hexes: [
+        { ...now[0]!, placeId: null, regionId: senke.entity.id },
+        { ...now[1]!, regionId: senke.entity.id, riverId: bach.entity.id, river: 'Silberbach' },
+        // Die Furt zog weiter: Sie verdrängte die Mühle von Feld A und steht jetzt auf Feld C.
+        { ...now[2]!, placeId: senke.entity.id },
+      ],
+    });
+    bach.undo();
+    expect(db.getSnapshot().areas[area.id]!.hexes[1]).toMatchObject({
+      riverId: null,
+      river: 'Grauwasser',
+    });
+    senke.undo();
+    const [x, y, z] = db.getSnapshot().areas[area.id]!.hexes;
+    expect(x).toMatchObject({ placeId: alt.entity.id, regionId: ost.entity.id });
+    expect(y).toMatchObject({ regionId: null, river: 'Grauwasser' });
+    expect(z!.placeId).toBeNull();
+  });
+});
+
+describe('Ältere Stände der Hexkarte ohne gelöschte Einträge', () => {
+  it('nimmt Verweise auf Einträge heraus, die es nicht mehr gibt', () => {
+    const area = blankArea({ name: 'Leer', cols: 2, rows: 1, hexKm: 9.66, terrain: 'grassland' });
+    const hexes = area.hexes.map((hex, i) =>
+      i === 0 ? { ...hex, placeId: 'weg', regionId: 'da', river: 'Grauwasser', riverId: 'weg' } : hex,
+    );
+    const exists = (id: string) => id === 'da';
+    const clean = withoutMissingRefs(hexes, exists);
+    expect(clean[0]).toMatchObject({ placeId: null, regionId: 'da', riverId: null, river: 'Grauwasser' });
+    expect(withoutMissingRefs(clean, exists)).toBe(clean);
   });
 });
 

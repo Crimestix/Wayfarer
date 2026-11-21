@@ -456,7 +456,15 @@ nicht übernommen.
   **Gebiet** (früher „Gegend wählen“) – erst Felder wählen (Klick oder Strich, `editor.regionSel`;
   auf einem gewählten Feld begonnen nimmt der Strich sie heraus), dann den Ort suchen oder an Ort
   und Stelle anlegen (`EntityPicker` mit `create`, `editor.assignRegion`); „Gebiete auf dieser
-  Karte“ wählt alle Felder eines Ortes wieder. Gespeichert bleibt `hex.regionId`. **Weg und
+  Karte“ wählt alle Felder eines Ortes wieder. Gespeichert bleibt `hex.regionId`. **Anlegen an
+  Ort und Stelle auf der Hexkarte** (Ort, Gegend, Eintrag einer Linie, Landschaft; Ortswerkzeug,
+  Gebiet, Inspektor, Palette): Die Auswahl merkt beim Anlegen den Stand der Felder
+  (`create.onCreated` → `editor.noteCreated` → `rememberBeforeCreated`, `erkundung/created.ts`)
+  und setzt beim „Rückgängig“ selbst nichts zurück (`onRevert={KEEP_FIELDS}`) –
+  `takeFromSheets` holt zurück, was vorher auf den Feldern stand (`revertCreatedOnHexes`: Ort,
+  Gegend, Flussname, Landschaft, ein verdrängter Ort), und Strg+Z/Strg+Y nehmen Verweise auf
+  gelöschte Einträge heraus (`withoutMissingRefs`). Eine neue Auswahl auf der Hexkarte, die
+  anlegt, bekommt beides. **Weg und
   Fluss sind Linien** (`domain/hexLines.ts`): Straße und Pfad sind ein Werkzeug („Weg“, S) mit
   Umschalter; gezogen wird von Feld zu Feld, verbunden ist nur, was gezogen wurde
   (`hex.roadLinks`, `hex.riverLinks`: Seiten 0–5; null = ältere oder erzeugte Karte, dann wie

@@ -4,33 +4,46 @@
  * nebenan merkt, was dort ist, was verborgen liegt, was nur für dich ist. Mehrere Felder lassen
  * sich zugleich ändern; ohne Auswahl steht da, was auf der Karte schon vorbereitet ist. Jeder
  * Schritt geht in Rückgängig ein (`editor.record`).
+ *
+ * Gelände ändert sich wie mit dem Pinsel – unter der Erde gräbt es (`paintCells`); ein Ort steht
+ * auf einem Feld (`placeOnHex`). Die Textfelder folgen dem gespeicherten Stand (auch nach
+ * Rückgängig) und schreiben vor dem Schließen der App, was noch darin steht (`Written`).
  */
 import { Eraser, Eye, EyeOff, Focus } from 'lucide-react';
-import { useMemo } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useData, useDb } from '../../data/hooks';
 import { entityName } from '../../domain/derive';
 import { sameHex, type HexCoord } from '../../domain/hex';
 import { natureOnHex } from '../../domain/nature';
-import { PASSAGE_LABEL, exitsOf, isRock } from '../../domain/passages';
+import { PASSAGE_LABEL, exitsOf } from '../../domain/passages';
 import { ROAD_KINDS, type Area, type Hex, type Landscape } from '../../domain/schema';
-import { KIND_GROUP_LABEL, kindKeyOf, kindsByGroup, paintOfKind } from '../../domain/hexKinds';
+import { KIND_GROUP_LABEL, kindKeyOf, kindsByGroup } from '../../domain/hexKinds';
 import {
   Button,
   Checkbox,
   EntityLink,
   EntityPicker,
   Field,
-  Input,
   Panel,
   Select,
-  TextArea,
+  Written,
   toast,
+  useHoldDraft,
 } from '../../ui';
 import { NatureFold } from '../welt/NatureList';
-import { lairToPlace, patchHexes, populateArea, setAllDiscovered } from './actions';
+import { lairToPlace, populateArea, setAllDiscovered } from './actions';
 import { dwellersOf, lairPlan, lairsOnArea, landscapeOfHex } from '../../domain/landscape';
 import type { HexEditor } from './HexEditor';
-import { CLEAR_CONTENT, prepOverview, type ManyChange } from './prep';
+import {
+  CAVE_STATE_NOTE,
+  caveState,
+  paintCells,
+  paintRefusal,
+  placeOnHex,
+  textToWrite,
+} from './inspect';
+import { KEEP_FIELDS } from './created';
+import { CLEAR_CONTENT, hexesUnchanged, patchMany, prepOverview, type ManyChange } from './prep';
 import { ZoomButton } from './ZoomButton';
 import { HazardFields } from '../reise/HazardFields';
 
@@ -57,40 +70,68 @@ export function HexInspector({
   const hexes = selection
     .map((coord) => area.hexes.find((hex) => sameHex(hex, coord)))
     .filter((hex): hex is Hex => !!hex);
-  /** Ändert die Felder und merkt den Stand davor für Rückgängig. */
-  const edit = (coords: readonly HexCoord[], change: ManyChange | Partial<Hex>) => {
-    const before = db.getSnapshot().areas[area.id]?.hexes ?? area.hexes;
+  /**
+   * Schreibt die Felder der Karte neu und merkt den Stand davor für Rückgängig – nur, wenn sich
+   * etwas geändert hat, das man sieht (`hexesUnchanged`, wie beim Malen).
+   */
+  const rewrite = (next: (before: Hex[]) => Hex[] | null): boolean => {
+    const before = db.getSnapshot().areas[area.id]?.hexes;
+    if (!before) return false;
+    const after = next(before);
+    if (!after || hexesUnchanged(before, after)) return false;
     editor.record(before);
-    patchHexes(db, area.id, coords, change as ManyChange);
+    db.patch('areas', area.id, { hexes: after });
+    return true;
+  };
+  const change: Change = {
+    edit: (coords, patch) => rewrite((before) => patchMany(before, coords, patch as ManyChange)),
+    paint: (coords, kind) => {
+      if (rewrite((before) => paintCells(before, coords, kind))) return;
+      // Unter der Erde gräbt die Auswahl wie der Pinsel – und lässt manches bewusst, wie es ist.
+      const why = paintRefusal(hexes, kind);
+      if (why) toast({ slot: 'hexkarte', title: 'Gelände bleibt', body: why });
+    },
+    place: (at, placeId) => rewrite((before) => placeOnHex(before, at, placeId)),
+    created: editor.noteCreated,
   };
   if (hexes.length === 0) return <Overview area={area} onSelect={onSelect} editor={editor} />;
-  if (hexes.length > 1) return <Many hexes={hexes} edit={edit} onSelect={onSelect} />;
-  return <One area={area} hex={hexes[0]!} edit={edit} onSelect={onSelect} />;
+  if (hexes.length > 1) return <Many hexes={hexes} change={change} onSelect={onSelect} />;
+  return <One area={area} hex={hexes[0]!} change={change} onSelect={onSelect} />;
 }
 
-type Edit = (coords: readonly HexCoord[], change: ManyChange | Partial<Hex>) => void;
+/** Was der Inspektor an den Feldern ändert – jeder Schritt mit Rückgängig. */
+interface Change {
+  /** Felder ändern; sie gelten danach als von Hand gemacht. */
+  edit: (coords: readonly HexCoord[], patch: ManyChange | Partial<Hex>) => void;
+  /** Geländeart wie mit dem Pinsel – unter der Erde gräbt es. */
+  paint: (coords: readonly HexCoord[], kind: string) => void;
+  /** Ein Ort auf dieses Feld; stand er woanders, zieht er um. */
+  place: (at: HexCoord, placeId: string | null) => void;
+  /** Ein Eintrag entsteht hier an Ort und Stelle – „Rückgängig“ holt den Stand davor zurück. */
+  created: (entity: { id: string }) => void;
+}
+
+type TextField = 'afar' | 'sign' | 'feature' | 'prepared' | 'hidden' | 'note' | 'river';
 
 /** Ein Feld: alles, was daran steht. */
 function One({
   area,
   hex,
-  edit,
+  change,
   onSelect,
 }: {
   area: Area;
   hex: Hex;
-  edit: Edit;
+  change: Change;
   onSelect: (coords: HexCoord[]) => void;
 }) {
   const data = useData();
+  const { edit } = change;
   const key = `${hex.q},${hex.r},${hex.level}`;
   const caves = hex.exits !== null;
-  /** Schreibt ein Textfeld beim Verlassen – nur, wenn sich etwas geändert hat. */
-  const text =
-    (field: 'afar' | 'sign' | 'feature' | 'prepared' | 'hidden' | 'note' | 'river') =>
-    (value: string) => {
-      if (value.trim() !== hex[field]) edit([hex], { [field]: value.trim() });
-    };
+  const state = caveState(hex);
+  /** Schreibt ein Textfeld (`HexText` ruft es nur, wenn sich etwas geändert hat). */
+  const text = (field: TextField) => (value: string) => edit([hex], { [field]: value });
   const exits = exitsOf(hex);
   return (
     <Panel
@@ -112,8 +153,12 @@ function One({
         <ZoomButton area={area} hex={hex} />
         <section className="wf-erk-inspect__part">
           <h4 className="wf-caps">Gelände und Wege</h4>
-          {isRock(hex) ? (
-            <p className="wf-erk-detail__where">Fels – hier führt kein Gang hindurch.</p>
+          {state !== 'open' ? (
+            <p className="wf-erk-detail__where">
+              {CAVE_STATE_NOTE[state]}
+              {state === 'closed' &&
+                ' Zieh einen Gang hierher – mit dem Werkzeug „Gang“ oder dem Pinsel „Ganggeflecht“.'}
+            </p>
           ) : (
             caves && (
               <p className="wf-erk-detail__where">
@@ -129,10 +174,7 @@ function One({
             <Field label="Gelände">
               <KindSelect
                 value={kindKeyOf(hex) ?? ''}
-                onChange={(key) => {
-                  const paint = paintOfKind(key);
-                  if (paint) edit([hex], paint);
-                }}
+                onChange={(kind) => change.paint([hex], kind)}
               />
             </Field>
             {!caves && (
@@ -160,16 +202,20 @@ function One({
               value={hex.regionId}
               onChange={(regionId) => edit([hex], { regionId })}
               kinds={['place']}
-              placeholder="Keine Gegend"
+              create={{ onlyKinds: true, onCreated: change.created }}
+              onRevert={KEEP_FIELDS}
+              placeholder="Keine Gegend – suchen oder neu anlegen"
             />
           </Field>
           {!caves && (
             <Field label="Fluss">
-              <Input
+              <HexText
                 key={`${key},w`}
-                defaultValue={hex.river}
+                label="Fluss"
+                value={hex.river}
                 placeholder="kein Fluss"
-                onBlur={(e) => text('river')(e.target.value)}
+                trim
+                onSave={text('river')}
               />
             </Field>
           )}
@@ -182,10 +228,11 @@ function One({
               label="Von fern zu sehen"
               hint="Aus mehreren Feldern Entfernung – ein Turm, eine Rauchsäule. Die Reise hält, sobald es in Sicht kommt."
             >
-              <Input
+              <HexText
                 key={`${key},a`}
-                defaultValue={hex.afar}
-                onBlur={(e) => text('afar')(e.target.value)}
+                label="Von fern zu sehen"
+                value={hex.afar}
+                onSave={text('afar')}
               />
             </Field>
           )}
@@ -193,47 +240,57 @@ function One({
             label="Woran man es von nebenan merkt"
             hint="Steht bei der Gruppe, wenn sie auf einem Nachbarfeld steht – etwa „Schwefelgeruch“."
           >
-            <Input
+            <HexText
               key={`${key},s`}
-              defaultValue={hex.sign}
-              onBlur={(e) => text('sign')(e.target.value)}
+              label="Woran man es von nebenan merkt"
+              value={hex.sign}
+              onSave={text('sign')}
             />
           </Field>
         </section>
 
         <section className="wf-erk-inspect__part">
           <h4 className="wf-caps">Was hier ist</h4>
-          <Field label="Ort">
+          <Field
+            label="Ort"
+            hint="Ein Ort steht auf einem Feld – stand er woanders, zieht er hierher."
+          >
             <EntityPicker
               value={hex.placeId}
-              onChange={(placeId) => edit([hex], { placeId })}
+              onChange={(placeId) => change.place(hex, placeId)}
               kinds={['place']}
-              placeholder="Kein Ort auf diesem Feld"
+              create={{ onlyKinds: true, onCreated: change.created }}
+              onRevert={KEEP_FIELDS}
+              placeholder="Kein Ort – suchen oder neu anlegen"
             />
           </Field>
           <HexLairs area={area} hex={hex} />
           <Field label="Besonderheit" hint="Was die Landschaft hier auszeichnet.">
-            <Input
+            <HexText
               key={`${key},f`}
-              defaultValue={hex.feature}
-              onBlur={(e) => text('feature')(e.target.value)}
+              label="Besonderheit"
+              value={hex.feature}
+              onSave={text('feature')}
             />
           </Field>
           <Field
             label="Gefahr beim Betreten"
             hint="Abhang, Geröll, Eis: Die Reise hält hier mit SG und Sturzschaden nach den Regeln."
           >
-            <HazardFields
-              value={hex.hazard ?? null}
-              onChange={(hazard) => edit([hex], { hazard })}
-            />
+            <WritesOnClose>
+              <HazardFields
+                value={hex.hazard ?? null}
+                onChange={(hazard) => edit([hex], { hazard })}
+              />
+            </WritesOnClose>
           </Field>
           <Field label="Was hier wartet" hint="Für den Moment, in dem die Gruppe das Feld betritt.">
-            <TextArea
+            <HexText
               key={`${key},p`}
-              defaultValue={hex.prepared}
-              onBlur={(e) => text('prepared')(e.target.value)}
-              style={{ minHeight: 56 }}
+              label="Was hier wartet"
+              value={hex.prepared}
+              onSave={text('prepared')}
+              multi
             />
           </Field>
         </section>
@@ -244,11 +301,12 @@ function One({
             label="Was die Gruppe beim Durchsuchen findet"
             hint="Nur, wenn sie sich die Zeit nimmt. Nicht jedes Feld braucht etwas."
           >
-            <TextArea
+            <HexText
               key={`${key},h`}
-              defaultValue={hex.hidden}
-              onBlur={(e) => text('hidden')(e.target.value)}
-              style={{ minHeight: 48 }}
+              label="Was die Gruppe beim Durchsuchen findet"
+              value={hex.hidden}
+              onSave={text('hidden')}
+              multi
             />
           </Field>
         </section>
@@ -256,12 +314,7 @@ function One({
         <section className="wf-erk-inspect__part">
           <h4 className="wf-caps">Nur für dich</h4>
           <Field label="Notiz">
-            <TextArea
-              key={`${key},n`}
-              defaultValue={hex.note}
-              onBlur={(e) => text('note')(e.target.value)}
-              style={{ minHeight: 56 }}
-            />
+            <HexText key={`${key},n`} label="Notiz" value={hex.note} onSave={text('note')} multi />
           </Field>
           <div className="wf-erk-inspect__row">
             <Checkbox
@@ -281,16 +334,87 @@ function One({
   );
 }
 
+/**
+ * Ein Textfeld am Feld (`Written`): folgt dem gespeicherten Stand – nach Rückgängig steht dort,
+ * was gilt –, schreibt beim Verlassen und vor dem Schließen der App, auch ohne Verlassen.
+ * Geschrieben wird der Wortlaut, wie er dasteht (wer mitten im Satz das Fenster wechselt, tippt
+ * danach weiter, ohne dass ein Leerzeichen verschwindet). Nur Leerraum gilt als leer; ändert das
+ * nichts, steht wieder der gespeicherte Wortlaut da – sonst hielte das Feld einen Entwurf, den
+ * niemand mehr schreibt. Ein Name (der Fluss) wird gekürzt verglichen und geschrieben (`trim`).
+ */
+function HexText({
+  value,
+  onSave,
+  label,
+  placeholder,
+  multi,
+  trim,
+}: {
+  value: string;
+  onSave: (text: string) => void;
+  label: string;
+  placeholder?: string;
+  /** Mehrzeilig, so hoch wie der Inhalt. */
+  multi?: boolean;
+  /** Ein Name: ohne Leerzeichen am Rand – „Grauwasser “ ist derselbe Fluss wie „Grauwasser“. */
+  trim?: boolean;
+}) {
+  const [round, setRound] = useState(0);
+  return (
+    <Written
+      key={round}
+      label={label}
+      value={value}
+      grow={multi}
+      {...(placeholder ? { placeholder } : {})}
+      onSave={(text) => {
+        const written = textToWrite(text, value, trim);
+        if (written !== null) onSave(written);
+        else setRound((before) => before + 1);
+      }}
+    />
+  );
+}
+
+/**
+ * Für Felder, die erst beim Verlassen schreiben (die Gefahr: SG, Sturz, eigene Worte): Steht darin
+ * Getipptes, verlässt Wayfarer das Feld vor dem Schließen der App (`useHoldDraft`) – so wird es
+ * geschrieben – und setzt die Schreibmarke danach wieder hinein.
+ */
+function WritesOnClose({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [typed, setTyped] = useState(false);
+  useHoldDraft(typed, 'hexkarte-gefahr', () => {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement) || !box.current?.contains(active)) return;
+    active.blur();
+    if (active.isConnected) active.focus({ preventScroll: true });
+  });
+  return (
+    <div
+      ref={box}
+      className="wf-erk-keep"
+      onInput={() => setTyped(true)}
+      onBlur={(event) => {
+        if (!box.current?.contains(event.relatedTarget as Node | null)) setTyped(false);
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
 /** Mehrere Felder: was sich an allen zugleich ändern lässt. */
 function Many({
   hexes,
-  edit,
+  change,
   onSelect,
 }: {
   hexes: Hex[];
-  edit: Edit;
+  change: Change;
   onSelect: (coords: HexCoord[]) => void;
 }) {
+  const { edit } = change;
   const caves = hexes.some((hex) => hex.exits !== null);
   const same = <T,>(pick: (hex: Hex) => T): T | '' =>
     hexes.every((hex) => pick(hex) === pick(hexes[0]!)) ? pick(hexes[0]!) : '';
@@ -319,10 +443,7 @@ function Many({
             <KindSelect
               value={kind}
               mixed={kind === ''}
-              onChange={(key) => {
-                const paint = paintOfKind(key);
-                if (paint) edit(hexes, paint);
-              }}
+              onChange={(key) => change.paint(hexes, key)}
             />
           </Field>
           {!caves && (
@@ -348,7 +469,11 @@ function Many({
             value={regionId === '' ? null : regionId}
             onChange={(id) => edit(hexes, { regionId: id })}
             kinds={['place']}
-            placeholder={regionId === '' ? 'verschiedene Gegenden' : 'Keine Gegend'}
+            create={{ onlyKinds: true, onCreated: change.created }}
+            onRevert={KEEP_FIELDS}
+            placeholder={
+              regionId === '' ? 'verschiedene Gegenden' : 'Keine Gegend – suchen oder neu anlegen'
+            }
           />
         </Field>
         <div className="wf-row" style={{ gap: 6, flexWrap: 'wrap' }}>

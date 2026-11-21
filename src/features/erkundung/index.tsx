@@ -33,7 +33,6 @@ import {
   PASSAGE_LABEL,
   across,
   indexHexes,
-  isRock,
   levelCount,
   passagesFrom,
 } from '../../domain/passages';
@@ -48,9 +47,11 @@ import {
   EntityLink,
   IconButton,
   Panel,
+  Select,
   confirmDialog,
   cx,
   toast,
+  useHoldDraft,
 } from '../../ui';
 import {
   placeParty,
@@ -64,18 +65,26 @@ import {
 import { CreateDialog } from './CreateDialog';
 import { ZoomBack, ZoomButton } from './ZoomButton';
 import { scaleWords } from './freeMap';
-import { terrainShares } from './generate';
+import { areaLine, terrainShares } from './generate';
 import { HexMap } from './HexMap';
-import { HexToolPanel, HexToolRail, brushTool, toolOfKey, useHexEditor } from './HexEditor';
+import {
+  HexToolPanel,
+  HexToolRail,
+  brushTool,
+  toolKeysLine,
+  toolOfKey,
+  useHexEditor,
+} from './HexEditor';
 import { HexInspector } from './HexInspector';
-import { toggleSelection } from './prep';
+import { CAVE_STATE_NOTE, caveState } from './inspect';
+import { latestArea, toggleSelection } from './prep';
 import { partyMeans } from '../../domain/mounts';
 import {
   STEP_PROBLEM,
-  hexMinutes,
   hexOfPlace,
   routeTo,
   searchMinutes,
+  stepMinutesTo,
   stepProblem,
 } from './travel';
 import { TravelPanel } from './TravelPanel';
@@ -103,13 +112,27 @@ function fitZoom(area: Area, room?: number): number {
 
 const km = (n: number) => `${Math.round(n).toLocaleString('de-DE')} km`;
 
+/** Vorbereiten (Editor) oder Spielen (Reise mit Nebel). */
+type View = 'prep' | 'play';
+
 export default function ErkundungPage() {
   const data = useData();
   const { id } = useParams<{ id?: string }>();
   const [, navigate] = useLocation();
   const [creating, setCreating] = useState(false);
   const areas = useMemo(() => Object.values(data.areas).sort(byName), [data.areas]);
-  const area = id ? data.areas[id] : areas[0];
+  const area = id ? data.areas[id] : latestArea(areas);
+  // Eine offene Karte steht in der Adresse – so stimmen Reiter, Rückweg und Neustart.
+  const openId = !id && area ? area.id : null;
+  useEffect(() => {
+    if (openId) navigate(`/erkundung/${openId}`, { replace: true });
+  }, [openId, navigate]);
+  /**
+   * Die Ansicht, die der Spielleiter hier selbst gewählt hat: Sie gilt auch für die nächste Karte
+   * aus der Liste – wer beim Spielen eine andere Karte wählt, bleibt beim Spielen und behält die
+   * Liste. Ohne eigene Wahl beginnt eine Karte in der passenden Ansicht (`localWorkView`).
+   */
+  const [view, setView] = useState<View | null>(null);
 
   return (
     <div className="wf-erk">
@@ -147,7 +170,14 @@ export default function ErkundungPage() {
       </aside>
 
       {area ? (
-        <AreaView key={area.id} area={area} />
+        <AreaView
+          key={area.id}
+          area={area}
+          areas={areas}
+          view={view}
+          onView={setView}
+          onNew={() => setCreating(true)}
+        />
       ) : (
         <div className="wf-erk-empty">
           <EmptyState
@@ -155,13 +185,14 @@ export default function ErkundungPage() {
             title={id ? 'Diese Karte gibt es nicht mehr' : 'Noch keine Hexkarte'}
             action={
               <Button variant="primary" icon={<Plus />} onClick={() => setCreating(true)}>
-                Hexkarte erzeugen
+                Hexkarte anlegen
               </Button>
             }
           >
-            Wähle zwei Orte – Wayfarer erkennt Entfernung und Landschaft aus deiner Welt und baut
-            das Gelände dazwischen: zusammenhängend, mit Besonderheiten, und jedes Mal dasselbe,
-            wenn die Gruppe zurückkehrt.
+            Zwei Wege zu einer Karte: Wähle zwei Orte – Wayfarer erkennt Entfernung und Landschaft
+            aus deiner Welt und baut das Gelände dazwischen, jedes Mal dasselbe, wenn die Gruppe
+            zurückkehrt. Oder leg eine freie Karte mit eigenem Maßstab an und male sie selbst – auch
+            ganz ohne Orte, auch unter der Erde.
           </EmptyState>
         </div>
       )}
@@ -171,6 +202,8 @@ export default function ErkundungPage() {
           onClose={() => setCreating(false)}
           onCreated={(areaId) => {
             setCreating(false);
+            // Eine neue Karte beginnt beim Vorbereiten – die eigene Wahl von vorher gilt nicht für sie.
+            setView(null);
             navigate(`/erkundung/${areaId}`);
           }}
         />
@@ -179,7 +212,21 @@ export default function ErkundungPage() {
   );
 }
 
-function AreaView({ area }: { area: Area }) {
+function AreaView({
+  area,
+  areas,
+  view,
+  onView,
+  onNew,
+}: {
+  area: Area;
+  /** Alle Karten – beim Vorbereiten ist die Liste weggeklappt, dann wählt man oben. */
+  areas: readonly Area[];
+  /** Die Ansicht, die der Spielleiter auf dieser Seite gewählt hat (null = keine). */
+  view: View | null;
+  onView: (view: View) => void;
+  onNew: () => void;
+}) {
   const db = useDb();
   const data = useData();
   const [, navigate] = useLocation();
@@ -194,9 +241,10 @@ function AreaView({ area }: { area: Area }) {
   }, [partyLevel]);
   const caves = area.hexes.some((h) => h.exits !== null);
   /** Vorbereiten (Editor) oder Spielen (Reise mit Nebel). Eine neue Karte beginnt beim Vorbereiten. */
-  // Beginnt passend zur Arbeitsansicht: Spielen nur beim Spielen und mit Gruppe auf der Karte (F13).
-  const [mode, setMode] = useState<'prep' | 'play'>(() =>
-    localWorkView(currentWorkView(currentSession(data) !== null), !!area.party),
+  // Beginnt passend zur Arbeitsansicht: Spielen nur beim Spielen und mit Gruppe auf der Karte (F13)
+  // – außer der Spielleiter hat hier schon selbst gewählt: Dann bleibt es bei seiner Wahl.
+  const [mode, setModeState] = useState<View>(
+    () => view ?? localWorkView(currentWorkView(currentSession(data) !== null), !!area.party),
   );
   const editing = mode === 'prep';
   // Die Karte füllt die Fläche, die sie hat: Beim Vorbereiten klappt die Liste weg, dann passt
@@ -261,6 +309,9 @@ function AreaView({ area }: { area: Area }) {
         target.closest('input, textarea, select, [contenteditable="true"]')
       )
         return;
+      // Wer in einer Auswahl lostippt (Ort, Gegend), sucht – die Auswahl hat die Taste schon
+      // genommen. Das Werkzeug bleibt.
+      if (event.defaultPrevented) return;
       const key = event.key.toLowerCase();
       if ((event.ctrlKey || event.metaKey) && key === 'z' && !event.shiftKey) {
         if (editor.undo()) event.preventDefault();
@@ -276,7 +327,7 @@ function AreaView({ area }: { area: Area }) {
       else if (key === '.' && brushTool(editor.tool))
         editor.setRadius(Math.min(5, editor.radius + 1));
       else {
-        const tool = toolOfKey(key, editor.caves);
+        const tool = toolOfKey(key, editor.caves, editor.levels);
         if (tool) editor.setTool(tool);
       }
     };
@@ -289,11 +340,17 @@ function AreaView({ area }: { area: Area }) {
   const shares = useMemo(() => terrainShares(area), [area]);
   const discovered = area.hexes.filter((h) => h.discovered).length;
   const features = area.hexes.filter((h) => h.feature).length;
+  // Die Karte zeichnet den direkten Weg nur zwischen Start und Ziel, nie unter der Erde.
+  const hasRoute = !caves && areaLine(area).length > 1;
 
   // Reise: der schnellste Weg zum Ziel der Karte und der letzte Schritt (zum Zurücknehmen).
   const goal = hexOfPlace(area, area.toId);
   const by = partyMeans(data);
-  const route = useMemo(() => (goal ? routeTo(area, goal, by) : null), [area, goal, by]);
+  // Mit `data` rechnet der Weg jeden Schritt wie beim Ziehen – Straße, Pfad, langsame Gegend.
+  const route = useMemo(
+    () => (goal ? routeTo(area, goal, by, data) : null),
+    [area, goal, by, data],
+  );
   const [last, setLast] = useState<TravelResult | null>(null);
   const move = (coord: HexCoord) => {
     const result = travelTo(db, area.id, coord);
@@ -308,17 +365,28 @@ function AreaView({ area }: { area: Area }) {
     last?.undo();
     setLast(null);
   };
+  /**
+   * Umschalten zwischen Vorbereiten und Spielen. Wer vorbereitet, ändert die Felder – danach nähme
+   * „Zurück“ des letzten Schritts diese Änderungen mit; der Schritt ist dann nicht mehr
+   * zurückzunehmen.
+   */
+  const setMode = (next: View) => {
+    setModeState(next);
+    onView(next);
+    if (next === 'prep') setLast(null);
+    if (next === 'play') editor.clearHistory();
+  };
   /** Was ein Schritt auf das gewählte Feld kostet – oder warum er nicht geht. */
   const problem = hex ? stepProblem(area, hex, by) : null;
-  const stepMinutes =
-    hex && area.party && !problem ? hexMinutes(area.hexKm, hex.terrain, area.party.pace, by) : null;
+  // Genau die Zeit, die der Schritt danach verbraucht – mit Straße, Gegend und Gangart.
+  const stepMinutes = hex && !problem ? stepMinutesTo(data, area, hex) : null;
   const partyHere = !!hex && !!area.party && sameHex(area.party, hex);
-  // Schächte vom Feld der Gruppe aus: hinauf oder hinab.
+  // Schächte vom Feld der Gruppe aus: hinauf oder hinab – mit der Zeit, die sie kosten.
   const shafts =
     partyHere && hex
-      ? passagesFrom(indexHexes(area.hexes), hex).filter(
-          (p) => p.dir === DIR_UP || p.dir === DIR_DOWN,
-        )
+      ? passagesFrom(indexHexes(area.hexes), hex)
+          .filter((p) => p.dir === DIR_UP || p.dir === DIR_DOWN)
+          .map((p) => ({ ...p, minutes: stepMinutesTo(data, area, across(hex, p.dir)) }))
       : [];
   const senses = partyHere && hex ? sensesAt(data, area, hex) : [];
   const far = partyHere && hex ? afarFrom(area, hex) : [];
@@ -380,19 +448,7 @@ function AreaView({ area }: { area: Area }) {
       <section className="wf-erk-stage">
         <header className="wf-erk-head">
           <div className="wf-erk-head__main">
-            <input
-              className="wf-erk-head__name"
-              aria-label="Name der Karte"
-              defaultValue={area.name}
-              onBlur={(e) => {
-                const name = e.target.value.trim();
-                if (name && name !== area.name) db.patch('areas', area.id, { name });
-                else e.target.value = area.name;
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') e.currentTarget.blur();
-              }}
-            />
+            <AreaName area={area} />
             <div className="wf-erk-head__facts">
               <ZoomBack area={area} />
               {area.fromId && area.toId && (
@@ -416,6 +472,28 @@ function AreaView({ area }: { area: Area }) {
             </div>
           </div>
           <div className="wf-erk-head__tools">
+            {/* Beim Vorbereiten ist die Kartenliste weggeklappt: Hier wählt man eine andere Karte
+                oder legt eine neue an. */}
+            {editing && areas.length > 1 && (
+              <Select
+                className="wf-erk-head__pick"
+                value={area.id}
+                aria-label="Andere Karte öffnen"
+                title="Andere Karte öffnen"
+                onChange={(event) => navigate(`/erkundung/${event.target.value}`)}
+              >
+                {areas.map((entry) => (
+                  <option key={entry.id} value={entry.id}>
+                    {entry.name}
+                  </option>
+                ))}
+              </Select>
+            )}
+            {editing && (
+              <Button size="sm" icon={<Plus />} onClick={onNew} title="Eine neue Hexkarte anlegen">
+                Neu
+              </Button>
+            )}
             {levels > 1 && (
               <span className="wf-btn-group" role="group" aria-label="Ebene">
                 {Array.from({ length: levels }, (_, i) => (
@@ -530,15 +608,7 @@ function AreaView({ area }: { area: Area }) {
               />
             </div>
             <div className="wf-erk-prep__keys" aria-hidden>
-              {editor.tool === 'select'
-                ? 'Klick: ein Feld · Umschalt-Klick: mehrere · Escape: Auswahl aufheben · Strg+Z / Strg+Y'
-                : editor.tool === 'terrain'
-                  ? 'Mit gedrückter Maus malen · Strg-Klick: Gelände aufnehmen · „,“ und „.“: Pinselgröße · V: Auswählen'
-                  : editor.tool === 'region'
-                    ? 'Klick oder Strich wählt Felder · auf einem gewählten Feld beginnen nimmt sie heraus · V: Auswählen'
-                    : editor.tool === 'road' || editor.tool === 'river'
-                      ? 'Von Feld zu Feld ziehen · Klick auf eine Linie wählt sie · Strg+Z: zurück · V: Auswählen'
-                      : 'Mit gedrückter Maus ziehen · Strg+Z: zurück · V: Auswählen'}
+              {toolKeysLine(editor.tool, editor.tunnelBrush)}
             </div>
           </div>
         ) : (
@@ -587,6 +657,7 @@ function AreaView({ area }: { area: Area }) {
                           title={PASSAGE_LABEL[shaft.kind]}
                         >
                           {shaft.dir === DIR_DOWN ? 'Hinab' : 'Hinauf'} – Ebene {shaft.to.level + 1}
+                          {shaft.minutes !== null && ` · ${formatDuration(shaft.minutes)}`}
                         </Button>
                       ))}
                       {senses.length > 0 && (
@@ -616,8 +687,13 @@ function AreaView({ area }: { area: Area }) {
                         </Button>
                       )}
                     </>
-                  ) : hex && isRock(hex) ? (
-                    <p className="wf-erk-detail__where">Fels – hier führt kein Gang hindurch.</p>
+                  ) : caveState(hex) !== 'open' ? (
+                    // Eine gemalte Höhle ohne Gang ist kein Fels, sondern eine geschlossene Kammer.
+                    <p className="wf-erk-detail__where">
+                      {caveState(hex) === 'closed'
+                        ? `${CAVE_STATE_NOTE.closed} Zieh beim Vorbereiten einen Gang hierher.`
+                        : CAVE_STATE_NOTE.rock}
+                    </p>
                   ) : stepMinutes !== null ? (
                     <Button variant="primary" icon={<Footprints />} onClick={() => move(hex)}>
                       Hierher ziehen · {formatDuration(stepMinutes)}
@@ -695,11 +771,16 @@ function AreaView({ area }: { area: Area }) {
                       Entdeckt: <b className="wf-num">{discovered}</b> von {area.hexes.length}
                     </span>
                     <div className="wf-row" style={{ gap: 6 }}>
+                      {/* Danach nähme „Zurück“ des letzten Schritts das Aufdecken mit – der
+                          Schritt ist dann nicht mehr zurückzunehmen. */}
                       <Button
                         size="sm"
                         icon={<Eye />}
                         disabled={discovered === area.hexes.length}
-                        onClick={() => setAllDiscovered(db, area.id, true)}
+                        onClick={() => {
+                          setAllDiscovered(db, area.id, true);
+                          setLast(null);
+                        }}
                       >
                         Alles aufdecken
                       </Button>
@@ -708,16 +789,22 @@ function AreaView({ area }: { area: Area }) {
                         variant="ghost"
                         icon={<EyeOff />}
                         disabled={discovered <= 1}
-                        onClick={() => setAllDiscovered(db, area.id, false)}
+                        onClick={() => {
+                          setAllDiscovered(db, area.id, false);
+                          setLast(null);
+                        }}
                       >
                         Zudecken
                       </Button>
                     </div>
                   </div>
                   <div className={cx('wf-erk-key')}>
-                    <span>
-                      <i className="wf-erk-key__route" /> direkter Weg
-                    </span>
+                    {/* Den direkten Weg gibt es nur auf einer Karte zwischen zwei Orten. */}
+                    {hasRoute && (
+                      <span>
+                        <i className="wf-erk-key__route" /> direkter Weg
+                      </span>
+                    )}
                     <span>
                       <i className="wf-erk-key__feature" /> Besonderheit
                     </span>
@@ -735,12 +822,57 @@ function AreaView({ area }: { area: Area }) {
   );
 }
 
+/**
+ * Der Name der Karte im Kopf: geschrieben beim Verlassen und mit der Eingabetaste – und vor dem
+ * Schließen der App, auch wenn das Feld noch nicht verlassen ist (`useHoldDraft`).
+ */
+function AreaName({ area }: { area: Area }) {
+  const db = useDb();
+  const [text, setText] = useState(area.name);
+  // Ändert sich der Name woanders, gilt der neue – außer das Feld zeigt ihn schon (bis auf
+  // Leerraum am Rand, den man gerade tippt).
+  useEffect(
+    () => setText((typed) => (typed.trim() === area.name ? typed : area.name)),
+    [area.name],
+  );
+  const commit = () => {
+    const name = text.trim();
+    if (name && name !== area.name) db.patch('areas', area.id, { name });
+    else if (!name) setText(area.name);
+  };
+  useHoldDraft(text.trim() !== area.name, 'hexkarte-name', commit);
+  return (
+    <input
+      className="wf-erk-head__name"
+      aria-label="Name der Karte"
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={() => {
+        commit();
+        if (text.trim() === area.name) setText(area.name);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur();
+      }}
+    />
+  );
+}
+
 /** Beim Spielen: was an einem Feld steht, nur zum Ansehen. */
 function HexFacts({ hex }: { hex: Hex }) {
   const data = useData();
   const region = hex.regionId ? data.entities[hex.regionId] : undefined;
+  const state = caveState(hex);
   const rows: [string, string][] = [
-    ['Gelände', isRock(hex) ? 'Fels' : kindLabelOf(hex)],
+    // Eine gemalte Höhle ohne Gang ist kein Fels, sondern eine geschlossene Kammer.
+    [
+      'Gelände',
+      state === 'rock'
+        ? 'Fels'
+        : state === 'closed'
+          ? `${kindLabelOf(hex)}, geschlossen – noch führt kein Gang hinein`
+          : kindLabelOf(hex),
+    ],
     ['Gegend', region?.name ?? ''],
     ['Von fern', hex.exits === null ? hex.afar : ''],
     ['Von nebenan', hex.sign],

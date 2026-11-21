@@ -67,6 +67,60 @@ export function withChange(hex: Hex, change: ManyChange): Hex {
   return next;
 }
 
+/** Was nur sagt, dass ein Feld von Hand berührt wurde – keine Änderung, die man sieht. */
+const BOOKKEEPING: ReadonlySet<string> = new Set(['manual', 'dug']);
+
+/** Zwei Stände eines Feldes sind gleich: alles außer der Buchführung (`manual`, `dug`) stimmt. */
+export function hexUnchanged(a: Hex, b: Hex): boolean {
+  if (a === b) return true;
+  const left = a as unknown as Record<string, unknown>;
+  const right = b as unknown as Record<string, unknown>;
+  for (const key of new Set([...Object.keys(left), ...Object.keys(right)])) {
+    if (BOOKKEEPING.has(key) || left[key] === right[key]) continue;
+    if (JSON.stringify(left[key]) !== JSON.stringify(right[key])) return false;
+  }
+  return true;
+}
+
+/**
+ * Hat sich an den Feldern etwas geändert, das man sieht? Ein Strich, ein Klick, der nichts
+ * geändert hat (dasselbe Gelände noch einmal, der Radierer auf einem leeren Feld), ist kein
+ * Schritt für „Rückgängig“.
+ */
+export function hexesUnchanged(a: readonly Hex[], b: readonly Hex[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  const byKey = new Map(a.map((hex) => [hexKey(hex), hex]));
+  return b.every((hex) => {
+    const before = byKey.get(hexKey(hex));
+    return !!before && hexUnchanged(before, hex);
+  });
+}
+
+/**
+ * Der leere Rand während eines Strichs: der vom Beginn des Strichs, ohne die Plätze, die der Strich
+ * schon zu Feldern gemacht hat. Zusammen mit den Feldern ergibt er immer dieselbe Fläche – so
+ * bleibt der Rahmen der Karte stehen, bis die Maus losgelassen wird.
+ */
+export function slotsDuringStroke(
+  frozen: readonly HexCoord[],
+  hexes: readonly Pick<Hex, 'q' | 'r' | 'level'>[],
+): HexCoord[] {
+  const taken = new Set(hexes.map((hex) => hexKey(hex)));
+  return frozen.filter((slot) => !taken.has(hexKey(slot)));
+}
+
+/**
+ * Die zuletzt bearbeitete Karte (jüngstes `updated`) – mit ihr beginnt „Hexkarten“, wenn keine
+ * Karte in der Adresse steht, etwa nach einem Neustart.
+ */
+export function latestArea(areas: readonly Area[]): Area | undefined {
+  return areas.reduce<Area | undefined>(
+    (best, area) => (!best || area.updated > best.updated ? area : best),
+    undefined,
+  );
+}
+
 /** Wählt ein Feld (allein) oder nimmt es zur Auswahl dazu bzw. heraus (`add`). */
 export function toggleSelection(
   current: readonly HexCoord[],
@@ -135,9 +189,10 @@ export interface PrepRow {
 /**
  * Was auf der Karte steht, je Sorte mit den Feldern – Orte, von fern zu sehen, Besonderheiten,
  * Vorbereitetes, Verborgenes, Notizen, Gegenden. Nur gezählt, nie bewertet; leere Sorten fehlen.
+ * Was an einem Feld eingetragen ist, zählt auch auf Fels (ein Ort, zu dem noch kein Gang führt);
+ * nur „Ganz leer“ lässt den Fels aus – leerer Fels ist kein leeres Feld.
  */
 export function prepOverview(area: Pick<Area, 'hexes'>): PrepRow[] {
-  const open = area.hexes.filter((hex) => !isRock(hex));
   const rows: { key: string; label: string; test: (hex: Hex) => boolean }[] = [
     { key: 'place', label: 'Orte', test: (hex) => !!hex.placeId },
     { key: 'afar', label: 'Von fern zu sehen', test: (hex) => !!hex.afar.trim() },
@@ -149,13 +204,13 @@ export function prepOverview(area: Pick<Area, 'hexes'>): PrepRow[] {
     { key: 'region', label: 'Felder mit Gegend', test: (hex) => !!hex.regionId },
     { key: 'road', label: 'Straße oder Pfad', test: (hex) => hex.road !== 'none' },
     { key: 'river', label: 'Fluss', test: (hex) => !!hex.river && hex.exits === null },
-    { key: 'empty', label: 'Ganz leer', test: (hex) => isEmpty(hex) },
+    { key: 'empty', label: 'Ganz leer', test: (hex) => !isRock(hex) && isEmpty(hex) },
   ];
   return rows
     .map((row) => ({
       key: row.key,
       label: row.label,
-      coords: open.filter(row.test).map(({ q, r, level }) => ({ q, r, level })),
+      coords: area.hexes.filter(row.test).map(({ q, r, level }) => ({ q, r, level })),
     }))
     .filter((row) => row.coords.length > 0);
 }

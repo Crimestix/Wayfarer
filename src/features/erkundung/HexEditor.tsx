@@ -7,7 +7,7 @@
  * und Schächte. Jeder Schritt lässt sich mit Strg+Z zurücknehmen und mit Strg+Y wiederholen
  * (`prep.ts`); Neu würfeln behält, was von Hand gemacht ist.
  */
-import { useCallback, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowDownToLine,
   Brush,
@@ -25,7 +25,7 @@ import {
   Spline,
   Waves,
 } from 'lucide-react';
-import { PASSAGE_LABEL, isRock } from '../../domain/passages';
+import { PASSAGE_LABEL, levelCount } from '../../domain/passages';
 import { useData, useDb } from '../../data/hooks';
 import { hexDistance, hexKey, hexLine, type HexCoord } from '../../domain/hex';
 import {
@@ -64,13 +64,33 @@ import {
 } from '../../domain/hexLines';
 import { TERRAIN_LABEL } from '../../domain/terrain';
 import { GLYPH, KIND_GLYPH } from './HexMap';
-import { Button, EntityPicker, IconButton, Input, Panel, Select, toast } from '../../ui';
+import {
+  Button,
+  EntityPicker,
+  IconButton,
+  Input,
+  Panel,
+  Select,
+  toast,
+  useHoldDraft,
+} from '../../ui';
 import { addFromWriting } from '../welt/writing';
+import { KEEP_FIELDS, rememberBeforeCreated, withoutMissingRefs } from './created';
 import { digCave, joinTunnelEnd } from './dig';
+import { caveState, placeOnHex } from './inspect';
 import { CAVE_GROUND } from './HexLayers';
 import { LAND_GROUND } from './HexGround';
 import { CAVE_SYMBOLS, LAND_SYMBOLS } from './HexSymbols';
-import { EMPTY_HISTORY, recordStep, redoHistory, undoHistory, type HexHistory } from './prep';
+import {
+  EMPTY_HISTORY,
+  hexesUnchanged,
+  recordStep,
+  redoHistory,
+  slotsDuringStroke,
+  undoHistory,
+  type HexHistory,
+} from './prep';
+import type { CampaignDb } from '../../data/db';
 import {
   addHex,
   digBetween,
@@ -120,19 +140,58 @@ const TOOL_HINT: Record<HexTool, string> = {
   tunnel:
     'Mit gedrückter Maus von Feld zu Feld einen Gang ziehen – die Seiten dazwischen gehen auf. Hier wählst du die Art: eng, Kletterei, unter Wasser, verborgen.',
   rock: 'Felder zu Fels machen: kein Ausgang mehr, auch nicht von den Nachbarn.',
-  shaft: 'Klick auf ein Feld: Schacht hinab zur Ebene darunter öffnen oder schließen.',
+  shaft:
+    'Klick auf ein Feld: Schacht hinab zur Ebene darunter öffnen oder schließen. Nur auf Karten mit mehreren Ebenen.',
   terrain:
-    'Mit gedrückter Maus Gelände malen – auch auf die leeren Felder am Rand: So wächst die Karte. Unter der Erde gräbt der Pinsel: Ein Gang folgt deinem Strich von Feld zu Feld, Höhlen wachsen mit ihren Nachbarn zusammen, Massivfels schüttet wieder zu.',
+    'Mit gedrückter Maus Gelände malen – auch auf die leeren Felder am Rand: So wächst die Karte.',
   region:
     'Felder anklicken oder überstreichen, die zusammengehören – dann sagst du, zu welchem Ort der Welt. Sein Gelände, sein Tempo und seine Tabellen gelten dort.',
   road: 'Von Feld zu Feld ziehen. Auf Straße und Pfad reist die Gruppe im Tempo offenen Landes – auch durch Wald und Sumpf –, und ein Fluss hält sie dort nicht auf. Ein Klick auf einen Weg wählt ihn.',
   river:
     'Von Feld zu Feld ziehen. Wo keine Straße und kein Pfad hinüberführt, hält die Reise am Fluss: Die Gruppe muss ihn überqueren. Ein Klick auf einen Fluss wählt ihn.',
-  place: 'Einen Ort der Welt auf ein Feld setzen: wählen, dann aufs Feld klicken.',
+  place:
+    'Einen Ort auf ein Feld setzen: rechts suchen oder mit einem neuen Namen gleich anlegen, dann aufs Feld klicken.',
   erase: 'Weg, Fluss und Gebiet von Feldern nehmen.',
   cells:
     'Die leeren Felder mit dem Plus gehören noch nicht zur Karte. Ein Klick fügt eines an, der Gelände-Pinsel malt direkt darauf. Hier: ein Klick auf ein Feld der Karte nimmt es weg.',
 };
+
+/** Der Pinsel unter der Erde: er gräbt (`dig.ts`). */
+const CAVE_TERRAIN_HINT =
+  'Mit gedrückter Maus graben – auch in die leeren Felder am Rand: So wächst die Karte. Ein Gang (Ganggeflecht, Bergwerk) folgt deinem Strich von Feld zu Feld und ist immer ein Feld breit. Höhlen wachsen mit ihren Nachbarn zusammen; führt ein Gang durch eine Höhle, bleibt sie Höhle – wer aus ihr einen Gang machen will, schüttet sie erst mit Massivfels zu.';
+
+/** Was ein Werkzeug sagt – der Gelände-Pinsel unter der Erde etwas anderes als oben. */
+export const toolHint = (tool: HexTool, caves: boolean): string =>
+  tool === 'terrain' && caves ? CAVE_TERRAIN_HINT : TOOL_HINT[tool];
+
+/** Die Zeile unten über der Karte: was die Maus und die Tasten mit diesem Werkzeug tun. */
+export const TOOL_KEYS_LINE: Record<HexTool, string> = {
+  select: 'Klick: ein Feld · Umschalt-Klick: mehrere · Escape: Auswahl aufheben · Strg+Z / Strg+Y',
+  terrain:
+    'Mit gedrückter Maus malen · Strg-Klick: Gelände aufnehmen · „,“ und „.“: Pinselgröße · V: Auswählen',
+  region:
+    'Klick oder Strich wählt Felder · auf einem gewählten Feld beginnen nimmt sie heraus · V: Auswählen',
+  road: 'Von Feld zu Feld ziehen · Klick auf eine Linie wählt sie · Strg+Z: zurück · V: Auswählen',
+  river: 'Von Feld zu Feld ziehen · Klick auf eine Linie wählt sie · Strg+Z: zurück · V: Auswählen',
+  erase:
+    'Mit gedrückter Maus über Felder fahren · „,“ und „.“: Pinselgröße · Strg+Z: zurück · V: Auswählen',
+  place:
+    'Ort rechts wählen oder anlegen · Klick aufs Feld setzt ihn · Strg+Z: zurück · V: Auswählen',
+  cells:
+    'Klick auf + fügt ein Feld an · Klick auf ein Feld nimmt es weg · Strg+Z: zurück · V: Auswählen',
+  tunnel: 'Mit gedrückter Maus von Feld zu Feld ziehen · Strg+Z: zurück · V: Auswählen',
+  rock: 'Klick oder Strich macht Felder zu Fels · Strg+Z: zurück · V: Auswählen',
+  shaft: 'Klick aufs Feld öffnet oder schließt den Schacht · Strg+Z: zurück · V: Auswählen',
+};
+
+/** Die Zeile für das gewählte Werkzeug – ein Gang hat keine Pinselgröße. */
+export const toolKeysLine = (tool: HexTool, tunnelBrush: boolean): string =>
+  tool === 'terrain' && tunnelBrush
+    ? 'Mit gedrückter Maus graben · ein Gang ist ein Feld breit · Strg-Klick: Gelände aufnehmen · V: Auswählen'
+    : TOOL_KEYS_LINE[tool];
+
+/** Statt „Rückgängig“ in einer Meldung: Zurück geht es im Editor nur über den Verlauf. */
+const UNDO_HINT = 'Strg+Z nimmt es zurück.';
 
 /** Die Felder unter dem Pinsel: das Feld selbst und bei größerem Pinsel die Nachbarn. */
 const under = (area: Area, at: HexCoord, radius: number): HexCoord[] =>
@@ -151,26 +210,60 @@ const coordOf = (hex: Hex): HexCoord => ({ q: hex.q, r: hex.r, level: hex.level 
 export function useHexEditor(area: Area) {
   const db = useDb();
   const caves = area.hexes.some((hex) => hex.exits !== null);
+  const levels = levelCount(area.hexes);
   const [tool, setToolState] = useState<HexTool>('select');
   /** Rückgängig und Wiederholen über viele Schritte (`prep.ts`). */
   const [history, setHistory] = useState<HexHistory>(EMPTY_HISTORY);
   const current = () => db.getSnapshot().areas[area.id]?.hexes ?? area.hexes;
   /** Merkt den Stand der Felder vor einem Schritt. */
   const record = useCallback((before: Hex[]) => setHistory((h) => recordStep(h, before)), []);
+  /**
+   * Vergisst den Verlauf – beim Wechsel nach „Spielen“: Dort schreiben Aufstellen, Reisen und
+   * Durchsuchen in dieselben Felder, ohne dass der Verlauf davon weiß. Ein späteres Strg+Z beim
+   * Vorbereiten setzte sonst Entdecktes und das Feld der Gruppe auf einen alten Stand.
+   */
+  const clearHistory = useCallback(() => setHistory(EMPTY_HISTORY), []);
+  /**
+   * Nach einem Schritt: merkt den Stand davor – nur, wenn sich etwas geändert hat, das man sieht.
+   * Ein Klick ohne Wirkung ist kein Schritt für „Rückgängig“. Gibt zurück, ob gemerkt wurde.
+   */
+  const commit = (before: Hex[]): boolean => {
+    if (hexesUnchanged(before, current())) return false;
+    record(before);
+    return true;
+  };
+  /** Schreibt die Felder nur, wenn sich etwas geändert hat. */
+  const writeIfChanged = (hexes: Hex[]) => {
+    if (!hexesUnchanged(current(), hexes)) write(hexes);
+  };
+  /**
+   * Ein älterer Stand kann einen Eintrag tragen, der inzwischen zurückgenommen wurde (an Ort und
+   * Stelle angelegt, dann „Rückgängig“) – den holt Strg+Z nie aufs Feld zurück.
+   */
+  const living = (hexes: Hex[]) => {
+    const entities = db.getSnapshot().entities;
+    return withoutMissingRefs(hexes, (id) => !!entities[id]);
+  };
   const undo = () => {
     const step = undoHistory(history, current());
     if (!step) return false;
-    restoreHexes(db, area.id, step.restore);
+    restoreHexes(db, area.id, living(step.restore));
     setHistory(step.history);
     return true;
   };
   const redo = () => {
     const step = redoHistory(history, current());
     if (!step) return false;
-    restoreHexes(db, area.id, step.restore);
+    restoreHexes(db, area.id, living(step.restore));
     setHistory(step.history);
     return true;
   };
+  /**
+   * Ein Eintrag entsteht an Ort und Stelle (Ort, Gegend, Linie, Landschaft): Die Karte merkt sich
+   * den Stand ihrer Felder davor – „Rückgängig“ in der Meldung holt ihn zurück (`created.ts`).
+   */
+  const noteCreated = (entity: { id: string }) =>
+    rememberBeforeCreated(entity.id, area.id, current());
   const [passage, setPassageKind] = useState<PassageKind>('open');
   /** Das Feld, an dem der Gang oder die Linie gerade angekommen ist. */
   const lastCell = useRef<HexCoord | null>(null);
@@ -193,6 +286,13 @@ export function useHexEditor(area: Area) {
   const [radius, setRadius] = useState(1);
   /** Wie viele Felder weit der leere Rand um die Karte reicht (nur Ansicht). */
   const [rim, setRim] = useState(1);
+  /**
+   * Der leere Rand, wie er zu Beginn eines Strichs mit dem Gelände-Pinsel war. Solange der Strich
+   * läuft, wächst er nicht mit: Sonst wüchse der Rahmen der Karte nach oben oder links, die Karte
+   * rutschte unter der Maus weg, und unter dem Zeiger läge gleich wieder ein leeres Feld.
+   */
+  const [frozenRim, setFrozenRim] = useState<HexCoord[] | null>(null);
+  const freezeRim = () => setFrozenRim(rimSlots(db.getSnapshot().areas[area.id] ?? area, rim));
   /** Der Stand der Felder vor dem laufenden Strich – zum Zurücknehmen. */
   const before = useRef<Hex[] | null>(null);
   const touched = useRef(0);
@@ -245,7 +345,7 @@ export function useHexEditor(area: Area) {
       const cleared = eraseLine(eraseLine(current(), coords, 'road'), coords, 'river').map((hex) =>
         keys.has(hexKey(hex)) && hex.regionId ? { ...hex, regionId: null, manual: true } : hex,
       );
-      write(cleared);
+      writeIfChanged(cleared);
       touched.current += coords.length;
       return;
     }
@@ -266,7 +366,7 @@ export function useHexEditor(area: Area) {
       const from = lastCell.current;
       lastCell.current = at;
       const wide = WIDE_CAVE_KINDS.has(kind) || kind === SOLID_ROCK;
-      write(
+      writeIfChanged(
         digCave(current(), { at, coords: under(area, at, wide ? radius : 1), kind, paint, from }),
       );
       touched.current++;
@@ -292,9 +392,9 @@ export function useHexEditor(area: Area) {
       return;
     }
     if (tool === 'shaft') {
-      const old = db.getSnapshot().areas[area.id]?.hexes ?? area.hexes;
+      const old = current();
       const open = toggleShaft(db, area.id, at);
-      if (open !== null) record(old);
+      if (open !== null) commit(old);
       toast({
         slot: 'hexkarte',
         title:
@@ -303,54 +403,53 @@ export function useHexEditor(area: Area) {
             : open
               ? 'Schacht hinab geöffnet'
               : 'Schacht geschlossen',
-        ...(open && lowerIsPocket(db.getSnapshot().areas[area.id]?.hexes ?? [], at)
-          ? { body: 'Unten ist noch Fels – zieh dort einen Gang weiter.' }
-          : {}),
-        ...(open === null
-          ? {}
-          : { action: { label: 'Rückgängig', run: () => restoreHexes(db, area.id, old) } }),
+        body:
+          open === null
+            ? 'Ein Schacht verbindet zwei Ebenen – unter diesem Feld liegt keine.'
+            : open && lowerIsPocket(current(), at)
+              ? `Unten ist noch Fels – zieh dort einen Gang weiter. ${UNDO_HINT}`
+              : UNDO_HINT,
       });
       return;
     }
     if (tool === 'place') {
-      const current = db.getSnapshot().areas[area.id] ?? area;
-      const hex = current.hexes.find((entry) => hexKey(entry) === hexKey(at));
-      if (!placeId || !hex) return;
-      if (hex.placeId && (hex.placeId === current.fromId || hex.placeId === current.toId)) {
+      const now = db.getSnapshot().areas[area.id] ?? area;
+      const hex = now.hexes.find((entry) => hexKey(entry) === hexKey(at));
+      if (!hex) return;
+      if (!placeId) {
+        toast({
+          slot: 'hexkarte',
+          title: 'Erst einen Ort wählen',
+          body: 'Rechts einen Ort suchen oder mit einem neuen Namen anlegen, dann aufs Feld klicken.',
+        });
+        return;
+      }
+      if (hex.placeId && (hex.placeId === now.fromId || hex.placeId === now.toId)) {
         toast({ slot: 'hexkarte', title: 'Hier stehen Start oder Ziel' });
         return;
       }
-      const old = current.hexes;
-      record(old);
-      // Ein Ort steht auf einem Feld: Stand er schon woanders, zieht er um.
-      restoreHexes(
-        db,
-        area.id,
-        old.map((entry) =>
-          hexKey(entry) === hexKey(at)
-            ? { ...entry, placeId, manual: true }
-            : entry.placeId === placeId
-              ? { ...entry, placeId: null }
-              : entry,
-        ),
-      );
+      const old = now.hexes;
+      // Ein Ort steht auf einem Feld: Stand er schon woanders, zieht er um (wie im Inspektor).
+      restoreHexes(db, area.id, placeOnHex(old, at, placeId));
+      if (!commit(old)) return;
+      const state = caveState(hex);
       toast({
         slot: 'hexkarte',
         title: 'Ort gesetzt',
-        ...(isRock(hex) ? { body: 'Hier ist noch Fels – zieh einen Gang hierher.' } : {}),
-        action: { label: 'Rückgängig', run: () => restoreHexes(db, area.id, old) },
+        body:
+          state === 'rock'
+            ? `Hier ist noch Fels – zieh einen Gang hierher. ${UNDO_HINT}`
+            : state === 'closed'
+              ? `Noch führt kein Gang in diese Höhle – zieh einen hierher. ${UNDO_HINT}`
+              : UNDO_HINT,
       });
       return;
     }
     if (tool === 'cells') {
-      const fresh = db.getSnapshot().areas[area.id]?.hexes ?? area.hexes;
+      const fresh = current();
       if (removeHex(db, area.id, at)) {
-        record(fresh);
-        toast({
-          slot: 'hexkarte',
-          title: 'Feld weggenommen',
-          action: { label: 'Rückgängig', run: () => restoreHexes(db, area.id, fresh) },
-        });
+        commit(fresh);
+        toast({ slot: 'hexkarte', title: 'Feld weggenommen', body: UNDO_HINT });
       } else
         toast({
           slot: 'hexkarte',
@@ -371,6 +470,7 @@ export function useHexEditor(area: Area) {
     touched.current = 0;
     lastCell.current = null;
     strokeStart.current = at;
+    if (tool === 'terrain') freezeRim();
     if (tool === 'road' || tool === 'river') {
       // Ein Klick auf eine Linie, die es schon gibt, wählt sie nur – gezogen wird erst mit der Maus.
       const hex = before.current.find((entry) => hexKey(entry) === hexKey(at));
@@ -392,6 +492,8 @@ export function useHexEditor(area: Area) {
     strokeStart.current = null;
     const end = lastCell.current;
     lastCell.current = null;
+    // Nach dem Loslassen darf die Karte wieder mit ihrem Rand wachsen.
+    setFrozenRim(null);
     if (!old) return;
     if (tool === 'region') return;
     if (tool === 'road' || tool === 'river') {
@@ -414,9 +516,10 @@ export function useHexEditor(area: Area) {
       const joined = joinTunnelEnd(now, end);
       if (joined !== now) write([...joined]);
     }
-    // Ein Strich ist ein Schritt für „Rückgängig“ (Leiste links, Strg+Z). Keine Meldung: Wer
-    // malt, setzt Strich an Strich – eine Meldung nach jedem stört nur.
-    record(old);
+    // Ein Strich ist ein Schritt für „Rückgängig“ (Leiste links, Strg+Z) – aber nur, wenn er etwas
+    // geändert hat. Keine Meldung: Wer malt, setzt Strich an Strich – eine Meldung nach jedem
+    // stört nur.
+    commit(old);
   };
   /** Ein leeres Feld am Rand: Klick fügt es an; der Gelände-Pinsel malt im Strich darüber hinweg. */
   const onSlot = (at: HexCoord, phase: 'down' | 'move') => {
@@ -426,6 +529,8 @@ export function useHexEditor(area: Area) {
     if (phase === 'down' && painting) {
       before.current = old;
       touched.current = 0;
+      lastCell.current = null;
+      freezeRim();
     }
     const paint = painting ? brushPaint(db.getSnapshot(), kind) : null;
     if (!addHex(db, area.id, at, paint)) return;
@@ -439,12 +544,8 @@ export function useHexEditor(area: Area) {
       touched.current++;
       return;
     }
-    record(old);
-    toast({
-      slot: 'hexkarte',
-      title: 'Feld angefügt',
-      action: { label: 'Rückgängig', run: () => restoreHexes(db, area.id, old) },
-    });
+    commit(old);
+    toast({ slot: 'hexkarte', title: 'Feld angefügt', body: UNDO_HINT });
   };
 
   /** Ordnet die gewählten Felder einem Ort der Welt zu (oder löst sie). */
@@ -452,14 +553,14 @@ export function useHexEditor(area: Area) {
     if (!regionSel.length) return;
     const old = current();
     paintHexes(db, area.id, regionSel, { regionId });
-    record(old);
+    if (!commit(old)) return;
     const name = regionId ? db.getSnapshot().entities[regionId]?.name : null;
     toast({
       slot: 'hexkarte',
       title: name
         ? `${regionSel.length === 1 ? 'Ein Feld gehört' : `${regionSel.length} Felder gehören`} jetzt zu „${name}“`
         : 'Zuordnung gelöst',
-      action: { label: 'Rückgängig', run: () => restoreHexes(db, area.id, old) },
+      body: UNDO_HINT,
     });
   };
   /** Alle Felder der Karte, die schon zu diesem Ort gehören, zur Auswahl dazu. */
@@ -476,13 +577,13 @@ export function useHexEditor(area: Area) {
     const old = current();
     const name = entityId ? (db.getSnapshot().entities[entityId]?.name ?? '') : '';
     write(setLineEntity(old, lineSel.coords, lineSel.kind, entityId, name));
-    record(old);
+    if (!commit(old)) return;
     toast({
       slot: 'hexkarte',
       title: entityId
         ? `${lineSel.kind === 'river' ? 'Der Fluss' : 'Der Weg'} ist jetzt „${name}“`
         : 'Eintrag gelöst',
-      action: { label: 'Rückgängig', run: () => restoreHexes(db, area.id, old) },
+      body: UNDO_HINT,
     });
   };
   /** Ändert die gewählte Linie: Straße oder Pfad, bzw. den Namen des Flusses. */
@@ -504,31 +605,29 @@ export function useHexEditor(area: Area) {
           : hex,
       ),
     );
-    record(old);
+    commit(old);
   };
   const removeLine = () => {
     if (!lineSel) return;
     const old = current();
     write(eraseLine(old, lineSel.coords, lineSel.kind));
-    record(old);
+    commit(old);
     setLineSel(null);
     toast({
       slot: 'hexkarte',
       title: lineSel.kind === 'river' ? 'Fluss entfernt' : 'Weg entfernt',
-      action: { label: 'Rückgängig', run: () => restoreHexes(db, area.id, old) },
+      body: UNDO_HINT,
     });
   };
+  /** Womit „Rand füllen“ füllt (`rimKindOf`). */
+  const rimKind = rimKindOf(caves, kind);
   /** Füllt den ganzen leeren Rand mit dem Gelände des Pinsels – die Karte wächst ringsum. */
   const growRim = () => {
     const old = current();
-    const added = fillRim(db, area.id, rim, brushPaint(db.getSnapshot(), kind));
+    const added = growRimWith(db, area.id, rim, kind);
     if (!added) return;
-    record(old);
-    toast({
-      slot: 'hexkarte',
-      title: `${added} Felder angefügt`,
-      action: { label: 'Rückgängig', run: () => restoreHexes(db, area.id, old) },
-    });
+    commit(old);
+    toast({ slot: 'hexkarte', title: `${added} Felder angefügt`, body: UNDO_HINT });
   };
 
   /** Was auf der Karte hervorgehoben ist, solange dieses Werkzeug gewählt ist. */
@@ -538,9 +637,28 @@ export function useHexEditor(area: Area) {
       : (tool === 'road' || tool === 'river') && lineSel?.kind === tool
         ? lineSel.coords
         : null;
+  /** Der Pinsel gräbt gerade einen Gang – der ist immer ein Feld breit, die Pinselgröße wirkt nicht. */
+  const tunnelBrush =
+    tool === 'terrain' &&
+    caves &&
+    hexKind(kind)?.group === 'underdark' &&
+    !(WIDE_CAVE_KINDS.has(kind) || kind === SOLID_ROCK);
+  /**
+   * Die leeren Felder am Rand – zu sehen, solange vorbereitet wird. Nicht auf Karten mit mehreren
+   * Ebenen: Dort müsste jede Ebene mitwachsen. Während eines Strichs der Rand von seinem Beginn,
+   * ohne die Felder, die der Strich schon angefügt hat – so bleibt der Rahmen der Karte stehen.
+   */
+  const multiLevel = levels > 1;
+  const slots = useMemo(() => {
+    if (multiLevel) return undefined;
+    return frozenRim ? slotsDuringStroke(frozenRim, area.hexes) : rimSlots(area, rim);
+  }, [area, rim, frozenRim, multiLevel]);
   return {
     area,
+    clearHistory,
+    noteCreated,
     caves,
+    levels,
     tool,
     setTool,
     passage,
@@ -566,6 +684,7 @@ export function useHexEditor(area: Area) {
     setRadius,
     rim,
     setRim,
+    rimKind,
     growRim,
     marks,
     record,
@@ -573,21 +692,16 @@ export function useHexEditor(area: Area) {
     redo,
     canUndo: history.past.length > 0,
     canRedo: history.future.length > 0,
-    /**
-     * Die leeren Felder am Rand – zu sehen, solange vorbereitet wird. Nicht auf Karten mit mehreren
-     * Ebenen: Dort müsste jede Ebene mitwachsen.
-     */
-    slots: area.hexes.some((hex) => hex.level > 0) ? undefined : rimSlots(area, rim),
+    slots,
     onSlot,
+    tunnelBrush,
     /**
      * Wie viele Felder weit der Pinsel gerade reicht – für die Vorschau unter dem Zeiger. Ein Gang
      * ist immer ein Feld breit; Werkzeuge ohne Pinsel haben keine.
      */
     brush:
       tool === 'terrain'
-        ? caves &&
-          hexKind(kind)?.group === 'underdark' &&
-          !(WIDE_CAVE_KINDS.has(kind) || kind === SOLID_ROCK)
+        ? tunnelBrush
           ? 1
           : radius
         : tool === 'erase' || tool === 'region'
@@ -605,6 +719,34 @@ export function useHexEditor(area: Area) {
 }
 
 export type HexEditor = ReturnType<typeof useHexEditor>;
+
+/**
+ * Womit „Rand füllen“ füllt: das Gelände des Pinsels. Auf einer Karte mit Gängen nur eine Höhle,
+ * die mit ihren Nachbarn zusammenwächst – alles andere als Massivfels: Ein Gang ringsum ergäbe
+ * keinen Sinn, und ein Feld, das nur wie eine Höhle aussieht, wäre doch Fels.
+ */
+export const rimKindOf = (caves: boolean, kind: string): string =>
+  caves && !WIDE_CAVE_KINDS.has(kind) ? SOLID_ROCK : kind;
+
+/**
+ * Füllt den leeren Rand der Karte, `rings` Felder weit (`fillRim`) – unter der Erde so, wie der
+ * Pinsel gräbt (`dig.ts`): Die neuen Höhlen wachsen zusammen und mit den Höhlen am alten Rand,
+ * sonst wird der Rand Massivfels. Gibt zurück, wie viele Felder dazukamen.
+ */
+export function growRimWith(db: CampaignDb, areaId: string, rings: number, kind: string): number {
+  const area = db.getSnapshot().areas[areaId];
+  if (!area) return 0;
+  const caves = area.hexes.some((hex) => hex.exits !== null);
+  const fill = rimKindOf(caves, kind);
+  const slots = rimSlots(area, rings);
+  const paint = brushPaint(db.getSnapshot(), fill);
+  const added = fillRim(db, areaId, rings, paint);
+  if (!added || !caves || !paint || fill === SOLID_ROCK || !slots.length) return added;
+  const hexes = db.getSnapshot().areas[areaId]?.hexes ?? [];
+  const dug = digCave(hexes, { at: slots[0]!, coords: slots, kind: fill, paint, from: null });
+  if (!hexesUnchanged(hexes, dug)) db.patch('areas', areaId, { hexes: dug });
+  return added;
+}
 
 /** Tastenkürzel der Werkzeuge (Ansicht „Vorbereiten“). */
 export const TOOL_KEY: Record<HexTool, string> = {
@@ -635,16 +777,23 @@ const TOOL_ICON: Record<HexTool, ReactNode> = {
   shaft: <ArrowDownToLine aria-hidden />,
 };
 
-/** Die Werkzeuge einer Karte in Gruppen: oben, unter der Erde. */
-export function toolsOf(caves: boolean): HexTool[][] {
+/**
+ * Die Werkzeuge einer Karte in Gruppen: oben, unter der Erde. Den Schacht gibt es nur, wo er wirken
+ * kann – auf einer Karte mit mehreren Ebenen.
+ */
+export function toolsOf(caves: boolean, levels = 1): HexTool[][] {
   return caves
-    ? [['select'], ['terrain', 'tunnel', 'rock', 'shaft'], ['region', 'place', 'cells']]
+    ? [
+        ['select'],
+        ['terrain', 'tunnel', 'rock', ...(levels > 1 ? (['shaft'] as const) : [])],
+        ['region', 'place', 'cells'],
+      ]
     : [['select'], ['terrain', 'region'], ['road', 'river', 'erase'], ['place', 'cells']];
 }
 
 /** Das Werkzeug zu einer Taste – nur, wenn es auf dieser Karte eins gibt. */
-export function toolOfKey(key: string, caves: boolean): HexTool | null {
-  const tools = toolsOf(caves).flat();
+export function toolOfKey(key: string, caves: boolean, levels = 1): HexTool | null {
+  const tools = toolsOf(caves, levels).flat();
   return tools.find((tool) => TOOL_KEY[tool] === key.toUpperCase()) ?? null;
 }
 
@@ -672,7 +821,7 @@ export function HexToolRail({ editor }: { editor: HexEditor }) {
       >
         <Redo2 />
       </IconButton>
-      {toolsOf(editor.caves).map((group, index) => (
+      {toolsOf(editor.caves, editor.levels).map((group, index) => (
         <div key={index} className="wf-erk-rail__group" role="group">
           {group.map((tool) => (
             <button
@@ -681,7 +830,7 @@ export function HexToolRail({ editor }: { editor: HexEditor }) {
               className="wf-erk-rail__tool"
               aria-pressed={editor.tool === tool}
               aria-label={`${TOOL_LABEL[tool]} (${TOOL_KEY[tool]})`}
-              title={`${TOOL_LABEL[tool]} (${TOOL_KEY[tool]}) – ${TOOL_HINT[tool]}`}
+              title={`${TOOL_LABEL[tool]} (${TOOL_KEY[tool]}) – ${toolHint(tool, editor.caves)}`}
               onClick={() => editor.setTool(tool)}
             >
               {TOOL_ICON[tool]}
@@ -701,7 +850,8 @@ export function HexToolPanel({ editor }: { editor: HexEditor }) {
     <Panel
       title={TOOL_LABEL[tool]}
       actions={
-        brushTool(tool) ? (
+        // Ein Gang ist immer ein Feld breit – dann gibt es keine Pinselgröße zu wählen.
+        brushTool(tool) && !editor.tunnelBrush ? (
           <span className="wf-erk-size" role="group" aria-label="Pinselgröße">
             {[1, 2, 3, 4, 5].map((size) => (
               <button
@@ -739,7 +889,7 @@ export function HexToolPanel({ editor }: { editor: HexEditor }) {
             ))}
           </Select>
         )}
-        <p className="wf-erk-tools__hint">{TOOL_HINT[tool]}</p>
+        <p className="wf-erk-tools__hint">{toolHint(tool, editor.caves)}</p>
       </div>
     </Panel>
   );
@@ -780,7 +930,8 @@ function RegionTool({ editor }: { editor: HexEditor }) {
             value={common}
             onChange={(id) => editor.assignRegion(id)}
             kinds={['place']}
-            create={{ onlyKinds: true }}
+            create={{ onlyKinds: true, onCreated: editor.noteCreated }}
+            onRevert={KEEP_FIELDS}
             placeholder="Gehört zu … (Ort suchen oder neu anlegen)"
           />
           {ids.length > 1 && (
@@ -879,7 +1030,8 @@ function LineTool({ editor, kind }: { editor: HexEditor; kind: LineKind }) {
             value={entryId}
             onChange={(id) => editor.setLineEntry(id)}
             kinds={['place']}
-            create={{ onlyKinds: true }}
+            create={{ onlyKinds: true, onCreated: editor.noteCreated }}
+            onRevert={KEEP_FIELDS}
             placeholder={
               kind === 'road'
                 ? 'Eintrag der Welt – suchen oder neu anlegen'
@@ -887,15 +1039,10 @@ function LineTool({ editor, kind }: { editor: HexEditor; kind: LineKind }) {
             }
           />
           {kind === 'river' && !entryId && (
-            <Input
+            <RiverName
               key={sel!.coords.length}
-              defaultValue={riverName === 'Fluss' ? '' : riverName}
-              aria-label="Name des Flusses"
-              placeholder="Name des Flusses, ohne Eintrag"
-              onBlur={(event) => {
-                if ((event.target.value.trim() || 'Fluss') !== riverName)
-                  editor.patchLine({ river: event.target.value });
-              }}
+              name={riverName}
+              onSave={(river) => editor.patchLine({ river })}
             />
           )}
           <Button size="sm" onClick={() => editor.removeLine()}>
@@ -912,6 +1059,39 @@ function LineTool({ editor, kind }: { editor: HexEditor; kind: LineKind }) {
 }
 
 /**
+ * Der Name eines Flusses ohne Eintrag der Welt: geschrieben beim Verlassen – und vor dem Schließen
+ * der App, auch wenn das Feld noch nicht verlassen ist (`useHoldDraft`). „Fluss“ ist der Name
+ * ohne eigenen Namen.
+ */
+function RiverName({ name, onSave }: { name: string; onSave: (name: string) => void }) {
+  // Gekürzt vergleichen: Ein Name mit Leerzeichen am Rand (etwa aus dem Inspektor) hielte sonst
+  // dauerhaft einen offenen Entwurf.
+  const shown = name.trim() === 'Fluss' ? '' : name.trim();
+  const [text, setText] = useState(shown);
+  // Ändert sich der Name woanders, gilt der neue – außer das Feld zeigt ihn schon.
+  useEffect(() => setText((typed) => (typed.trim() === shown ? typed : shown)), [shown]);
+  const commit = () => {
+    if ((text.trim() || 'Fluss') !== name) onSave(text);
+  };
+  useHoldDraft(text.trim() !== shown, 'hexkarte-fluss', commit);
+  return (
+    <Input
+      value={text}
+      aria-label="Name des Flusses"
+      placeholder="Name des Flusses, ohne Eintrag"
+      onChange={(event) => setText(event.target.value)}
+      onBlur={() => {
+        commit();
+        if (text.trim() === shown) setText(shown);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') event.currentTarget.blur();
+      }}
+    />
+  );
+}
+
+/**
  * Werkzeug „Größe“ (Rückmeldung 20. 11. 2026: „Man sollte im Editor bestimmen können, wie groß man
  * die Karte macht“): wie weit der leere Rand reicht, und ein Handgriff, der ihn ganz füllt.
  */
@@ -919,9 +1099,11 @@ function SizeTool({ editor }: { editor: HexEditor }) {
   const data = useData();
   const area = data.areas[editor.area.id] ?? editor.area;
   const extent = mapExtent(area);
-  const label = editor.kind.startsWith('landscape:')
-    ? (data.entities[editor.kind.slice('landscape:'.length)]?.name ?? 'Gelände')
-    : (hexKind(editor.kind)?.label ?? 'Gelände');
+  // Unter der Erde füllt der Rand als Höhle oder als Fels (`rimKind`) – so steht es auch auf dem Knopf.
+  const fill = editor.rimKind;
+  const label = fill.startsWith('landscape:')
+    ? (data.entities[fill.slice('landscape:'.length)]?.name ?? 'Gelände')
+    : (hexKind(fill)?.label ?? 'Gelände');
   return (
     <div className="wf-erk-tools__region">
       <span className="wf-erk-tools__caption">
@@ -943,7 +1125,11 @@ function SizeTool({ editor }: { editor: HexEditor }) {
       </span>
       <Button
         size="sm"
-        title="Alle leeren Felder am Rand werden Felder der Karte – mit dem Gelände des Pinsels"
+        title={
+          editor.caves && fill === SOLID_ROCK
+            ? 'Alle leeren Felder am Rand werden Fels – Gänge und Höhlen gräbst du danach hinein'
+            : `Alle leeren Felder am Rand werden Felder der Karte – als „${label}“`
+        }
         onClick={() => editor.growRim()}
       >
         Rand füllen mit „{label}“
@@ -1044,6 +1230,9 @@ const foldedGroups: { surface: Set<string> | null; caves: Set<string> | null } =
 
 function KindPalette({ editor }: { editor: HexEditor }) {
   const db = useDb();
+  /** Was der Pinsel gerade malt – auch noch, wenn „Rückgängig“ später in der Meldung geklickt wird. */
+  const editorKind = useRef(editor.kind);
+  editorKind.current = editor.kind;
   const data = useData();
   const [query, setQuery] = useState('');
   const [naming, setNaming] = useState<string | null>(null);
@@ -1152,12 +1341,22 @@ function KindPalette({ editor }: { editor: HexEditor }) {
           look: from.key === from.base ? null : from.key,
         },
       });
-    editor.setKind(`landscape:${result.entity.id}`);
+    editor.noteCreated(result.entity);
+    const brush = `landscape:${result.entity.id}`;
+    const back = editor.kind;
+    editor.setKind(brush);
     toast({
       slot: 'hexkarte',
       title: `Landschaft „${name}“ angelegt`,
       body: 'Sie steht als Platzhalter in der Welt – schreib dort später, wer hier lebt.',
-      action: { label: 'Rückgängig', run: result.undo },
+      action: {
+        label: 'Rückgängig',
+        run: () => {
+          result.undo();
+          // Der Pinsel malt danach wieder, was er vorher malte – nie eine gelöschte Landschaft.
+          if (editorKind.current === brush) editor.setKind(back);
+        },
+      },
     });
   };
   return (
@@ -1231,49 +1430,68 @@ function KindPalette({ editor }: { editor: HexEditor }) {
 
 export { hexKey };
 
-/** Werkzeug „Ort“: Vorschläge aus den Gegenden von Start und Ziel, jeder Ort der Welt, Orte mit Lage. */
+/**
+ * Werkzeug „Ort“: jeder Ort der Welt – oder ein neuer, an Ort und Stelle angelegt (Geschichte
+ * zuerst: ein Platzhalter, fertig geschrieben wird später). Auf einer Karte zwischen zwei Orten
+ * dazu Vorschläge aus den Gegenden von Start und Ziel und die Orte mit Lage; auf einer freien
+ * Karte gibt es beides nicht, dann stehen sie nicht da.
+ */
 function PlaceTool({ editor }: { editor: HexEditor }) {
   const db = useDb();
   const data = useData();
-  const area = editor.area;
+  const area = data.areas[editor.area.id] ?? editor.area;
   const suggestions = placeSuggestions(data, area);
   return (
     <span className="wf-erk-tools__region">
-      <Select
-        value={editor.placeId ?? ''}
-        aria-label="Ort aus der Gegend"
-        onChange={(event) => editor.setPlaceId(event.target.value || null)}
-      >
-        <option value="">{suggestions.length ? 'Ort aus der Gegend …' : 'Keine Vorschläge'}</option>
-        {suggestions.map((place) => (
-          <option key={place.id} value={place.id}>
-            {place.name}
-          </option>
-        ))}
-      </Select>
       <EntityPicker
         value={editor.placeId}
         onChange={editor.setPlaceId}
         kinds={['place']}
-        placeholder="… oder jeder andere Ort"
-      />
-      <button
-        type="button"
-        className="wf-btn wf-btn--sm"
-        title="Orte mit einer Lage in der Welt auf ihr Feld setzen"
-        onClick={() => {
-          const done = placeWorldPlaces(db, area.id);
-          toast({
-            slot: 'hexkarte',
-            title: done?.added
-              ? `${done.added} Orte aus der Welt gesetzt`
-              : 'Keine weiteren Orte mit Lage',
-            ...(done?.added ? { action: { label: 'Rückgängig', run: done.undo } } : {}),
-          });
+        create={{ onlyKinds: true, onCreated: editor.noteCreated }}
+        onRevert={(id) => {
+          if (editor.placeId === id) editor.setPlaceId(null);
         }}
-      >
-        Orte aus der Welt
-      </button>
+        placeholder="Ort suchen oder neu anlegen …"
+      />
+      {suggestions.length > 0 && (
+        <Select
+          value={suggestions.some((place) => place.id === editor.placeId) ? editor.placeId! : ''}
+          aria-label="Ort aus der Gegend"
+          onChange={(event) => editor.setPlaceId(event.target.value || null)}
+        >
+          <option value="">… oder ein Ort aus der Gegend</option>
+          {suggestions.map((place) => (
+            <option key={place.id} value={place.id}>
+              {place.name}
+            </option>
+          ))}
+        </Select>
+      )}
+      {area.seed !== null && (
+        <button
+          type="button"
+          className="wf-btn wf-btn--sm"
+          title="Orte mit einer Lage in der Welt auf ihr Feld setzen"
+          onClick={() => {
+            const old = area.hexes;
+            const done = placeWorldPlaces(db, area.id);
+            const added = done?.added ?? 0;
+            if (added) editor.record(old);
+            toast({
+              slot: 'hexkarte',
+              title: added ? `${added} Orte aus der Welt gesetzt` : 'Keine weiteren Orte mit Lage',
+              ...(added ? { body: UNDO_HINT } : {}),
+            });
+          }}
+        >
+          Orte aus der Welt
+        </button>
+      )}
+      <span className="wf-erk-tools__caption">
+        {editor.placeId
+          ? `Klick aufs Feld setzt „${data.entities[editor.placeId]?.name ?? 'den Ort'}“.`
+          : 'Noch kein Ort gewählt.'}
+      </span>
     </span>
   );
 }

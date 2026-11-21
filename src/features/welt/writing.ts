@@ -11,10 +11,12 @@ import type {
   CampaignData,
   Entity,
   EntityKind,
+  Hex,
   Prep,
   Story,
   Thread,
 } from '../../domain/schema';
+import { HEX_REF_KEYS, revertCreatedOnHexes, takeBeforeCreated } from '../erkundung/created';
 import { createArticleOfKind, createNamedEntity } from '../wiki/actions';
 import { flushEdits } from '../wiki/editing';
 import { entryForTitle } from '../wiki/facts';
@@ -89,6 +91,30 @@ function takeFromSheets(db: CampaignDb, entityId: string): void {
     if (prep.personIds.includes(entityId)) change.personIds = prep.personIds.filter(other);
     if (Object.keys(change).length) db.patch('preps', prep.id, change);
   }
+  // Hexkarten: ein an Ort und Stelle angelegter Ort, eine Gegend, ein Weg- oder Flusseintrag am
+  // Feld (Werkzeuge „Ort“, „Gebiet“, Inspektor) – sonst zeigte das Feld auf einen gelöschten Eintrag.
+  // Entstand er auf einer Hexkarte, kommt dort zurück, was vorher auf den Feldern stand
+  // (`erkundung/created.ts`) – eine Gegend, ein verdrängter Ort, der Name eines Flusses.
+  const before = takeBeforeCreated(entityId);
+  for (const area of Object.values(data.areas)) {
+    const hexes =
+      before?.areaId === area.id
+        ? revertCreatedOnHexes(area.hexes, before.hexes, entityId)
+        : withoutEntityOnHexes(area.hexes, entityId);
+    if (hexes !== area.hexes) db.patch('areas', area.id, { hexes });
+  }
+}
+
+/** Die Felder ohne Verweise auf diesen Eintrag – dieselbe Liste, wenn keiner darauf zeigt. */
+export function withoutEntityOnHexes(hexes: Hex[], entityId: string): Hex[] {
+  let changed = false;
+  const next = hexes.map((hex) => {
+    const keys = HEX_REF_KEYS.filter((key) => (hex[key] ?? null) === entityId);
+    if (!keys.length) return hex;
+    changed = true;
+    return { ...hex, ...Object.fromEntries(keys.map((key) => [key, null])) };
+  });
+  return changed ? next : hexes;
 }
 
 /**

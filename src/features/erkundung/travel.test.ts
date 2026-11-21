@@ -86,7 +86,8 @@ describe('Reisetempo', () => {
     // Wasser geht zu Fuß nicht; ein Feld ohne Gelände bremst nicht.
     expect(hexMinutes(10, 'water', 'normal')).toBeNull();
     expect(hexMinutes(10, null, 'fast')).toBe(100);
-    expect(hexMinutes(0.1, 'grassland', 'fast')).toBe(5);
+    // Feine Karten: 100 m dauern gut eine Minute, nicht fünf.
+    expect(hexMinutes(0.1, 'grassland', 'fast')).toBe(1);
     expect(Object.keys(TERRAIN_MAX_PACE)).toHaveLength(11);
   });
 

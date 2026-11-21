@@ -1,6 +1,7 @@
 /**
  * „Neue Hexkarte“: zwei Orte wählen – den Rest erkennt Wayfarer aus der Welt und schlägt ihn vor.
- * Entfernung, Landschaft und Feldgröße lassen sich überschreiben, bevor die Karte entsteht.
+ * Entfernung, Landschaft und Feldgröße lassen sich überschreiben, bevor die Karte entsteht. Oder
+ * eine freie Karte mit eigenem Maßstab – damit beginnt das Fenster, solange die Welt keine Orte hat.
  */
 import { useMemo, useState } from 'react';
 import { Hexagon } from 'lucide-react';
@@ -10,7 +11,7 @@ import { TERRAINS, type Terrain } from '../../domain/schema';
 import { TERRAIN_LABEL, formatDays, travelDays } from '../../domain/terrain';
 import { Button, Dialog, EntityPicker, Field, Input, Select, toast } from '../../ui';
 import { generateArea, groundOf, hexSizeOptions, recognize, suggestHexKm } from './generate';
-import { MAX_SIDE, MILE_KM, SCALE_PRESETS, blankArea, scaleWords } from './freeMap';
+import { MAX_SIDE, MILE_KM, SCALE_PRESETS, blankArea, extentWords, scaleWords, startsFree } from './freeMap';
 import { landscapesOf } from '../../domain/landscape';
 
 /** Landschaften, die als Grundlage einer Karte taugen (eine Siedlung ist keine). */
@@ -28,8 +29,10 @@ export function CreateDialog({
   onClose: () => void;
   onCreated: (areaId: string) => void;
 }) {
-  // Zwei Wege zu einer Karte: zwischen zwei Orten erkannt – oder frei, mit eigenem Maßstab.
-  const [mode, setMode] = useState<'between' | 'free'>('between');
+  // Zwei Wege zu einer Karte: zwischen zwei Orten erkannt – oder frei, mit eigenem Maßstab. Mit
+  // weniger als zwei Orten beginnt das Fenster bei der freien Karte: Zwischen zwei Orten ginge noch nichts.
+  const data = useData();
+  const [mode, setMode] = useState<'between' | 'free'>(() => (startsFree(data.entities) ? 'free' : 'between'));
   if (mode === 'free')
     return <FreeDialog onClose={onClose} onCreated={onCreated} onMode={() => setMode('between')} />;
   return <BetweenDialog onClose={onClose} onCreated={onCreated} onMode={() => setMode('free')} />;
@@ -306,8 +309,7 @@ function FreeDialog({
     toast({ title: 'Hexkarte angelegt', body: `${area.name} · ${area.hexes.length} Felder` });
     onCreated(area.id);
   };
-  const size =
-    hexKm === null ? '' : ` · etwa ${Math.round(c * hexKm)} × ${Math.round(r * hexKm * 0.866)} km`;
+  const size = hexKm === null ? '' : ` · etwa ${extentWords(c * hexKm, r * hexKm * 0.866)}`;
   return (
     <Dialog
       open
@@ -330,8 +332,10 @@ function FreeDialog({
         <ModeSwitch free onMode={onMode} />
         <div className="wf-form-grid">
           <Field label="Name der Karte" className="wf-span-2">
+            {/* `data-autofocus`: Das Fenster setzt den Fokus beim Öffnen hierher – nicht auf den
+                Umschalter darüber (`autoFocus` greift im noch geschlossenen Fenster nicht). */}
             <Input
-              autoFocus
+              data-autofocus
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="z. B. Der Nebelforst"
@@ -377,7 +381,11 @@ function FreeDialog({
           <Field
             label="Grund"
             className="wf-span-2"
-            hint="Womit die Karte beginnt – gemalt wird danach mit dem Gelände-Pinsel."
+            hint={
+              ground === 'underdark'
+                ? 'Unter der Erde beginnt die Karte als Fels – Gänge und Höhlen gräbst du danach mit dem Gelände-Pinsel hinein („Ganggeflecht“ für Gänge, „Offener Höhlenboden“ oder „Große Kaverne“ für Höhlen).'
+                : 'Womit die Karte beginnt – gemalt wird danach mit dem Gelände-Pinsel.'
+            }
           >
             <Select value={ground} onChange={(e) => setGround(e.target.value)}>
               {lands.length > 0 && (

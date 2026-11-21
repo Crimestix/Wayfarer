@@ -69,10 +69,15 @@ export function effectivePace(terrain: Terrain | null, pace: Pace): Pace | null 
   return PACE_ORDER[Math.min(PACE_ORDER.indexOf(pace), PACE_ORDER.indexOf(limit))]!;
 }
 
-const round5 = (minutes: number) => Math.max(5, Math.round(minutes / 5) * 5);
+/**
+ * Rundet die Zeit für ein Feld: ab fünf Minuten auf fünf Minuten, darunter auf ganze Minuten,
+ * mindestens eine – auf feinen Karten (100 m je Feld) dauert ein Schritt so lange wie die Strecke.
+ */
+export const roundStepMinutes = (minutes: number): number =>
+  minutes < 5 ? Math.max(1, Math.round(minutes)) : Math.round(minutes / 5) * 5;
 
 /**
- * Minuten, um ein Feld zu durchqueren, auf fünf Minuten gerundet; null = unpassierbar. Mit einem
+ * Minuten, um ein Feld zu durchqueren, gerundet (`roundStepMinutes`); null = unpassierbar. Mit einem
  * Fortbewegungsmittel (`by`, `domain/mounts.ts`), wo es das Feld trägt: ein Schiff auf dem
  * Wasser, Fliegendes überall (beide ohne Rücksicht aufs Gelände), ein Reittier mit eigenem Tempo
  * an Land – dort begrenzt das Gelände weiter das Tempo.
@@ -88,11 +93,11 @@ export function hexMinutes(
   if (used && ignoresGround(used)) {
     // Ohne eingetragenes Tempo so schnell wie die Gruppe im normalen Tempo.
     const kmh = meansKmh(used, pace) ?? DAY_KM.normal / TRAVEL_HOURS;
-    return round5((hexKm / kmh) * 60);
+    return roundStepMinutes((hexKm / kmh) * 60);
   }
   if (!actual) return null;
   const kmPerHour = (used && meansKmh(used, actual)) ?? DAY_KM[actual] / TRAVEL_HOURS;
-  return round5((hexKm / kmPerHour) * 60);
+  return roundStepMinutes((hexKm / kmPerHour) * 60);
 }
 
 /**
@@ -198,7 +203,8 @@ export type StepProblem = 'no-party' | 'not-adjacent' | 'off-map' | 'impassable'
 
 export const STEP_PROBLEM: Record<StepProblem, string> = {
   'no-party': 'Die Gruppe steht noch nicht auf dieser Karte.',
-  'not-adjacent': 'Das Feld grenzt nicht an das Feld der Gruppe.',
+  'not-adjacent':
+    'Gereist wird Feld für Feld: Wähl ein Feld neben der Gruppe. „Gruppe hierher setzen“ stellt sie ohne Zeit hierher.',
   'off-map': 'Dort endet die Karte.',
   impassable: 'Wasser lässt sich zu Fuß nicht durchqueren – mit einem Schiff oder Boot schon.',
   wall: 'Dorthin führt kein Gang.',
@@ -287,6 +293,60 @@ export interface TravelStep {
 }
 
 /**
+ * Wohin ein Schritt tatsächlich führt. Verirrt (Wunsch 17. 11.: „Verirren … zeigt Wayfarer an, wie
+ * in einem Videospiel“): Die Gruppe will auf das gewählte Feld, kommt aber eine Seite daneben
+ * heraus – fest je Zeitpunkt, und nur auf ein Feld, das sie betreten kann. Setzt voraus, dass der
+ * Schritt geht (`stepProblem`).
+ */
+function landing(
+  area: Area,
+  wanted: HexCoord,
+  now: number,
+  by: Mount | null,
+): { to: HexCoord; veered: TravelStep['veered'] } {
+  const from = partyHex(area)!;
+  const intended = area.party?.lost ? dirTo(from, wanted) : null;
+  if (intended === null || intended >= 6) return { to: wanted, veered: null };
+  const coordOf = (dir: number) => ({
+    q: from.q + HEX_DIRECTIONS[dir]!.q,
+    r: from.r + HEX_DIRECTIONS[dir]!.r,
+    level: from.level,
+  });
+  const left = rngOf(seedOf(area.id, 'verirrt', now)).chance(0.5);
+  const dir = veerHeading(intended, left, (d) => !stepProblem(area, coordOf(d), by));
+  return dir === intended
+    ? { to: wanted, veered: null }
+    : { to: coordOf(dir), veered: { wanted: intended, went: dir } };
+}
+
+/** Die Minuten vom Feld der Gruppe auf ein Nachbarfeld (`passageMinutes`); der Schritt muss gehen. */
+function minutesOnto(data: CampaignData, area: Area, target: Hex, by: Mount | null): number {
+  const pace = area.party!.pace;
+  const passage = passageBetween(indexHexes(area.hexes), partyHex(area)!, target)!;
+  return (
+    passageMinutes(data, area, passage, pace, by) ??
+    hexMinutes(area.hexKm, target.terrain, pace, by)!
+  );
+}
+
+/**
+ * Wie lange der Schritt der Gruppe auf ein Feld dauert – genau die Zeit, die er danach verbraucht
+ * (`planStep`): Gelände, Straße oder Pfad, langsame Gegend oder Landschaft, Art des Durchgangs,
+ * Schacht hinauf oder hinab, verirrt das Feld daneben. null, wenn der Schritt nicht geht. Für
+ * Knöpfe wie „Hierher ziehen · 2 Std.“ und „Weiterziehen · …“.
+ */
+export function stepMinutesTo(
+  data: CampaignData,
+  area: Area,
+  to: HexCoord,
+  now: number = data.state.now,
+): number | null {
+  const by = partyMeans(data);
+  if (stepProblem(area, to, by)) return null;
+  return minutesOnto(data, area, find(area, landing(area, to, now, by).to)!, by);
+}
+
+/**
  * Ein Schritt auf ein Nachbarfeld, beginnend zur Weltzeit `now`. Die Gruppe entdeckt das Feld,
  * das sie betritt, und sieht die Felder ringsum. Ändert nichts – das Ergebnis schreibt der
  * Befehl in `actions.ts`.
@@ -301,33 +361,11 @@ export function planStep(
   const by = partyMeans(data);
   const problem = stepProblem(area, wanted, by);
   if (problem) return problem;
-  // Verirrt (Wunsch 17. 11.: „Verirren … zeigt Wayfarer an, wie in einem Videospiel“): Die Gruppe
-  // will auf das gewählte Feld, kommt aber eine Seite daneben heraus – fest je Zeitpunkt, und nur
-  // auf ein Feld, das sie betreten kann.
-  let to: HexCoord = wanted;
-  let veered: TravelStep['veered'] = null;
-  const from = partyHex(area)!;
-  const intended = area.party?.lost ? dirTo(from, wanted) : null;
-  if (intended !== null && intended < 6) {
-    const coordOf = (dir: number) => ({
-      q: from.q + HEX_DIRECTIONS[dir]!.q,
-      r: from.r + HEX_DIRECTIONS[dir]!.r,
-      level: from.level,
-    });
-    const left = rngOf(seedOf(area.id, 'verirrt', now)).chance(0.5);
-    const dir = veerHeading(intended, left, (d) => !stepProblem(area, coordOf(d), by));
-    if (dir !== intended) {
-      to = coordOf(dir);
-      veered = { wanted: intended, went: dir };
-    }
-  }
+  const { to, veered } = landing(area, wanted, now, by);
   const party = area.party!;
   const target = find(area, to)!;
-  const passage = passageBetween(indexHexes(area.hexes), partyHex(area)!, target)!;
   const pace = effectivePace(target.terrain, party.pace) ?? party.pace;
-  const minutes =
-    passageMinutes(data, area, passage, party.pace, by) ??
-    hexMinutes(area.hexKm, target.terrain, party.pace, by)!;
+  const minutes = minutesOnto(data, area, target, by);
   const arrival = now + minutes;
   // Der Tag des Schritts und seine Minuten bleiben für ältere Fassungen des Programms stehen.
   const today = party.day === dayIndexOf(arrival) && dayIndexOf(arrival) === dayIndexOf(now);
@@ -432,22 +470,88 @@ export interface Route {
 /**
  * Der schnellste Weg von der Stellung der Gruppe zu einem Feld: über Land, um Wasser herum,
  * durch schnelles Gelände lieber als durch langsames. Null, wenn die Gruppe nicht auf der Karte
- * steht oder kein Weg hinführt; ein leerer Weg, wenn sie schon dort ist.
+ * steht oder kein Weg hinführt; ein leerer Weg, wenn sie schon dort ist. Mit `data` rechnet jeder
+ * Schritt so wie beim Ziehen (`passageMinutes`: Straße, Pfad, langsame Gegend) – ohne nur nach
+ * dem Gelände.
  */
-export function routeTo(area: Area, goal: HexCoord, by: Mount | null = null): Route | null {
+export function routeTo(
+  area: Area,
+  goal: HexCoord,
+  by: Mount | null = null,
+  data: CampaignData | null = null,
+): Route | null {
   if (!area.party) return null;
   const pace = area.party.pace;
   const found = cheapestPath(indexHexes(area.hexes), area.party, goal, (passage) => {
-    const minutes = hexMinutes(area.hexKm, passage.to.terrain, pace, by);
-    if (minutes === null) return null;
-    if (passage.dir >= 6) return passage.kind === 'drop' ? 15 : VERTICAL_MINUTES;
+    const rough = hexMinutes(area.hexKm, passage.to.terrain, pace, by);
+    if (rough === null) return null;
+    const minutes = data
+      ? passageMinutes(data, area, passage, pace, by)
+      : passage.dir >= 6
+        ? passage.kind === 'drop'
+          ? 15
+          : VERTICAL_MINUTES
+        : rough * PASSAGE_FACTOR[passage.kind];
+    if (minutes === null || passage.dir >= 6) return minutes;
     // Bei gleicher Zeit lieber durch Gelände, das schneller sein könnte (ein Hauch Aufschlag).
     const limit = passage.to.terrain ? TERRAIN_MAX_PACE[passage.to.terrain] : 'fast';
-    return minutes * PASSAGE_FACTOR[passage.kind] + (limit === 'fast' ? 0 : 0.001);
+    return minutes + (limit === 'fast' ? 0 : 0.001);
   });
   if (!found) return null;
   return {
     steps: found.steps.map((hex) => ({ q: hex.q, r: hex.r, level: hex.level })),
     minutes: Math.round(found.cost),
   };
+}
+
+/**
+ * Die Reisezeit entlang eines Weges ab dem Feld der Gruppe – jeder Schritt so gerechnet wie beim
+ * Ziehen (`passageMinutes`). null, wenn die Gruppe nicht auf der Karte steht oder ein Schritt
+ * nicht geht. Für die Zeit bis zum Ziel über den Weg, den die Karte zeigt (`routeTo`).
+ */
+export function pathMinutes(
+  data: CampaignData,
+  area: Area,
+  steps: readonly HexCoord[],
+): number | null {
+  if (!area.party) return null;
+  const index = indexHexes(area.hexes);
+  const pace = area.party.pace;
+  const by = partyMeans(data);
+  let from = index.get(cellKey(area.party));
+  let total = 0;
+  for (const step of steps) {
+    const passage = from ? passageBetween(index, from, step) : null;
+    const minutes = passage ? passageMinutes(data, area, passage, pace, by) : null;
+    if (!passage || minutes === null) return null;
+    total += minutes;
+    from = passage.to;
+  }
+  return total;
+}
+
+/**
+ * Nimmt an den Feldern nur zurück, was ein Schritt geändert hat (`before` → `after`): entdeckt und
+ * in der Ferne gesehen. Was seither an den Feldern geändert wurde – Notiz, Gelände, angefügte
+ * Felder –, bleibt; ein Wert, den seither jemand anders gesetzt hat, auch.
+ */
+export function revertStepHexes(
+  current: readonly Hex[],
+  before: readonly Hex[],
+  after: readonly Hex[],
+): Hex[] {
+  const was = new Map(before.map((hex) => [hexKey(hex), hex]));
+  const then = new Map(after.map((hex) => [hexKey(hex), hex]));
+  return current.map((hex) => {
+    const old = was.get(hexKey(hex));
+    const stepped = then.get(hexKey(hex));
+    if (!old || !stepped) return hex;
+    const back = <K extends 'discovered' | 'sighted'>(key: K): Hex[K] =>
+      stepped[key] !== old[key] && hex[key] === stepped[key] ? old[key] : hex[key];
+    const discovered = back('discovered');
+    const sighted = back('sighted');
+    return discovered === hex.discovered && sighted === hex.sighted
+      ? hex
+      : { ...hex, discovered, sighted };
+  });
 }

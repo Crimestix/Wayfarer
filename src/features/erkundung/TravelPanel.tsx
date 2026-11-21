@@ -12,8 +12,7 @@ import { marchRule, marchedMinutes } from '../../domain/march';
 import { senseLine } from '../../domain/senses';
 import { sightingLine } from '../../domain/afar';
 import { sameHex } from '../../domain/hex';
-import { partyMeans } from '../../domain/mounts';
-import { PACES, type Area, type Hex, type Pace } from '../../domain/schema';
+import { PACES, type Area, type CampaignData, type Hex, type Pace } from '../../domain/schema';
 import { PACE_LABEL, TERRAIN_LABEL } from '../../domain/terrain';
 import { formatClock, formatDuration } from '../../domain/time/calendar';
 import { describeWeather, temperatureLabel } from '../../domain/weather';
@@ -22,21 +21,54 @@ import { openMoveParty } from '../../shell/commands';
 import { Button, Panel, Select, toast } from '../../ui';
 import { TravelBy } from '../fortbewegung/TravelBy';
 import { WeatherIcon } from '../wetter/WeatherChip';
-import { placeParty, setLost, setTravelPace, type TravelResult } from './actions';
+import { placeParty, setLost, setTravelPace, timeGoesBack, type TravelResult } from './actions';
 import { HEADING_LABEL, hexNavigation } from '../../domain/journey';
 import { hazardLine } from '../../domain/travelRules';
 import {
   TRAVEL_HOURS,
   effectivePace,
   forcedMarch,
-  hexMinutes,
   hexOfPlace,
+  pathMinutes,
+  stepMinutesTo,
   type Route,
 } from './travel';
 
-function LastStep({ last, onUndo }: { last: TravelResult; onUndo: () => void }) {
+/** Wie ein Feld in einem Satz heißt: der Ort, die Besonderheit, sonst die Art des Geländes. */
+function spotName(data: CampaignData, hex: Hex | undefined): string {
+  if (!hex) return 'das Feld davor';
+  if (hex.placeId) return entityName(data, hex.placeId);
+  return hex.feature || (hex.terrain ? kindLabelOf(hex) : 'offenes Gelände');
+}
+
+function LastStep({ area, last, onUndo }: { area: Area; last: TravelResult; onUndo: () => void }) {
+  const db = useDb();
   const data = useData();
   const { step, time } = last;
+  // Seither ist Zeit vergangen (Weltleiste, Rast …): Zurücknehmen stellt dann nur die Gruppe zurück.
+  const keepsTime = !timeGoesBack(data, time);
+  const undo = () => {
+    const current = db.getSnapshot();
+    const timeBack = timeGoesBack(current, time);
+    const map = current.areas[area.id];
+    const there = step.area.party!;
+    const partyBack = !!map?.party && sameHex(map.party, there);
+    const before = there.trail[there.trail.length - 1];
+    const name = spotName(current, before && map?.hexes.find((hex) => sameHex(hex, before)));
+    onUndo();
+    toast({
+      slot: 'hexkarte',
+      title: 'Schritt zurückgenommen',
+      body: [
+        partyBack
+          ? `Die Gruppe steht wieder auf dem Feld davor: ${name}.`
+          : 'Die Gruppe steht inzwischen woanders und bleibt dort.',
+        timeBack
+          ? `Die Weltzeit ist um ${formatDuration(step.minutes)} zurückgestellt.`
+          : 'Die Weltzeit bleibt, weil seither schon Zeit vergangen ist.',
+      ].join(' '),
+    });
+  };
   const hex = step.target;
   const terrain = hex.terrain ? kindLabelOf(hex) : 'offenes Gelände';
   const lines: { key: string; alert?: boolean; text: string }[] = [];
@@ -83,10 +115,26 @@ function LastStep({ last, onUndo }: { last: TravelResult; onUndo: () => void }) 
           <strong>{formatDuration(step.minutes)}</strong> durch {terrain}
           {step.slowed && ` – das Gelände lässt nur „${PACE_LABEL[step.pace]}“ zu`}
         </span>
-        <Button size="sm" variant="ghost" icon={<Undo2 />} onClick={onUndo}>
-          Zurück
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={<Undo2 />}
+          onClick={undo}
+          title={
+            keepsTime
+              ? 'Stellt die Gruppe auf das Feld davor; die Weltzeit bleibt, weil seither Zeit vergangen ist'
+              : 'Stellt die Gruppe auf das Feld davor und die Weltzeit um die Reisezeit zurück'
+          }
+        >
+          Schritt zurücknehmen
         </Button>
       </div>
+      {keepsTime && (
+        <div className="wf-erk-last__line">
+          Seither ist Zeit vergangen: Zurücknehmen stellt nur die Gruppe zurück, die Weltzeit
+          bleibt.
+        </div>
+      )}
       {step.revealed > 0 && (
         <div className="wf-erk-last__line">
           {step.revealed === 1 ? 'Ein Feld' : `${step.revealed} Felder`} neu entdeckt.
@@ -140,7 +188,10 @@ export function TravelPanel({
     [data, area.fromId, area.toId, now],
   );
 
-  if (!party)
+  if (!party) {
+    // Unter der Erde stellt man die Gruppe in einen Gang oder eine Höhle – Fels nimmt sie nicht.
+    const caves = area.hexes.some((hex) => hex.exits !== null);
+    const where = caves ? 'einen Gang oder eine Höhle der Karte' : 'ein Feld der Karte';
     return (
       <Panel title="Reise">
         <div className="wf-col" style={{ gap: 'var(--s-3)' }}>
@@ -158,30 +209,34 @@ export function TravelPanel({
             </Button>
           )}
           <p className="wf-erk-detail__where">
-            Oder ein Feld anklicken und dort „Gruppe hier aufstellen“ wählen.
+            {start
+              ? `Oder klick auf ${where} und wähle darunter „Gruppe hier aufstellen“.`
+              : `Klick dazu auf ${where} und wähle darunter „Gruppe hier aufstellen“.`}
           </p>
         </div>
       </Panel>
     );
+  }
 
   const here = area.hexes.find((hex) => sameHex(hex, party));
+  // Unter der Erde gibt es keinen Himmel – auch auf einer Karte ohne Ort, an dem das Wetter hängt.
+  const underground = !!here && (here.exits !== null || here.terrain === 'underdark');
   const today = marchedMinutes(data, now);
   const march = forcedMarch(today);
   const left = TRAVEL_HOURS * 60 - today;
   const next = route?.steps[0];
-  const nextHex = next ? area.hexes.find((hex) => sameHex(hex, next)) : undefined;
-  // Die Dauer des nächsten Schritts ergibt sich aus dem Gelände des Feldes.
-  const nextMinutes = nextHex
-    ? hexMinutes(area.hexKm, nextHex.terrain, party.pace, partyMeans(data))
-    : null;
+  // Die Dauer des nächsten Schritts genau so, wie er sie verbraucht (Straße, Gegend, Durchgang).
+  const nextMinutes = next ? stepMinutesTo(data, area, next) : null;
+  // Die Reisezeit über den gezeigten Weg, Schritt für Schritt so gerechnet wie beim Ziehen.
+  const routeMinutes = route ? (pathMinutes(data, area, route.steps) ?? route.minutes) : 0;
   // Reicht die Zeit bis zur Grenze noch, steht die Ankunftszeit da; sonst, wie viele Reisetage es werden.
   const arrival = !route
     ? ''
-    : route.minutes <= Math.max(0, left)
-      ? ` · Ankunft gegen ${formatClock(now + route.minutes)}`
-      : route.minutes <= TRAVEL_HOURS * 60
+    : routeMinutes <= Math.max(0, left)
+      ? ` · Ankunft gegen ${formatClock(now + routeMinutes)}`
+      : routeMinutes <= TRAVEL_HOURS * 60
         ? ' · ohne Lange Rast nur noch als Gewaltmarsch'
-        : ` · ${Math.ceil(route.minutes / (TRAVEL_HOURS * 60))} Reisetage zu acht Stunden`;
+        : ` · ${Math.ceil(routeMinutes / (TRAVEL_HOURS * 60))} Reisetage zu acht Stunden`;
   const limited = here?.terrain && effectivePace(here.terrain, party.pace) !== party.pace;
 
   return (
@@ -241,16 +296,20 @@ export function TravelPanel({
           </span>
 
           <span className="wf-erk-travel__label">Wetter</span>
-          <span
-            className="wf-erk-travel__weather"
-            data-alert={weather.effects.length ? true : undefined}
-            title={weather.effects.map((effect) => `${effect.title}: ${effect.rule}`).join('\n')}
-          >
-            <WeatherIcon weather={weather.now} />
-            {weather.today.sheltered
-              ? `Unter der Erde · ${temperatureLabel(weather.now.temperature)}`
-              : `${temperatureLabel(weather.now.temperature)} · ${describeWeather(weather.now)}`}
-          </span>
+          {underground && !weather.today.sheltered ? (
+            <span>Unter der Erde – kein Wetter</span>
+          ) : (
+            <span
+              className="wf-erk-travel__weather"
+              data-alert={weather.effects.length ? true : undefined}
+              title={weather.effects.map((effect) => `${effect.title}: ${effect.rule}`).join('\n')}
+            >
+              <WeatherIcon weather={weather.now} />
+              {weather.today.sheltered
+                ? `Unter der Erde · ${temperatureLabel(weather.now.temperature)}`
+                : `${temperatureLabel(weather.now.temperature)} · ${describeWeather(weather.now)}`}
+            </span>
+          )}
 
           {goalName && (
             <>
@@ -260,7 +319,7 @@ export function TravelPanel({
                   ? `Zu ${goalName} führt von hier kein Weg über Land.`
                   : route.steps.length === 0
                     ? `Die Gruppe ist am Ziel: ${goalName}.`
-                    : `${route.steps.length === 1 ? 'Noch ein Feld' : `Noch ${route.steps.length} Felder`} bis ${goalName} · ${formatDuration(route.minutes)} Reisezeit${arrival}`}
+                    : `${route.steps.length === 1 ? 'Noch ein Feld' : `Noch ${route.steps.length} Felder`} bis ${goalName} · ${formatDuration(routeMinutes)} Reisezeit${arrival}`}
               </span>
             </>
           )}
@@ -296,7 +355,7 @@ export function TravelPanel({
           </Button>
         )}
 
-        {last && <LastStep last={last} onUndo={onUndo} />}
+        {last && <LastStep area={area} last={last} onUndo={onUndo} />}
       </div>
     </Panel>
   );

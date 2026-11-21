@@ -1,5 +1,5 @@
 /** Befehle des Bereichs „Erkundung“. */
-import { SOLID_ROCK } from '../../domain/hexKinds';
+import { SOLID_ROCK, kindKeyOf } from '../../domain/hexKinds';
 import { advanceTime, logEntry, undoTimeAdvance, type TimeAdvanceResult } from '../../data/actions';
 import { markSighted } from '../../domain/afar';
 import type { CampaignDb } from '../../data/db';
@@ -27,6 +27,7 @@ import { patchMany, withChange, type ManyChange } from './prep';
 import {
   planSearch,
   planStep,
+  revertStepHexes,
   seenFrom,
   type SearchPlan,
   type StepProblem,
@@ -232,12 +233,31 @@ export function setTravelPace(db: CampaignDb, areaId: string, pace: Pace): void 
   if (area?.party) db.patch('areas', areaId, { party: { ...area.party, pace } });
 }
 
+/** Was „Schritt zurücknehmen“ getan hat. */
+export interface StepUndone {
+  /** Die Weltzeit ging mit zurück; false, wenn seither etwas anderes die Zeit bewegt hat. */
+  timeBack: boolean;
+  /** Die Gruppe steht wieder auf dem Feld davor; false, wenn sie seither woanders steht. */
+  partyBack: boolean;
+}
+
 export interface TravelResult {
   step: TravelStep;
   /** Was in der Reisezeit eingetreten und abgelaufen ist. */
   time: TimeAdvanceResult;
-  /** Nimmt den Schritt zurück: Stellung, Entdecktes und die vergangene Zeit. */
-  undo: () => void;
+  /**
+   * Nimmt nur den Schritt zurück: Stellung, Spur, Reisezeit, durch ihn Entdecktes und die
+   * vergangene Zeit. Was seither an den Feldern geändert wurde, bleibt.
+   */
+  undo: () => StepUndone;
+}
+
+/**
+ * Ob das Zurücknehmen einer Handlung, die Zeit vergehen ließ, die Weltzeit mit zurückstellt: nur,
+ * wenn seither nichts anderes die Zeit bewegt hat.
+ */
+export function timeGoesBack(data: CampaignData, time: TimeAdvanceResult): boolean {
+  return data.state.now === time.to && data.state.previousNow === time.from;
 }
 
 /**
@@ -262,12 +282,28 @@ export function travelTo(db: CampaignDb, areaId: string, to: HexCoord): TravelRe
     time,
     undo: () =>
       db.batch(() => {
-        // Nur zurücknehmen, wenn seither nichts anderes die Zeit bewegt hat.
         const current = db.getSnapshot();
-        if (current.state.now === time.to && current.state.previousNow === time.from)
-          undoTimeAdvance(db);
-        if (current.areas[areaId])
-          db.patch('areas', areaId, { hexes: area.hexes, party: area.party });
+        const timeBack = timeGoesBack(current, time);
+        if (timeBack) undoTimeAdvance(db);
+        const map = current.areas[areaId];
+        if (!map) return { timeBack, partyBack: false };
+        // Nur den Schritt: Wo die Gruppe stand, kommt zurück, solange sie noch dort steht, wohin er
+        // sie brachte – Tempo und „verirrt“ bleiben, wie sie seither gesetzt sind.
+        const kept = map.party;
+        const partyBack = !!kept && !!area.party && sameHex(kept, step.area.party!);
+        db.patch('areas', areaId, {
+          hexes: revertStepHexes(map.hexes, area.hexes, step.area.hexes),
+          ...(partyBack && kept
+            ? {
+                party: {
+                  ...area.party!,
+                  pace: kept.pace,
+                  ...(kept.lost !== undefined ? { lost: kept.lost } : {}),
+                },
+              }
+            : {}),
+        });
+        return { timeBack, partyBack };
       }),
   };
 }
@@ -308,9 +344,15 @@ export function searchHex(db: CampaignDb, areaId: string): SearchResult | null {
         db.batch(() => {
           const current = db.getSnapshot();
           if (line && current.chronicle[line.id]) db.remove('chronicle', line.id);
-          if (current.state.now === time.to && current.state.previousNow === time.from)
-            undoTimeAdvance(db);
-          if (current.areas[areaId]) db.patch('areas', areaId, { hexes: area.hexes });
+          if (timeGoesBack(current, time)) undoTimeAdvance(db);
+          // Nur „durchsucht“ dieses Feldes – was seither an der Karte geändert wurde, bleibt.
+          const map = current.areas[areaId];
+          if (map)
+            db.patch('areas', areaId, {
+              hexes: map.hexes.map((hex) =>
+                sameHex(hex, search.hex) ? { ...hex, searched: search.hex.searched } : hex,
+              ),
+            });
         }),
     };
   });
@@ -573,9 +615,17 @@ export function placeWorldPlaces(
 
 // ── Gänge unter der Erde ───────────────────────────────────────────────────
 
-/** Markiert die Felder, deren Ausgänge sich geändert haben, als von Hand gemacht. */
+/**
+ * Markiert die Felder, deren Ausgänge sich geändert haben, als von Hand gemacht. Ein Feld, das als
+ * Massivfels gemalt war und jetzt einen Ausgang hat, wird Ganggeflecht – wie beim Graben mit dem
+ * Pinsel (`digCave`): Karte und Reise sagen dasselbe, kein Gang liegt unsichtbar im Fels.
+ */
 function markManual(before: readonly Hex[], after: Hex[]): Hex[] {
-  return after.map((hex, i) => (hex === before[i] ? hex : { ...hex, manual: true, dug: true }));
+  return after.map((hex, i) => {
+    if (hex === before[i]) return hex;
+    const opened = !!hex.exits?.length && kindKeyOf(hex) === SOLID_ROCK;
+    return { ...hex, ...(opened ? { kind: null } : {}), manual: true, dug: true };
+  });
 }
 
 /**

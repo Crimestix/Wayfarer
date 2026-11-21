@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { HexSchema, type Hex } from '../../domain/schema';
+import { AreaSchema, HexSchema, type Hex } from '../../domain/schema';
 import {
   CLEAR_CONTENT,
   EMPTY_HISTORY,
+  hexesUnchanged,
+  latestArea,
   patchMany,
   prepOverview,
   recordStep,
   redoHistory,
+  slotsDuringStroke,
   toggleSelection,
   undoHistory,
 } from './prep';
@@ -55,6 +58,49 @@ describe('Hexkarten vorbereiten', () => {
     expect(forward.restore).toBe(two);
     // Ein neuer Schritt nimmt das Wiederholen weg.
     expect(recordStep(forward.history, two).future).toEqual([]);
+  });
+
+  it('zählt Orte und Notizen auch auf Fels – nur „Ganz leer“ lässt Fels aus', () => {
+    const rows = prepOverview({
+      hexes: [
+        cell(0, 0, { terrain: 'underdark', exits: [], placeId: 'burg' }),
+        cell(1, 0, { terrain: 'underdark', exits: [], note: 'Hier rauscht Wasser' }),
+        cell(2, 0, { terrain: 'underdark', exits: [] }),
+      ],
+    });
+    expect(rows.map((row) => [row.key, row.coords.length])).toEqual([
+      ['place', 1],
+      ['note', 1],
+    ]);
+  });
+
+  it('merkt nur Schritte, die etwas geändert haben', () => {
+    const hexes = [cell(0, 0), cell(1, 0, { terrain: 'forest' })];
+    // Dasselbe noch einmal gemalt – nur als „von Hand“ vermerkt: keine Änderung.
+    const same = hexes.map((hex) => ({ ...hex, manual: true, dug: true }));
+    expect(hexesUnchanged(hexes, same)).toBe(true);
+    expect(hexesUnchanged(hexes, [...hexes].reverse())).toBe(true);
+    expect(hexesUnchanged(hexes, [hexes[0]!, { ...hexes[1]!, terrain: 'hills' }])).toBe(false);
+    expect(hexesUnchanged(hexes, [{ ...hexes[0]!, exits: [] }, hexes[1]!])).toBe(false);
+    expect(hexesUnchanged(hexes, [...hexes, cell(2, 0)])).toBe(false);
+  });
+
+  it('lässt den Rand während eines Strichs stehen – ohne Plätze, die schon Felder sind', () => {
+    const frozen = [
+      { q: 0, r: -1 },
+      { q: 1, r: -1 },
+    ];
+    expect(slotsDuringStroke(frozen, [cell(0, 0), cell(0, -1)])).toEqual([{ q: 1, r: -1 }]);
+    expect(slotsDuringStroke(frozen, [cell(0, 0)])).toEqual(frozen);
+  });
+
+  it('beginnt mit der zuletzt bearbeiteten Karte', () => {
+    const area = (id: string, updated: string) =>
+      AreaSchema.parse({ id, created: '', updated, name: id, hexKm: 1, orientation: 'pointy' });
+    const a = area('a', '2026-11-20T10:00:00.000Z');
+    const b = area('b', '2026-11-21T09:00:00.000Z');
+    expect(latestArea([a, b])?.id).toBe('b');
+    expect(latestArea([])).toBeUndefined();
   });
 
   it('zählt, was schon vorbereitet ist – leere Sorten fehlen', () => {

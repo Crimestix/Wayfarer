@@ -220,6 +220,23 @@ interface Cell {
   points: string;
 }
 
+/**
+ * Ein Druck auf die Karte beim Bearbeiten verhindert, dass der Fokus wandert (sonst begänne die
+ * Maus, Text zu markieren). Ein Feld oder eine Auswahl daneben gibt ihn trotzdem ab – wie bei
+ * jedem Klick: Was dort getippt war, wird geschrieben, und danach gelten die Tastenkürzel der
+ * Werkzeuge wieder, statt in die Suche einer Auswahl zu tippen.
+ */
+function leaveField(): void {
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && active !== document.body) active.blur();
+}
+
+/** Ein langer Text für den Titel eines Feldes: eine Zeile, höchstens etwa 120 Zeichen. */
+function shortened(text: string): string {
+  const line = text.replace(/\s+/g, ' ').trim();
+  return line.length > 120 ? `${line.slice(0, 119).trimEnd()} …` : line;
+}
+
 /** Wohin von einem Feld unter der Erde Gänge führen, als Wörter für den Titel. */
 function exitWords(hex: Hex): string {
   const exits = hex.exits ?? [];
@@ -363,6 +380,7 @@ const Cells = memo(function Cells({
               ? (event) => {
                   if (event.button !== 0) return;
                   event.preventDefault();
+                  leaveField();
                   painting.onStart(
                     { q: hex.q, r: hex.r, level: hex.level },
                     event.ctrlKey || event.altKey || event.metaKey,
@@ -458,6 +476,10 @@ const Cells = memo(function Cells({
               hex.afar &&
                 `von fern: ${hex.afar}${hex.sighted && !hex.discovered ? ' (gesehen)' : ''}`,
               hex.hidden && `verborgen: ${hex.hidden}`,
+              // Der Punkt oben rechts: was hier wartet und die eigene Notiz – lesbar beim
+              // Darüberfahren, ohne jedes Feld einzeln zu öffnen.
+              hex.prepared.trim() && `wartet: ${shortened(hex.prepared)}`,
+              hex.note.trim() && `Notiz: ${shortened(hex.note)}`,
               hex.searched && 'durchsucht',
               hex.discovered ? '' : 'noch nicht entdeckt',
             ]
@@ -699,6 +721,7 @@ export function HexMap({
           onPointerDown={(event) => {
             if (event.button !== 0) return;
             event.preventDefault();
+            leaveField();
             onSlot?.(slot.coord, 'down');
           }}
         >
