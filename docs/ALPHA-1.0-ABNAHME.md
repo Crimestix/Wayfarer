@@ -161,6 +161,56 @@ beim Start als Kampagne öffnen. Nachprüfung: Rust-Tests auf Linux (Kopie mit B
 Abgleich/Testmodus; Name doppelt → „(2)“; Ziel im Kampagnenordner abgelehnt). **Offen:** Knopf
 und Wiederherstellung in der installierten Windows-App (K48, K57).
 
+## Hexkarte: anlegen, speichern, reisen (21. 11. 2026)
+
+Ziel des Spielleiters für den Abend: „Ich kann in Wayfarer meine Hexkarte erstellen, speichern und
+anschließend für eine Reise benutzen.“ Zweimal ganz über die Oberfläche durchgespielt – **in der
+echten Windows-App** (Release-Prüffassung mit eigener Kennung `app.wayfarer.pruefung`, eigener
+Testordner, „Elaris neu beginnen“ ohne Weltartikel), einmal vor und einmal nach den Behebungen.
+Dazu eine Codeprüfung des Ablaufs (32 Befunde) und zwei Gegenprüfungen der Behebungen.
+
+**Gefunden und behoben** (je mit Test):
+
+- **Blocker:** Das Werkzeug „Ort“ konnte keinen Ort anlegen. Jetzt „Ort suchen oder neu anlegen“
+  mit Anlegen an Ort und Stelle; ein Klick ohne gewählten Ort sagt, was zu tun ist.
+- **Datenverlust:** Eine Notiz am Feld ging verloren, wenn das Fenster gleich nach dem Tippen
+  geschlossen wurde. Die Textfelder am Feld geben jetzt vor dem Schließen ab; Speichern wartet auf
+  laufende Schreibvorgänge.
+- „Neue Hexkarte“ begann bei „Zwischen zwei Orten“, auch ohne zwei Orte – jetzt bei der freien
+  Karte, Schreibmarke im Namen, Hinweis zum Grund „Unterreich“ (beginnt als Fels).
+- Beim Vorbereiten fehlte der Weg zu anderen Karten und zu „Neu“ – Kartenwahl und „Neu“ im Kopf,
+  jede Karte mit eigener Adresse.
+- Unter der Erde: Gang-Werkzeug ließ „Massivfels“ als Art stehen; Rand wächst nicht mehr mitten
+  im Strich; Erklärung, wenn eine Geländewahl unter der Erde nichts ändert.
+- Rückgängig: kein leerer Schritt; „Rückgängig“ in Meldungen über denselben Verlauf; Verlauf
+  leer beim Wechsel nach „Spielen“; „Rückgängig“ einer Anlage an Ort und Stelle holt zurück, was
+  vorher auf den Feldern stand (Ort, Gegend, Flussname, Landschaft), und Strg+Z bringt keinen
+  gelöschten Eintrag zurück.
+- Reise: „Schritt zurücknehmen“ mit Rückmeldung; die Dauer auf „Hierher ziehen“ ist genau die
+  verbrauchte Zeit; unter der Erde kein Wetter; Hinweise ohne Rätsel („Gruppe hier aufstellen“,
+  „Gereist wird Feld für Feld“).
+- Kleineres: Hinweiszeile je Werkzeug, Tastenkürzel nicht beim Tippen, Inspektor folgt
+  Rückgängig, Legende nur mit Weg, die Zeile zum letzten Schritt bricht sauber um.
+
+**Nativ bestanden** (Windows, Prüffassung, eigene Testkampagne):
+
+1. Freie Karte „Grenzland“ 14 × 9, 6 Meilen je Feld, Grasland – ohne einen Weltartikel; freie
+   Karte „Tiefenpfad“ 10 × 8 mit Grund Unterreich (beginnt als Fels).
+2. Wald, Gebirge, Hügel gemalt, übermalt, Strg+Z/Strg+Y; unten Gang gezogen (Werkzeug Gang),
+   Große Kaverne gemalt, Gangende mit Fels zugeschüttet und zurückgenommen – Ausgänge auf der
+   Platte geprüft.
+3. Ort „Furt am Grauwasser“ im Werkzeug angelegt, gesetzt und umgesetzt (steht auf genau einem
+   Feld); Besonderheit, „Was hier wartet“ und Notiz am Feld; die Notiz 27 ms vor dem Schließen
+   getippt – vollständig auf der Platte.
+4. App geschlossen und neu gestartet: beide Karten, Ort, alle Feldtexte da.
+5. Gruppe aufgestellt; unten 3 Felder Gang à 2 Std. (16:00 → 22:00), oben Gebirge 2 Std. 40 Min.
+   („nur Langsam“) und Grasland 2 Std. (20:00 → 22:40 → 00:40); Knopf = verbrauchte Zeit;
+   Gewaltmarsch nach acht Stunden angesagt; „Schritt zurücknehmen“ stellt Uhr, Feld, Spur und
+   Entdecktes zurück.
+
+**Offen:** macOS; eine Kopie der echten Kampagne (der Ablauf lief nur in der Testkampagne);
+mehrstufiges Zurücknehmen der Reise (eine Stufe, wie angekündigt).
+
 ## Abnahmematrix K01–K60
 
 Status je Fall: offen / bestanden (Umgebung) / fehlgeschlagen / blockiert. „Bestanden (Vorschau)“
@@ -175,7 +225,7 @@ heißt: in der Browservorschau geprüft, nicht in der installierten App.
 | K05 Material eingrenzen                    | teilweise                             | Mappe (F05) geprüft; ganze Reiseprobe mit echter Welt offen                                                                                                                                                         |
 | K06 Nachschlagen                           | teilweise                             | kompaktes Seitenblatt (F07) geprüft; Fokus-Rückkehr in den Editor nicht gemessen                                                                                                                                    |
 | K07 Fenster und Lesbarkeit                 | bestanden (Vorschau)                  | Weltleiste 4 Größen; 22 Seiten ohne Querüberlauf bei 1280×800 und 1152×720 (125 %); nur mit kleiner Welt                                                                                                            |
-| K08 Speichern und Unterbrechen             | **behoben**, bestanden (Vorschau)     | Fehler gefunden: Text im Editor bzw. in Blattfeldern ging beim sofortigen Neuladen/Schließen verloren. Jetzt geben Editoren und Felder vorher ab (Gegenprobe ohne Änderung: verloren). Native Schließen-Probe offen |
+| K08 Speichern und Unterbrechen             | **behoben**, bestanden (Vorschau)     | Fehler gefunden: Text im Editor bzw. in Blattfeldern ging beim sofortigen Neuladen/Schließen verloren. Jetzt geben Editoren und Felder vorher ab (Gegenprobe ohne Änderung: verloren). Nativ (21. 11.): Notiz am Hexfeld 27 ms vor dem Schließen getippt – erhalten |
 | K09 Editor und Formate                     | bestanden (Vorschau)                  | Liste, Tabelle, Geheim-Kasten; Lesen→Schreiben→Quelltext ohne Änderung; nicht erreichbares Bild wird gemeldet                                                                                                       |
 | K10 Einfügen                               | offen                                 |                                                                                                                                                                                                                     |
 | K11 Umbenennen und Verweise                | offen (Tests)                         | bestehende Tests grün; kein Browserlauf                                                                                                                                                                             |
@@ -189,7 +239,7 @@ heißt: in der Browservorschau geprüft, nicht in der installierten App.
 | K19, K20                                   | offen (Tests)                         | Kalender-Tests grün                                                                                                                                                                                                 |
 | K21 Zeitsprung zurücknehmen                | bestanden (Vorschau)                  | „Zurück“ nimmt den letzten Sprung samt Termin-Eintrag; eine Stufe (so angekündigt); erneut ausgeführt genau ein Eintrag                                                                                             |
 | K22–K24                                    | offen                                 |                                                                                                                                                                                                                     |
-| K25 Hexmaßstab                             | teilweise                             | Auswahl behoben (F09); Reisezeit im Browser offen                                                                                                                                                                   |
+| K25 Hexmaßstab                             | bestanden (Windows, Prüffassung)      | Auswahl behoben (F09); Reisezeit nativ: 6 Meilen Gang 2 Std., Gebirge 2 Std. 40 Min., Grasland 2 Std.; Knopf = verbrauchte Zeit (21. 11.)                                                                       |
 | K26, K27                                   | offen                                 |                                                                                                                                                                                                                     |
 | K28 Ansichtswechsel ohne Wirkung           | bestanden (Vorschau)                  | Spielstand byte-gleich (F06)                                                                                                                                                                                        |
 | K29–K32                                    | offen                                 |                                                                                                                                                                                                                     |
@@ -235,6 +285,9 @@ heißt: in der Browservorschau geprüft, nicht in der installierten App.
 - **Gebaut:** Lauf 44791127572 (Stand `093a607`), 20. 11. 2026 – `Wayfarer-0.2.0-alpha.2-Windows`
   (8,7 MB, `-setup.exe`) und `Wayfarer-0.2.0-alpha.2-macOS` (22,2 MB, `.dmg`), abrufbar bis 4. 12. 2026 unter Actions → „Alpha bauen“ → Lauf 2 → Artifacts. Nicht installiert, nicht
   gestartet.
+- **Lokal gebaut:** `Wayfarer_0.2.0-alpha.4_x64-setup.exe` (8,3 MB, Stand `5f0b9d8`, 21. 11. 2026)
+  – derselbe Stand lief als Prüffassung durch den ganzen Hexkarten-Ablauf (siehe oben). Der
+  Workflow baut beim Hochladen von `5f0b9d8` dieselbe Nummer (Lauf 4), dazu das Mac-Paket.
 - Ein gebautes Paket ist **keine** ausgeführte Desktopprüfung (K57 bleibt offen, bis die Alpha
   am Windows-PC mit einer Kampagnenkopie geöffnet wurde).
 
@@ -297,8 +350,15 @@ heißt: in der Browservorschau geprüft, nicht in der installierten App.
           nach dem Neuladen da; Vorher/Nachher-Bilder leer und mit erfundener Probewelt.
           2860 Tests grün. Nativ nicht geprüft.
 
+- 21. 11. 2026: Hexkarte anlegen, speichern, reisen – ganz über die Oberfläche in der echten
+          Windows-App (Release-Prüffassung, eigene Testkampagne) durchgespielt; Blocker (Ort
+          anlegen) und Datenverlust (Notiz beim sofortigen Schließen) behoben, dazu 30 weitere
+          Befunde der Codeprüfung und die Befunde zweier Gegenprüfungen. 2905 Tests grün. Paket
+          0.2.0-alpha.4 für Windows lokal gebaut (Stand `5f0b9d8`).
+
 ## Nächster Schritt
 
-Am Windows-PC: Kampagnenordner samt `media/` kopieren, Paket 0.2.0-alpha.2 installieren, die
-**Kopie** öffnen und K57, K48, K49, K08 (Schließen kurz nach dem Tippen) nativ prüfen; danach die
-offenen Fälle der Matrix mit der echten Welt.
+Am Windows-PC: Kampagnenordner samt `media/` kopieren, Paket 0.2.0-alpha.4 installieren, die
+**Kopie** öffnen und die eigene Hexkarte bauen und bereisen (der Ablauf ist in einer Testkampagne
+nativ bestanden, mit der echten Welt noch nicht); dann K57, K48, K49 nativ prüfen und die offenen
+Fälle der Matrix mit der echten Welt.
