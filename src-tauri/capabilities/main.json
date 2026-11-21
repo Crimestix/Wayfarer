@@ -22,6 +22,7 @@
     "allow-ai-ask",
     "allow-media-list",
     "allow-media-fetch",
+    "allow-campaign-copy",
     "allow-app-close",
     "allow-sync-state",
     "allow-sync-set-key",

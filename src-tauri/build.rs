@@ -18,6 +18,7 @@ const COMMANDS: &[&str] = &[
     "ai_ask",
     "media_list",
     "media_fetch",
+    "campaign_copy",
     "app_close",
     "sync_state",
     "sync_set_key",

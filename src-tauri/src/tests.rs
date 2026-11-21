@@ -240,6 +240,39 @@ fn media_commands_follow_the_contract() {
     }
 }
 
+/// K48 (nativ gefunden am 21. 11. 2026): `campaign_copy` war gebaut und getestet, aber für das
+/// Hauptfenster nicht freigegeben – der Knopf „Vollständige Kopie mit Bildern“ scheiterte in der
+/// App mit „not allowed“. Deshalb hier über die echten Berechtigungen, nicht nur die Funktion.
+#[test]
+fn campaign_copy_is_allowed_and_copies_data_with_images() {
+    let app = app();
+    let main = window(&app, "main");
+    let dir = TempDir::new().unwrap();
+    let target = TempDir::new().unwrap();
+    std::fs::write(dir.path().join("campaign.json"), "{}").unwrap();
+    std::fs::create_dir(dir.path().join("media")).unwrap();
+    std::fs::write(dir.path().join("media").join("bild.webp"), b"bild").unwrap();
+    std::fs::create_dir(dir.path().join(".abgleich")).unwrap();
+    std::fs::write(dir.path().join(".abgleich").join("stand.json"), "{}").unwrap();
+
+    let report = invoke(
+        &main,
+        "campaign_copy",
+        json!({
+            "root": dir.path().to_str().unwrap(),
+            "target": target.path().to_str().unwrap(),
+            "name": "Kopie",
+        }),
+    )
+    .expect("campaign_copy ist freigegeben und läuft");
+    assert_eq!(report["files"], json!(2));
+    assert_eq!(report["media"], json!(1));
+    let copy = target.path().join("Kopie");
+    assert!(copy.join("campaign.json").exists());
+    assert!(copy.join("media").join("bild.webp").exists());
+    assert!(!copy.join(".abgleich").exists());
+}
+
 #[test]
 fn only_the_main_window_may_call_commands() {
     let app = app();
