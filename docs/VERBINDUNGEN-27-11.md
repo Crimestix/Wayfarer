@@ -4,7 +4,7 @@
 
 „Bekannt“ heißt: CLAUDE.md oder ein Entwurf nennt es als später geplant (etwa Dungeons Schritt 1, getrennte Wege Schritt 2) – oder als Regel, die hier verletzt wird.
 
-Stand: nur gefunden, nichts geändert. ☐ = offen. Fehler im Einzelnen stehen in .
+Stand: nur gefunden, nichts geändert. ☐ = offen. Fehler im Einzelnen stehen in `PRUEFUNG-27-11.md`.
 
 ## Groß – stört am Tisch und beim Vorbereiten (7)
 
