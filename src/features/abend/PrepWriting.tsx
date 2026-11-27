@@ -40,6 +40,7 @@ import {
   attachToSheet,
   detachFromSheet,
   markNotMeant,
+  setSecretRevealed,
 } from './actions';
 import { OfferHead, OfferRow } from './Fach';
 import { lastLinesView } from './model';
@@ -340,9 +341,7 @@ export function SecretsBody() {
           >
             <Checkbox
               checked={secret.revealed}
-              onChange={(revealed) =>
-                update(secret.id, { revealed, revealedAt: revealed ? data.state.now : null })
-              }
+              onChange={(revealed) => setSecretRevealed(db, secret.id, revealed, which)}
             >
               <span className="wf-sheet-list__sr">Die Gruppe hat es erfahren</span>
             </Checkbox>

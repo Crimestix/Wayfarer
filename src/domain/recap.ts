@@ -12,7 +12,7 @@ import { recordHeadline } from './chronicleKinds';
 import { openClocks } from './clock';
 import { currentSession, upcomingOccurrences } from './derive';
 import { LOOSE_REASONS, looseEnds, type LooseReason } from './looseEnds';
-import { prepView } from './prep';
+import { prepView, resolveContent } from './prep';
 import type { CampaignData, ChronicleEntry, ChronicleKind, Session } from './schema';
 import { storyOfClock } from './story';
 import { MINUTES_PER_DAY, type WorldTime } from './time/calendar';
@@ -92,6 +92,25 @@ export interface Recap {
   open: { total: number; groups: { reason: LooseReason; count: number }[] };
   /** Was als Nächstes ansteht: Termine (ohne Alltag) und Schritte von Uhren. */
   ahead: RecapAhead[];
+  /** Die Szenen, die an diesem Abend gespielt wurden – wie auf seinem Blatt geschrieben. */
+  played: string[];
+}
+
+/**
+ * Die Szenen, die an einem Abend gespielt wurden: abgehakt auf seinem Blatt (Szenen einer
+ * Geschichte mit ihrem Haken dort) – ohne, was schon auf einem früheren Blatt gespielt war.
+ */
+export function playedScenes(data: CampaignData, sessionId: string): string[] {
+  const prep = Object.values(data.preps).find((entry) => entry.sessionId === sessionId);
+  if (!prep) return [];
+  const before = new Set(
+    prep.carriedFrom.flatMap((id) =>
+      (data.preps[id]?.scenes ?? []).filter((scene) => scene.done).map((scene) => scene.id),
+    ),
+  );
+  return resolveContent(data, prep)
+    .scenes.filter((scene) => scene.done && !before.has(scene.id) && scene.text.trim())
+    .map((scene) => scene.text.trim());
 }
 
 /** Der Abend vor dem mit dieser Nummer – null, wenn es keinen gibt. */
@@ -200,6 +219,7 @@ export function recap(
       })).filter((group) => group.count > 0),
     },
     ahead: recapAhead(data),
+    played: playedScenes(data, session.id).slice(0, limit),
   };
 }
 

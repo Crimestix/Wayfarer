@@ -5,7 +5,7 @@
  * (`travelOn`). Die Rechnung steht in `domain/journey.ts`.
  */
 import { useMemo, useState } from 'react';
-import { Check, Flag, MapPin, Search, Sprout, Swords, Tent } from 'lucide-react';
+import { Check, Flag, Hexagon, MapPin, Search, Sprout, Swords, Tent } from 'lucide-react';
 import { useLocation } from 'wouter';
 import { useData, useDb } from '../../data/hooks';
 import { activeParty } from '../../domain/derive';
@@ -25,6 +25,7 @@ import type { Journey } from '../../domain/schema';
 import { isUnderground, lightStatus } from '../../domain/underground';
 import { formatWayTime } from '../../domain/ways';
 import { openQuickLog, openRest } from '../../shell/commands';
+import { focusOn } from '../../shell/focus';
 import { Button, Input, Panel, cx, toast } from '../../ui';
 import { fairDie } from '../bestiarium/model';
 import {
@@ -81,6 +82,10 @@ export function TravelPanel({ journey }: { journey: Journey }) {
 
   const go = (limit: number | null) => {
     const result = travelOn(db, fairDie, limit);
+    // Stand die Figur nach einem Schritt von Hand abseits des Weges, sagt es die Meldung.
+    const back = result?.backOnWay
+      ? ' Die Figur auf der Hexkarte steht wieder auf dem Weg der Reise.'
+      : '';
     if (!result)
       toast({
         slot: 'reise',
@@ -91,7 +96,7 @@ export function TravelPanel({ journey }: { journey: Journey }) {
       toast({
         slot: 'reise',
         title: `Angekommen in ${name(journey.toId)}`,
-        body: 'Die Reise ist zu Ende – links steht wieder der Ort.',
+        body: `Die Reise ist zu Ende – links steht wieder der Ort.${back}`,
         action: { label: 'Rückgängig', run: result.undo },
       });
     else
@@ -102,7 +107,7 @@ export function TravelPanel({ journey }: { journey: Journey }) {
           result.halt.quietChecks
             ? ` · ${result.halt.quietChecks === 1 ? 'eine Prüfung' : `${result.halt.quietChecks} Prüfungen`} ohne Folgen`
             : ''
-        }.`,
+        }.${back}`,
         action: { label: 'Rückgängig', run: result.undo },
       });
   };
@@ -299,6 +304,25 @@ export function TravelPanel({ journey }: { journey: Journey }) {
             title="Die Gruppe sucht das Feld ab: dauert so lange wie das Durchqueren, die Reise kommt nicht voran, eine Begegnungsprüfung"
           >
             Durchsuchen ({formatWayTime(searchTime)})
+          </Button>
+        )}
+        {spot && area && (
+          <Button
+            size="sm"
+            icon={<Hexagon />}
+            onClick={() => {
+              focusOn({
+                type: 'hex',
+                areaId: spot.areaId,
+                q: spot.hex.q,
+                r: spot.hex.r,
+                level: spot.hex.level ?? 0,
+              });
+              navigate(`/erkundung/${spot.areaId}`);
+            }}
+            title={`Die Hexkarte „${area.name}“ öffnen – das Feld, auf dem die Gruppe steht, ist gewählt`}
+          >
+            Auf der Hexkarte
           </Button>
         )}
       </div>

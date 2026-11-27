@@ -10,6 +10,8 @@ import {
   createEntity,
   createEvent,
   createBastion,
+  createChronicleEntry,
+  createSession,
   createHandout,
   createGuess,
   createLoot,
@@ -26,7 +28,7 @@ import { patchPrep } from '../features/abend/actions';
 
 import { saveRun } from '../features/geschehen/actions';
 import { createArticle } from '../features/wiki/actions';
-import { searchWorld } from './search';
+import { inSecretBox, searchWorld, snippetAround } from './search';
 
 /** Eine erfundene Gegend rund um Hohenfurt, in der vieles „Aal“ im Namen trägt. */
 async function setup() {
@@ -333,5 +335,170 @@ describe('Die Suche', () => {
       href: '/chronik',
       focus: { type: 'sheet', sessionId: running },
     });
+  });
+});
+
+describe('Die Suche im Text', () => {
+  async function textWorld() {
+    const world = await setup();
+    const { db, now } = world;
+    const keeper = db.put(
+      'entities',
+      createEntity({
+        kind: 'person',
+        name: 'Merla Korbin',
+        notes: 'Handelt mit Tuch. Verwahrt hinter dem Tresen einen Silberschlüssel für die Gilde.',
+      }),
+    );
+    const spy = db.put(
+      'entities',
+      createEntity({
+        kind: 'person',
+        name: 'Oswin',
+        secret: 'Er hat den Silberschlüssel gestohlen.',
+      }),
+    );
+    const owned = createArticle(db, {
+      title: 'Die Zollstube',
+      text: 'Ein enges Haus am Kai.\n\n> [!geheim]\n> Unter der Diele liegt der Silberschlüssel.',
+    })!;
+    const place = db.put(
+      'entities',
+      createEntity({ kind: 'place', name: 'Zollstube', lk: { resourceId: owned.id, title: '' } }),
+    );
+    const loose = createArticle(db, {
+      title: 'Alte Sagen',
+      text: 'Man erzählt von einem **Silberschlüssel**, der jede Tür öffnet.',
+    })!;
+    const entry = db.put(
+      'chronicle',
+      createChronicleEntry({
+        at: now,
+        text: 'Die Gruppe findet im Brunnen einen Silberschlüssel und gibt ihn nicht ab.',
+      }),
+    );
+    const secretEntry = db.put(
+      'chronicle',
+      createChronicleEntry({
+        at: now - 60,
+        text: 'Silberschlüssel heimlich vertauscht',
+        secret: true,
+      }),
+    );
+    const session = db.put(
+      'sessions',
+      createSession({
+        number: 41,
+        title: 'Der Brunnen',
+        startAt: now - 600,
+        notes: 'Vorbereitung: Der silberschlussel liegt im Brunnen.',
+      }),
+    );
+    return { ...world, keeper, spy, owned, place, loose, entry, secretEntry, session };
+  }
+
+  it('findet Chronik, Sessions, Notizen, Geheimnisse und Artikeltext – nach den Namen', async () => {
+    const world = await textWorld();
+    const hits = searchWorld(world.data(), 'Silberschlüssel');
+    const byKey = new Map(hits.map((hit) => [hit.key, hit]));
+    expect(byKey.get(`chronicle:${world.entry.id}`)).toMatchObject({
+      sort: 'chronicle',
+      href: '/chronik',
+      focus: { type: 'entry', id: world.entry.id },
+      inText: true,
+    });
+    expect(byKey.get(`chronicle:${world.entry.id}`)!.label).toContain('Silberschlüssel');
+    expect(byKey.get(`chronicle:${world.secretEntry.id}`)).toMatchObject({ secret: true });
+    expect(byKey.get(`chronicle:${world.secretEntry.id}`)!.sub).toContain('geheim');
+    // Neuestes zuerst.
+    expect(hits.findIndex((h) => h.key === `chronicle:${world.entry.id}`)).toBeLessThan(
+      hits.findIndex((h) => h.key === `chronicle:${world.secretEntry.id}`),
+    );
+    expect(byKey.get(`notes:${world.keeper.id}`)).toMatchObject({
+      sort: 'entity',
+      entity: world.keeper,
+      label: 'Merla Korbin',
+    });
+    expect(byKey.get(`notes:${world.keeper.id}`)!.sub).toContain('„…');
+    expect(byKey.get(`secret:${world.spy.id}`)).toMatchObject({ secret: true });
+    expect(byKey.get(`secret:${world.spy.id}`)!.sub).toContain('geheim');
+    // Der Artikel eines Eintrags führt zu dessen Seite; die Stelle im Kasten „geheim“ ist geheim.
+    expect(byKey.get(`text:${world.owned.id}`)).toMatchObject({
+      sort: 'entity',
+      entity: world.place,
+      secret: true,
+    });
+    expect(byKey.get(`text:${world.loose.id}`)).toMatchObject({
+      sort: 'article',
+      label: 'Alte Sagen',
+      href: `/wiki/${world.loose.id}`,
+    });
+    expect(byKey.get(`text:${world.loose.id}`)!.sub).not.toContain('**');
+    expect(byKey.get(`text:${world.loose.id}`)!.secret).toBeUndefined();
+    // Ein ganzer Artikel, der vor den Spielern verborgen ist, ist geheim.
+    world.db.patch('articles', world.loose.id, { hidden: true });
+    const hidden = searchWorld(world.data(), 'Silberschlüssel').find(
+      (hit) => hit.key === `text:${world.loose.id}`,
+    )!;
+    expect(hidden.secret).toBe(true);
+    expect(hidden.sub).toContain('geheim');
+    // Ohne Akzente gefunden; die Session öffnet sich in der Chronik.
+    expect(byKey.get(`session:${world.session.id}`)).toMatchObject({
+      label: 'Session 41 – Der Brunnen',
+      href: '/chronik',
+      focus: { type: 'session', id: world.session.id },
+    });
+    expect(byKey.get(`session:${world.session.id}`)!.sub).toContain('Mitschrift');
+  });
+
+  it('stellt Namenstreffer vor die Treffer im Text und zeigt nichts doppelt', async () => {
+    const world = await textWorld();
+    const hits = searchWorld(world.data(), 'merla');
+    expect(hits[0]!.key).toBe(world.keeper.id);
+    const zoll = searchWorld(world.data(), 'zollstube');
+    // Die Zollstube steht über ihren Namen da – ihr Artikel nicht noch einmal über den Text.
+    expect(zoll.filter((h) => h.entity?.id === world.place.id)).toHaveLength(1);
+    const silver = searchWorld(world.data(), 'silberschlüssel');
+    const firstText = silver.findIndex((h) => h.inText);
+    expect(silver.slice(firstText).every((h) => h.inText)).toBe(true);
+  });
+
+  it('sucht im Text erst ab drei Zeichen und höchstens wenige Treffer je Quelle', async () => {
+    const world = await textWorld();
+    expect(searchWorld(world.data(), 'si').some((h) => h.inText)).toBe(false);
+    for (let i = 0; i < 12; i++)
+      world.db.put(
+        'chronicle',
+        createChronicleEntry({ at: world.now - i, text: `Kupferkessel Nummer ${i}` }),
+      );
+    const hits = searchWorld(world.data(), 'kupferkessel');
+    expect(hits.filter((h) => h.sort === 'chronicle')).toHaveLength(6);
+    // Neu eingetragen ist sofort zu finden – die Sammlung ist eine neue.
+    world.db.put(
+      'chronicle',
+      createChronicleEntry({ at: world.now, text: 'Ein Kupferkesselchen' }),
+    );
+    expect(searchWorld(world.data(), 'kupferkesselchen').filter((h) => h.inText)).toHaveLength(1);
+  });
+});
+
+describe('snippetAround', () => {
+  it('schneidet um die Stelle, nicht mitten im Wort, ohne Schreibweise', () => {
+    const text = `${'Wort '.repeat(30)}der [[Silberschlüssel]] liegt ${'hier '.repeat(30)}`;
+    const snippet = snippetAround(text, 'silberschlussel')!;
+    expect(snippet.startsWith('…')).toBe(true);
+    expect(snippet.endsWith('…')).toBe(true);
+    expect(snippet).toContain('der Silberschlüssel liegt');
+    // Ganze Wörter am Rand.
+    expect(snippet).toMatch(/^…Wort /);
+    expect(snippet).toMatch(/ hier…$/);
+    expect(snippetAround('Kurz', 'lang')).toBeNull();
+    expect(snippetAround('> [!geheim]\n> Das Siegel', 'siegel')).toBe('Das Siegel');
+  });
+
+  it('erkennt den Kasten „geheim“', () => {
+    expect(inSecretBox('Offen.\n\n> [!geheim]\n> Das Siegel', 'siegel')).toBe(true);
+    expect(inSecretBox('> [!steckbrief]\n> Siegel: ja', 'siegel')).toBe(false);
+    expect(inSecretBox('> [!geheim]\n> x\n\nDas Siegel', 'siegel')).toBe(false);
   });
 });

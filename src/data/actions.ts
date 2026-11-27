@@ -14,6 +14,8 @@ import {
   type PromiseOutcome,
 } from '../domain/derive';
 import { neighboursOfSort } from '../domain/history';
+import { journeyGroup } from '../domain/journey';
+import { followOnMap, partyArea } from '../domain/partyMap';
 import {
   detach,
   fireFrom,
@@ -429,6 +431,8 @@ export function setTime(db: CampaignDb, to: WorldTime): void {
  * Die Gruppe wechselt den Ort. Der Wechsel steht in der Chronik; daraus entstehen die Besuche.
  * Getrennte Wege: Es zieht die geleitete Teilgruppe (`who` leer oder genau sie); zieht nur ein
  * Teil von ihr, trennt er sich und steht als eigene Teilgruppe am Ziel (`sendOff`).
+ * Liegt das Ziel auf der Hexkarte, auf der die Gruppe steht (`partyArea`), steht ihre Figur danach
+ * auf seinem Feld (`followOnMap`, ohne Zeit).
  */
 export function moveParty(
   db: CampaignDb,
@@ -455,6 +459,10 @@ export function moveParty(
       }),
     );
     db.setState({ placeId: toId });
+    // Eine Stellung: Liegt das Ziel auf der Hexkarte, auf der die Gruppe steht, zieht die Figur mit.
+    const area = partyArea(data);
+    const follow = area ? followOnMap(area, toId) : null;
+    if (area && follow) db.patch('areas', area.id, follow);
     return entry;
   });
 }
@@ -538,6 +546,18 @@ export interface PartyRow {
   text?: string;
   /** Wie lange in Minuten; 0 = keine Dauer (die Teilgruppe bleibt in der Zeit). */
   minutes?: number;
+}
+
+/**
+ * Getrennte Wege: Eine laufende Reise, die alle zusammen angetreten haben, geht mit denen weiter,
+ * die bei der geleiteten Teilgruppe bleiben (`groupId`). Bleibt dort niemand, gehört sie keiner.
+ */
+function claimJourneys(db: CampaignDb, groupId: string): void {
+  const data = db.getSnapshot();
+  if (!data.state.groups.some((group) => group.id === groupId)) return;
+  for (const journey of Object.values(data.journeys))
+    if (journey.status === 'underway' && journeyGroup(data, journey) === null)
+      db.patch('journeys', journey.id, { groupId });
 }
 
 /**
@@ -637,6 +657,7 @@ export function splitParty(db: CampaignDb, rows: PartyRow[]): PartyResult | { pr
       .sort((a, b) => b.memberIds.length - a.memberIds.length)[0];
     const next = stays ? leadId : (idle?.id ?? null);
     db.setState({ ...settleGroups(groups, next, data.state), previousNow: null });
+    claimJourneys(db, leadId);
     return {
       advance,
       entries,
@@ -698,6 +719,7 @@ export function sendOff(
       ...settleGroups(detach(start, group), leadId, data.state),
       previousNow: null,
     });
+    claimJourneys(db, leadId);
     const entries = entry ? [entry] : [];
     return {
       advance,

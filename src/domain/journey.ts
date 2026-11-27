@@ -264,11 +264,28 @@ export interface JourneyView {
   water: number | null;
 }
 
-/** Die laufende Reise der geleiteten Gruppe – null, wenn niemand unterwegs ist. */
-export function journeyUnderway(data: Pick<CampaignData, 'journeys'>): Journey | null {
+/**
+ * Zu welcher Teilgruppe eine Reise gehört: ihre `groupId`, solange es die Teilgruppe gibt – sonst
+ * null (alle zusammen; auch ältere Reisen ohne das Feld und Reisen einer längst aufgelösten).
+ */
+export function journeyGroup(
+  data: Pick<CampaignData, 'state'>,
+  journey: Pick<Journey, 'groupId'>,
+): string | null {
+  const id = journey.groupId ?? null;
+  return id && data.state.groups.some((group) => group.id === id) ? id : null;
+}
+
+/**
+ * Die laufende Reise der geleiteten Gruppe – null, wenn sie nicht unterwegs ist. Getrennte Wege:
+ * nur die Reise der geleiteten Teilgruppe (`state.leadId`); zusammen jede Reise ohne (gültige)
+ * Teilgruppe. Die Reise einer anderen Teilgruppe wartet, bis man sie wieder leitet.
+ */
+export function journeyUnderway(data: Pick<CampaignData, 'journeys' | 'state'>): Journey | null {
+  const led = data.state.groups.length ? data.state.leadId : null;
   return (
     Object.values(data.journeys)
-      .filter((journey) => journey.status === 'underway')
+      .filter((journey) => journey.status === 'underway' && journeyGroup(data, journey) === led)
       .sort((a, b) => b.updated.localeCompare(a.updated))[0] ?? null
   );
 }
@@ -897,7 +914,15 @@ export function partyBetween(
     if (journey.departAt !== null && journey.departAt > movedAt) movedAt = journey.departAt;
   const lastStep = (area: Area) => area.party!.legs[area.party!.legs.length - 1]?.at ?? null;
   const walking = Object.values(data.areas)
-    .filter((area) => area.party && (area.fromId === here || area.toId === here))
+    // Die Karte zwischen ihrem Ort und einem anderen – oder eine, auf der ihr Ort als Feld liegt
+    // (betreten über `travelTo`, dann ist sie von dort weitergezogen).
+    .filter(
+      (area) =>
+        area.party &&
+        (area.fromId === here ||
+          area.toId === here ||
+          area.hexes.some((hex) => hex.placeId === here)),
+    )
     .filter((area) => {
       const at = area.hexes.find((hex) => sameHex(hex, area.party!));
       const step = lastStep(area);
@@ -909,5 +934,11 @@ export function partyBetween(
         (a.party!.legs[a.party!.legs.length - 1]?.at ?? 0),
     )[0];
   if (!walking) return null;
-  return { toId: walking.fromId === here ? walking.toId : walking.fromId, areaId: walking.id };
+  const toId =
+    walking.fromId === here
+      ? walking.toId
+      : walking.toId === here
+        ? walking.fromId
+        : (walking.toId ?? walking.fromId);
+  return { toId: toId === here ? null : toId, areaId: walking.id };
 }

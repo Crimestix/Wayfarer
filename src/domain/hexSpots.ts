@@ -5,7 +5,7 @@
  *
  * Reine Rechnung.
  */
-import type { CampaignData, Dungeon } from './schema';
+import type { CampaignData, Dungeon, Place } from './schema';
 
 /**
  * Die Dungeons, die ein Ort sind (`dungeon.placeId`), nach Namen. Feld und Dungeon hängen nur über
@@ -64,6 +64,64 @@ export function hexSpotsOf(data: Pick<CampaignData, 'areas'>, placeId: string): 
       a.areaId.localeCompare(b.areaId) ||
       (a.as === b.as ? 0 : a.as === 'place' ? -1 : 1),
   );
+}
+
+/** Der Ort selbst und die Orte darüber, von innen nach außen (nie im Kreis). */
+function placeAndAbove(data: Pick<CampaignData, 'entities'>, placeId: string): Place[] {
+  const out: Place[] = [];
+  const seen = new Set<string>();
+  let current = data.entities[placeId];
+  while (current?.kind === 'place' && !seen.has(current.id)) {
+    out.push(current);
+    seen.add(current.id);
+    current = current.place.parentId ? data.entities[current.place.parentId] : undefined;
+  }
+  return out;
+}
+
+export interface TableHexSpot {
+  spot: HexSpot;
+  /** Der Ort, dessen Feld es ist – der Ort der Gruppe oder der nächste darüber. */
+  placeId: string;
+  /** Ist es das Feld des Ortes selbst (nicht eines Ortes darüber)? */
+  own: boolean;
+}
+
+/**
+ * Wohin „Hexkarte“ am Spieltisch springt: zum Feld des Ortes der Gruppe, sonst zum Feld des
+ * nächsten Ortes darüber, der auf einer Hexkarte steht. Je Ort zählt das Feld, auf dem er steht,
+ * vor seinem Gebiet; bei mehreren Karten die erste nach Namen. Ohne Treffer null.
+ */
+export function tableHexSpot(
+  data: Pick<CampaignData, 'areas' | 'entities'>,
+  placeId: string | null,
+): TableHexSpot | null {
+  if (!placeId) return null;
+  for (const place of placeAndAbove(data, placeId)) {
+    const spots = hexSpotsOf(data, place.id);
+    const spot = spots.find((s) => s.as === 'place') ?? spots[0];
+    if (spot) return { spot, placeId: place.id, own: place.id === placeId };
+  }
+  return null;
+}
+
+/**
+ * Die Dungeons zum Ort der Gruppe am Spieltisch: die des Ortes selbst; steht die Gruppe in einem
+ * Raum oder auf einer Etage (`place.room`), die des nächsten Ortes darüber, der welche hat – das
+ * Haus oder die Festung, zu der der Raum gehört. Über einen gewöhnlichen Ort hinaus wird nicht
+ * gesucht: Der Dungeon einer Stadt gehört nicht an jede Schänke darin.
+ */
+export function tableDungeons(
+  data: Pick<CampaignData, 'dungeons' | 'entities'>,
+  placeId: string | null,
+): Dungeon[] {
+  if (!placeId) return [];
+  for (const place of placeAndAbove(data, placeId)) {
+    const found = dungeonsOfPlace(data, place.id);
+    if (found.length) return found;
+    if (!place.place.room) break;
+  }
+  return [];
 }
 
 /** „Grenzland · Feld“ oder „Gebiet auf Grenzland (12 Felder)“. */

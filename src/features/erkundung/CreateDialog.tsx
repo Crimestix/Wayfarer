@@ -27,6 +27,7 @@ import {
 } from './freeMap';
 import { generatorTables } from './tables';
 import { proposeDwellers } from './actions';
+import { addAreaWithWay } from './wayLink';
 import { landscapesOf } from '../../domain/landscape';
 
 /** Landschaften, die als Grundlage einer Karte taugen (eine Siedlung ist keine). */
@@ -114,8 +115,9 @@ function BetweenDialog({
 
   const create = () => {
     if (problem || !fromId || !toId || km === null) return;
-    const area = db.put(
-      'areas',
+    // Die Karte ist das Gelände des Weges zwischen den beiden Orten (`addAreaWithWay`).
+    const { area, way, undo } = addAreaWithWay(
+      db,
       generateArea(
         data,
         {
@@ -135,7 +137,8 @@ function BetweenDialog({
     );
     toast({
       title: 'Hexkarte erzeugt',
-      body: `${area.name} · ${area.hexes.length} Felder`,
+      body: `${area.name} · ${area.hexes.length} Felder${way?.note ? `. ${way.note}` : ''}`,
+      action: { label: 'Rückgängig', run: undo },
     });
     onCreated(area.id);
   };

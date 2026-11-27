@@ -21,7 +21,15 @@ import { openMoveParty } from '../../shell/commands';
 import { Button, Panel, Select, toast } from '../../ui';
 import { TravelBy } from '../fortbewegung/TravelBy';
 import { WeatherIcon } from '../wetter/WeatherChip';
-import { placeParty, setLost, setTravelPace, timeGoesBack, type TravelResult } from './actions';
+import { useLocation } from 'wouter';
+import {
+  journeyOnMap,
+  placeParty,
+  setLost,
+  setTravelPace,
+  timeGoesBack,
+  type TravelResult,
+} from './actions';
 import { HEADING_LABEL, hexNavigation } from '../../domain/journey';
 import { hazardLine } from '../../domain/travelRules';
 import {
@@ -146,6 +154,11 @@ function LastStep({ area, last, onUndo }: { area: Area; last: TravelResult; onUn
           <span>{line.text}</span>
         </div>
       ))}
+      {step.arrivedAt && data.state.placeId === step.arrivedAt && (
+        <div className="wf-erk-last__line">
+          Angekommen in {entityName(data, step.arrivedAt)} – der Ortswechsel steht in der Chronik.
+        </div>
+      )}
       {step.arrivedAt && data.state.placeId !== step.arrivedAt && (
         <Button
           variant="primary"
@@ -178,8 +191,11 @@ export function TravelPanel({
 }) {
   const db = useDb();
   const data = useData();
+  const [, navigate] = useLocation();
   const now = data.state.now;
   const party = area.party;
+  // Läuft am Spieltisch eine Reise über diese Karte, steht das hier – Schritte bleiben möglich.
+  const onJourney = journeyOnMap(data, area.id);
   const start = hexOfPlace(area, area.fromId);
   const goalName = area.toId ? entityName(data, area.toId) : null;
   // Das Wetter der Gegend: gelesen am Start der Karte, sonst am Ziel.
@@ -265,6 +281,20 @@ export function TravelPanel({
             {here?.terrain && (here.placeId || here.feature) && ` · ${TERRAIN_LABEL[here.terrain]}`}
           </span>
         </div>
+
+        {onJourney && (
+          <div className="wf-erk-travel__journey" role="note">
+            <span>
+              Die Gruppe ist am Spieltisch auf der Reise
+              {onJourney.toId ? ` nach ${entityName(data, onJourney.toId)}` : ''}. Schritte hier
+              gehen trotzdem: Auf dem Weg der Reise geht sie von dem Feld aus weiter. Abseits davon
+              bleibt die Reise, wo sie war – „Weiter“ stellt die Figur dann wieder auf ihren Weg.
+            </span>
+            <Button size="sm" variant="ghost" icon={<Flag />} onClick={() => navigate('/')}>
+              Zum Spieltisch
+            </Button>
+          </div>
+        )}
 
         <div className="wf-erk-travel__grid">
           <span className="wf-erk-travel__label">Tempo</span>

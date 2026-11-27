@@ -4,39 +4,39 @@
 
 „Bekannt“ heißt: CLAUDE.md oder ein Entwurf nennt es als später geplant (etwa Dungeons Schritt 1, getrennte Wege Schritt 2) – oder als Regel, die hier verletzt wird.
 
-Stand: nur gefunden, nichts geändert. ☐ = offen. Fehler im Einzelnen stehen in `PRUEFUNG-27-11.md`.
+Stand: Die sieben großen sind seit 27. 11. verbunden (☑); der Rest ist offen. ☐ = offen. Fehler im Einzelnen stehen in `PRUEFUNG-27-11.md`.
 
 ## Groß – stört am Tisch und beim Vorbereiten (7)
 
-- ☐ **Gruppe auf der Hexkarte, Reise am Tisch und Ort der Gruppe sind drei Wahrheiten** — doppelt geführt · Hexkarten, Spieltisch, Reisen
+- ☑ **Gruppe auf der Hexkarte, Reise am Tisch und Ort der Gruppe sind drei Wahrheiten** — doppelt geführt · Hexkarten, Spieltisch, Reisen
   - Am Tisch: Während am Spieltisch eine Reise läuft, zieht der Spielleiter auf der Hexkarte zwei Felder weiter über ein Dorf: Zeit vergeht, aber die Reise weiß nichts davon und setzt die Figur beim nächsten „Weiter“ zurück. Versetzt er die Gruppe danach am Spieltisch in die Stadt, steht die Figur auf der Hexkarte noch im Wald. Welche Stellung gilt, sieht er nirgends.
   - Im Code: travelTo/placeParty schreiben nur area.party und advanceTime, nie state.placeId (erkundung/actions.ts:325-352, 393-403); moveParty/openMoveParty setzen area.party nicht (data/actions.ts fasst areas nur beim Löschen an); die Reise am Tisch hält journey.progress und zieht die Karte nur per syncArea nach (reise/actions.ts:156, 421); die Hexkarten-Seite prüft keine laufende Reise (erkundung/index.tsx:751-754, erkundung/TravelPanel.tsx ohne journeyUnderway); journey.ts:890-905 verwirft alte area.party-Stände nur per Zeitvergleich. Abgleich nur über den Knopf „Ankunft: Gruppe nach … versetzen“ (TravelPanel.tsx:149-156).
   - Bekannt: CLAUDE.md: „die Hexkarte zieht mit (`syncArea`: Stellung, Spur, entdeckt)“ – nur in eine Richtung beschrieben.
   - Verbinden: Eine Stelle führt die Stellung der Gruppe: Schritte auf der Hexkarte gehen bei laufender Reise über die Reise (oder sperren sich mit Hinweis), und das Betreten eines Feldes mit Ort setzt über moveParty/walk auch state.placeId; moveParty stellt die Figur auf das Feld des neuen Ortes, wenn er auf der Karte liegt.
-- ☐ **„Gruppe hierher“ auf der Seite geht an Wegen, Reise und Zeit vorbei** — doppelt geführt · Welt, Reisen, Spieltisch
+- ☑ **„Gruppe hierher“ auf der Seite geht an Wegen, Reise und Zeit vorbei** — doppelt geführt · Welt, Reisen, Spieltisch
   - Am Tisch: Der Spielleiter klickt auf der Seite von „Hafenstadt“ „Gruppe hierher“, obwohl ein Weg von drei Tagen bekannt ist: Die Gruppe steht sofort dort, keine Zeit vergeht, kein Termin tritt ein, und eine laufende Reise links am Spieltisch läuft weiter, als wäre nichts.
   - Im Code: PageParts.tsx:348-356 und 400-403 rufen movePartyTo; welt/actions.ts:31-45 ruft direkt moveParty (data/actions.ts:433) statt openMoveParty/walk – keine Prüfung auf routeBetween, laufende Reise oder Gewaltmarsch; Rückgängig setzt nur state.placeId zurück.
   - Bekannt: CLAUDE.md: „nie den Ort wechseln und die Zeit getrennt stellen, wenn ein Weg bekannt ist“ und „der Ortswechsel geht über openMoveParty, nie an der Zeit des Weges vorbei“ – hier verletzt.
   - Verbinden: „Gruppe hierher“ öffnet openMoveParty mit dem Ziel vorgewählt; dort entscheidet sich wie überall, ob ein Weg gegangen, eine Reise angetreten oder ohne Zeit versetzt wird.
-- ☐ **Laufende Reise gehört keiner Teilgruppe** — doppelt geführt · Reisen, Spieltisch, Getrennte Wege
+- ☑ **Laufende Reise gehört keiner Teilgruppe** — doppelt geführt · Reisen, Spieltisch, Getrennte Wege
   - Am Tisch: Teilgruppe A bricht zur Mine auf, B bleibt in der Stadt. Schaltet der Spielleiter auf B um, steht links trotzdem „Unterwegs“ mit As Reise, und „Bis zur nächsten Entscheidung“ stellt Bs Zeit vor und lässt B ankommen.
   - Im Code: journeyUnderway nimmt die jüngste Reise mit status 'underway' ohne state.leadId/state.groups (domain/journey.ts:267-274); JourneySchema hat kein Feld für die Teilgruppe, journey.participants wird nie gesetzt (reise/actions.ts:79-92); travelOn ruft walk(db, leg.toId, …) ohne `who` (reise/actions.ts:142); tisch/index.tsx:24-32 zeigt die Reise für jede geleitete Teilgruppe.
   - Bekannt: CLAUDE.md: „Leser über alle Teilgruppen … sind Schritt 2“ – hier wird aber falsch geschrieben, nicht nur gelesen.
   - Verbinden: startJourney merkt die Teilgruppe (participants/who), journeyUnderway filtert nach der geleiteten, travelOn gibt `who` an walk/advanceTime weiter.
-- ☐ **Am Spieltisch kein Weg zu Hexkarte oder Dungeon des Ortes** — Sackgasse · Spieltisch, Hexkarten, Dungeons, Reisen
+- ☑ **Am Spieltisch kein Weg zu Hexkarte oder Dungeon des Ortes** — Sackgasse · Spieltisch, Hexkarten, Dungeons, Reisen
   - Am Tisch: Die Gruppe steht an der Ruine Kalkfels, die als Dungeon gebaut und auf der Hexkarte eingetragen ist. Am Spieltisch gibt es nur „Karte“, „Artikel“, „Seite“; unterwegs steht „Gelände: Tannenwald (Hexkarte)“ ohne Sprung. Der Spielleiter muss über die Navigation suchen.
   - Im Code: PlacePanel.tsx:498-501 holt nur placeMaps und netsOfPlace; die Ortsseite nutzt hexSpotsOf/dungeonsOfPlace (domain/hexSpots.ts:14,38; welt/OnHexMaps.tsx:11-44); kein Treffer für „dungeon“ in features/tisch und domain/play.ts. Unterwegs liest reise/TravelPanel.tsx:57-62 das Feld der Hexkarte, bietet aber keinen focusOn({type:'hex'}) – die einzige Navigation geht zu Begegnungen (Zeile 237).
   - Bekannt: Dungeons Schritt 1: „die Verbindungen ziehen wir nachher“ – dungeon.placeId wird von der Ortsseite aber schon genutzt.
   - Verbinden: Im Kopf des Ortes am Spieltisch „Hexkarte“ und „Dungeon betreten“ aus hexSpotsOf/dungeonsOfPlace anbieten; im TravelPanel ein Knopf, der über focusOn auf das Feld der Gruppe springt.
-- ☐ **Geheimnis und Szene am Tisch abgehakt: Chronik, Spielerbuch und Rückblick wissen nichts** — doppelt geführt · Abend vorbereiten, Spieltisch, Chronik, Spielerbuch
+- ☑ **Geheimnis und Szene am Tisch abgehakt: Chronik, Spielerbuch und Rückblick wissen nichts** — doppelt geführt · Abend vorbereiten, Spieltisch, Chronik, Spielerbuch
   - Am Tisch: Der Spielleiter hakt am Tisch unter „Dieser Abend“ ein Geheimnis als aufgedeckt ab. Im Spielerbuch fehlt es, in der Chronik steht nichts, „Letztes Mal“ erwähnt es nicht – nur wer „Festhalten → Aufgedeckt“ nimmt, bekommt alles.
   - Im Code: setSecretRevealed setzt nur prep.secrets[].revealed (abend/actions.ts:180-201), aufgerufen vom Haken in tisch/EveningBlock.tsx:101-108; „Festhalten → Aufgedeckt“ schreibt dagegen kind 'reveal' (data/record.ts:381-405). Spielerbuch (playerBook.ts:147) und recap.ts lesen nur die Chronik. setSceneDone hinterlässt ebenfalls keine Zeile.
   - Verbinden: Der Haken geht über recordEntry mit kind 'reveal' (prepSecretId), sodass beide Wege dieselbe Zeile erzeugen und Rückgängig über removeRecorded läuft.
-- ☐ **Hexkarte zwischen zwei Orten wird kein Weg, und die Karte kennt ihren Weg nicht** — doppelt geführt · Hexkarten, Reisen, Wegenetz
+- ☑ **Hexkarte zwischen zwei Orten wird kein Weg, und die Karte kennt ihren Weg nicht** — doppelt geführt · Hexkarten, Reisen, Wegenetz
   - Am Tisch: Der Spielleiter erzeugt eine Hexkarte von Eichenfurt nach Dornwacht mit 90 km. Am Spieltisch gibt es keinen Weg dorthin, „Reise …“ plant eine Luftlinie ohne diese Karte. Auf der Hexkarte sieht er nicht, zu welchem Weg sie gehört; löscht er sie, zeigt der Weg weiter auf sie.
   - Im Code: CreateDialog legt nur ein Area mit fromId/toId/distanceKm an, keinen Path und kein path.areaId (erkundung/CreateDialog.tsx:115-133); planJourney/routeBetween kennen Hexkarten nur über path.areaId (journey.ts:213-243, hexway.ts:86); die Hexkarten-Seite liest data.paths nicht; removeArea löscht path.areaId nicht (erkundung/actions.ts:296-305).
   - Verbinden: Eine Hexkarte mit Start und Ziel legt den Weg dazu an (wie wayWithHexMap) bzw. hängt sich an einen vorhandenen; die Karte zeigt ihren Weg mit Sprung ins Wegenetz, und removeArea löst path.areaId.
-- ☐ **Suche liest weder Chronik und Sessions noch Artikeltext und Notizen** — nicht auffindbar · Gerüst, Chronik, Welt, Wiki
+- ☑ **Suche liest weder Chronik und Sessions noch Artikeltext und Notizen** — nicht auffindbar · Gerüst, Chronik, Welt, Wiki
   - Am Tisch: Am Tisch fällt dem Spielleiter nur „Silberschlüssel“ ein – gesagt in der Mitschrift, notiert bei einem Händler oder im Text eines Artikels. Strg+K findet nichts; er muss wissen, ob er in der Chronik-Filtersuche oder in der Welt suchen muss.
   - Im Code: shell/search.ts:81-402 liest weder data.chronicle noch data.sessions; nur die Chronik-Seite hat eine eigene Textsuche (chronik/model.ts:198-246). searchEntities (domain/derive.ts:211-220) prüft nur Name, Beinamen, Schlagworte, Satz – nie notes, secret, category; Artikel nur nach title/aliases (search.ts:106-114), der Text nur in der Suche der Welt-Seite.
   - Bekannt: CLAUDE.md: „features/welt zeigt die Seite (… eine Suche auch im Text)“ – der Text ist bewusst dort durchsuchbar, die überall erreichbare Suche nicht.

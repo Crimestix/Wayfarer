@@ -749,6 +749,21 @@ function revealedSheets(data: CampaignData, entry: ChronicleEntry): Prep[] {
 const secretHolds = (data: CampaignData, entry: ChronicleEntry): boolean =>
   revealedSheets(data, entry).length > 0;
 
+/**
+ * Die Einträge „Aufgedeckt“ zu einem Geheimnis des Abend-Blatts – mit `holds`, ob das Blatt noch
+ * so aufgedeckt ist, wie es der Eintrag tat. Der Haken am Blatt fragt hier, ehe er einen Eintrag
+ * schreibt oder zurücknimmt (`setSecretRevealed`). Das jüngste zuerst.
+ */
+export function revealEntriesOf(
+  data: CampaignData,
+  prepSecretId: string,
+): { entry: ChronicleEntry; holds: boolean }[] {
+  return Object.values(data.chronicle)
+    .filter((entry) => entry.kind === 'reveal' && entry.reveal?.prepSecretId === prepSecretId)
+    .sort((a, b) => b.at - a.at || b.created.localeCompare(a.created))
+    .map((entry) => ({ entry, holds: secretHolds(data, entry) }));
+}
+
 function setWhereabouts(db: CampaignDb, id: string, placeId: string | null): void {
   const entity = db.getSnapshot().entities[id];
   if (entity?.kind === 'person') patchPerson(db, id, { placeId });

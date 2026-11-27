@@ -29,7 +29,6 @@ import {
   personPlace,
   placeCast,
   placeChildren,
-  placePath,
   placeStatus,
   signedAttitude,
 } from '../../domain/derive';
@@ -60,7 +59,7 @@ import {
 import { shopTitle, shopsOf } from '../../domain/shop';
 import { formatClock, formatRelative } from '../../domain/time/calendar';
 import { tracksOf } from '../../domain/track';
-import { openAttitude, openQuickLog } from '../../shell/commands';
+import { openAttitude, openMoveParty, openQuickLog } from '../../shell/commands';
 import {
   AttitudeBadge,
   Badge,
@@ -75,7 +74,7 @@ import {
   toast,
 } from '../../ui';
 import { TrackCard } from '../fortschritt/TrackCard';
-import { movePartyTo, patchDetails } from './actions';
+import { patchDetails } from './actions';
 import { openEntityDialog } from './editor';
 import { houseMembers } from './house';
 import {
@@ -331,7 +330,6 @@ export function PlaceItems({ place }: { place: Place }) {
 }
 
 export function PartyAtPlace({ place, onShowTab }: { place: Place; onShowTab: ShowTab }) {
-  const db = useDb();
   const data = useData();
   const cal = data.campaign.calendar;
   const now = data.state.now;
@@ -345,15 +343,8 @@ export function PartyAtPlace({ place, onShowTab }: { place: Place; onShowTab: Sh
   const shown = earlier.slice(0, 3);
   const changes = status.changesSince.length;
 
-  const move = () => {
-    const result = movePartyTo(db, place.id);
-    if (!result) return;
-    toast({
-      title: 'Die Gruppe ist jetzt hier',
-      body: `${placePath(db.getSnapshot(), place.id)} – der Ortswechsel steht in der Chronik.`,
-      action: { label: 'Rückgängig', run: result.undo },
-    });
-  };
+  // Wie überall: Weg, Reise oder ohne Zeit versetzen entscheidet sich im Fenster „Ortswechsel“.
+  const move = () => openMoveParty({ placeId: place.id });
 
   return (
     <Section title="Die Gruppe">

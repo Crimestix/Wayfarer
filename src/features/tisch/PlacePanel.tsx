@@ -79,6 +79,7 @@ import { shopsHere } from '../../domain/shop';
 import { CrossingRow } from '../fortbewegung/CrossingRow';
 import { WayRow } from './WayRow';
 import { BoardHere } from './BoardHere';
+import { PlaceJumps } from './PlaceJumps';
 import { ArticleDialog, MapDialog } from './WikiPeek';
 
 /** Wie viele Veränderungen sofort zu sehen sind; der Rest klappt auf. In niedrigen Fenstern weniger. */
@@ -580,6 +581,7 @@ export function PlacePanel({ place }: { place: Place }) {
                 <span className="wf-tisch-hero__label">Wegenetz</span>
               </Link>
             )}
+            <PlaceJumps placeId={place.id} />
             <Link
               href={entityHref(place)}
               className="wf-btn wf-btn--sm"

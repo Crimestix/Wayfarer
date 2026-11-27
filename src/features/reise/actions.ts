@@ -11,6 +11,7 @@ import {
   HEADING_LABEL,
   legSeenKey,
   veerHeading,
+  journeyGroup,
   journeyUnderway,
   nextHalt,
   nightCheck,
@@ -33,6 +34,7 @@ import {
   type Yield,
 } from '../../domain/schema';
 import { walk } from '../wege/actions';
+import { presentGroups } from '../../domain/party';
 import { addFoes, newEncounter } from '../bestiarium/encounterActions';
 import { markSighted } from '../../domain/afar';
 import { hexMinutes, searchMinutes, seenFrom } from '../erkundung/travel';
@@ -80,6 +82,8 @@ export function startJourney(
       'journeys',
       createJourney({
         name: to?.name ?? '',
+        // Getrennte Wege: Die Reise gehört der Teilgruppe, die aufbricht (`journeyUnderway`).
+        groupId: data.state.groups.length ? data.state.leadId : null,
         startId: fromId,
         toId: input.toId,
         legs,
@@ -106,9 +110,25 @@ export function startJourney(
   });
 }
 
+/**
+ * Wer auf der Reise geht: die Mitglieder ihrer Teilgruppe, zusammen alle (leer). Da
+ * `journeyUnderway` nur die Reise der geleiteten Teilgruppe liefert, rückt `advanceTime` mitten
+ * auf einem Abschnitt genau deren Uhr vor.
+ */
+function journeyWho(data: CampaignData, journey: Journey): string[] {
+  const groupId = journeyGroup(data, journey);
+  if (!groupId) return [];
+  return presentGroups(data).find((group) => group.id === groupId)?.memberIds ?? [];
+}
+
 export interface TravelResult {
   halt: Halt;
   journey: Journey;
+  /**
+   * Die Figur stand auf der Hexkarte des Abschnitts abseits des Weges der Reise (ein Schritt von
+   * Hand) und steht jetzt wieder auf ihm – das sagt die Meldung, damit es nicht still geschieht.
+   */
+  backOnWay: boolean;
   undo: () => void;
 }
 
@@ -132,6 +152,9 @@ export function travelOn(
   const leg = journey.legs[journey.progress.leg]!;
   const left = Math.max(0, leg.minutes - journey.progress.minutes);
   const areaBefore = leg.areaId ? data.areas[leg.areaId] : undefined;
+  const figure = areaBefore?.party;
+  const backOnWay =
+    !!figure && leg.hexes.length > 0 && !leg.hexes.some((hex) => sameHex(hex, figure));
   return db.batch(() => {
     const undos: (() => void)[] = [];
     let progress = { ...journey.progress };
@@ -140,7 +163,13 @@ export function travelOn(
     if (halt.minutes > 0 || halt.arrives) {
       if (halt.arrives && leg.toId) {
         const path = leg.pathId ? db.getSnapshot().paths[leg.pathId] : undefined;
-        const walked = walk(db, leg.toId, left, path?.name ? `über ${path.name}` : 'unterwegs');
+        const walked = walk(
+          db,
+          leg.toId,
+          left,
+          path?.name ? `über ${path.name}` : 'unterwegs',
+          journeyWho(data, journey),
+        );
         undos.push(walked.undo);
         progress = { leg: journey.progress.leg + 1, minutes: 0, km: 0 };
         if (progress.leg >= journey.legs.length) status = 'arrived';
@@ -202,6 +231,7 @@ export function travelOn(
     return {
       halt,
       journey: next,
+      backOnWay,
       undo: () =>
         db.batch(() => {
           if (line && db.getSnapshot().chronicle[line.id]) db.remove('chronicle', line.id);
@@ -322,6 +352,7 @@ function detour(db: CampaignDb, journey: Journey): TravelResult {
         arrives: false,
       },
       journey: next,
+      backOnWay: false,
       undo: () =>
         db.batch(() => {
           if (db.getSnapshot().chronicle[line.id]) db.remove('chronicle', line.id);

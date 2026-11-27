@@ -63,6 +63,20 @@ export function RecapBox({
         </Link>
       )}
       <dl className="wf-abend-recap__facts">
+        {recap.played.length > 0 && (
+          <>
+            <dt>Gespielt</dt>
+            <dd>
+              <ul className="wf-abend-recap__ahead">
+                {recap.played.map((text, index) => (
+                  <li key={index} className="wf-clamp-1" title={text}>
+                    {text}
+                  </li>
+                ))}
+              </ul>
+            </dd>
+          </>
+        )}
         <dt>Jetzt</dt>
         <dd>
           {place ? (

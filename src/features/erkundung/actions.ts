@@ -1,6 +1,14 @@
 /** Befehle des Bereichs „Erkundung“. */
 import { SOLID_ROCK, kindKeyOf } from '../../domain/hexKinds';
-import { advanceTime, logEntry, undoTimeAdvance, type TimeAdvanceResult } from '../../data/actions';
+import {
+  advanceTime,
+  logEntry,
+  moveParty,
+  undoTimeAdvance,
+  type TimeAdvanceResult,
+} from '../../data/actions';
+import { journeyUnderway } from '../../domain/journey';
+import { undoMove } from '../tisch/commands';
 import { markSighted } from '../../domain/afar';
 import type { CampaignDb } from '../../data/db';
 import { hexKey, hexNeighbors, sameHex, type HexCoord } from '../../domain/hex';
@@ -14,6 +22,7 @@ import {
   type Area,
   type CampaignData,
   type Hex,
+  type Journey,
   type Pace,
   type Place,
 } from '../../domain/schema';
@@ -30,6 +39,7 @@ import { isLairProposal } from '../../domain/stock';
 import { addFromWriting } from '../welt/writing';
 import { SIX_MILES_KM, generateHexes, groundOf, recognize, type GenerateInput } from './generate';
 import { generatorTables } from './tables';
+import { unlinkAreaWays } from './wayLink';
 import { caveHexes } from './freeMap';
 import {
   acceptAll,
@@ -298,8 +308,11 @@ export function removeArea(db: CampaignDb, areaId: string): (() => void) | null 
   const area = data.areas[areaId];
   if (!area) return null;
   const lairs = lairsOnArea(data, areaId);
+  // Wege, deren Gelände die Karte war, zeigen danach auf keine mehr (`wayLink.ts`).
+  let relinkWays = () => {};
   db.batch(() => {
     db.remove('areas', areaId);
+    relinkWays = unlinkAreaWays(db, areaId);
     for (const stock of lairs)
       if (isLairProposal(stock)) db.remove('stocks', stock.id);
       else db.patch('stocks', stock.id, { at: null });
@@ -307,6 +320,7 @@ export function removeArea(db: CampaignDb, areaId: string): (() => void) | null 
   return () =>
     db.batch(() => {
       if (!db.getSnapshot().areas[areaId]) db.put('areas', { ...area, rev: 0 });
+      relinkWays();
       for (const stock of lairs) {
         const now = db.getSnapshot().stocks[stock.id];
         if (!now) db.put('stocks', { ...stock, rev: 0 });
@@ -389,6 +403,12 @@ export function timeGoesBack(data: CampaignData, time: TimeAdvanceResult): boole
  * Die Gruppe zieht auf ein Nachbarfeld: Die Reisezeit vergeht (Termine treten ein, Timer laufen
  * ab), das Feld und seine Umgebung werden entdeckt. Gibt den Grund zurück, wenn der Schritt
  * nicht geht.
+ *
+ * Eine Stellung der Gruppe: Liegt auf dem Feld ein Ort, kommt sie dort an – ein Ortswechsel in
+ * der Chronik über `moveParty`, ohne weitere Zeit (der Schritt hat sie schon gekostet). Läuft am
+ * Spieltisch eine Reise der geleiteten Gruppe über diese Karte und liegt das Feld auf dem Weg
+ * ihres Abschnitts, geht die Reise von dort weiter (`progress.minutes` = Minute des Feldes) – so
+ * setzt „Weiter“ die Figur nie still zurück. Ein Feld abseits des Weges ändert die Reise nicht.
  */
 export function travelTo(db: CampaignDb, areaId: string, to: HexCoord): TravelResult | StepProblem {
   const data = db.getSnapshot();
@@ -397,10 +417,17 @@ export function travelTo(db: CampaignDb, areaId: string, to: HexCoord): TravelRe
   const now = data.state.now;
   const step = planStep(data, area, to, now);
   if (typeof step === 'string') return step;
-  const time = db.batch(() => {
+  const { time, journeyBefore, arrival } = db.batch(() => {
     const result = advanceTime(db, now + step.minutes);
     db.patch('areas', areaId, { hexes: step.area.hexes, party: step.area.party });
-    return result;
+    const journey = journeyOnMap(db.getSnapshot(), areaId);
+    const moved = journey ? followJourney(db, journey, step.area.party!, step.minutes) : null;
+    const placeId = step.arrivedAt;
+    const entry =
+      placeId && db.getSnapshot().state.placeId !== placeId
+        ? moveParty(db, placeId, area.name ? `über die Hexkarte ${area.name}` : '')
+        : null;
+    return { time: result, journeyBefore: moved, arrival: entry };
   });
   return {
     step,
@@ -428,9 +455,47 @@ export function travelTo(db: CampaignDb, areaId: string, to: HexCoord): TravelRe
               }
             : {}),
         });
+        // Die Ankunft und der Stand der Reise gehen mit, solange seither nichts darüber hinwegging.
+        if (arrival) undoMove(db, arrival.id);
+        if (journeyBefore) {
+          const now = db.getSnapshot().journeys[journeyBefore.before.id];
+          if (now && now.progress.minutes === journeyBefore.minutes)
+            db.patch('journeys', now.id, {
+              progress: journeyBefore.before.progress,
+              sinceCheck: journeyBefore.before.sinceCheck,
+            });
+        }
         return { timeBack, partyBack };
       }),
   };
+}
+
+/** Die laufende Reise der geleiteten Gruppe, wenn ihr Abschnitt gerade über diese Karte geht. */
+export function journeyOnMap(data: CampaignData, areaId: string): Journey | null {
+  const journey = journeyUnderway(data);
+  return journey?.legs[journey.progress.leg]?.areaId === areaId ? journey : null;
+}
+
+/**
+ * Ein Schritt von Hand auf der Karte einer laufenden Reise: Liegt das Feld auf dem Weg des
+ * Abschnitts, steht die Reise danach dort (und die Reisezeit zählt für die nächste Prüfung auf
+ * Begegnungen). Gibt den Stand davor zurück; null = das Feld liegt abseits, die Reise bleibt.
+ */
+function followJourney(
+  db: CampaignDb,
+  journey: Journey,
+  at: HexCoord,
+  minutes: number,
+): { before: Journey; minutes: number } | null {
+  const leg = journey.legs[journey.progress.leg];
+  const on = leg?.hexes.find((hex) => sameHex(hex, at));
+  if (!leg || !on) return null;
+  const progressMinutes = Math.min(leg.minutes, on.at);
+  db.patch('journeys', journey.id, {
+    progress: { ...journey.progress, minutes: progressMinutes },
+    sinceCheck: journey.sinceCheck + minutes,
+  });
+  return { before: journey, minutes: progressMinutes };
 }
 
 export interface SearchResult {
@@ -947,9 +1012,7 @@ export function addLairByHand(
       createStock({
         name: `Bau: ${creature.name}`,
         at: { areaId, q: hex.q, r: hex.r, level: hex.level },
-        groups: [
-          { id: newId(), creatureId, count: Math.max(1, Math.round(count)), lost: 0 },
-        ],
+        groups: [{ id: newId(), creatureId, count: Math.max(1, Math.round(count)), lost: 0 }],
       }),
     );
     if (hex.declined?.includes('dweller'))
@@ -1145,8 +1208,7 @@ export function settleProposals(
           else if (!now.proposed) db.patch('stocks', stock.id, { proposed: true });
         }
         const now = db.getSnapshot().areas[areaId];
-        if (now)
-          db.patch('areas', areaId, { hexes: revertStep(area.hexes, hexes, now.hexes) });
+        if (now) db.patch('areas', areaId, { hexes: revertStep(area.hexes, hexes, now.hexes) });
       }),
   };
 }

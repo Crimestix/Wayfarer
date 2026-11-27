@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { dungeonsOfPlace, hexSpotLine, hexSpotsOf } from '../hexSpots';
-import { AreaSchema, createDungeon, type CampaignData } from '../schema';
+import {
+  dungeonsOfPlace,
+  hexSpotLine,
+  hexSpotsOf,
+  tableDungeons,
+  tableHexSpot,
+} from '../hexSpots';
+import { AreaSchema, createDungeon, createEntity, type CampaignData } from '../schema';
 
 /** Zwei erfundene Karten: auf der einen steht die Kluft auf einem Feld, auf der anderen ist sie Gegend. */
 function world(): Pick<CampaignData, 'areas' | 'dungeons'> {
@@ -66,5 +72,62 @@ describe('Orte auf Hexkarten', () => {
       'Gruft unter der Kluft',
     ]);
     expect(dungeonsOfPlace(world(), null)).toEqual([]);
+  });
+});
+
+/** Erfundene Orte: Mark › Kluft › Turm › Kammer (Raum); dazu ein Kreis aus zwei Orten. */
+function nested(): Pick<CampaignData, 'areas' | 'dungeons' | 'entities'> {
+  const place = (id: string, parentId: string | null, room = false) => ({
+    ...createEntity({ kind: 'place', name: id, place: { parentId, room } }),
+    id,
+  });
+  const entities = Object.fromEntries(
+    [
+      place('mark', null),
+      place('kluft', 'mark'),
+      place('turm', 'kluft'),
+      place('kammer', 'turm', true),
+      place('schänke', 'kluft'),
+      place('a', 'b'),
+      place('b', 'a'),
+    ].map((entity) => [entity.id, entity]),
+  );
+  return { ...world(), entities };
+}
+
+describe('Hexkarte und Dungeon am Spieltisch', () => {
+  it('springt zum Feld des Ortes, das Feld vor dem Gebiet', () => {
+    const hit = tableHexSpot(nested(), 'kluft');
+    expect(hit).toMatchObject({ placeId: 'kluft', own: true, spot: { areaId: 'tief', as: 'place' } });
+  });
+
+  it('nimmt sonst den nächsten Ort darüber auf einer Hexkarte', () => {
+    expect(tableHexSpot(nested(), 'kammer')).toMatchObject({ placeId: 'kluft', own: false });
+    expect(tableHexSpot(nested(), 'mark')).toBeNull();
+    expect(tableHexSpot(nested(), null)).toBeNull();
+    // Ein Kreis aus Orten hält die Suche nicht auf.
+    expect(tableHexSpot(nested(), 'a')).toBeNull();
+  });
+
+  it('nimmt eine Gegend, wenn der Ort auf keinem Feld steht', () => {
+    const data = nested();
+    expect(tableHexSpot({ ...data, areas: { oben: data.areas.oben! } }, 'turm')).toMatchObject({
+      placeId: 'kluft',
+      spot: { areaId: 'oben', as: 'region', at: { q: 1, r: 2, level: 0 } },
+    });
+  });
+
+  it('kennt den Dungeon des Ortes und aus einem Raum den des Hauses', () => {
+    const data = nested();
+    const tower = createDungeon({ name: 'Turm innen', placeId: 'turm' });
+    const withTower = { ...data, dungeons: { ...data.dungeons, [tower.id]: tower } };
+    expect(tableDungeons(withTower, 'turm').map((d) => d.name)).toEqual(['Turm innen']);
+    expect(tableDungeons(withTower, 'kammer').map((d) => d.name)).toEqual(['Turm innen']);
+    // Über einen gewöhnlichen Ort hinaus nicht: die Schänke bekommt nicht den Dungeon der Kluft.
+    expect(tableDungeons(withTower, 'schänke')).toEqual([]);
+    expect(tableDungeons(withTower, 'kluft').map((d) => d.name)).toEqual([
+      'Gruft unter der Kluft',
+    ]);
+    expect(tableDungeons(withTower, null)).toEqual([]);
   });
 });

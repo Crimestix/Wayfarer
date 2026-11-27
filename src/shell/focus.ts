@@ -27,6 +27,10 @@ export type Focus =
   | { type: 'prep'; which: 'now' | 'next' }
   /** Das Blatt eines früheren Abends – es öffnet sich in der Chronik zum Nachlesen. */
   | { type: 'sheet'; sessionId: string }
+  /** Ein Eintrag der Chronik – er öffnet sich im Verlauf zum Lesen und Ändern. */
+  | { type: 'entry'; id: string }
+  /** Eine Session – die Chronik zeigt sie unter „Sessions“. */
+  | { type: 'session'; id: string }
   /** Ein Feld einer Hexkarte – die Karte öffnet sich auf seiner Ebene, das Feld ist gewählt. */
   | { type: 'hex'; areaId: string; q: number; r: number; level: number }
   /** Ein Abschnitt der Einstellungen (`einstellungen/sections.ts`). */

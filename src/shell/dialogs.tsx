@@ -9,6 +9,7 @@ import {
   FileText,
   Footprints,
   Gauge,
+  History,
   Hourglass,
   Library,
   Lightbulb,
@@ -1399,6 +1400,8 @@ const SORT_ICON: Record<Exclude<SearchSort, 'entity'>, ReactNode> = {
   mount: <Sailboat />,
   prep: <NotebookPen />,
   rules: <ScrollText />,
+  chronicle: <History />,
+  session: <NotebookPen />,
 };
 
 function searchHits(data: CampaignData, query: string): SearchHit[] {

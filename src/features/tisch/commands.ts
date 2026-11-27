@@ -7,6 +7,8 @@ import type { CampaignDb } from '../../data/db';
 import { dropLootLine } from '../beute/actions';
 import { entityName } from '../../domain/derive';
 import { placeOfWho, touches, whoOf, withPlace } from '../../domain/party';
+import { followOnMap, partyArea } from '../../domain/partyMap';
+import { sameHex } from '../../domain/hex';
 import { createTimer, type ChronicleEntry, type Timer } from '../../domain/schema';
 import { formatDuration } from '../../domain/time/calendar';
 import { concentrationOf } from './spells';
@@ -31,9 +33,18 @@ export function undoMove(db: CampaignDb, entryId: string): boolean {
   );
   if (later) return false;
   const fromId = entry.travel.fromId;
+  const back = withPlace(data, who, fromId && data.entities[fromId] ? fromId : null);
   db.batch(() => {
     db.remove('chronicle', entry.id);
-    db.setState(withPlace(data, who, fromId && data.entities[fromId] ? fromId : null));
+    db.setState(back);
+    // Eine Stellung: Steht die Figur noch auf dem Feld des Ziels, geht sie auf das des Ausgangsorts
+    // zurück – nur für die geleitete Gruppe (deren Ort `state.placeId` ist).
+    const area = 'placeId' in back ? partyArea(data) : null;
+    const standsThere = area?.hexes.some(
+      (hex) => hex.placeId === entry.travel!.toId && !!area.party && sameHex(hex, area.party),
+    );
+    const follow = area && standsThere ? followOnMap(area, back.placeId ?? null) : null;
+    if (area && follow) db.patch('areas', area.id, follow);
   });
   return true;
 }

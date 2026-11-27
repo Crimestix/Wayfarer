@@ -8,6 +8,7 @@
  * gespielt; ein Geheimnis, das ein Hinweis ist, hat die Gruppe dann auch dort gefunden.
  */
 import type { CampaignDb } from '../../data/db';
+import { recordEntry, removeRecorded, revealEntriesOf } from '../../data/record';
 import {
   appendLine,
   carriedChange,
@@ -27,6 +28,7 @@ import {
 } from '../../domain/prep';
 import {
   createPrep,
+  type ChronicleEntry,
   type Prep,
   type PrepScene,
   type PrepSecret,
@@ -176,7 +178,21 @@ export function setSceneDone(
   });
 }
 
-/** Die Gruppe hat ein Geheimnis erfahren – oder doch nicht. Gemerkt wird, wann. */
+/**
+ * Hat der Haken diesen Eintrag geschrieben? Er trägt nur den Wortlaut des Geheimnisses, keinen
+ * zweiten Namen – was der Spielleiter im Festhalten selbst geschrieben hat, nimmt der Haken nie weg.
+ */
+const madeByTick = (entry: ChronicleEntry, secret: PrepSecret): boolean =>
+  !entry.reveal?.alias && entry.text.trim() === secret.text.trim();
+
+/**
+ * Die Gruppe hat ein Geheimnis erfahren – oder doch nicht. Der Haken schreibt dieselbe Zeile wie
+ * „Festhalten → Aufgedeckt“ (`recordEntry`, Art `reveal` mit dem Geheimnis), damit Chronik,
+ * Spielerbuch und Rückblick es wissen; still, ohne Fenster. Steht es schon als aufgedeckt da,
+ * entsteht keine zweite Zeile. Zurück nimmt `removeRecorded` genau die Zeile, die der Haken
+ * geschrieben hat – das Blatt und ein Hinweis dahinter stehen danach wie zuvor. Gibt es keine
+ * solche Zeile (ältere Stände) oder lässt sich nichts festhalten, wird nur das Blatt geändert.
+ */
 export function setSecretRevealed(
   db: CampaignDb,
   secretId: string,
@@ -185,18 +201,56 @@ export function setSecretRevealed(
 ): void {
   db.batch(() => {
     const content = sheet(db, which);
-    const now = db.getSnapshot().state.now;
-    patchPrep(
-      db,
-      {
-        secrets: content.secrets.map((secret) =>
-          secret.id === secretId
-            ? { ...secret, revealed, revealedAt: revealed ? now : null }
-            : secret,
-        ),
-      },
-      which,
+    const secret = content.secrets.find((entry) => entry.id === secretId);
+    if (!secret) return;
+    const writeSheet = (at: number | null) =>
+      patchPrep(
+        db,
+        {
+          secrets: prepView(db.getSnapshot(), which).content.secrets.map((entry) =>
+            entry.id === secretId
+              ? { ...entry, revealed: at !== null, revealedAt: at }
+              : entry,
+          ),
+        },
+        which,
+      );
+    const entries = revealEntriesOf(db.getSnapshot(), secretId);
+    if (revealed) {
+      if (secret.revealed) return;
+      // Steht schon eine Zeile dafür in der Chronik (das Blatt wurde von Hand zurückgesetzt),
+      // gilt sie wieder – statt einer zweiten.
+      const earlier = entries.find(({ entry }) => entry.reveal?.applied);
+      if (earlier) {
+        writeSheet(earlier.entry.at);
+        return;
+      }
+      const result = recordEntry(db, {
+        kind: 'reveal',
+        text: secret.text,
+        reveal: { prepSecretId: secretId },
+      });
+      if ('problem' in result) {
+        writeSheet(db.getSnapshot().state.now);
+        return;
+      }
+      // Hat die Zeile das Blatt nicht abgehakt (es galt anderswo schon als aufgedeckt), bliebe sie
+      // ohne Wirkung stehen und jeder weitere Klick schriebe noch eine – dann nur das Blatt.
+      const ticked = prepView(db.getSnapshot(), which).content.secrets.find(
+        (entry) => entry.id === secretId,
+      )?.revealed;
+      if (!ticked) {
+        if (!result.entry.reveal?.applied) removeRecorded(db, result.entry.id);
+        writeSheet(result.entry.reveal?.applied ? result.entry.at : db.getSnapshot().state.now);
+      }
+      return;
+    }
+    for (const { entry, holds } of entries)
+      if (holds && madeByTick(entry, secret)) removeRecorded(db, entry.id);
+    const still = prepView(db.getSnapshot(), which).content.secrets.find(
+      (entry) => entry.id === secretId,
     );
+    if (still?.revealed) writeSheet(null);
   });
 }
 

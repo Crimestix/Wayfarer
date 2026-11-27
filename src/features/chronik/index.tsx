@@ -33,11 +33,19 @@ export default function ChronikPage() {
   const [sheetOf, setSheetOf] = useState<string | null>(null);
   const [cleanup, setCleanup] = useState(false);
   const settings = useMemo(() => attitudeSettings(data).length, [data]);
-  // Die Suche hat eine Zeile auf dem Blatt eines früheren Abends gefunden.
-  useFocus(['sheet'], (focus) => {
-    setSessionId(focus.sessionId);
+  // Die Suche hat eine Zeile auf dem Blatt eines früheren Abends gefunden – oder eine Stelle im
+  // Text eines Eintrags oder einer Session.
+  useFocus(['sheet', 'entry', 'session'], (focus) => {
+    if (focus.type === 'entry') {
+      const entry = data.chronicle[focus.id];
+      setView('verlauf');
+      if (entry) setDialog({ mode: 'edit', entry, key: Date.now() });
+      return;
+    }
+    const id = focus.type === 'sheet' ? focus.sessionId : focus.id;
+    setSessionId(id);
     setView('sessions');
-    setSheetOf(focus.sessionId);
+    if (focus.type === 'sheet') setSheetOf(id);
   });
 
   useEffect(() => {

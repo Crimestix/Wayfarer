@@ -92,7 +92,16 @@ nicht übernommen.
   `openTimeDialog`). Die Suche (`search.ts`, `searchWorld`) findet alles, was der Spielleiter
   angelegt hat – eine neue Sammlung, die man finden soll, dort eintragen. Soll ein Treffer auf
   einer Seite ohne eigene Adresse etwas öffnen (Karte des Fadenbretts, Uhr, Tag), geht das über
-  `focus.ts` (`focusOn`, `useFocus`).
+  `focus.ts` (`focusOn`, `useFocus`). Ab drei Zeichen (`TEXT_FROM`) liest die Suche auch im Text –
+  nach allen Namenstreffern, je Quelle höchstens sechs, zusammen höchstens zwanzig (`textHits`):
+  Einträge der Chronik (nur ihr Text; Sprung über `focusOn({ type: 'entry' })`, der Eintrag
+  öffnet sich), Notizen und Geheimnis der Einträge, der Text der Artikel (ein Artikel eines
+  Eintrags führt zu dessen Seite) und Sessions (Mitschrift, Notizen aus der Datei, Rückblick;
+  `focusOn({ type: 'session' })`). Jeder Treffer zeigt einen Ausschnitt (`snippetAround`, die
+  Stelle im Original sucht `locate`); was nur die Spielleitung kennt (Geheimnis, geheimer
+  Eintrag, Kasten `> [!geheim]` – `inSecretBox` –, verborgener Artikel oder Seite), trägt
+  „geheim“. Was schon über seinen Namen dasteht, steht nicht noch einmal da. Gefaltet wird je
+  Sammlung einmal und an ihr gemerkt (`foldedOf`, WeakMap) – eine neue Textquelle dort eintragen.
 - **Navigation** (`features/registry.ts`) folgt den **drei Kernen** (Konzeptbesprechung 16. 11.,
   `docs/KONZEPT-BESPRECHUNG-16-11.md`): oben Spieltisch (Leiten), Fadenbrett (Storyboarding), Welt
   (Worldbuilding); abgesetzt darunter, was sie füttert: Gefährten, Zeit, Bestiarium. Verwandte
@@ -322,6 +331,15 @@ nicht übernommen.
   weg, was dort gerade entstanden ist (`addToWorld` sagt `created`), nie einen Eintrag, den es
   schon gab. Zahlen hält `clampNumber` in den Grenzen des Schemas, `draftProblem` prüft Art
   gegen die Erben; wird eine Variante zur Vorlage, schreibt `switchKind` ihr das Geerbte ein.
+- Hexkarte und Weg (Prüfung 27. 11., `erkundung/wayLink.ts`): Eine Hexkarte zwischen zwei Orten
+  ist das Gelände des Weges zwischen ihnen. „Zwischen zwei Orten …“ legt sie über
+  `addAreaWithWay` an (ein Schritt, ein Rückgängig): `wayLinkPlan` sagt, was geschieht – ein Weg
+  ohne Hexkarte (oder mit einer gelöschten) bekommt sie (`path.areaId`), gibt es keinen, entsteht
+  er mit der Länge der Karte (`linkAreaToWay`); hat der Weg schon eine andere Hexkarte, bleibt er
+  bei ihr, und die Meldung sagt es nur. Im Kopf der Hexkarte steht ihr Weg („Weg: A – B“, Dauer
+  über `waysFrom`, gelesen über `areaWay`/`waysOfArea`), ein Klick öffnet `WayDialog`.
+  `removeArea` löst die Wege der Karte (`unlinkAreaWays`), Rückgängig hängt sie wieder an. Nie
+  `path.areaId` an diesen Befehlen vorbei setzen oder stehen lassen.
 - Wege: Ein Weg (`paths/`) verbindet zwei Orte und hat eine Dauer – fest in Minuten oder aus
   seiner Länge gerechnet (`wayMinutes`). Orte sind die Punkte, Wege die Verbindungen
   (`waysFrom`, `routeBetween`). Die Gruppe bewegt sich über `walk` / `walkRoute`
@@ -1312,6 +1330,26 @@ nicht übernommen.
   Fenstern, die Haltungen setzen). Bloße Festlegungen alter Stände (`attitudeSettings`) nimmt
   „Festgelegte Haltungen“ in der Chronik heraus (`dropAttitudeSettings`: die Haltung bleibt,
   ein späterer Eintrag beginnt bei ihr; mit Rückgängig) – nie von selbst.
+- Aufgedeckt am Tisch (Prüfung 27. 11.): Der Haken „aufgedeckt“ an einem Geheimnis (am
+  Spieltisch unter „Dieser Abend“ und auf dem Blatt) geht über `setSecretRevealed`
+  (`abend/actions.ts`) und schreibt dieselbe Zeile wie „Festhalten → Aufgedeckt“: `recordEntry`
+  mit Art `reveal` und `prepSecretId` – still, ohne Fenster –, so wissen Chronik, Spielerbuch und
+  Rückblick davon. Steht das Geheimnis schon als aufgedeckt da, entsteht keine zweite Zeile; eine
+  frühere Zeile, die nicht mehr gilt, gilt wieder (`revealEntriesOf` in `data/record.ts`); hakt
+  eine Zeile das Blatt nicht ab, wird sie wieder herausgenommen und nur das Blatt geändert. Den
+  Haken zurücknehmen nimmt über `removeRecorded` nur die Zeile, die der Haken geschrieben hat
+  (Wortlaut des Geheimnisses) – was der Spielleiter im Festhalten selbst schrieb, bleibt; dann
+  ändert sich nur das Blatt. Nie ein Geheimnis an `setSecretRevealed` vorbei abhaken. Gespielte
+  Szenen schreiben keine Zeile; „Letztes Mal“ nennt sie unter „Gespielt“ aus dem Blatt des Abends
+  (`playedScenes`, `recap().played` in `domain/recap.ts`, höchstens so viele wie Einträge).
+- Vom Spieltisch zu Hexkarte und Dungeon (Prüfung 27. 11.): Im Kopf des Ortes stehen „Hexkarte“
+  und „Dungeon“ (`tisch/PlaceJumps.tsx`), nur wenn es sie gibt, als gewöhnliche Knöpfe.
+  „Hexkarte“ springt über `focusOn({ type: 'hex' })` zum Feld, das `tableHexSpot` sagt: das Feld
+  des Ortes, sonst das des nächsten Ortes darüber auf einer Hexkarte; das Feld zählt vor dem
+  Gebiet. „Dungeon“ öffnet, was `tableDungeons` sagt: die Dungeons des Ortes, aus einem Raum oder
+  einer Etage die des Hauses darüber, nie die einer Stadt für eine Schänke darin; bei mehreren
+  eine kleine Wahl. Beides steht in `domain/hexSpots.ts`. Unterwegs springt „Auf der Hexkarte“
+  (`reise/TravelPanel`) zum Feld der Gruppe (`hexAtProgress`), wenn der Abschnitt eine Hexkarte hat.
 - Spieltisch (`features/tisch`): drei Spalten – der Ort (wer hier ist, Wege, was hier ist), in
   der Mitte **„Im Spiel“** (`PlayPanel`), rechts Mitschrift und „Sonst noch“. Im Spiel ist, was
   der Spielleiter hereinnimmt (`story.inPlay`, bei losen Fäden `thread.inPlay`, gesetzt über
@@ -1536,6 +1574,24 @@ nicht übernommen.
   (`entry.loose = 'open'`, die Nadel an jedem Eintrag). „Erledigt“ setzt `loose = 'settled'`.
   Am Spieltisch steht unter „Was hier passieren kann“, was am Ort der Gruppe offen hängt
   (`looseEndsHere`, ohne Abmachungen). Neue Arten offener Punkte dort eintragen (`looseReason`).
+- **Eine Stellung der Gruppe** (Prüfung 27. 11., `domain/partyMap.ts`): Ort der Gruppe, Figur auf
+  der Hexkarte und laufende Reise sagen dasselbe. `moveParty` stellt die Figur auf das Feld des
+  neuen Ortes, wenn er auf der Hexkarte liegt, auf der die Gruppe steht (`partyArea`,
+  `followOnMap` – ohne Zeit); `undoMove` stellt sie zurück, solange sie noch dort steht. Betritt
+  die Gruppe auf der Hexkarte ein Feld mit Ort (`travelTo`, `step.arrivedAt`), kommt sie dort an:
+  ein Ortswechsel über `moveParty`, ohne weitere Zeit, mit Rückgängig; zieht sie weiter, ist sie
+  wieder unterwegs (`partyBetween` kennt auch Karten, auf denen ihr Ort liegt). Läuft am
+  Spieltisch eine Reise der geleiteten Gruppe über die Karte (`journeyOnMap`), sagt die Hexkarte
+  das ruhig mit „Zum Spieltisch“; Schritte von Hand bleiben möglich – ein Feld am Weg des
+  Abschnitts stellt die Reise dorthin (`progress.minutes` = Minute des Feldes), abseits davon
+  bleibt sie, wo sie war, und das nächste „Weiter“ stellt die Figur wieder auf den Weg und sagt es
+  in der Meldung (`TravelResult.backOnWay`) – nie still. „Gruppe hierher“ auf der Seite öffnet
+  `openMoveParty` mit dem Ort vorgewählt – nie mehr ein Ortswechsel an Weg, Reise und Zeit
+  vorbei. **Eine Reise gehört der Teilgruppe, die aufbrach** (`journey.groupId`, null = alle
+  zusammen; gelesen über `journeyGroup`, eine Teilgruppe, die es nicht mehr gibt, zählt wie
+  null): `journeyUnderway` liefert nur die Reise der geleiteten Teilgruppe, `travelOn` gibt ihr
+  `who` an `walk`; trennt sich die Gruppe während einer gemeinsamen Reise, geht sie mit denen,
+  die bei der geleiteten bleiben (`claimJourneys` in `splitParty`/`sendOff`).
 - Getrennte Wege (`domain/party.ts`, Befehle in `data/actions.ts`): Die Gruppe teilt sich in
   Teilgruppen (`state.groups`: Mitglieder, Ort, eigene Uhr `now`, woran sie ist `doing`);
   geleitet wird eine (`state.leadId`), für sie gelten `state.placeId` und `state.now` – so

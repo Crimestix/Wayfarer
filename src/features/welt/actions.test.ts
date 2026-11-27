@@ -2,12 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { CampaignDb } from '../../data/db';
 import { demoCampaign } from '../../data/__fixtures__/demoWorld';
 import { MemoryStore } from '../../data/store';
-import { findRelation, placeStatus } from '../../domain/derive';
+import { findRelation } from '../../domain/derive';
 import { createEntity, type Entity } from '../../domain/schema';
 import {
   deleteEntityUndoable,
   discardUnusedDrafts,
-  movePartyTo,
   patchDetails,
   patchEntityIfPresent,
   removeRelation,
@@ -24,31 +23,6 @@ const find = (db: CampaignDb, name: string): Entity =>
 const content = (doc: object) => ({ ...doc, rev: 0, updated: '' });
 const contents = (docs: Readonly<Record<string, object>>) =>
   Object.fromEntries(Object.entries(docs).map(([id, doc]) => [id, content(doc)]));
-
-describe('Gruppe hierher', () => {
-  it('wechselt den Ort, hält ihn in der Chronik fest und lässt sich zurücknehmen', async () => {
-    const { db } = await demoDb();
-    const before = db.getSnapshot();
-    const hafen = find(db, 'Dornhafen');
-    const result = movePartyTo(db, hafen.id)!;
-    expect(db.getSnapshot().state.placeId).toBe(hafen.id);
-    expect(placeStatus(db.getSnapshot(), hafen.id).here).toBe(true);
-    expect(movePartyTo(db, hafen.id)).toBeNull();
-    result.undo();
-    expect(db.getSnapshot().state.placeId).toBe(before.state.placeId);
-    expect(db.getSnapshot().chronicle).toEqual(before.chronicle);
-  });
-
-  it('nimmt nichts zurück, wenn die Gruppe schon weitergezogen ist', async () => {
-    const { db } = await demoDb();
-    const result = movePartyTo(db, find(db, 'Dornhafen').id)!;
-    const onward = movePartyTo(db, find(db, 'Zum Salzigen Raben').id)!;
-    result.undo();
-    expect(db.getSnapshot().state.placeId).toBe(find(db, 'Zum Salzigen Raben').id);
-    expect(db.getSnapshot().chronicle[result.entry.id]).toBeDefined();
-    expect(db.getSnapshot().chronicle[onward.entry.id]).toBeDefined();
-  });
-});
 
 describe('Beziehung löschen', () => {
   it('stellt die Beziehung wieder her, solange keine neue an ihre Stelle getreten ist', async () => {

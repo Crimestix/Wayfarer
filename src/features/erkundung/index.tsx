@@ -68,6 +68,7 @@ import {
 import { CreateDialog } from './CreateDialog';
 import { FillMap } from './FillMap';
 import { ZoomBack, ZoomButton } from './ZoomButton';
+import { AreaWay } from './AreaWay';
 import { scaleWords } from './freeMap';
 import { areaLine, terrainShares } from './generate';
 import { HexMap } from './HexMap';
@@ -495,6 +496,7 @@ function AreaView({
             <AreaName area={area} />
             <div className="wf-erk-head__facts">
               <ZoomBack area={area} />
+              <AreaWay areaId={area.id} />
               {area.fromId && area.toId && (
                 <span>
                   <EntityLink id={area.fromId} icon={false} /> →{' '}
