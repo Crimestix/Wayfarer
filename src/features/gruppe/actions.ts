@@ -1,11 +1,18 @@
 /** Befehle des Bereichs „Gefährten“. Alles, was mehrere Dokumente ändert, läuft hierüber. */
 import { logEntry, mergeGroups, sendOff, setAttitude } from '../../data/actions';
 import { switchPlan } from '../../domain/body';
-import { groupOf, isSplit, ledMembers, settleGroups, syncedGroups } from '../../domain/party';
+import { frontOf, groupOf, isSplit, ledMembers, settleGroups, syncedGroups } from '../../domain/party';
 import type { CampaignDb } from '../../data/db';
 import type { AttitudeMode } from '../../domain/attitudeSetting';
 import { entityName, findRelation } from '../../domain/derive';
-import { createEntity, createRelation, type Character, type Relation } from '../../domain/schema';
+import {
+  createEntity,
+  createRelation,
+  type Character,
+  type PlayState,
+  type Relation,
+} from '../../domain/schema';
+import type { WorldTime } from '../../domain/time/calendar';
 import {
   addCustomCondition,
   adjustHp,
@@ -51,6 +58,26 @@ export function switchBody(db: CampaignDb, characterId: string): (() => void) | 
 }
 
 /**
+ * Fällt beim Neuordnen der Teilgruppen die vorderste weg, ginge die Weltzeit zurück – was bis
+ * dahin eingetreten war, stünde in der Zukunft. Dann rückt die Teilgruppe dessen, der die
+ * Kontrolle hat, auf die alte vorderste Uhr nach (eingetreten ist bis dahin schon alles).
+ */
+export function keepFront(
+  next: Pick<PlayState, 'groups' | 'leadId' | 'now' | 'placeId'>,
+  front: WorldTime,
+  memberId: string,
+): Pick<PlayState, 'groups' | 'leadId' | 'now' | 'placeId'> {
+  if (Math.max(next.now, ...next.groups.map((group) => group.now)) >= front) return next;
+  if (!next.groups.length) return { ...next, now: front };
+  const home = next.groups.find((group) => group.memberIds.includes(memberId)) ?? next.groups[0]!;
+  return {
+    ...next,
+    now: home.id === next.leadId ? front : next.now,
+    groups: next.groups.map((group) => (group.id === home.id ? { ...group, now: front } : group)),
+  };
+}
+
+/**
  * Verbindet zwei Gefährten zu einem Körper; `controlId` hat die Kontrolle (Vorgabe: der erste).
  * Bestehende Verbindungen beider werden gelöst. Gibt „Rückgängig“ zurück.
  */
@@ -75,13 +102,17 @@ export function linkBody(db: CampaignDb, a: string, b: string, controlId = a): (
     const data = db.getSnapshot();
     if (isSplit(data))
       db.setState(
-        settleGroups(
-          syncedGroups(data.state).map((group) => ({
-            ...group,
-            memberIds: group.memberIds.filter((id) => id !== restingId),
-          })),
-          data.state.leadId,
-          data.state,
+        keepFront(
+          settleGroups(
+            syncedGroups(data.state).map((group) => ({
+              ...group,
+              memberIds: group.memberIds.filter((id) => id !== restingId),
+            })),
+            data.state.leadId,
+            data.state,
+          ),
+          frontOf(data),
+          controlId,
         ),
       );
   });

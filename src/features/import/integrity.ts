@@ -267,7 +267,11 @@ export function repairReferences(input: CampaignData): RepairResult {
     const sessionId = keep(entry.sessionId, (sid) => !!sid && sid in sessions);
     const eventId = keep(entry.eventId, (eid) => !!eid && eid in events);
     const travel = entry.travel
-      ? { fromId: keep(entry.travel.fromId, isPlace), toId: keep(entry.travel.toId, isPlace) }
+      ? {
+          ...entry.travel,
+          fromId: keep(entry.travel.fromId, isPlace),
+          toId: keep(entry.travel.toId, isPlace),
+        }
       : null;
     chronicle[id] =
       repaired === before ? entry : { ...entry, placeId, refs, sessionId, eventId, travel };

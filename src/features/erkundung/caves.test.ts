@@ -101,7 +101,7 @@ describe('Hexkarten unter der Erde', () => {
     const rock = get().hexes.find((h) => h.level === 0 && isRock(h) && !h.placeId)!;
     const next = get().hexes.find((h) => h.level === 0 && h.q === rock.q + 1 && h.r === rock.r)!;
     digBetween(db, area.id, rock, next, 'narrow');
-    const undo = rerollArea(db, area.id)!;
+    const undo = rerollArea(db, area.id)!.undo;
     const kept = get().hexes.find((h) => h.level === 0 && h.q === spot.q && h.r === spot.r)!;
     expect(kept.prepared).toBe('Ein Hinterhalt');
     const stillDug = get().hexes.find((h) => h.level === 0 && h.q === rock.q && h.r === rock.r)!;
@@ -152,7 +152,7 @@ describe('Freie Karte mit Gangnetz neu würfeln', () => {
     const next = get().hexes.find((h) => h.q === rock.q + 1 && h.r === rock.r)!;
     digBetween(db, area.id, rock, next, 'narrow');
     const before = get().hexes;
-    const undo = rerollArea(db, area.id)!;
+    const undo = rerollArea(db, area.id)!.undo;
     expect(undo).toBeTypeOf('function');
     const after = get();
     expect(after.seed).not.toBe(area.seed);

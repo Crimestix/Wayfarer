@@ -12,6 +12,26 @@ import { MINUTES_PER_DAY, dayIndexOf, type WorldTime } from './time/calendar';
 /** So viele Stunden am Tag reist man ohne Gewaltmarsch (Regelwerk 2024). */
 export const TRAVEL_HOURS = 8;
 
+/**
+ * Eine feste Dauer als Reisezeit: Ganze Tage sind Reisetage – je acht Stunden unterwegs, die Nacht
+ * im Lager –, was darüber hinausgeht, gilt, wie es ist („1 Tag 4 Std.“ = 12 Stunden unterwegs).
+ */
+export function travelMinutesOf(minutes: number): number {
+  const days = Math.floor(Math.max(0, minutes) / MINUTES_PER_DAY);
+  return days * TRAVEL_HOURS * 60 + (Math.max(0, minutes) - days * MINUTES_PER_DAY);
+}
+
+/**
+ * Was von einem Weg dieser Dauer für den Gewaltmarsch zählt: unter einem Tag alles; dauert er
+ * Tage, nur das Stück des letzten Tages (höchstens acht Stunden) – die Nächte davor waren Rast.
+ */
+export function marchOfWay(minutes: number): number {
+  const length = Math.max(0, Math.round(minutes));
+  if (length < MINUTES_PER_DAY) return length;
+  const rest = length % MINUTES_PER_DAY;
+  return rest > 0 ? Math.min(rest, TRAVEL_HOURS * 60) : TRAVEL_HOURS * 60;
+}
+
 export interface ForcedMarch {
   /** Angefangene Stunden über die acht hinaus. */
   hours: number;

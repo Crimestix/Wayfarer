@@ -190,8 +190,7 @@ function meanwhileBody(data: CampaignData, result: TimeAdvanceResult, lead?: str
       ))}
       {elsewhere > 0 && (
         <div className="wf-mute">
-          … und {elsewhere === 1 ? 'eine weitere Routine' : `${elsewhere} weitere Routinen`}{' '}
-          anderswo
+          … und {elsewhere === 1 ? 'eine weitere Routine' : `${elsewhere} weitere Routinen`}
         </div>
       )}
     </>
@@ -444,11 +443,14 @@ function QuickLogDialog({ request }: { request: QuickLogRequest }) {
     const choice = request.kind ?? 'note';
     return [partOf(choice, prefillFromRefs(data, choice, emptyRecordDraft(), request.refs ?? []))];
   });
-  const [secret, setSecret] = useState(false);
+  const [secret, setSecret] = useState(request.secret ?? false);
   const earlierAt = request.at !== undefined && request.at < now ? request.at : null;
   const [earlier, setEarlier] = useState(earlierAt !== null);
   const [time, setTimeDraft] = useState(() => timeDraftOf(cal, earlierAt ?? now));
-  const [approx, setApprox] = useState(false);
+  const [approx, setApprox] = useState(request.precision === 'approx');
+  /** Eine Genauigkeit der umgewandelten Notiz, die der Dialog nicht selbst anbietet, bleibt. */
+  const keptPrecision =
+    request.precision === 'day' || request.precision === 'order' ? request.precision : undefined;
   /** 'auto' = nach der Zeit, '' = keine Session, sonst die gewählte. */
   const [sessionChoice, setSessionChoice] = useState('auto');
   /** undefined = Ort der Gruppe zu dieser Zeit. */
@@ -479,7 +481,9 @@ function QuickLogDialog({ request }: { request: QuickLogRequest }) {
     placeId: showPlace ? placeChoice : undefined,
     refs,
     secret,
-    precision: earlier && approx ? 'approx' : undefined,
+    precision: earlier ? (approx ? 'approx' : keptPrecision) : undefined,
+    // Ohne Geschichte an der Notiz entscheidet `recordEntry` (etwa nach dem Faden) – nie still null.
+    storyId: request.storyId ?? undefined,
   };
   const check =
     at === null
@@ -583,12 +587,21 @@ function QuickLogDialog({ request }: { request: QuickLogRequest }) {
     });
   };
 
-  if (loot) return <LootDialog give preset={request.loot} onClose={closeShellRequest} />;
+  if (loot)
+    return (
+      <LootDialog
+        give
+        preset={request.loot}
+        onSaved={request.onSaved}
+        onClose={closeShellRequest}
+      />
+    );
   if (trading) return <TradeDialog shopId={null} onClose={closeShellRequest} />;
   if (guessing)
     return (
       <GuessDialog
         preset={{ text, refs, at: earlier && at !== null ? at : undefined }}
+        onSaved={request.onSaved}
         onClose={closeShellRequest}
       />
     );
@@ -896,7 +909,7 @@ function AttitudeDialog({ request }: { request: AttitudeRequest }) {
         {targets.length > 1 && (
           <Field
             label="Gegenüber"
-            hint="Zur ganzen Gruppe oder zu einem Gefährten – etwa wenn jemand Neil nicht mag, Tomlin aber schon."
+            hint="Zur ganzen Gruppe oder zu einem Gefährten – etwa wenn jemand einen Gefährten nicht mag, einen anderen aber schon."
           >
             <div
               className="wf-btn-group"
@@ -1183,7 +1196,7 @@ function MovePartyDialog({
           <Input
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="z. B. über die Alte Straße"
+            placeholder="Wie, auf welchem Weg?"
           />
         </Field>
       </div>
@@ -1375,6 +1388,8 @@ interface SearchHit {
   run?: GripRun;
   /** Ein Eintrag der Welt: Außerhalb der Welt öffnet er sich im Seitenblatt. */
   sheetId?: string;
+  /** Ein Laden: öffnet sich gleich, wo man ist. */
+  shopId?: string;
 }
 
 const SORT_ICON: Record<Exclude<SearchSort, 'entity'>, ReactNode> = {
@@ -1435,6 +1450,7 @@ function searchHits(data: CampaignData, query: string): SearchHit[] {
       SORT_ICON[hit.sort as 'article']
     ),
     focus: hit.focus,
+    shopId: hit.shopId,
   }));
   // Handgriffe zuerst: Wer „Rast“ oder „2 Std.“ tippt, will es tun – dazu steht, wo er zu Hause ist.
   const grips: SearchHit[] = findHandgrips(data, query).map((grip) => ({
@@ -1499,6 +1515,11 @@ function SearchDialog() {
       // Erst die Suche schließen: Der Handgriff öffnet oft selbst ein Fenster.
       closeShellRequest();
       runGrip(db, hit.run, navigate);
+      return;
+    }
+    if (hit.shopId) {
+      // Der Laden selbst – an einer Stadt stünde er nur genannt (`pageShops`).
+      openShop(hit.shopId);
       return;
     }
     if (hit.sheetId && sheetOpensAt(location)) {

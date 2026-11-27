@@ -8,6 +8,7 @@ import {
   saveTrack,
   type TrackInput,
 } from '../../features/fortschritt/actions';
+import { isKnownLine } from '../playerBook';
 import { PARTY_ID, createEntity } from '../schema';
 import { amountText, parseStages, readAmount, stageIndex, trackGroups, trackView } from '../track';
 
@@ -113,6 +114,24 @@ describe('Fortschrittsleisten', () => {
       'Die Gruppe',
       'Brann Eichwald',
     ]);
+  });
+
+  it('hält Schritte der Leiste einer Fraktion nur für die Spielleitung fest', async () => {
+    const { db, brann, data } = await setup();
+    const brothers = db.put(
+      'entities',
+      createEntity({ kind: 'faction', name: 'Die Aschenbrüder' }),
+    );
+    const ritual = saveTrack(db, input({ name: 'Ritual', ownerId: brothers.id, segments: 6 }))!;
+    const blade = saveTrack(db, input({ name: 'Klinge', ownerId: brann.id, segments: 6 }))!;
+    const ours = saveTrack(db, input({ name: 'Schuld', ownerId: PARTY_ID, segments: 6 }))!;
+    for (const track of [ritual, blade, ours]) moveTrack(db, track.id, 1);
+    const line = (name: string) =>
+      Object.values(data().chronicle).find((e) => e.text.startsWith(`${name}:`))!;
+    expect(line('Ritual').secret).toBe(true);
+    expect(line('Klinge').secret).toBe(false);
+    expect(line('Schuld').secret).toBe(false);
+    expect(isKnownLine(data(), line('Ritual'))).toBe(false);
   });
 
   it('behält beim Ändern Stufe und Nachkommastellen', () => {

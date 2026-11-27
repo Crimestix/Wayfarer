@@ -9,6 +9,7 @@ import { Check, Circle, Minus, X } from 'lucide-react';
 import { Input, TextArea } from './components';
 import { useHoldDraft } from './drafts';
 import { useMention, type MentionOptions } from './mention';
+import { isUnwritten } from './writtenDraft';
 import './sheet.css';
 
 /** Der Browser hält ein Textfeld von selbst so hoch wie seinen Inhalt (`field-sizing`). */
@@ -69,16 +70,24 @@ export function Written({
   selectAll?: boolean | undefined;
 }) {
   const [text, setText] = useState(value);
+  /** Was zuletzt zum Schreiben übergeben wurde – das Blatt speichert es vielleicht bereinigt. */
+  const [handedOver, setHandedOver] = useState<string | null>(null);
   // Ändert sich der Wert woanders (ein anderes Fenster, ein anderes Blatt), gilt der neue.
-  useEffect(() => setText(value), [value]);
+  useEffect(() => {
+    setText(value);
+    setHandedOver(null);
+  }, [value]);
   // Ungeschriebener Text: Der Abgleich wartet mit dem Übernehmen, bis er geschrieben ist.
   const input = useRef<HTMLInputElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
+  const unwritten = isUnwritten(text, value, handedOver);
   const commit = () => {
-    if (text !== value) onSave(text);
+    if (!unwritten) return;
+    setHandedOver(text);
+    onSave(text);
   };
   // Vor dem Schließen schreibt die App, was hier noch steht – auch ohne Verlassen des Feldes.
-  useHoldDraft(text !== value, 'written', commit);
+  useHoldDraft(unwritten, 'written', commit);
   const fit = !!grow || !!wrap;
   const multi = !!rows || fit;
   useLayoutEffect(() => {

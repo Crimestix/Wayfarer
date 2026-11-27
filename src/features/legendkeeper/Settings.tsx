@@ -70,13 +70,13 @@ export function LegendKeeperSettings() {
     event.preventDefault();
     const value = key.trim();
     if (!value) {
-      setFormError('Bitte füge zuerst den API-Key ein.');
+      setFormError('Bitte füge zuerst den Zugangsschlüssel ein.');
       return;
     }
     void run('save', async () => {
       const result = await saveKey(value);
       setKey('');
-      report(result, 'Key gespeichert');
+      report(result, 'Schlüssel gespeichert');
       if (result.phase === 'ready') ensureCatalog(true);
     });
   };
@@ -90,15 +90,15 @@ export function LegendKeeperSettings() {
 
   const remove = async () => {
     const ok = await confirmDialog({
-      title: 'LegendKeeper-Key entfernen?',
-      body: 'Der Key wird aus dem Schlüsselbund dieses Geräts gelöscht. Die Verknüpfungen deiner Einträge bleiben erhalten; die Artikel lassen sich aber erst wieder lesen, wenn ein Key hinterlegt ist.',
-      confirmLabel: 'Key entfernen',
+      title: 'LegendKeeper-Schlüssel entfernen?',
+      body: 'Der Schlüssel wird aus dem Schlüsselbund dieses Geräts gelöscht. Die Verknüpfungen deiner Einträge bleiben erhalten; die Artikel lassen sich aber erst wieder lesen, wenn ein Schlüssel hinterlegt ist.',
+      confirmLabel: 'Schlüssel entfernen',
       danger: true,
     });
     if (!ok) return;
     void run('remove', async () => {
       await removeKey();
-      toast({ title: 'Key entfernt', body: 'Wayfarer hat keinen Zugang mehr zu LegendKeeper.' });
+      toast({ title: 'Schlüssel entfernt', body: 'Wayfarer hat keinen Zugang mehr zu LegendKeeper.' });
     });
   };
 
@@ -124,11 +124,11 @@ export function LegendKeeperSettings() {
       {desktop ? (
         <form className="wf-col" onSubmit={save}>
           <Field
-            label={hasKey ? 'API-Key ersetzen' : 'API-Key'}
+            label={hasKey ? 'Zugangsschlüssel ersetzen' : 'Zugangsschlüssel'}
             hint={
               hasKey
-                ? 'Ein Key ist hinterlegt. Er liegt im Schlüsselbund deines Systems und wird nie angezeigt – auch hier nicht.'
-                : 'Der Key wird im Schlüsselbund deines Systems abgelegt, nicht im Kampagnenordner. Er wird nie angezeigt.'
+                ? 'Ein Schlüssel ist hinterlegt. Er liegt im Schlüsselbund deines Systems und wird nie angezeigt – auch hier nicht.'
+                : 'Der Schlüssel wird im Schlüsselbund deines Systems abgelegt, nicht im Kampagnenordner. Er wird nie angezeigt.'
             }
           >
             <div className="wf-lk-keyrow">
@@ -138,10 +138,10 @@ export function LegendKeeperSettings() {
                 value={key}
                 placeholder={
                   hasKey
-                    ? 'Neuen Key einfügen, um den hinterlegten zu ersetzen'
-                    : 'Key aus LegendKeeper hier einfügen'
+                    ? 'Neuen Schlüssel einfügen, um den hinterlegten zu ersetzen'
+                    : 'Schlüssel aus LegendKeeper hier einfügen'
                 }
-                aria-label="API-Key von LegendKeeper"
+                aria-label="Zugangsschlüssel von LegendKeeper"
                 autoComplete="off"
                 spellCheck={false}
                 onChange={(event) => {
@@ -169,20 +169,20 @@ export function LegendKeeperSettings() {
         // Steht der Zugang in der Vorschau trotzdem, sagt der Hinweis, warum hier kein Feld ist.
         <div className="wf-lk-settings__notice">
           Dies ist die Vorschau im Browser. Die Verbindung zu LegendKeeper wird in der installierten
-          App eingerichtet: Nur dort kann der API-Key sicher im Schlüsselbund des Systems liegen.
-          Hier lässt sich kein Key eingeben.
+          App eingerichtet: Nur dort kann der Zugangsschlüssel sicher im Schlüsselbund des Systems liegen.
+          Hier lässt sich kein Schlüssel eingeben.
         </div>
       )}
 
       <div className="wf-lk-howto">
-        <div className="wf-lk-label">So bekommst du den API-Key</div>
+        <div className="wf-lk-label">So bekommst du den Zugangsschlüssel</div>
         <ol>
           <li>Öffne dein Projekt in LegendKeeper (legendkeeper.com).</li>
           <li>
             Gehe in die Projekteinstellungen: <em>Project Settings</em> → <em>Developers</em> →{' '}
             <em>API Keys</em>.
           </li>
-          <li>Erzeuge dort einen neuen Key und kopiere ihn.</li>
+          <li>Erzeuge dort einen neuen Schlüssel und kopiere ihn.</li>
           <li>
             {desktop
               ? 'Füge ihn oben ein und wähle „Speichern und prüfen“.'
@@ -192,12 +192,12 @@ export function LegendKeeperSettings() {
         <ul className="wf-lk-howto__notes">
           <li>Wayfarer liest nur. In LegendKeeper wird nichts angelegt, geändert oder gelöscht.</li>
           <li>
-            Der Key gilt je Gerät: Auf dem Mac und unter Windows trägst du ihn jeweils einmal ein.
+            Der Schlüssel gilt je Gerät: Auf dem Mac und unter Windows trägst du ihn jeweils einmal ein.
             Im Kampagnenordner steht er nie.
           </li>
           <li>
-            Geheime Abschnitte und verborgene Seiten liefert LegendKeeper nur, wenn der Key
-            Admin-Rechte hat. API-Keys setzen einen bezahlten LegendKeeper-Tarif voraus.
+            Geheime Abschnitte und verborgene Seiten liefert LegendKeeper nur, wenn der Schlüssel
+            Admin-Rechte hat. Zugangsschlüssel setzen einen bezahlten LegendKeeper-Tarif voraus.
           </li>
         </ul>
       </div>
@@ -210,7 +210,7 @@ export function LegendKeeperSettings() {
           onClick={() => void remove()}
           disabled={busy !== null}
         >
-          Key von diesem Gerät entfernen
+          Schlüssel von diesem Gerät entfernen
         </Button>
       )}
     </div>

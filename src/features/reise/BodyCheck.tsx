@@ -58,17 +58,27 @@ export function BodyCheck({
     });
   };
   if (!members.length) return null;
+  const thirst = allToo && (
+    <div className="wf-reise-body">
+      <Button size="sm" onClick={() => tire(members.map((member) => member.id))}>
+        Durst: allen eine Stufe Erschöpfung
+      </Button>
+    </div>
+  );
   if (check === 'automatic')
     return (
-      <div className="wf-reise-body">
-        <Button
-          size="sm"
-          disabled={members.every((member) => done[member.id])}
-          onClick={() => tire(members.map((member) => member.id))}
-        >
-          Allen eine Stufe Erschöpfung
-        </Button>
-      </div>
+      <>
+        <div className="wf-reise-body">
+          <Button
+            size="sm"
+            disabled={members.every((member) => done[member.id])}
+            onClick={() => tire(members.map((member) => member.id))}
+          >
+            Allen eine Stufe Erschöpfung
+          </Button>
+        </div>
+        {thirst}
+      </>
     );
   return (
     <>
@@ -121,13 +131,7 @@ export function BodyCheck({
           </Button>
         </div>
       )}
-      {allToo && (
-        <div className="wf-reise-body">
-          <Button size="sm" onClick={() => tire(members.map((member) => member.id))}>
-            Durst: allen eine Stufe Erschöpfung
-          </Button>
-        </div>
-      )}
+      {thirst}
     </>
   );
 }

@@ -325,7 +325,13 @@ export interface StoryChoice {
 export function storyChoices(data: CampaignData, threads: readonly ThreadLike[]): StoryChoice[] {
   return openStories(data)
     .map(({ story, nodes }) => {
-      const each = threads.map((thread) => sharedNames(data, thread, nodes));
+      // Weggeklickt („passt nicht“): steht weiter zur Wahl, aber ohne Grund und nicht vorn.
+      const each = threads.map((thread) => {
+        const id = 'id' in thread && typeof thread.id === 'string' ? thread.id : null;
+        return id && isDismissed(data, SUGGESTION.fit(id, story.id))
+          ? []
+          : sharedNames(data, thread, nodes);
+      });
       const count = each.filter((shared) => shared.length > 0).length;
       const ids = new Set(each.flat().map((entity) => entity.id));
       const shared = [...ids]

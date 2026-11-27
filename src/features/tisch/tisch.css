@@ -967,7 +967,7 @@ button.wf-tisch-story__title:enabled:hover b {
   padding: 0 5px;
   border: 1px dashed var(--line-strong);
   font-family: var(--font-caps);
-  font-size: 0.66rem;
+  font-size: var(--text-2xs);
   letter-spacing: 0.14em;
   line-height: 1.55;
   text-transform: uppercase;
@@ -1438,7 +1438,7 @@ button.wf-tisch-story__title:enabled:hover b {
   writing-mode: vertical-rl;
   transform: rotate(180deg);
   font-family: var(--font-caps);
-  font-size: 0.6rem;
+  font-size: var(--text-2xs);
   font-weight: 600;
   letter-spacing: 0.16em;
   text-transform: uppercase;

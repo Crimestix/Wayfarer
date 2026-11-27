@@ -4,7 +4,7 @@
  */
 import type { CampaignDb } from '../../data/db';
 import { nextFoeName } from '../../domain/creature';
-import { fielded, isLairProposal, lossPlan } from '../../domain/stock';
+import { fieldedAnywhere, isLairProposal, lossPlan } from '../../domain/stock';
 import {
   createStock,
   newId,
@@ -72,7 +72,8 @@ export function loseFromGroup(db: CampaignDb, id: string, groupId: string, chang
 
 /**
  * Stellt Bewohner eines Bestands in eine Begegnung – höchstens so viele, wie noch da sind und
- * nicht schon dort stehen. Gibt zurück, wie viele es wurden.
+ * nicht schon in einer Begegnung stehen (dieser oder einer anderen). Gibt zurück, wie viele es
+ * wurden.
  */
 export function fieldFromStock(
   db: CampaignDb,
@@ -88,7 +89,7 @@ export function fieldFromStock(
   const group = stock?.groups.find((entry) => entry.creatureId === creatureId);
   // Ein vorgeschlagener Bau (noch nicht angenommen) stellt niemanden.
   if (!encounter || !stock || !creature || !group || isLairProposal(stock)) return 0;
-  const free = group.count - group.lost - fielded(encounter, stockId, creatureId);
+  const free = group.count - group.lost - fieldedAnywhere(data.encounters, stockId, creatureId);
   const take = Math.max(0, Math.min(free, Math.round(count)));
   const foes: EncounterFoe[] = [...encounter.foes];
   for (let index = 0; index < take; index++)
@@ -119,22 +120,34 @@ export function bookLosses(
   if (!encounter) return null;
   const plan = lossPlan(data, encounter);
   if (!plan.foeIds.length) return null;
-  const apply = (sign: 1 | -1) =>
+  /** Was sich je Gruppe wirklich geändert hat – nur das nimmt „Rückgängig“ zurück. */
+  const applied: { stockId: string; groupId: string; change: number }[] = [];
+  const lostOf = (stockId: string, groupId: string) =>
+    db.getSnapshot().stocks[stockId]?.groups.find((entry) => entry.id === groupId)?.lost ?? 0;
+  const markBooked = (booked: boolean) => {
+    const now = db.getSnapshot().encounters[encounterId];
+    if (now)
+      db.patch('encounters', encounterId, {
+        foes: now.foes.map((foe) => (plan.foeIds.includes(foe.id) ? { ...foe, booked } : foe)),
+      });
+  };
+  db.batch(() => {
+    for (const loss of plan.losses) {
+      const group = db
+        .getSnapshot()
+        .stocks[loss.stockId]?.groups.find((entry) => entry.creatureId === loss.creatureId);
+      if (!group) continue;
+      const before = group.lost;
+      loseFromGroup(db, loss.stockId, group.id, loss.count);
+      const change = lostOf(loss.stockId, group.id) - before;
+      if (change) applied.push({ stockId: loss.stockId, groupId: group.id, change });
+    }
+    markBooked(true);
+  });
+  const undo = () =>
     db.batch(() => {
-      for (const loss of plan.losses) {
-        const group = db
-          .getSnapshot()
-          .stocks[loss.stockId]?.groups.find((entry) => entry.creatureId === loss.creatureId);
-        if (group) loseFromGroup(db, loss.stockId, group.id, sign * loss.count);
-      }
-      const now = db.getSnapshot().encounters[encounterId];
-      if (now)
-        db.patch('encounters', encounterId, {
-          foes: now.foes.map((foe) =>
-            plan.foeIds.includes(foe.id) ? { ...foe, booked: sign === 1 } : foe,
-          ),
-        });
+      for (const entry of applied) loseFromGroup(db, entry.stockId, entry.groupId, -entry.change);
+      markBooked(false);
     });
-  apply(1);
-  return { count: plan.foeIds.length, undo: () => apply(-1) };
+  return { count: plan.foeIds.length, undo };
 }

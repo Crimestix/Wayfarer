@@ -13,6 +13,7 @@
  * Reine Funktionen über `state.boardLinks`; ohne Abhängigkeit von `story.ts`, damit der Stand einer
  * Geschichte sie nutzen kann.
  */
+import { allRoomsOf, floorsOf } from './rooms';
 import type { CampaignData, Entity } from './schema';
 
 export type BoardFactKind = 'located' | 'knows' | 'leads';
@@ -40,6 +41,22 @@ const KNOWS = words(
 const LEADS = words('führt|führen|dann|danach|weiter zu|als nächstes');
 
 const idOf = (key: string) => key.slice(key.indexOf(':') + 1);
+
+type FactData = Pick<CampaignData, 'state' | 'entities'> &
+  Partial<Pick<CampaignData, 'threads' | 'stories' | 'articles'>>;
+
+/**
+ * Gibt es das Stück hinter einem Schlüssel noch? Eine Schnur an Gelöschtem sagt nichts mehr
+ * (sonst stünde am Spieltisch „?“). Was nicht mitgegeben ist, gilt als vorhanden.
+ */
+function pieceExists(data: FactData, key: string): boolean {
+  const id = idOf(key);
+  if (key.startsWith('node:')) return data.entities[id] !== undefined;
+  if (key.startsWith('thread:')) return !data.threads || data.threads[id] !== undefined;
+  if (key.startsWith('story:')) return !data.stories || data.stories[id] !== undefined;
+  if (key.startsWith('article:')) return !data.articles || data.articles[id] !== undefined;
+  return true;
+}
 const isPlaceKey = (data: Pick<CampaignData, 'entities'>, key: string) =>
   key.startsWith('node:') && data.entities[idOf(key)]?.kind === 'place';
 
@@ -59,12 +76,13 @@ export function factKindOf(word: string): BoardFactKind | null {
  * Spur „führt zu“, eine Schnur ohne Richtung und ohne Wort sagt nichts.
  */
 export function boardFacts(
-  data: Pick<CampaignData, 'state' | 'entities'>,
+  data: FactData,
   keys: ReadonlySet<string> | null = null,
 ): BoardFact[] {
   const out: BoardFact[] = [];
   for (const link of data.state.boardLinks) {
     if (keys && !(keys.has(link.a) && keys.has(link.b))) continue;
+    if (!pieceExists(data, link.a) || !pieceExists(data, link.b)) continue;
     const word = link.word.trim();
     const kind = factKindOf(word) ?? (!word && link.dir === 'to' ? 'leads' : null);
     if (!kind) continue;
@@ -80,20 +98,17 @@ export function boardFacts(
  * Was an einem Ort zu finden ist, laut Brett: alles, was mit „liegt in“ an ihm hängt – auch an
  * seinen Räumen. In der Reihenfolge der Fäden.
  */
-export function foundAt(
-  data: Pick<CampaignData, 'state' | 'entities'>,
-  placeId: string,
-): BoardFact[] {
+export function foundAt(data: FactData, placeId: string): BoardFact[] {
+  // Der Ort, seine Etagen und alle Räume darauf (Haus › Etage › Raum).
   const here = new Set([placeId]);
-  for (const entity of Object.values(data.entities))
-    if (entity.kind === 'place' && entity.place.room && entity.place.parentId === placeId)
-      here.add(entity.id);
+  for (const floor of floorsOf(data, placeId)) here.add(floor.id);
+  for (const room of allRoomsOf(data, placeId)) here.add(room.id);
   return boardFacts(data).filter((fact) => fact.kind === 'located' && here.has(idOf(fact.to)));
 }
 
 /** Wovon jemand weiß, laut Brett („weiß von“, „kennt“ …). */
 export function knownBy(
-  data: Pick<CampaignData, 'state' | 'entities'>,
+  data: FactData,
   entityId: string,
 ): BoardFact[] {
   return boardFacts(data).filter(

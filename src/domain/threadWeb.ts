@@ -13,6 +13,7 @@
  * auf dem Fadenbrett liegt. Fehlt ein Faden (gelöscht), fällt die Verbindung still weg.
  */
 import { SUGGESTION, isDismissed } from './dismiss';
+import { knowsPerson } from './known';
 import type { CampaignData, Entity, Story, Thread, ThreadHint } from './schema';
 import { writtenNames } from './written';
 import {
@@ -405,6 +406,20 @@ export function pinExists(
   if (key.startsWith('node:')) return data.entities[key.slice(5)] !== undefined;
   if (key.startsWith('article:')) return data.articles?.[key.slice(8)] !== undefined;
   return false;
+}
+
+/**
+ * Darf ein Name oder Artikel des Bretts in der Sicht der Gruppe stehen? Nur, was es gibt und was
+ * die Gruppe kennen kann: keine Person, die sie nie getroffen hat (`knowsPerson`), kein verborgener
+ * Artikel.
+ */
+export function pinForParty(
+  data: Pick<CampaignData, 'entities' | 'relations'> & Partial<Pick<CampaignData, 'articles'>>,
+  key: string,
+): boolean {
+  if (!pinExists(data, key)) return false;
+  if (key.startsWith('node:')) return knowsPerson(data, data.entities[key.slice(5)]);
+  return !data.articles?.[key.slice(8)]?.hidden;
 }
 
 /** So viele Namen schlägt die Suche an einer Schnur ins Leere vor, bevor getippt wird. */

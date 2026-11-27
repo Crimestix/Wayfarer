@@ -5,10 +5,12 @@
  */
 import type { CampaignDb } from '../../data/db';
 import { addLevel, healStairs } from '../../domain/dungeon';
+import { endTrial, startTrial } from '../../domain/dungeonPlay';
 import { sameHex, type HexCoord } from '../../domain/hex';
 import { createDungeon, type Dungeon, type DungeonLevel } from '../../domain/schema';
 import { placeOnHex } from '../erkundung/inspect';
 import { addFromWriting } from '../welt/writing';
+import { pastsAside, pastsBack } from './pasts';
 
 /** Ein neuer Dungeon mit einer ersten, leeren Ebene. Ohne Namen entsteht nichts. */
 export function newDungeon(db: CampaignDb, name: string): Dungeon | null {
@@ -34,6 +36,29 @@ export function patchDungeon(
 export function saveLevels(db: CampaignDb, id: string, levels: DungeonLevel[]): void {
   if (!db.getSnapshot().dungeons[id]) return;
   db.patch('dungeons', id, { levels: healStairs({ levels }).levels });
+}
+
+/**
+ * Probelauf beginnen: Der Stand am Tisch liegt gespeichert beiseite (`dungeon.aside`), samt seinem
+ * Verlauf für „Zurück“. Gibt false zurück, wenn schon einer läuft oder es den Dungeon nicht gibt.
+ */
+export function beginTrial(db: CampaignDb, id: string): boolean {
+  const dungeon = db.getSnapshot().dungeons[id];
+  const change = dungeon && startTrial(dungeon);
+  if (!change) return false;
+  pastsAside(id);
+  db.patch('dungeons', id, change);
+  return true;
+}
+
+/** Probelauf beenden: Der Stand am Tisch und sein Verlauf liegen wieder da wie vorher. */
+export function finishTrial(db: CampaignDb, id: string): boolean {
+  const dungeon = db.getSnapshot().dungeons[id];
+  const change = dungeon && endTrial(dungeon);
+  if (!change) return false;
+  pastsBack(id);
+  db.patch('dungeons', id, change);
+  return true;
 }
 
 /** Löscht einen Dungeon. `undo` legt ihn wieder hin. */

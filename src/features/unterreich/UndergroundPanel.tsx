@@ -148,6 +148,18 @@ export function UndergroundPanel({ status }: { status: LightStatus }) {
         <p className="wf-unter__mood">
           {surroundings.air}. {surroundings.sound}.
         </p>
+        {surroundings.setAt && surroundings.setAt.id !== surroundings.place.id && (
+          <p className="wf-unter__mood">
+            Festgelegt bei „{surroundings.setAt.name}“ – gilt auch hier.{' '}
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setPlaceLight(db, surroundings.setAt!.id, null)}
+            >
+              Dort Wayfarer überlassen
+            </Button>
+          </p>
+        )}
         <Select
           className="wf-unter__select"
           aria-label={`Helligkeit in ${surroundings.place.name}`}

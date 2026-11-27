@@ -46,9 +46,9 @@ import {
   declineAll,
   densityOfArea,
   fillPlan,
-  hasAnyProposal,
   hasValid,
   mapProposals,
+  roleOfHex,
   withoutDeclinedParts,
 } from './proposals';
 import { patchMany, revertStep, withChange, type ManyChange } from './prep';
@@ -150,9 +150,13 @@ const handMade = (hex: Hex): boolean =>
  * Feldern von Hand gemacht hat (gemalt, Gegend, Straße, Vorbereitetes, Notiz, alles, was er an ein
  * Feld geschrieben hat), bleibt, wie es ist. Fundstellen und Besonderheiten kommen neu aus den
  * Tabellen.
- * Felder, die er angefügt hat, bleiben auch. `undo` stellt den alten Stand wieder her.
+ * Felder, die er angefügt hat, bleiben auch. `undo` stellt den alten Stand wieder her (einmal);
+ * `stranded` zählt angenommene Baue, die danach im Fels liegen (zum Melden).
  */
-export function rerollArea(db: CampaignDb, areaId: string): (() => void) | null {
+export function rerollArea(
+  db: CampaignDb,
+  areaId: string,
+): { undo: () => void; stranded: number } | null {
   const area = db.getSnapshot().areas[areaId];
   if (!area) return null;
   // Orte, die schon auf der Karte stehen, bleiben dort – unter der Erde mit Gängen dorthin.
@@ -185,12 +189,17 @@ export function rerollArea(db: CampaignDb, areaId: string): (() => void) | null 
     const old = new Map(area.hexes.map((hex) => [hexKey(hex), hex]));
     const placed = new Set(fresh.flatMap((hex) => (hex.placeId ? [hex.placeId] : [])));
     const dug = (hex: Hex) => hex.dug && hex.exits !== null;
+    // Fels, Höhle oder Gang: Eine eigene Art passt nur zu einem Feld derselben Gestalt.
+    const shapeOf = (hex: Hex) => {
+      const role = roleOfHex(hex);
+      return role === 'rock' || role === 'cave' ? role : 'way';
+    };
     let hexes = fresh.map((hex) => {
       const before = old.get(hexKey(hex));
       if (!before) return hex;
       const keepPlace = !hex.placeId && before.placeId && !placed.has(before.placeId);
       if (keepPlace) placed.add(before.placeId!);
-      return {
+      const merged: Hex = {
         ...hex,
         placeId: hex.placeId ?? (keepPlace ? before.placeId : null),
         prepared: before.prepared,
@@ -201,19 +210,32 @@ export function rerollArea(db: CampaignDb, areaId: string): (() => void) | null 
         hidden: before.manual ? before.hidden : hex.hidden,
         tableIds: before.tableIds,
         regionId: before.regionId,
+        // Was nur der Spielleiter einträgt, erzeugt der Wurf nie – es bleibt am Feld.
+        ...(before.hazard ? { hazard: before.hazard } : {}),
+        ...(before.landscapeId ? { landscapeId: before.landscapeId } : {}),
         feature: before.manual ? before.feature : hex.feature,
-        kind: before.manual ? before.kind : hex.kind,
-        // Ein alter Vorschlag fällt weg (er war nicht angenommen); für einen Teil mit eigenem Text
-        // schlägt Wayfarer nichts Neues vor. Was weggeklickt wurde, bleibt weggeklickt.
-        proposal: withoutDeclinedParts(hex.proposal, [
-          ...(before.declined ?? []),
-          ...(before.manual
-            ? (['site', 'hidden'] as const).filter((part) => hasValid(before, part))
-            : []),
-        ]),
+        // Die eigene Art bleibt nur, wo auch die Gestalt bleibt (gegraben) oder das neue Netz
+        // dieselbe Gestalt hat – sonst stünde eine Höhle im Fels oder ein Gang im Massivfels.
+        kind:
+          before.manual && (dug(before) || shapeOf(before) === shapeOf(hex)) ? before.kind : hex.kind,
         ...(before.declined?.length ? { declined: before.declined } : {}),
         manual: before.manual,
         dug: before.dug,
+      };
+      // Ein alter Vorschlag fällt weg (er war nicht angenommen). Neues schlägt Wayfarer nur vor, wo
+      // „Karte füllen“ es auch täte: nicht auf Feldern mit Ort, Notiz oder Vorbereitetem, nicht für
+      // einen Teil mit eigenem Text und kein Verborgenes bei einer eigenen Fundstelle. Was
+      // weggeklickt wurde, bleibt weggeklickt.
+      const own =
+        !!merged.placeId || merged.note.trim() !== '' || merged.prepared.trim() !== '';
+      const site = hasValid(merged, 'site');
+      return {
+        ...merged,
+        proposal: withoutDeclinedParts(hex.proposal, [
+          ...(before.declined ?? []),
+          ...(own || site ? (['site', 'hidden'] as const) : []),
+          ...(hasValid(merged, 'hidden') ? (['hidden'] as const) : []),
+        ]),
       };
     });
     // Ebenen, die der Wurf nicht neu baut (eine freie Karte würfelt nur die oberste), bleiben, wie
@@ -235,22 +257,34 @@ export function rerollArea(db: CampaignDb, areaId: string): (() => void) | null 
         if (!own.has(dir)) hexes = setPassage(hexes, before, dir, null);
       for (const exit of before.exits!) hexes = setPassage(hexes, before, exit.dir, exit.kind);
     }
+    // Gestalt und Art sagen dasselbe (wie beim Graben): Massivfels, in den ein Gang führt, wird
+    // Ganggeflecht; auf Fels steht kein Vorschlag.
+    hexes = hexes.map((hex) => {
+      if (hex.exits?.length && kindKeyOf(hex) === SOLID_ROCK) return { ...hex, kind: null };
+      if (hex.proposal && roleOfHex(hex) === 'rock') return { ...hex, proposal: null };
+      return hex;
+    });
     const cleared = db.batch(() => {
       db.patch('areas', areaId, { hexes, seed: input.seed, hexKm: input.hexKm, party: null });
-      // Vorgeschlagene Baue, die jetzt im Fels lägen, verschwinden mit dem alten Netz.
-      return clearStrandedLairs(db, areaId);
+      // Vorgeschlagene Baue, die jetzt im Fels lägen, verschwinden mit dem alten Netz; angenommene
+      // bleiben und werden gemeldet (`stranded`).
+      return clearStrandedLairs(db, areaId, area.hexes);
     });
-    return () =>
-      db.batch(() => {
-        cleared?.undo();
-        if (db.getSnapshot().areas[areaId])
-          db.patch('areas', areaId, {
-            hexes: area.hexes,
-            seed: area.seed,
-            hexKm: area.hexKm,
-            party: area.party,
-          });
-      });
+    return {
+      stranded: cleared?.stranded ?? 0,
+      undo: once(() =>
+        db.batch(() => {
+          cleared?.undo();
+          if (db.getSnapshot().areas[areaId])
+            db.patch('areas', areaId, {
+              hexes: area.hexes,
+              seed: area.seed,
+              hexKm: area.hexKm,
+              party: area.party,
+            });
+        }),
+      ),
+    };
   }
   const kept = new Map(area.hexes.filter(handMade).map((hex) => [hexKey(hex), hex]));
   const present = new Set(area.hexes.map(hexKey));
@@ -263,9 +297,25 @@ export function rerollArea(db: CampaignDb, areaId: string): (() => void) | null 
   ];
   // Die Gruppe verlässt die Karte: Auf dem neuen Gelände stünde sie womöglich mitten im See.
   db.patch('areas', areaId, { hexes, seed: input.seed, party: null });
+  return {
+    stranded: 0,
+    undo: once(() => {
+      if (db.getSnapshot().areas[areaId])
+        db.patch('areas', areaId, { hexes: area.hexes, seed: area.seed, party: area.party });
+    }),
+  };
+}
+
+/**
+ * Ein Rückgängig, das nur einmal wirkt: Meldung und Verlauf dürfen dieselbe Funktion anbieten,
+ * ohne dass der zweite Klick spätere Arbeit überschreibt.
+ */
+function once(run: () => void): () => void {
+  let done = false;
   return () => {
-    if (db.getSnapshot().areas[areaId])
-      db.patch('areas', areaId, { hexes: area.hexes, seed: area.seed, party: area.party });
+    if (done) return;
+    done = true;
+    run();
   };
 }
 
@@ -671,7 +721,8 @@ export function fillRim(
 }
 
 /**
- * Nimmt ein Feld weg – nie das Feld von Start oder Ziel und nie das, auf dem die Gruppe steht.
+ * Nimmt ein Feld weg – nie das Feld von Start oder Ziel, nie das, auf dem die Gruppe steht, und nie
+ * das letzte der obersten Ebene (ohne Feld gäbe es keinen Rand mehr, an dem sich anfügen ließe).
  * Gibt zurück, ob es weg ist.
  */
 export function removeHex(db: CampaignDb, areaId: string, coord: HexCoord): boolean {
@@ -679,6 +730,8 @@ export function removeHex(db: CampaignDb, areaId: string, coord: HexCoord): bool
   if (!area) return false;
   const hex = area.hexes.find((entry) => hexKey(entry) === hexKey(coord));
   if (!hex) return false;
+  if (hex.level === 0 && !area.hexes.some((entry) => entry !== hex && entry.level === 0))
+    return false;
   if (hex.placeId && (hex.placeId === area.fromId || hex.placeId === area.toId)) return false;
   if (area.party && hexKey(area.party) === hexKey(coord)) return false;
   db.patch('areas', areaId, { hexes: area.hexes.filter((entry) => entry !== hex) });
@@ -855,9 +908,12 @@ export function fillRock(db: CampaignDb, areaId: string, at: HexCoord): boolean 
     const back = entry.exits?.filter((exit) => !sameHex(across(entry, exit.dir), hex));
     return back && back.length !== entry.exits!.length ? { ...entry, exits: back } : entry;
   });
-  // Fels ist Fels: Was vorher eine Höhle war, sieht danach nicht mehr wie eine aus.
+  // Fels ist Fels: Was vorher eine Höhle war, sieht danach nicht mehr wie eine aus – auch ihr
+  // Vorschlag geht (für Fels schlägt Wayfarer nichts vor).
   hexes = hexes.map((entry) =>
-    sameHex(entry, hex) ? { ...entry, exits: [], kind: SOLID_ROCK, landscapeId: null } : entry,
+    sameHex(entry, hex)
+      ? { ...entry, exits: [], kind: SOLID_ROCK, landscapeId: null, proposal: null }
+      : entry,
   );
   db.patch('areas', areaId, { hexes: markManual(area.hexes, hexes) });
   return true;
@@ -951,6 +1007,7 @@ export function proposeDwellers(
   const plans = cavePlan(data, area, density, opts);
   const at = opts.at;
   const before = area.hexes;
+  let after: Hex[] | null = null;
   const ids = db.batch(() => {
     const made = plans.map(
       (plan) =>
@@ -966,24 +1023,25 @@ export function proposeDwellers(
         ).id,
     );
     // Ausdrücklich gefragt: Was hier weggeklickt war, gilt nicht mehr.
-    if (at && made.length)
-      db.patch('areas', areaId, {
-        hexes: before.map((hex) =>
-          sameHex(hex, at) && hex.declined?.includes('dweller')
-            ? { ...hex, declined: hex.declined.filter((part) => part !== 'dweller') }
-            : hex,
-        ),
-      });
+    if (at && made.length && before.some((hex) => sameHex(hex, at) && hex.declined?.includes('dweller'))) {
+      after = before.map((hex) =>
+        sameHex(hex, at) && hex.declined?.includes('dweller')
+          ? { ...hex, declined: hex.declined.filter((part) => part !== 'dweller') }
+          : hex,
+      );
+      db.patch('areas', areaId, { hexes: after });
+    }
     return made;
   });
   return {
     added: ids.length,
-    undo: () =>
+    undo: once(() =>
       db.batch(() => {
         for (const id of ids) if (db.getSnapshot().stocks[id]) db.remove('stocks', id);
-        if (at && ids.length && db.getSnapshot().areas[areaId])
-          db.patch('areas', areaId, { hexes: before });
+        // Nur das eine Feld, und nur, wenn sich dort etwas geändert hat.
+        if (after) revertHexes(db, areaId, before, after);
       }),
+    ),
   };
 }
 
@@ -1006,6 +1064,13 @@ export function addLairByHand(
   const hex = area?.hexes.find((entry) => sameHex(entry, at));
   if (!area || !hex || !creature) return null;
   const before = area.hexes;
+  const after = hex.declined?.includes('dweller')
+    ? before.map((entry) =>
+        sameHex(entry, hex)
+          ? { ...entry, declined: entry.declined!.filter((part) => part !== 'dweller') }
+          : entry,
+      )
+    : null;
   const stock = db.batch(() => {
     const made = db.put(
       'stocks',
@@ -1015,24 +1080,18 @@ export function addLairByHand(
         groups: [{ id: newId(), creatureId, count: Math.max(1, Math.round(count)), lost: 0 }],
       }),
     );
-    if (hex.declined?.includes('dweller'))
-      db.patch('areas', areaId, {
-        hexes: before.map((entry) =>
-          sameHex(entry, hex)
-            ? { ...entry, declined: entry.declined!.filter((part) => part !== 'dweller') }
-            : entry,
-        ),
-      });
+    if (after) db.patch('areas', areaId, { hexes: after });
     return made;
   });
   return {
     stockId: stock.id,
-    undo: () =>
+    undo: once(() =>
       db.batch(() => {
         if (db.getSnapshot().stocks[stock.id]) db.remove('stocks', stock.id);
-        if (hex.declined?.includes('dweller') && db.getSnapshot().areas[areaId])
-          restoreHexes(db, areaId, before);
+        // Nur das eine Feld – was seither an anderen Feldern geschah, bleibt.
+        if (after) revertHexes(db, areaId, before, after);
       }),
+    ),
   };
 }
 
@@ -1058,23 +1117,33 @@ export function declineLair(db: CampaignDb, stockId: string): (() => void) | nul
   const at = stock.at;
   const area = at ? data.areas[at.areaId] : undefined;
   const before = area?.hexes;
-  db.batch(() => {
-    db.remove('stocks', stockId);
-    if (area && at)
-      db.patch('areas', area.id, {
-        hexes: area.hexes.map((hex) =>
+  const after =
+    area && at
+      ? area.hexes.map((hex) =>
           sameHex(hex, at) && !hex.declined?.includes('dweller')
             ? { ...hex, declined: [...(hex.declined ?? []), 'dweller' as const] }
             : hex,
-        ),
-      });
+        )
+      : null;
+  db.batch(() => {
+    db.remove('stocks', stockId);
+    if (area && after) db.patch('areas', area.id, { hexes: after });
   });
-  return () =>
+  return once(() =>
     db.batch(() => {
       if (!db.getSnapshot().stocks[stockId]) db.put('stocks', stock);
-      if (area && before && db.getSnapshot().areas[area.id])
-        db.patch('areas', area.id, { hexes: before });
-    });
+      if (area && before && after) revertHexes(db, area.id, before, after);
+    }),
+  );
+}
+
+/**
+ * Nimmt an einer Karte nur zurück, was ein Schritt an Feldern geändert hat (`revertStep`) – was
+ * seither an anderen Feldern geschah, bleibt.
+ */
+function revertHexes(db: CampaignDb, areaId: string, before: readonly Hex[], after: readonly Hex[]) {
+  const now = db.getSnapshot().areas[areaId];
+  if (now) db.patch('areas', areaId, { hexes: revertStep(before, after, now.hexes) });
 }
 
 /**
@@ -1094,6 +1163,7 @@ export function lairToPlace(db: CampaignDb, stockId: string): { undo: () => void
   return db.batch(() => {
     let placeId = hex.placeId;
     let undoPlace: (() => void) | null = null;
+    let after: Hex[] | null = null;
     if (!placeId) {
       const made = addFromWriting(db, {
         name: stock.name.replace(/^Bau: (.+)$/, '$1-Bau'),
@@ -1102,20 +1172,21 @@ export function lairToPlace(db: CampaignDb, stockId: string): { undo: () => void
       if (!made || made.entity.kind !== 'place') return null;
       placeId = made.entity.id;
       undoPlace = made.created ? made.undo : null;
-      db.patch('areas', area.id, {
-        hexes: area.hexes.map((entry) =>
-          sameHex(entry, at) ? { ...entry, placeId, manual: true } : entry,
-        ),
-      });
+      after = area.hexes.map((entry) =>
+        sameHex(entry, at) ? { ...entry, placeId, manual: true } : entry,
+      );
+      db.patch('areas', area.id, { hexes: after });
     }
     db.patch('stocks', stock.id, { placeId, generated: false, proposed: false });
     return {
-      undo: () =>
+      undo: once(() =>
         db.batch(() => {
           if (db.getSnapshot().stocks[stock.id]) db.put('stocks', before.stock);
-          if (db.getSnapshot().areas[area.id]) db.patch('areas', area.id, { hexes: before.hexes });
+          // Nur das eine Feld, und nur, wenn hier ein Ort gesetzt wurde.
+          if (after) revertHexes(db, area.id, before.hexes, after);
           undoPlace?.();
         }),
+      ),
     };
   });
 }
@@ -1152,7 +1223,7 @@ export function fillArea(
     fields,
     lairs: dwellers?.added ?? 0,
     cleared: stale.length,
-    undo: () =>
+    undo: once(() =>
       db.batch(() => {
         dwellers?.undo();
         for (const stock of stale) if (!db.getSnapshot().stocks[stock.id]) db.put('stocks', stock);
@@ -1164,6 +1235,7 @@ export function fillArea(
           density: area.density,
         });
       }),
+    ),
   };
 }
 
@@ -1183,8 +1255,9 @@ export function settleProposals(
   const { fields, lairs } = mapProposals(data, area);
   if (!fields.length && !lairs.length) return null;
   const lairAt = (hex: Hex) => lairs.some((stock) => sameHex(stock.at!, hex));
+  const counted = (hex: Hex) => fields.some((at) => sameHex(at, hex));
   const hexes = area.hexes.map((hex) => {
-    let next = hasAnyProposal(hex) ? (how === 'accept' ? acceptAll(hex) : declineAll(hex)) : hex;
+    let next = counted(hex) ? (how === 'accept' ? acceptAll(hex) : declineAll(hex)) : hex;
     if (how === 'decline' && lairAt(hex) && !next.declined?.includes('dweller'))
       next = { ...next, declined: [...(next.declined ?? []), 'dweller' as const] };
     return next;
@@ -1198,7 +1271,7 @@ export function settleProposals(
   return {
     fields: fields.length,
     lairs: lairs.length,
-    undo: () =>
+    undo: once(() =>
       db.batch(() => {
         for (const stock of lairs) {
           const now = db.getSnapshot().stocks[stock.id];
@@ -1210,5 +1283,6 @@ export function settleProposals(
         const now = db.getSnapshot().areas[areaId];
         if (now) db.patch('areas', areaId, { hexes: revertStep(area.hexes, hexes, now.hexes) });
       }),
+    ),
   };
 }

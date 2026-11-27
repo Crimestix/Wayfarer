@@ -8,6 +8,7 @@ import { FlaskConical } from 'lucide-react';
 import { useDb } from '../../data/hooks';
 import { endTestMode, startTestMode, useTestMode } from '../../data/testMode';
 import { Button, Dialog, toast } from '../../ui';
+import { dropSyncBase, pauseSyncFor } from '../abgleich';
 import { flushEdits } from '../wiki/editing';
 import { formatRealTime } from './backup';
 import { errorText } from './files';
@@ -39,14 +40,16 @@ export function TestModeSection() {
   };
 
   const start = () =>
-    run(() => startTestMode(db), {
+    // Nie neben einem laufenden Abgleich: Was er sonst danach noch holte, ginge beim Verwerfen
+    // wieder verloren (und würde als Rückschritt hochgeladen).
+    run(() => pauseSyncFor(() => startTestMode(db)), {
       title: 'Testmodus an',
       body: 'Probier aus, was du willst. Beim Ausschalten ist alles wieder wie jetzt.',
     });
   const end = (keep: boolean) => {
     setAsking(false);
     return run(
-      () => endTestMode(db, keep),
+      () => endTestMode(db, keep, () => dropSyncBase(db.store.location)),
       keep
         ? { title: 'Testmodus aus', body: 'Was du im Testmodus getan hast, bleibt.' }
         : { title: 'Testmodus aus', body: 'Dein Spielstand ist wieder wie vor dem Testmodus.' },

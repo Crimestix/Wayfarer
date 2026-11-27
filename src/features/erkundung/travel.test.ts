@@ -383,7 +383,7 @@ describe('Reisen im Spielstand', () => {
     const start = hexOfPlace(generated, a.id)!;
     placeParty(db, generated.id, start);
     expect(db.getSnapshot().areas[generated.id]!.party).not.toBeNull();
-    const undo = rerollArea(db, generated.id)!;
+    const undo = rerollArea(db, generated.id)!.undo;
     expect(db.getSnapshot().areas[generated.id]!.party).toBeNull();
     undo();
     expect(db.getSnapshot().areas[generated.id]!.party).toMatchObject({ q: start.q, r: start.r });

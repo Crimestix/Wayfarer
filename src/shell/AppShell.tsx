@@ -76,7 +76,14 @@ import TischPage from '../features/tisch';
 import WeltPage, { WikiRoute } from '../features/welt';
 import { SideSheet } from '../features/welt/SideSheet';
 import { Button, ConfirmHost, IconButton, MenuItem, MoonGlyph, Popover, Toaster } from '../ui';
-import { openMoveParty, openQuickLog, openRest, openSearch, openTimeDialog } from './commands';
+import {
+  openMoveParty,
+  openQuickLog,
+  openRest,
+  openSearch,
+  openTimeDialog,
+  shortcutMayOpen,
+} from './commands';
 import { ErrorBoundary } from './ErrorBoundary';
 import { ShellDialogs, advanceAndReport } from './dialogs';
 import emblem from '../ui/assets/emblem.webp';
@@ -439,9 +446,11 @@ function useShortcuts() {
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        openSearch();
+        // Ein offenes Fenster mit Eingaben bleibt offen (`shortcutMayOpen`).
+        if (shortcutMayOpen()) openSearch();
       } else if (mod && !e.altKey && e.key.toLowerCase() === 'e') {
         e.preventDefault();
+        if (!shortcutMayOpen()) return;
         // Genau eine Aktion: die Arbeitsfläche, die das Kürzel beansprucht, sonst Festhalten (F17).
         (shortcutOwner('e') ?? openQuickLog)();
       } else if (e.altKey && !mod && /^Digit[1-9]$/.test(e.code)) {
@@ -469,7 +478,7 @@ export function AppShell() {
       <WorldBar />
       <main className="wf-main">
         <IncomingLine />
-        <ErrorBoundary resetKey={location} onLeave={() => navigate('/')}>
+        <ErrorBoundary resetKey={location} homeKey="/" onLeave={() => navigate('/')}>
           <Switch>
             <Route path="/" component={LeitenTisch} />
             <Route path="/welt/:id?" component={WeltSeite} />

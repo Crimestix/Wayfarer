@@ -33,7 +33,30 @@ const STALE_TEMP_AGE: Duration = Duration::from_secs(10 * 60);
 pub struct StoredFile {
     pub path: String,
     pub content: String,
+    /// Warum die Datei nicht gelesen wurde (zu groß, kein UTF-8) – dann ist `content` leer, und
+    /// die Oberfläche meldet sie als unlesbar und überschreibt sie nie.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
 }
+
+impl StoredFile {
+    fn read(path: String, content: String) -> Self {
+        StoredFile { path, content, problem: None }
+    }
+
+    fn unreadable(path: String, problem: String) -> Self {
+        StoredFile { path, content: String::new(), problem: Some(problem) }
+    }
+}
+
+fn oversized() -> String {
+    format!(
+        "Die Datei ist größer als {} MB und wird deshalb nicht gelesen.",
+        MAX_FILE_BYTES / 1024 / 1024
+    )
+}
+
+const NOT_UTF8: &str = "Die Datei ist nicht als UTF-8 gespeichert (vielleicht in einem Texteditor anders gesichert) und wird deshalb nicht gelesen.";
 
 // ── Pfadprüfung ──────────────────────────────────────────────────────────────
 
@@ -186,16 +209,15 @@ fn describe(err: &io::Error) -> String {
     }
 }
 
-fn decode(bytes: Vec<u8>) -> String {
+/// Text einer Datei. Ungültiges UTF-8 wird nie still ersetzt: Mit Ersatzzeichen geladen und
+/// wieder gespeichert, wären die ursprünglichen Zeichen verloren.
+fn decode(bytes: Vec<u8>) -> Result<String, String> {
     // Manche Programme stellen ein Byte-Order-Mark voran; JSON verträgt das nicht.
     let bytes = bytes
         .strip_prefix(b"\xEF\xBB\xBF")
         .map(<[u8]>::to_vec)
         .unwrap_or(bytes);
-    match String::from_utf8(bytes) {
-        Ok(text) => text,
-        Err(err) => String::from_utf8_lossy(err.as_bytes()).into_owned(),
-    }
+    String::from_utf8(bytes).map_err(|_| NOT_UTF8.to_string())
 }
 
 fn is_stale_temp(name: &str, entry: &fs::DirEntry) -> bool {
@@ -281,17 +303,23 @@ pub fn read_all(root: &str) -> Result<Vec<StoredFile>, String> {
     let mut files = Vec::new();
     let mut total: u64 = 0;
     walk(&root, &root, 0, &mut |rel, full, size| {
+        if files.len() >= MAX_FILES {
+            return Err(too_large());
+        }
+        // Zu groß: nicht lesen, aber melden – sonst hielte die Oberfläche das Dokument für nicht
+        // vorhanden und schriebe beim nächsten Speichern über die Datei.
         if size > MAX_FILE_BYTES {
+            files.push(StoredFile::unreadable(rel, oversized()));
             return Ok(());
         }
         total += size;
-        if files.len() >= MAX_FILES || total > MAX_TOTAL_BYTES {
+        if total > MAX_TOTAL_BYTES {
             return Err(too_large());
         }
         match read_patiently(full) {
-            Ok(bytes) => files.push(StoredFile {
-                path: rel,
-                content: decode(bytes),
+            Ok(bytes) => files.push(match decode(bytes) {
+                Ok(content) => StoredFile::read(rel, content),
+                Err(problem) => StoredFile::unreadable(rel, problem),
             }),
             // Zwischen Auflisten und Lesen verschwunden (Cloud-Abgleich): einfach übergehen.
             Err(err) if err.kind() == io::ErrorKind::NotFound => {}
@@ -307,8 +335,12 @@ pub fn read_all(root: &str) -> Result<Vec<StoredFile>, String> {
 pub fn read(root: &str, path: &str) -> Result<Option<String>, String> {
     let root = check_root(root)?;
     let full = resolve(&root, path)?;
+    let unreadable = |problem: String| format!("„{path}“ lässt sich nicht lesen: {problem}");
+    if fs::metadata(&full).is_ok_and(|meta| meta.len() > MAX_FILE_BYTES) {
+        return Err(unreadable(oversized()));
+    }
     match read_patiently(&full) {
-        Ok(bytes) => Ok(Some(decode(bytes))),
+        Ok(bytes) => decode(bytes).map(Some).map_err(unreadable),
         Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(err) => Err(format!("„{path}“ lässt sich nicht lesen: {}", describe(&err))),
     }
@@ -659,16 +691,39 @@ mod tests {
     }
 
     #[test]
-    fn read_tolerates_byte_order_mark_and_broken_text() {
+    fn read_tolerates_byte_order_mark_and_reports_broken_text() {
         let (dir, root) = campaign();
         fs::write(dir.path().join("campaign.json"), b"\xEF\xBB\xBF{\"a\":1}").unwrap();
-        fs::write(dir.path().join("state.json"), b"{\"a\":\"\xFF\"}").unwrap();
+        // „Königin“ als ANSI gespeichert: nie still mit Ersatzzeichen laden.
+        fs::write(dir.path().join("state.json"), b"{\"a\":\"K\xF6nigin\"}").unwrap();
         assert_eq!(
             read(&root, "campaign.json").unwrap().as_deref(),
             Some("{\"a\":1}")
         );
-        assert!(read(&root, "state.json").unwrap().unwrap().contains('\u{FFFD}'));
-        assert_eq!(read_all(&root).unwrap().len(), 2);
+        let err = read(&root, "state.json").unwrap_err();
+        assert!(err.contains("UTF-8"), "{err}");
+        let files = read_all(&root).unwrap();
+        assert_eq!(files.len(), 2);
+        // Die Reihenfolge von read_dir ist je System verschieden: nach Pfad suchen.
+        let by_path = |p: &str| files.iter().find(|f| f.path == p).unwrap();
+        assert_eq!(by_path("campaign.json").problem, None);
+        let state = by_path("state.json");
+        assert_eq!(state.content, "");
+        assert!(state.problem.as_deref().unwrap().contains("UTF-8"));
+    }
+
+    #[test]
+    fn oversized_files_are_reported_not_skipped() {
+        let (dir, root) = campaign();
+        let big = vec![b' '; (MAX_FILE_BYTES + 1) as usize];
+        fs::create_dir_all(dir.path().join("atlas")).unwrap();
+        fs::write(dir.path().join("atlas/planet.json"), &big).unwrap();
+        let files = read_all(&root).unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].path, "atlas/planet.json");
+        assert_eq!(files[0].content, "");
+        assert!(files[0].problem.as_deref().unwrap().contains("16 MB"));
+        assert!(read(&root, "atlas/planet.json").unwrap_err().contains("16 MB"));
     }
 
     #[test]

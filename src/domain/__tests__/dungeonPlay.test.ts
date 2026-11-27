@@ -23,6 +23,14 @@ import {
 } from '../dungeon';
 import {
   addToken,
+  backTo,
+  endTrial,
+  inTrial,
+  levelLit,
+  playerRoute,
+  setLevelLit,
+  startTrial,
+  tokensOnLevel,
   breachEdge,
   coverBetween,
   fireZone,
@@ -568,5 +576,76 @@ describe('Schalterarten, Lärm, Deckung', () => {
     expect(coverBetween(d, d.levels[0]!.id, { x: 1, y: 1 }, { x: 3, y: 1 })).toBe('none');
     // Aus der Ecke der Halle in den Gang: Die Wand deckt einen Teil.
     expect(coverBetween(d, d.levels[0]!.id, { x: 1, y: 0 }, { x: 6, y: 1 })).not.toBe('none');
+  });
+});
+
+describe('Probelauf, Zurück und die Sicht der Spieler', () => {
+  it('der Probelauf legt den Stand am Tisch gespeichert beiseite und wieder hin', () => {
+    const d = started(world());
+    const real = d.play;
+    const begun = startTrial(d)!;
+    expect(begun).toEqual({ play: null, aside: { play: real } });
+    const during = { ...d, ...begun };
+    expect(inTrial(during)).toBe(true);
+    // Überlebt den Neustart: Was gespeichert ist, kommt beim Laden wieder.
+    const reloaded = DungeonSchema.parse(JSON.parse(JSON.stringify(during)));
+    expect(startTrial(reloaded)).toBeNull();
+    expect(endTrial(reloaded)!.play).toEqual(real);
+    expect(endTrial(d)).toBeNull();
+  });
+
+  it('nach „Übernehmen“ bietet „Zurück“ dieselben Minuten nicht noch einmal an', () => {
+    const past = { ...DungeonPlaySchema.parse({}), seconds: 300 };
+    const now = { ...past, seconds: 900, synced: 900 };
+    const back = backTo(past, now)!;
+    expect(unsyncedMinutes(back)).toBe(0);
+    // Weiter bis 1200 Sekunden: offen sind nur die fünf neuen Minuten.
+    expect(unsyncedMinutes({ ...back, seconds: 1200 })).toBe(5);
+    expect(backTo(null, now)).toBeNull();
+  });
+
+  it('in der Sicht der Spieler zeigt der Weg keine unbekannten Gänge, offene Gefahren erst gesehen', () => {
+    const d = started(
+      world((level) => {
+        const made = addTrap(level, { x: 14, y: 1 });
+        return patchTrap(made.level, made.trap.id, { hidden: false });
+      }),
+    );
+    const levelId = d.levels[0]!.id;
+    expect(routeBetween(d, levelId, { x: 1, y: 1 }, { x: 10, y: 1 })).not.toBeNull();
+    expect(playerRoute(d, levelId, { x: 1, y: 1 }, { x: 10, y: 1 })).toBeNull();
+    expect(playerLevel(d.levels[0]!, d.play!).traps).toHaveLength(0);
+    const seen = { ...d.play!, seen: { [levelId]: ['1,1', '2,1', '14,1'] } };
+    expect(playerLevel(d.levels[0]!, seen).traps).toHaveLength(1);
+    expect(playerRoute({ ...d, play: seen }, levelId, { x: 1, y: 1 }, { x: 2, y: 1 })).not.toBeNull();
+  });
+
+  it('hell am Tisch ändert das Gebaute nicht', () => {
+    const d = started(world());
+    const level = d.levels[0]!;
+    const lit = setLevelLit(d.play!, level.id, true);
+    expect(levelLit(level, lit)).toBe(true);
+    expect(level.lit).toBe(false);
+    expect(levelLit(level, d.play)).toBe(false);
+    expect(visibleCells({ ...d, play: lit }, level.id).size).toBeGreaterThan(1);
+  });
+
+  it('Runden: Besiegte und Figuren gelöschter Ebenen kommen nicht an die Reihe', () => {
+    const d = started(world(), [hero(), hero({ name: 'Ilka' }), hero({ name: 'Rok' })]);
+    const [a, b, c] = d.play!.tokens;
+    const play = {
+      ...d.play!,
+      tokens: [
+        { ...a!, init: 20 },
+        { ...b!, init: 15, hp: 0 },
+        { ...c!, init: 10, levelId: 'weg' },
+      ],
+    };
+    const levels = new Set(d.levels.map((l) => l.id));
+    expect(tokensOnLevel({ play }, 'weg')).toBe(1);
+    const rounds = startRounds(play, levels);
+    expect(rounds.rounds!.turn).toBe(a!.id);
+    const next = nextTurn(rounds, levels);
+    expect(next.play.rounds).toMatchObject({ turn: a!.id, round: 2 });
   });
 });

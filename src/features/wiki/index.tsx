@@ -23,7 +23,7 @@ import { CREATE_KINDS } from '../../domain/pick';
 import type { Article, EntityKind } from '../../domain/schema';
 import { Button, EntityLink, KindIcon, MenuItem, Popover, cx, entityHref, toast } from '../../ui';
 import type { OpenTarget } from '../legendkeeper/Article';
-import { adoptArticle, continueWriting } from './actions';
+import { continueWriting, takeArticle } from './actions';
 import { articleFacts, kindFromFolder, statedKind } from './facts';
 import { ArticleMenu, NewArticleDialog } from './ArticleTools';
 import { MODE_LABEL, flushEdits, type WikiMode } from './editing';
@@ -183,10 +183,20 @@ function AdoptButton({ article }: { article: Article }) {
   const anchor = useRef<HTMLButtonElement>(null);
   const adopt = (kind: EntityKind) => {
     setOpen(false);
-    const entity = adoptArticle(db, article, kind);
+    const taken = takeArticle(db, article, kind);
+    if (!taken) return;
+    const { entity } = taken;
     toast({
-      title: `„${entity.name}“ steht jetzt in der Welt`,
-      body: `als ${KIND_LABEL[kind]} – mit diesem Artikel verknüpft.`,
+      title: taken.created
+        ? `„${entity.name}“ steht jetzt in der Welt`
+        : taken.linked
+          ? `„${entity.name}“ gab es schon`
+          : `Den Namen „${article.title}“ trägt schon „${entity.name}“`,
+      body: taken.created
+        ? `als ${KIND_LABEL[kind]} – mit diesem Artikel verknüpft.`
+        : taken.linked
+          ? `als ${KIND_LABEL[entity.kind]} – dieser Artikel ist jetzt sein Text.`
+          : 'Es entsteht kein zweiter Eintrag dieses Namens.',
       action: { label: 'Öffnen', run: () => navigate(entityHref(entity)) },
     });
   };

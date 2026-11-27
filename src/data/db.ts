@@ -99,6 +99,10 @@ export class CampaignDb {
 
   static async open(store: CampaignStore): Promise<CampaignDb> {
     const files = await store.readAll();
+    // Kampagne und Spielstand ohne lesbaren Inhalt: nicht öffnen, statt darüber zu schreiben.
+    for (const file of files)
+      if (file.problem && (file.path === CAMPAIGN_PATH || file.path === STATE_PATH))
+        throw new Error(`„${file.path}“ lässt sich nicht lesen: ${file.problem}`);
     const byPath = new Map(files.map((f) => [f.path, f.content]));
     const campaignRaw = byPath.get(CAMPAIGN_PATH);
     if (campaignRaw === undefined) throw new CampaignMissingError();
@@ -110,7 +114,7 @@ export class CampaignDb {
     const next = { ...data } as Record<string, unknown>;
     for (const name of COLLECTION_NAMES) next[name] = {};
     for (const file of files) {
-      db.lastWritten.set(file.path, file.content);
+      if (!file.problem) db.lastWritten.set(file.path, file.content);
       const parsed = db.parseDoc(file);
       if (parsed) (next[parsed.collection] as Record<string, unknown>)[parsed.doc.id] = parsed.doc;
     }
@@ -137,6 +141,11 @@ export class CampaignDb {
     if (!match) return null;
     const collection = match[1] as CollectionName;
     if (!COLLECTION_NAMES.includes(collection)) return null;
+    // Die Ablage konnte die Datei nicht lesen (zu groß, kein UTF-8): melden, nie überschreiben.
+    if (file.problem) {
+      this.setProblem(file.path, file.problem);
+      return null;
+    }
     try {
       const doc = COLLECTION_SCHEMAS[collection].parse(JSON.parse(file.content));
       if (doc.id !== match[2]) {
@@ -152,6 +161,17 @@ export class CampaignDb {
       this.setProblem(file.path, error instanceof Error ? error.message.slice(0, 300) : 'Unlesbar');
       return null;
     }
+  }
+
+  /**
+   * Ungültige oder fremde Dateien werden nie überschrieben, nur gemeldet: Steht unter dem Pfad
+   * eine Datei, die sich nicht lesen ließ, bleibt sie liegen, und die Änderung unterbleibt.
+   */
+  private assertWritable(path: string) {
+    if (this.problems.some((p) => p.path === path))
+      throw new Error(
+        `Im Kampagnenordner liegt eine unlesbare Datei „${path}“, die nicht überschrieben wird. Bitte zuerst diese Datei prüfen.`,
+      );
   }
 
   /** Merkt ein Ladeproblem je Datei genau einmal; null entfernt es (Datei inzwischen in Ordnung). */
@@ -194,6 +214,7 @@ export class CampaignDb {
     }
     const stamped = { ...doc, rev: doc.rev + 1, updated: nowIso() } as CollectionTypes[C];
     const valid = COLLECTION_SCHEMAS[collection].parse(stamped) as CollectionTypes[C];
+    this.assertWritable(docPath(collection, valid.id));
     this.data = { ...this.data, [collection]: { ...this.data[collection], [valid.id]: valid } };
     this.enqueue(docPath(collection, valid.id), serialize(valid));
     return valid;
@@ -213,6 +234,7 @@ export class CampaignDb {
   remove(collection: CollectionName, id: string): void {
     this.assertOpen();
     if (!(id in this.data[collection])) return;
+    this.assertWritable(docPath(collection, id));
     const next = { ...this.data[collection] } as Record<string, unknown>;
     delete next[id];
     this.data = { ...this.data, [collection]: next };
@@ -250,6 +272,32 @@ export class CampaignDb {
    * der bisherige Stand unangetastet. Dateien, die beim Laden unlesbar waren, bleiben liegen.
    */
   replaceAll(next: CampaignData): void {
+    const { campaign, state, collections, unreadable } = this.checkReplace(next);
+    // Erst ab hier wird verändert.
+    for (const name of COLLECTION_NAMES) {
+      for (const id of Object.keys(this.data[name])) {
+        const path = docPath(name, id);
+        // Wurde die Datei nach dem Laden unlesbar, bleibt sie liegen – auch beim Austausch.
+        if (!(id in collections[name]) && !unreadable.has(path)) this.pending.set(path, null);
+      }
+      for (const doc of Object.values(collections[name]))
+        this.pending.set(docPath(name, doc.id), serialize(doc));
+    }
+    this.pending.set(CAMPAIGN_PATH, serialize(campaign));
+    this.pending.set(STATE_PATH, serialize(state));
+    this.data = { campaign, state, ...collections } as unknown as CampaignData;
+    this.changes++;
+    this.setStatus('saving');
+    this.notify();
+    if (this.flushTimer) clearTimeout(this.flushTimer);
+    this.flushTimer = setTimeout(() => void this.flush(), 250);
+  }
+
+  /**
+   * Prüft, ob `replaceAll(next)` gelänge – wirft mit demselben Satz, ändert aber nichts. Wer vor
+   * dem Austausch etwas anderes tut (den gemeinsamen Stand des Abgleichs verwerfen), prüft zuerst.
+   */
+  checkReplace(next: CampaignData) {
     this.assertOpen();
     const campaign = CampaignMetaSchema.parse(next.campaign);
     const state = PlayStateSchema.parse(next.state);
@@ -272,21 +320,7 @@ export class CampaignDb {
       }
       collections[name] = docs;
     }
-    // Erst ab hier wird verändert.
-    for (const name of COLLECTION_NAMES) {
-      for (const id of Object.keys(this.data[name]))
-        if (!(id in collections[name])) this.pending.set(docPath(name, id), null);
-      for (const doc of Object.values(collections[name]))
-        this.pending.set(docPath(name, doc.id), serialize(doc));
-    }
-    this.pending.set(CAMPAIGN_PATH, serialize(campaign));
-    this.pending.set(STATE_PATH, serialize(state));
-    this.data = { campaign, state, ...collections } as unknown as CampaignData;
-    this.changes++;
-    this.setStatus('saving');
-    this.notify();
-    if (this.flushTimer) clearTimeout(this.flushTimer);
-    this.flushTimer = setTimeout(() => void this.flush(), 250);
+    return { campaign, state, collections, unreadable };
   }
 
   /** Fasst mehrere Änderungen zu einer Benachrichtigung zusammen. */
@@ -436,7 +470,18 @@ export class CampaignDb {
     for (const path of paths) {
       if (this.pending.has(path)) continue;
       const before = this.lastWritten.get(path);
-      const content = await this.store.read(path);
+      let content: string | null;
+      try {
+        content = await this.store.read(path);
+      } catch (error) {
+        // Von außen unlesbar geworden (zu groß, kein UTF-8): melden und nie überschreiben.
+        if (this.pending.has(path) || this.lastWritten.get(path) !== before) continue;
+        this.lastWritten.delete(path);
+        const problem = error instanceof Error ? error.message : String(error);
+        this.parseDoc({ path, content: '', problem: problem.slice(0, 300) });
+        changed = true;
+        continue;
+      }
       // Während des Lesens wurde dieselbe Datei geschrieben oder wartet wieder: Dann gilt der
       // Speicher, nicht das, was unterwegs gelesen wurde.
       if (this.pending.has(path) || this.lastWritten.get(path) !== before) continue;

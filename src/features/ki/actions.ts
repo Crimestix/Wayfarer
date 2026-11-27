@@ -9,7 +9,6 @@ import {
   CalendarEventSchema,
   createChronicleEntry,
   createEvent,
-  createRelation,
   createThread,
   nowIso,
   type AiHint,
@@ -18,6 +17,7 @@ import {
 } from '../../domain/schema';
 import { threadByTitle } from '../../domain/looseThreads';
 import type { WorldTime } from '../../domain/time/calendar';
+import { relate } from '../welt/actions';
 import { articlePath } from '../wiki/model';
 import {
   DEFAULT_AI_MODEL,
@@ -164,8 +164,10 @@ export function acceptAiHint(
     } else if (hint.kind === 'relation') {
       const draft = RelationPayload.safeParse(hint.payload);
       if (!draft.success || !exists(draft.data.from) || !exists(draft.data.to)) return null;
-      const relation = db.put('relations', createRelation(draft.data));
-      undo = () => db.remove('relations', relation.id);
+      // Über `relate`: je Richtung höchstens eine Beziehung, „Sitz von“ setzt den Sitz.
+      const related = relate(db, draft.data);
+      if (!related) return null;
+      undo = related.undo;
     } else {
       const draft = ThreadPayload.safeParse(hint.payload);
       if (!draft.success) return null;

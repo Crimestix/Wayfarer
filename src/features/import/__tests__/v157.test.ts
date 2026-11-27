@@ -1259,6 +1259,29 @@ describe('Verweise aufräumen (repairReferences)', () => {
       expect(placePath(fixed, place.id).split(' › ').length).toBeLessThan(6);
     expect(repairReferences(fixed).repaired).toBe(0);
   });
+
+  it('behält beim Ortswechsel, wer gezogen ist und wie lange der Weg dauerte', () => {
+    const data = base();
+    const mark = byName(data, 'place', 'Aschenmark');
+    const ardo = byName(data, 'person', 'Ardo Venn');
+    const move = Object.values(data.chronicle)[0]!;
+    const entry = {
+      ...move,
+      kind: 'travel' as const,
+      refs: ['fehlt-ganz'],
+      travel: { fromId: 'abgerissen', toId: mark.id, who: [ardo.id], minutes: 90 },
+    };
+    const { data: fixed } = repairReferences({
+      ...data,
+      chronicle: { ...data.chronicle, [entry.id]: entry },
+    });
+    expect(fixed.chronicle[entry.id]?.travel).toEqual({
+      fromId: null,
+      toId: mark.id,
+      who: [ardo.id],
+      minutes: 90,
+    });
+  });
 });
 
 describe('Session-Notizen in anderer Schreibweise', () => {

@@ -46,7 +46,7 @@ import {
   type Timer,
 } from '../domain/schema';
 import { runFailure } from '../domain/runs';
-import type { WorldTime } from '../domain/time/calendar';
+import { startOfDay, type WorldTime } from '../domain/time/calendar';
 import type { CampaignDb } from './db';
 
 export interface TimeAdvanceResult {
@@ -119,7 +119,20 @@ function fireWorld(
           (o) => !o.event.repeat && !o.event.done && !fired.has(`${o.event.id}:${o.at}`),
         )
       : [];
+  // Ein Termin ohne Uhrzeit gilt den ganzen Tag: Wurde er erst angelegt, als sein Tag schon
+  // begonnen hatte, tritt er zu Beginn des Sprungs ein – einmal (er hat noch keine Zeile).
+  const hasLine = new Set(
+    Object.values(data.chronicle)
+      .filter((entry) => entry.kind === 'event' && entry.eventId)
+      .map((entry) => entry.eventId),
+  );
+  const today = occurrencesBetween(data, startOfDay(from), from)
+    .filter(
+      (o) => !o.event.timed && !o.event.repeat && !o.event.done && !hasLine.has(o.event.id),
+    )
+    .map((o) => ({ ...o, at: from + 1 }));
   const occurred = [
+    ...today,
     ...late,
     ...(to > start
       ? occurrencesBetween(data, start + 1, to).filter((o) => !(o.event.done && !o.event.repeat))
@@ -390,12 +403,17 @@ export function settleStep(
   const next = clock ? clockView(clock, data.state.now).next : null;
   if (!clock || !next) return null;
   const now = data.state.now;
+  const previousNow = data.state.previousNow;
   return db.batch(() => {
     db.patch('clocks', clockId, {
       steps: clock.steps.map((step) =>
         step.id === next.step.id ? { ...step, at: now, skipped: prevented } : step,
       ),
     });
+    // Was der Spielleiter selbst abgeschlossen hat, nimmt kein Zurücknehmen des letzten
+    // Zeitsprungs wieder weg: Der Sprung ist danach nicht mehr zurückzunehmen (sein eigenes
+    // „Rückgängig“ bringt es wieder).
+    if (previousNow !== null) db.setState({ previousNow: null });
     const entry = db.put(
       'chronicle',
       stepEntry(
@@ -416,15 +434,28 @@ export function settleStep(
             ),
           });
         if (db.getSnapshot().chronicle[entry.id]) db.remove('chronicle', entry.id);
+        const state = db.getSnapshot().state;
+        if (previousNow !== null && state.now === now && state.previousNow === null)
+          db.setState({ previousNow });
       });
   });
 }
 
-/** Stellt die Weltzeit direkt (Korrektur), ohne Termine auszulösen. */
+/**
+ * Stellt die Weltzeit direkt (Korrektur), ohne Termine auszulösen. Zurückgestellt steht wieder
+ * aus, was danach von selbst eingetreten war (`reopenBetween`) – sonst stünde es in der Zukunft
+ * und träte beim nächsten Vorstellen ein zweites Mal ein.
+ */
 export function setTime(db: CampaignDb, to: WorldTime): void {
-  const from = db.getSnapshot().state.now;
+  const data = db.getSnapshot();
+  const from = data.state.now;
   if (to === from) return;
-  db.setState({ now: to, previousNow: null });
+  const front = frontOf(data);
+  db.batch(() => {
+    db.setState({ now: to, previousNow: null });
+    const after = frontOf(db.getSnapshot());
+    if (after < front) reopenBetween(db, after, front);
+  });
 }
 
 /**

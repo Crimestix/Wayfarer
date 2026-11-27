@@ -817,7 +817,7 @@ export function NoPlace() {
         icon={<Compass />}
         title="Wo ist die Gruppe gerade?"
         action={
-          <Button variant="primary" icon={<MapPin />} onClick={() => openMoveParty()}>
+          <Button icon={<MapPin />} onClick={() => openMoveParty()}>
             Ort der Gruppe festlegen
           </Button>
         }

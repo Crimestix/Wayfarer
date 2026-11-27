@@ -16,6 +16,7 @@ import {
   watchViews,
 } from '../../../domain/rest';
 import type { Character } from '../../../domain/schema';
+import { splitParty } from '../../../data/actions';
 import { patchCharacter } from '../actions';
 import { takeRest } from '../rest';
 
@@ -23,7 +24,7 @@ async function demoDb() {
   const db = await CampaignDb.create(new MemoryStore(), demoCampaign());
   return db;
 }
-const heroes = (db: CampaignDb) => restingParty(entitiesOfKind(db.getSnapshot(), 'character'));
+const heroes = (db: CampaignDb) => restingParty(db.getSnapshot());
 const hero = (db: CampaignDb, name: string) =>
   entitiesOfKind(db.getSnapshot(), 'character').find((c) => c.name === name) as Character;
 const ids = () => {
@@ -73,6 +74,25 @@ describe('Wachplan', () => {
     );
     expect(views[0]!.best).toEqual({ value: 16, name: b!.name });
     expect(views[1]).toMatchObject({ characters: [], best: null });
+  });
+});
+
+describe('Wer rastet', () => {
+  it('nur die geleitete Teilgruppe – andere Teilgruppen und ein ruhender Körperpartner nicht', async () => {
+    const db = await demoDb();
+    const tomlin = hero(db, 'Tomlin');
+    const corrin = hero(db, 'Corrin');
+    const all = heroes(db).map((c) => c.id);
+    expect(all).toContain(tomlin.id);
+    expect(all).toContain(corrin.id);
+    // Tomlin zieht für sich los; geleitet wird der Rest.
+    splitParty(db, [{ memberIds: [tomlin.id], minutes: 120, text: 'kauft ein' }]);
+    expect(db.getSnapshot().state.groups.length).toBeGreaterThan(0);
+    expect(heroes(db).map((c) => c.id)).not.toContain(tomlin.id);
+    // Corrin ruht in einem geteilten Körper.
+    const other = heroes(db).find((c) => c.id !== corrin.id)!;
+    patchCharacter(db, corrin.id, { bodyWith: other.id, resting: true });
+    expect(heroes(db).map((c) => c.id)).not.toContain(corrin.id);
   });
 });
 

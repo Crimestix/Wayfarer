@@ -2,7 +2,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { demoCampaign } from '../__fixtures__/demoWorld';
 import { CampaignDb } from '../db';
 import { MemoryStore } from '../store';
-import { detectTestMode, endTestMode, startTestMode, testModeInfo } from '../testMode';
+import {
+  detectTestMode,
+  endTestMode,
+  noteRestoreInTestMode,
+  realSnapshot,
+  startTestMode,
+  testModeInfo,
+} from '../testMode';
 import { createEntity } from '../../domain/schema';
 import { isSyncedPath } from '../../domain/sync';
 import { joinSnapshot, snapshotFiles, TEST_MANIFEST, testPartPath } from '../../domain/testMode';
@@ -52,6 +59,21 @@ describe('Testmodus: der beiseitegelegte Stand', () => {
     expect(() => joinSnapshot(manifest, [...parts.slice(1), null])).toThrow(/fehlt ein Teil/);
     expect(() => joinSnapshot(manifest, [...parts.slice(1), '{kaputt'])).toThrow(/unlesbar/);
     expect(() => joinSnapshot(null, [])).toThrow(/nicht mehr lesbar/);
+  });
+});
+
+describe('Testmodus: Sicherung', () => {
+  it('sichert im Testmodus den echten Stand, nie die Testwelt', async () => {
+    const { db } = await setup();
+    const dataBefore = db.getSnapshot();
+    expect(await realSnapshot(db)).toBe(dataBefore);
+
+    await startTestMode(db);
+    playAround(db);
+    await db.flush();
+    const saved = await realSnapshot(db);
+    expect(saved).toEqual(dataBefore);
+    expect(saved.campaign.name).not.toBe('Im Test umbenannt');
   });
 });
 
@@ -109,6 +131,36 @@ describe('Testmodus: ein- und ausschalten', () => {
     expect(testModeInfo()).toBeNull();
     expect(store.files).toEqual(played);
     expect(db.getSnapshot().campaign.name).toBe('Im Test umbenannt');
+  });
+
+  it('wurde im Testmodus der ganze Stand ausgetauscht, verwirft „Behalten“ den gemeinsamen Stand', async () => {
+    const { db } = await setup();
+    const drops: string[] = [];
+    const dropBase = async () => void drops.push('dropBase');
+
+    await startTestMode(db);
+    playAround(db);
+    await endTestMode(db, true, dropBase);
+    expect(drops).toEqual([]);
+
+    await startTestMode(db);
+    db.replaceAll(demoCampaign());
+    await noteRestoreInTestMode();
+    // Verworfen: Der alte Stand gilt wieder, der gemeinsame Stand passt zu ihm.
+    await endTestMode(db, false, dropBase);
+    expect(drops).toEqual([]);
+
+    await startTestMode(db);
+    db.replaceAll(demoCampaign());
+    await noteRestoreInTestMode();
+    // Scheitert das Verwerfen, bleibt der Testmodus an.
+    await expect(
+      endTestMode(db, true, () => Promise.reject(new Error('kein Netz'))),
+    ).rejects.toThrow('kein Netz');
+    expect(testModeInfo()).not.toBeNull();
+    await endTestMode(db, true, dropBase);
+    expect(drops).toEqual(['dropBase']);
+    expect(testModeInfo()).toBeNull();
   });
 
   it('bleibt an und ändert nichts, wenn vom alten Stand ein Teil fehlt', async () => {

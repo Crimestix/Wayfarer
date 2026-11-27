@@ -24,7 +24,7 @@ import {
   lineCells,
   linkStairs,
   markerAt,
-  moveRoom,
+  moveRoomIn,
   paintTiles,
   patchDweller,
   patchTrap,
@@ -55,7 +55,7 @@ import {
 import {
   cornerNear,
   generateCave,
-  pasteStamp,
+  pasteStampIn,
   caveAfterPaint,
   setCave,
   setCorner,
@@ -631,7 +631,8 @@ export function DungeonCanvas({
       case 'region':
         if (ed.pasting && ed.clip) {
           const stamp = ed.clip;
-          ed.applyLevel((level) => pasteStamp(level, stamp, cell));
+          const levelId = ed.level?.id ?? '';
+          ed.apply((d) => pasteStampIn(d, levelId, stamp, cell));
           ed.setRegion({ x: cell.x, y: cell.y, w: stamp.w, h: stamp.h });
           ed.setPasting(false);
         } else gesture.current = { type: 'rect', from: cell, to: cell, mode: 'region' };
@@ -848,10 +849,11 @@ export function DungeonCanvas({
       const dy = g.to.y - g.from.y;
       if (dx !== 0 || dy !== 0) {
         let blocked = false;
-        ed.applyLevel((level) => {
-          const moved = moveRoom(level, g.roomId, dx, dy);
+        const levelId = ed.level?.id ?? '';
+        ed.apply((d) => {
+          const moved = moveRoomIn(d, levelId, g.roomId, dx, dy);
           blocked = moved === null;
-          return moved ?? level;
+          return moved ?? d;
         });
         if (blocked)
           toast({

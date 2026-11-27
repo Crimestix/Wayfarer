@@ -37,6 +37,19 @@ export function newShop(db: CampaignDb, init: Partial<Shop> = {}): Shop {
   return db.put('shops', createShop(init));
 }
 
+/**
+ * Legt den Laden auf der Seite eines Dings an: an einem Ort dort, sonst bei seinem Händler – ohne
+ * festen Ort, damit er mit ihm geht (`shopPlaceId`); einen Ort wählt der Spielleiter im Fenster.
+ */
+export function newShopOf(db: CampaignDb, entity: Entity): Shop {
+  if (entity.kind === 'place') return newShop(db, { placeId: entity.id });
+  return newShop(db, {
+    keeperId: entity.id,
+    placeId: null,
+    kind: entity.kind === 'person' ? entity.person.role : '',
+  });
+}
+
 /** Ändert die Angaben eines Ladens (nicht den Bestand Zeile für Zeile – dafür `patchStockLine`). */
 export function patchShop(db: CampaignDb, shopId: string, change: Partial<Shop>): void {
   if (!db.getSnapshot().shops[shopId]) return;

@@ -18,7 +18,14 @@ import {
   walkAlong,
 } from '../../domain/mapDraw';
 import type { Going } from '../../domain/mounts';
-import type { CampaignData, GameMap, MapGround, MapLine, MapSign } from '../../domain/schema';
+import type {
+  CampaignData,
+  GameMap,
+  MapGround,
+  MapLine,
+  MapSign,
+  TravelPath,
+} from '../../domain/schema';
 import {
   describeVia,
   formatWayTime,
@@ -35,6 +42,15 @@ export const BRUSHES = [
   { id: 'large', label: 'Breit', width: 110 },
 ] as const;
 export type BrushId = (typeof BRUSHES)[number]['id'];
+
+/**
+ * Ist der Weg aus dieser Linie entstanden (und geht mit ihr)? Ein Weg, den eine Linie entstehen
+ * lässt, trägt ihre Kennung. Jeder andere war schon da und wurde nur übernommen – er bleibt, wenn
+ * die Linie verschwindet (lieber ein Weg zu viel als ein vorbereiteter Weg verloren).
+ */
+export function lineMadePath(line: MapLine, path: TravelPath): boolean {
+  return path.id === line.id;
+}
 
 // ── Liste ──────────────────────────────────────────────────────────────────
 

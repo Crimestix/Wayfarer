@@ -102,6 +102,40 @@ describe('Zusammenfassung für die Spieler', () => {
     ]);
   });
 
+  it('nennt den Spielern keine eingetretenen Termine und keine Schritte von Uhren', async () => {
+    const db = await freshDb();
+    const session = startSession(db, { title: 'Probe' });
+    const at = db.getSnapshot().state.now;
+    db.put(
+      'chronicle',
+      ChronicleEntrySchema.parse({
+        id: 'termin',
+        at,
+        kind: 'event',
+        text: 'Der Baron wird vergiftet.',
+        sessionId: session.id,
+      }),
+    );
+    db.put(
+      'chronicle',
+      ChronicleEntrySchema.parse({
+        id: 'schritt',
+        at,
+        kind: 'change',
+        text: 'Das Ritual beginnt.',
+        clockId: 'uhr',
+        sessionId: session.id,
+      }),
+    );
+    logEntry(db, { text: 'Die Gruppe rastet.' });
+    const data = db.getSnapshot();
+    const players = sessionSummaryText(data, session.id, 'players');
+    expect(players).toContain('Die Gruppe rastet.');
+    expect(players).not.toContain('Baron');
+    expect(players).not.toContain('Ritual');
+    expect(sessionSummaryText(data, session.id)).toContain('Baron');
+  });
+
   it('kennt alte Einträge ohne die Markierung', () => {
     expect(ChronicleEntrySchema.parse({ id: 'e1', at: 0 }).secret).toBe(false);
   });

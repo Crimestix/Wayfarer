@@ -16,7 +16,13 @@ import {
 } from '../../../domain/schema';
 import { isSyncedPath } from '../../../domain/sync';
 import { fetchIntoEmptyFolder } from '../engine';
-import { setActiveSync, syncBeforeRestore } from '../index';
+import {
+  activeSync,
+  pauseSyncFor,
+  replaceAllForSync,
+  setActiveSync,
+  syncBeforeRestore,
+} from '../index';
 import { FakeRepo, gitSha, machine, markerText, settle, until, type Machine } from './fake';
 
 const text = (v: unknown) => JSON.stringify(v, null, 1) + '\n';
@@ -793,6 +799,54 @@ describe('Gegengelesen', () => {
       await pc.engine.syncNow();
       expect(repo.head).toBe(head);
       expect(pc.engine.view.get().needs?.why).toBe('firstSync');
+    } finally {
+      setActiveSync(null);
+    }
+  });
+
+  it('scheitert das Einspielen, bleibt der gemeinsame Stand', async () => {
+    const { pc } = await twoMachines();
+    setActiveSync({ engine: pc.engine, port: pc.port, root: '/Windows-PC' });
+    try {
+      const now = pc.db.getSnapshot();
+      const someone = firstOf(pc);
+      const broken = { ...now, entities: { ...now.entities, falsch: someone } };
+      await expect(replaceAllForSync(pc.db, broken)).rejects.toThrow(/andere Kennung/);
+      expect(pc.port.calls).not.toContain('mark:dropBase');
+      expect(pc.db.getSnapshot()).toBe(now);
+      await replaceAllForSync(pc.db, now);
+      expect(pc.port.calls.at(-1)).toBe('mark:dropBase');
+    } finally {
+      setActiveSync(null);
+    }
+  });
+
+  it('Testmodus einschalten wartet auf einen laufenden Abgleich; danach läuft keiner mehr', async () => {
+    const { pc } = await twoMachines();
+    setActiveSync({ engine: pc.engine, port: pc.port, root: '/Windows-PC' });
+    try {
+      let open: () => void = () => undefined;
+      pc.port.scanGate = () => new Promise<void>((resolve) => (open = resolve));
+      const running = pc.engine.syncNow();
+      await settle();
+      const order: string[] = [];
+      const pausing = pauseSyncFor(async () => {
+        order.push('beiseitelegen');
+        // Was währenddessen gewünscht wird, läuft danach nicht mehr an.
+        void pc.engine.syncNow();
+      });
+      await settle();
+      expect(order).toEqual([]);
+      pc.port.scanGate = null;
+      open();
+      await running;
+      await pausing;
+      expect(order).toEqual(['beiseitelegen']);
+      expect(activeSync()).toBeNull();
+      const scans = pc.port.calls.filter((c) => c === 'scan').length;
+      await pc.engine.syncNow();
+      await settle();
+      expect(pc.port.calls.filter((c) => c === 'scan').length).toBe(scans);
     } finally {
       setActiveSync(null);
     }

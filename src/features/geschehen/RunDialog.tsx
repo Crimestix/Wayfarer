@@ -128,7 +128,7 @@ export function RunDialog({ run, onClose }: { run: Run | null; onClose: () => vo
       }
     >
       <div className="wf-col">
-        <Field label="Name" hint="Was regelmäßig geschieht – etwa „Salzkahn nach Graufels“.">
+        <Field label="Name" hint="Was regelmäßig geschieht – etwa eine Fähre, ein Markttag, eine Wachablösung.">
           <Input value={name} autoFocus={!run} onChange={(event) => setName(event.target.value)} />
         </Field>
         <div className="wf-form-grid">

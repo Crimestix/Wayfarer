@@ -48,7 +48,8 @@ import {
   removeTrap,
   dissolveRoom,
 } from '../../domain/dungeon';
-import type { Dungeon, DungeonPlay } from '../../domain/schema';
+import type { Dungeon } from '../../domain/schema';
+import { inTrial } from '../../domain/dungeonPlay';
 import {
   Button,
   Dialog,
@@ -64,7 +65,14 @@ import {
 } from '../../ui';
 import { hexSpotsOf } from '../../domain/hexSpots';
 import { focusOn } from '../../shell/focus';
-import { newDungeon, patchDungeon, removeDungeon, setDungeonPlace } from './actions';
+import {
+  beginTrial,
+  finishTrial,
+  newDungeon,
+  patchDungeon,
+  removeDungeon,
+  setDungeonPlace,
+} from './actions';
 import { DungeonCanvas } from './DungeonCanvas';
 import {
   TOOL_GROUPS,
@@ -401,12 +409,6 @@ function ToolRail({ editor }: { editor: DungeonEditor }) {
   );
 }
 
-/**
- * Der Stand am Tisch, der während eines Probelaufs beiseite liegt – je Dungeon. Nur im
- * Arbeitsspeicher: Der Probelauf endet beim Verlassen der Seite und legt ihn wieder hin.
- */
-const trialStash = new Map<string, DungeonPlay | null>();
-
 function DungeonView({ dungeon: stored }: { dungeon: Dungeon }) {
   const db = useDb();
   const [, navigate] = useLocation();
@@ -417,29 +419,17 @@ function DungeonView({ dungeon: stored }: { dungeon: Dungeon }) {
   );
   const playing = mode === 'play';
   const player = usePlay(db, editor.dungeon, editor);
-  const [trial, setTrial] = useState(() => trialStash.has(stored.id));
+  // Der beiseitegelegte Stand ist gespeichert (`dungeon.aside`) – er übersteht auch einen Neustart.
+  const trial = inTrial(stored);
   const startTrial = () => {
-    trialStash.set(stored.id, editor.dungeon.play);
-    db.patch('dungeons', stored.id, { play: null });
-    setTrial(true);
-    setMode('play');
+    if (beginTrial(db, stored.id)) setMode('play');
   };
   const endTrial = () => {
-    if (!trialStash.has(stored.id)) return;
-    db.patch('dungeons', stored.id, { play: trialStash.get(stored.id) ?? null });
-    trialStash.delete(stored.id);
-    setTrial(false);
-    setMode('prep');
+    if (finishTrial(db, stored.id)) setMode('prep');
   };
-  // Wer die Seite mitten im Probelauf verlässt, findet den Stand am Tisch wieder vor.
-  useEffect(
-    () => () => {
-      if (!trialStash.has(stored.id)) return;
-      db.patch('dungeons', stored.id, { play: trialStash.get(stored.id) ?? null });
-      trialStash.delete(stored.id);
-    },
-    [db, stored.id],
-  );
+  // Wer die Seite mitten im Probelauf verlässt, findet den Stand am Tisch wieder vor – solange es
+  // den Dungeon noch gibt (gelöscht nimmt er den beiseitegelegten Stand mit, „Rückgängig“ auch).
+  useEffect(() => () => void finishTrial(db, stored.id), [db, stored.id]);
   useEditorKeys(editor, !playing);
   usePlayKeys(player, editor, playing);
   const { dungeon, level } = editor;
@@ -600,7 +590,7 @@ function DungeonView({ dungeon: stored }: { dungeon: Dungeon }) {
 
       <aside className="wf-dungeon-detail">
         {playing ? (
-          <PlayPanel player={player} editor={editor} />
+          <PlayPanel player={player} editor={editor} trial={trial} />
         ) : (
           <>
             <ToolPanel editor={editor} />

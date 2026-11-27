@@ -7,7 +7,7 @@
  */
 import { RECORD_GROUPS, type RecordChoice, type RecordInput } from '../../domain/chronicleKinds';
 import { namesIn, recognizeEntry, type Recognized } from '../../domain/recognize';
-import type { CampaignData } from '../../domain/schema';
+import type { CampaignData, ChronicleEntry } from '../../domain/schema';
 import {
   choiceOfRecognized,
   emptyRecordDraft,
@@ -162,6 +162,45 @@ export function routeOf(choice: QuickChoice): QuickRoute {
     default:
       return 'record';
   }
+}
+
+/**
+ * Was mit der Zeile der Mitschrift geschieht, wenn eine Art ihren Handgriff öffnet: `onSaved` =
+ * sie leert sich erst, wenn dort festgehalten ist (der Handgriff nimmt den Satz mit); `keep` =
+ * der Handgriff kennt keinen Satz (Rast, freie Zeit, Handel) – die Worte bleiben als gewöhnliche
+ * Zeile stehen, damit nichts verloren geht. Nie sofort leeren.
+ */
+export function lineAfterHandgrip(route: QuickRoute): 'onSaved' | 'keep' {
+  return route === 'rest' || route === 'downtime' || route === 'shop' ? 'keep' : 'onSaved';
+}
+
+/**
+ * Was „Als andere Art …“ einer Notiz mitgibt: Satz, Verweise, Zeitpunkt und was der Notiz
+ * sonst eigen ist – nur für die Spielleitung, zu welcher Geschichte, wie genau die Zeit bekannt
+ * ist. Sonst würde eine geheime Notiz beim Umwandeln still für die Spieler sichtbar.
+ */
+export function otherKindRequest(
+  entry: ChronicleEntry,
+  text: string,
+  refs: string[],
+): {
+  text: string;
+  refs: string[];
+  at: number;
+  replaces: string;
+  secret: boolean;
+  storyId: string | null;
+  precision: ChronicleEntry['precision'];
+} {
+  return {
+    text,
+    refs,
+    at: entry.at,
+    replaces: entry.id,
+    secret: entry.secret,
+    storyId: entry.storyId,
+    precision: entry.precision,
+  };
 }
 
 /** Die Dinge, die ein Satz nennt: verknüpfte (@) und erkannte Namen der Welt. */

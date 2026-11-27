@@ -6,11 +6,13 @@ import { entitiesOfKind, runningTimers } from '../../../domain/derive';
 import { recognizeEntry } from '../../../domain/recognize';
 import { castSpell } from '../commands';
 import { recordFiled } from '../../chronik/actions';
-import { createEntity } from '../../../domain/schema';
+import { ChronicleEntrySchema, createEntity } from '../../../domain/schema';
 import {
   QUICK_OPTIONS,
+  lineAfterHandgrip,
   lootPreset,
   moveNote,
+  otherKindRequest,
   placeIn,
   quickChoiceOf,
   quickMatches,
@@ -233,5 +235,36 @@ describe('Aus der ganzen Session', () => {
     expect(quickSuggestions(db.getSnapshot(), text, []).some((i) => i.kind === 'meeting')).toBe(
       false,
     );
+  });
+});
+
+describe('Handgriffe aus der Mitschrift', () => {
+  it('leert die Zeile nie sofort: Rast, freie Zeit und Handel lassen die Worte stehen', () => {
+    expect(lineAfterHandgrip(routeOf('rest'))).toBe('keep');
+    expect(lineAfterHandgrip(routeOf('downtime'))).toBe('keep');
+    expect(lineAfterHandgrip(routeOf('trade'))).toBe('keep');
+    // Beute, Vermutung, Ortswechsel und Zauber nehmen den Satz mit und leeren erst danach.
+    for (const choice of ['loot', 'guess', 'travel', 'spell', 'note'] as const)
+      expect(lineAfterHandgrip(routeOf(choice))).toBe('onSaved');
+  });
+
+  it('„Als andere Art …“ behält, was der Notiz eigen ist', () => {
+    const note = ChronicleEntrySchema.parse({
+      id: 'n1',
+      at: 500,
+      text: 'Die Wirtin ist die Spionin.',
+      secret: true,
+      storyId: 'g1',
+      precision: 'approx',
+    });
+    expect(otherKindRequest(note, note.text, ['p1'])).toEqual({
+      text: 'Die Wirtin ist die Spionin.',
+      refs: ['p1'],
+      at: 500,
+      replaces: 'n1',
+      secret: true,
+      storyId: 'g1',
+      precision: 'approx',
+    });
   });
 });

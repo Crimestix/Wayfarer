@@ -70,7 +70,7 @@ import {
   type Thread,
   type ThreadState,
 } from '../../domain/schema';
-import { dropSuggestions, pinExists } from '../../domain/threadWeb';
+import { dropSuggestions, pinExists, pinForParty } from '../../domain/threadWeb';
 import {
   boardPiece,
   cardNames,
@@ -293,8 +293,11 @@ export default function FaedenPage() {
   const placed = data.state.board;
   /** Namen und Artikel, die eine Stelle haben – sie liegen auf dem Brett. */
   const free = useMemo(
-    () => Object.keys(placed).filter((key) => pinExists(data, key)),
-    [placed, data],
+    () =>
+      Object.keys(placed).filter((key) =>
+        truth ? pinExists(data, key) : pinForParty(data, key),
+      ),
+    [placed, data, truth],
   );
   const layout = useMemo(
     () => boardLayout(board, moving ? { ...placed, ...moving } : placed, [], free, placed),
@@ -991,7 +994,8 @@ export default function FaedenPage() {
                 return (
                   <ThingCard
                     key={entry.key}
-                    face={face}
+                    // Die Notiz der Karte ist für die Spielleitung – nicht in der Sicht der Gruppe.
+                    face={truth ? face : { ...face, note: '' }}
                     kind={entity?.kind ?? null}
                     at={entry}
                     dim={related !== null && !related.has(entry.key)}
@@ -1016,6 +1020,7 @@ export default function FaedenPage() {
                     lifted={moving !== null && moving[card.key] !== undefined}
                     isNow={data.state.boardNow.includes(card.key)}
                     played={data.state.boardPlayed.includes(card.key)}
+                    forParty={!truth}
                     onGrab={grab(card.key, layout.cards[card.key]!)}
                     onLink={truth ? startLink(card.key) : undefined}
                     onWrite={truth ? () => setEditing(card.key) : undefined}
@@ -1281,11 +1286,14 @@ function Card({
   lifted,
   isNow,
   played,
+  forParty,
   onGrab,
   onLink,
   onWrite,
 }: {
   card: BoardCard;
+  /** Sicht der Gruppe: kein Text der Spielleitung, kein Antreiber, keine Namen daraus. */
+  forParty: boolean;
   at: Spot;
   selected: boolean;
   dim: boolean;
@@ -1305,14 +1313,20 @@ function Card({
 }) {
   const data = useData();
   const now = data.state.now;
-  const owner = card.story?.ownerId ? data.entities[card.story.ownerId] : undefined;
+  const owner =
+    !forParty && card.story?.ownerId ? data.entities[card.story.ownerId] : undefined;
   const repute = owner ? reputeOf(data, owner.id).party : null;
   const lone = card.story ? null : card.threads[0]!;
   const live = card.threads.filter(threadLive);
   const warnings = card.threads.filter((thread) => threadWarning(thread)).length;
   const found = lone ? lone.hints.filter((hint) => hint.found).length : 0;
-  const text = card.story ? card.story.text : (data.threads[lone!.id]?.text ?? '');
-  const names = lone ? cardNames(data, lone.id).slice(0, 4) : [];
+  // Der Text der Karte und die Namen daraus sind für die Spielleitung (wie im Seitenteil).
+  const text = forParty
+    ? ''
+    : card.story
+      ? card.story.text
+      : (data.threads[lone!.id]?.text ?? '');
+  const names = lone && !forParty ? cardNames(data, lone.id).slice(0, 4) : [];
   return (
     <button
       type="button"

@@ -5,7 +5,7 @@
  */
 import { siteAt, siteClimate, southern, warmestMonthAt, type Site } from './geoClimate';
 import { placesBelow, placesBelowOnHexes } from './mapDraw';
-import { exactGeo, placeChain, planetOf, reliefOf } from './planet';
+import { placeChain, placeGeo, planetOf, reliefOf } from './planet';
 import { seedOf } from './random';
 import {
   weatherId,
@@ -119,11 +119,13 @@ export function weatherZone(data: CampaignData, placeId: string | null): Weather
   const recognized = recognizeClimate(
     chain.map((place) => ({ name: place.name, category: place.place.category, tags: place.tags })),
   );
-  // Die Lage: der nächste Ort der Kette, an dem selbst eine eingetragen ist.
+  // Die Lage: wie überall über `placeGeo` – der nächste Ort der Kette mit eigener Lage oder
+  // einer Fläche (ein Kontinent liegt in der Mitte seiner Landmasse, ungefähr).
   const planet = planetOf(data);
-  const placedIndex = planet ? chain.findIndex((place) => exactGeo(data, place)) : -1;
+  const located = planet ? placeGeo(data, placeId) : null;
+  const placedIndex = located ? chain.findIndex((place) => place.id === located.from.id) : -1;
   const placed = placedIndex >= 0 ? chain[placedIndex]! : null;
-  const placedGeo = placed ? exactGeo(data, placed)!.geo : null;
+  const placedGeo = placed ? located!.geo : null;
   const wordsWin =
     recognized !== null &&
     (recognized.preset === 'underground' ||
@@ -177,10 +179,21 @@ export function weatherZone(data: CampaignData, placeId: string | null): Weather
   };
 }
 
-/** Das Wetter eines Tages in einer Zone – festgelegtes Wetter geht dem errechneten vor. */
+/**
+ * Unter welcher Kennung das von Hand gesetzte Wetter eines Tages in einer Zone liegt: Klima und
+ * Gegend (der Ausgangswert der Zone) – so gilt es nie für eine andere Gegend gleichen Klimas.
+ */
+export const zoneWeatherId = (zone: WeatherZone, day: number): string =>
+  weatherId(`${zone.climate.id}-${zone.seed}`, day);
+
+/**
+ * Das Wetter eines Tages in einer Zone – festgelegtes Wetter geht dem errechneten vor. Ältere
+ * Stände legten es nur nach Klima ab (`weatherId`); das gilt weiter, bis es neu gesetzt wird.
+ */
 export function zoneWeather(data: CampaignData, zone: WeatherZone, day: number): DayWeather {
   const simulated = simulateDay(zone.climate, data.campaign.calendar, zone.seed, day);
-  const manual = data.weather[weatherId(zone.climate.id, day)];
+  const own = data.weather[zoneWeatherId(zone, day)];
+  const manual = own?.manual ? own : data.weather[weatherId(zone.climate.id, day)];
   return withManual(simulated, manual?.manual ? manual : undefined);
 }
 

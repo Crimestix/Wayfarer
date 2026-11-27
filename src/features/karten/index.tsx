@@ -20,7 +20,13 @@ import {
   toast,
 } from '../../ui';
 import { MapView } from '../wiki/MapView';
-import { createDrawnMap, removeDrawnMap, updateDrawnMap, type NewMap } from './actions';
+import {
+  createDrawnMap,
+  removeDrawnMap,
+  updateDrawnMap,
+  waysMadeByMap,
+  type NewMap,
+} from './actions';
 import { MapEditor } from './MapEditor';
 import { mapRows } from './model';
 import './karten.css';
@@ -38,7 +44,7 @@ export default function KartenPage() {
   const map = params.id ? data.maps[params.id] : undefined;
 
   const remove = async (target: GameMap) => {
-    const ways = target.lines.filter((line) => line.pathId).length;
+    const ways = waysMadeByMap(data, target);
     const sure = await confirmDialog({
       title: `„${target.name}“ löschen?`,
       body:
@@ -199,7 +205,7 @@ function MapDialog({
           <Input
             value={name}
             autoFocus
-            placeholder="etwa „Das Umland von Hohenfurt“"
+            placeholder="Wie heißt die Karte?"
             onChange={(event) => setName(event.target.value)}
           />
         </Field>

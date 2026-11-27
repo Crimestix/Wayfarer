@@ -232,7 +232,7 @@ export function createLkClient(transport: LkTransport, now: () => number = Date.
       const first = Array.isArray(page.data) ? page.data[0] : undefined;
       if (!first || typeof first.id !== 'string' || !first.id) {
         throw new LkError('unexpected', {
-          detail: 'Zu diesem API-Key gehört kein LegendKeeper-Projekt.',
+          detail: 'Zu diesem Zugangsschlüssel gehört kein LegendKeeper-Projekt.',
         });
       }
       const name =

@@ -123,11 +123,11 @@ impl KeyStore {
 pub fn check_key(key: &str) -> Result<String, String> {
     let key = key.trim();
     if key.is_empty() {
-        return Err("Bitte den Claude-Key eingeben.".into());
+        return Err("Bitte den Claude-Schlüssel eingeben.".into());
     }
     if key.chars().count() > MAX_KEY_CHARS || !key.chars().all(|c| c.is_ascii_graphic()) {
         return Err(
-            "Das sieht nicht nach einem Claude-Key aus (Leerzeichen oder Sonderzeichen enthalten)."
+            "Das sieht nicht nach einem Claude-Schlüssel aus (Leerzeichen oder Sonderzeichen enthalten)."
                 .into(),
         );
     }
@@ -192,7 +192,7 @@ fn request_error(err: reqwest::Error) -> String {
     if err.is_connect() {
         return "Claude ist nicht erreichbar. Besteht eine Internetverbindung?".into();
     }
-    "Die Verbindung zu Claude ist fehlgeschlagen. Der Key bleibt gespeichert; bitte erneut versuchen."
+    "Die Verbindung zu Claude ist fehlgeschlagen. Der Schlüssel bleibt gespeichert; bitte erneut versuchen."
         .into()
 }
 

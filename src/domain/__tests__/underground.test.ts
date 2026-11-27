@@ -86,15 +86,21 @@ describe('Unter der Erde', () => {
     expect(surroundingsAt(db.getSnapshot(), wild.id, now())).toMatchObject({
       light: 'bright',
       manual: true,
+      // Geerbt: Das Feld nennt den Ort darüber, an dem sie sich lösen lässt.
+      setAt: { id: deep.id },
     });
     // Der nähere Ort gilt.
     setPlaceLight(db, city.id, 'dark');
-    expect(surroundingsAt(db.getSnapshot(), city.id, now())).toMatchObject({ light: 'dark' });
+    expect(surroundingsAt(db.getSnapshot(), city.id, now())).toMatchObject({
+      light: 'dark',
+      setAt: { id: city.id },
+    });
     setPlaceLight(db, city.id, null);
     setPlaceLight(db, deep.id, null);
     expect(surroundingsAt(db.getSnapshot(), city.id, now())).toMatchObject({
       light: 'dim',
       manual: false,
+      setAt: null,
     });
   });
 

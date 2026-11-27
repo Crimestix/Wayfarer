@@ -6,6 +6,7 @@ import {
   ArticleSchema,
   createChronicleEntry,
   createEntity,
+  createRelation,
   createSession,
   createStory,
   type Article,
@@ -163,7 +164,7 @@ describe('KI-Leser: Auftrag und Antwort', () => {
 
   it('sagt in einem Satz, was schiefging', () => {
     expect(() => parseReply(401, '{"error":{"message":"invalid x-api-key"}}')).toThrow(
-      /nimmt den Key nicht an/,
+      /nimmt den Schlüssel nicht an/,
     );
     expect(replyProblem(400, '{"error":{"message":"Your credit balance is too low"}}')).toMatch(
       /Guthaben/,
@@ -317,6 +318,26 @@ describe('KI-Leser: lesen, vorschlagen, annehmen', () => {
     // Noch einmal dasselbe gelesen: nichts kommt doppelt.
     expect((await readArticle(db, 'seeschwalbe', ask)).added).toBe(0);
     expect(db.getSnapshot().articles.seeschwalbe!.aiHints).toHaveLength(4);
+  });
+
+  it('eine angenommene Beziehung ändert die vorhandene derselben Richtung, statt eine zweite anzulegen', async () => {
+    const { db, mira, odo, ask } = await setup();
+    const old = db.put(
+      'relations',
+      createRelation({ from: mira.id, to: odo.id, type: 'ally', note: 'seit dem Sturm' }),
+    );
+    await readArticle(db, 'seeschwalbe', ask);
+    const family = db
+      .getSnapshot()
+      .articles.seeschwalbe!.aiHints.find((hint) => hint.kind === 'relation')!;
+    const undo = acceptAiHint(db, 'seeschwalbe', family.id)!;
+    expect(Object.values(db.getSnapshot().relations)).toMatchObject([
+      { id: old.id, from: mira.id, to: odo.id, type: 'family', note: 'seit dem Sturm' },
+    ]);
+    undo();
+    expect(Object.values(db.getSnapshot().relations)).toMatchObject([
+      { id: old.id, type: 'ally' },
+    ]);
   });
 
   it('trägt beim Annehmen ein – Termin, Beziehung, Abmachung – und lässt es zurücknehmen', async () => {
@@ -550,7 +571,7 @@ describe('KI-Leser: lesen, vorschlagen, annehmen', () => {
     const { db } = await setup();
     await expect(
       readArticle(db, 'seeschwalbe', async () => ({ status: 401, body: '{}' })),
-    ).rejects.toThrow(/nimmt den Key nicht an/);
+    ).rejects.toThrow(/nimmt den Schlüssel nicht an/);
     await expect(
       readArticle(db, 'gibt-es-nicht', async () => ({ status: 200, body: '' })),
     ).rejects.toThrow(/gibt es nicht/);
@@ -680,13 +701,13 @@ describe('KI-Leser: Abmachungen an ihrem Tag', () => {
     const hint = await readOne(db, { ...debt, day: 3, month: 'Erntfall', year: 701 });
     const data = db.getSnapshot();
     const later = promiseWhen(data, hint.payload.at as number);
-    expect(later).toMatchObject({ how: 'later', at: data.state.now });
-    expect(later.text).toMatch(/^am 17\. Tauwind 701 AD \(genannt ist der 3\. Erntfall 701 AD/);
+    expect(later).toMatchObject({ how: 'later', at: ELARIS_START - 1, sessionId: null });
+    expect(later.text).toMatch(/^vor Beginn der Mitschrift \(genannt ist der 3\. Erntfall 701 AD/);
     const undo = acceptAiHint(db, 'seeschwalbe', hint.id)!;
-    expect(promises(db)[0]!.at).toBe(data.state.now);
-    // Auf heute geholt – aber nicht am laufenden Abend geschehen.
+    // Nie auf „jetzt“ und nie an den laufenden Abend: vor den Beginn der Mitschrift.
     expect(data.state.sessionId).not.toBeNull();
-    expect(promises(db)[0]!.sessionId).toBeNull();
+    expect(promises(db)[0]).toMatchObject({ at: ELARIS_START - 1, sessionId: null });
+    expect(promises(db)[0]!.at).not.toBe(data.state.now);
     undo();
     // Der Spielleiter setzt den Tag selbst …
     acceptAiHint(db, 'seeschwalbe', hint.id, undefined, day(1, 0));

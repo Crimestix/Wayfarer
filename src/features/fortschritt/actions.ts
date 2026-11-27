@@ -4,7 +4,7 @@
  */
 import { logEntry } from '../../data/actions';
 import type { CampaignDb } from '../../data/db';
-import { clampTrack, steppedValue, trackLine } from '../../domain/track';
+import { clampTrack, steppedValue, trackForPlayers, trackLine } from '../../domain/track';
 import { PARTY_ID, createTrack, type Track } from '../../domain/schema';
 
 export type TrackInput = Pick<
@@ -61,6 +61,8 @@ export function moveTrack(
       refs: owner,
       placeId: null,
       storyId: track.storyId,
+      // Die Leiste einer Fraktion oder Person gehört nicht ins Spielerbuch.
+      secret: !trackForPlayers(db.getSnapshot(), track),
     });
   });
   return () =>

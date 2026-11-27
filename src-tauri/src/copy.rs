@@ -1,9 +1,11 @@
 //! Vollständige Kopie einer Kampagne (F19): alle Dateien des Kampagnenordners – JSON und Bilder
 //! unter `media/` – in einen neuen Ordner. Das ist der vollständige Rückfall; die JSON-Sicherung
 //! enthält keine Bilder. Ausgelassen wird, was die Kopie nicht haben darf: der Zustand des
-//! Abgleichs (`.abgleich/` – eine geöffnete Kopie würde sonst als dieselbe Kampagne abgleichen)
-//! und beiseitegelegte Stände des Testmodus (`testmodus*.json`). Der Zugangsschlüssel liegt nie im
-//! Ordner. Wiederhergestellt wird, indem man die Kopie als Kampagne öffnet.
+//! Abgleichs (`.abgleich/` – eine geöffnete Kopie würde sonst als dieselbe Kampagne abgleichen).
+//! Der beiseitegelegte Stand des Testmodus (`testmodus*.json`) geht mit: Läuft der Testmodus,
+//! steht der echte Stand nur dort – die Kopie öffnet sich dann im Testmodus, und ausgeschaltet gilt
+//! in ihr der echte Stand. Der Zugangsschlüssel liegt nie im Ordner. Wiederhergestellt wird, indem
+//! man die Kopie als Kampagne öffnet.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -25,8 +27,8 @@ pub struct CopyReport {
 }
 
 /// Bleibt in der Kopie außen vor.
-fn skipped(name: &str, top: bool) -> bool {
-    name == crate::sync::local::DIR || (top && name.starts_with("testmodus") && name.ends_with(".json"))
+fn skipped(name: &str) -> bool {
+    name == crate::sync::local::DIR
 }
 
 /// Kopiert die Kampagne `root` in einen neuen Unterordner von `target`. Der Name des neuen
@@ -66,7 +68,7 @@ fn copy_dir(from: &Path, to: &Path, top: bool, in_media: bool, report: &mut Copy
     for entry in entries {
         let entry = entry.map_err(|e| format!("Ein Ordner der Kampagne ließ sich nicht lesen: {e}"))?;
         let name = entry.file_name().to_string_lossy().into_owned();
-        if skipped(&name, top) {
+        if skipped(&name) {
             continue;
         }
         let kind = entry.file_type().map_err(|e| format!("„{name}“ ließ sich nicht lesen: {e}"))?;
@@ -113,14 +115,13 @@ mod tests {
     }
 
     #[test]
-    fn kopiert_daten_und_bilder_ohne_abgleich_und_testmodus() {
+    fn kopiert_daten_und_bilder_ohne_abgleich() {
         let campaign = TempDir::new().unwrap();
         let elsewhere = TempDir::new().unwrap();
         write(&campaign.path().join("campaign.json"), "{}");
         write(&campaign.path().join("entities/a.json"), "{}");
         write(&campaign.path().join("media/bild.webp"), "BILD");
         write(&campaign.path().join(".abgleich/stand.json"), "{}");
-        write(&campaign.path().join("testmodus.json"), "{}");
         let report = copy_campaign(
             campaign.path().to_str().unwrap(),
             elsewhere.path().to_str().unwrap(),
@@ -133,7 +134,26 @@ mod tests {
         assert_eq!(fs::read_to_string(folder.join("media/bild.webp")).unwrap(), "BILD");
         assert!(folder.join("entities/a.json").is_file());
         assert!(!folder.join(".abgleich").exists());
-        assert!(!folder.join("testmodus.json").exists());
+    }
+
+    #[test]
+    fn im_testmodus_geht_der_beiseitegelegte_echte_stand_mit() {
+        // Solange der Testmodus läuft, liegt der echte Stand nur in den testmodus-Dateien.
+        let campaign = TempDir::new().unwrap();
+        let elsewhere = TempDir::new().unwrap();
+        write(&campaign.path().join("campaign.json"), "{}");
+        write(&campaign.path().join("testmodus.json"), "{\"parts\":1}");
+        write(&campaign.path().join("testmodus-0001.json"), "ECHT");
+        let report = copy_campaign(
+            campaign.path().to_str().unwrap(),
+            elsewhere.path().to_str().unwrap(),
+            "Elaris – Kopie",
+        )
+        .unwrap();
+        let folder = Path::new(&report.folder);
+        assert_eq!(report.files, 3);
+        assert!(folder.join("testmodus.json").is_file());
+        assert_eq!(fs::read_to_string(folder.join("testmodus-0001.json")).unwrap(), "ECHT");
     }
 
     #[test]

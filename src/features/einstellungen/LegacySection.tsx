@@ -26,7 +26,7 @@ import { formatRealTime, summarize } from './backup';
 import { errorText, readJsonFile } from './files';
 import { ActionRow, Notice, useFilePicker } from './parts';
 import { ReplaceDialog } from './ReplaceDialog';
-import { syncBeforeRestore } from '../abgleich';
+import { replaceAllForSync } from '../abgleich';
 
 interface Picked {
   result: ImportResult;
@@ -241,13 +241,13 @@ export function LegacySection() {
     if (!pending) return;
     // Der gemeinsame Stand des Abgleichs gilt danach nicht mehr: Der nächste Abgleich fragt,
     // welcher Stand gilt, statt den eingespielten still zu verteilen.
+    // Erst wird geprüft – scheitert die Übernahme, bleibt auch der gemeinsame Stand.
     try {
-      await syncBeforeRestore();
+      await replaceAllForSync(db, pending.result.data);
     } catch (e) {
-      toast({ title: 'Abgleich nicht vorbereitet', body: errorText(e), tone: 'danger' });
+      toast({ title: 'Nicht übernommen', body: errorText(e), tone: 'danger' });
       return;
     }
-    db.replaceAll(pending.result.data);
     rememberImport(pending.result, pending.fileName);
     // Familien aus den Nachnamen der übernommenen Personen – ohne Nachfrage, mit Rücknahme.
     const adopted = adoptFamilies(db);

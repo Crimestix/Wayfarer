@@ -650,11 +650,18 @@ export function difficultyOf(xp: number, budget: XpBudget): Difficulty {
   return xp > budget.low / 2 ? 'low' : 'trivial';
 }
 
-/** Die Stufen der Gefährten, die zur Gruppe gehören – daraus folgt das EP-Budget. */
+/**
+ * Die Stufen der Gefährten, die zur Gruppe gehören – daraus folgt das EP-Budget. Dieselbe Regel
+ * wie `activeParty`: Wer in einem geteilten Körper ruht (`domain/body.ts`), kämpft nicht mit.
+ */
 export function partyLevels(data: Pick<CampaignData, 'entities'>): number[] {
   return Object.values(data.entities)
     .flatMap((entity) =>
-      entity.kind === 'character' && entity.character.active ? [entity.character.level] : [],
+      entity.kind === 'character' &&
+      entity.character.active &&
+      !(entity.character.resting && entity.character.bodyWith)
+        ? [entity.character.level]
+        : [],
     )
     .sort((a, b) => a - b);
 }

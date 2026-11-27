@@ -66,6 +66,11 @@ export interface SearchHit {
   href: string;
   /** Was diese Seite gleich zeigen soll. */
   focus?: Focus;
+  /**
+   * Bei einem Laden: Ein Klick öffnet ihn gleich (`openShop`). Auf der Seite einer Stadt oder
+   * Gegend steht er nur genannt – dorthin zu führen, hieße, ihn nicht zu öffnen.
+   */
+  shopId?: string;
   /** Bei einem Fortbewegungsmittel: Reittier, Fahrzeug oder Schiff – für das Symbol. */
   mountKind?: MountKind;
   /** Ein Treffer im Text (Chronik, Notizen, Artikel …), nicht im Namen. */
@@ -340,6 +345,7 @@ export function searchWorld(data: CampaignData, query: string): SearchHit[] {
       ),
       href: home && data.entities[home] ? `/welt/${home}` : '/welt',
       focus: { type: 'shop', id: shop.id },
+      shopId: shop.id,
     });
   }
 

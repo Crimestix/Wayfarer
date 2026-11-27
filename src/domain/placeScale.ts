@@ -32,16 +32,24 @@ const SCALE_WORDS: [PlaceScale, RegExp][] = [
   ],
   [
     'building',
-    /(haus|taverne|schenke|gasthaus|gasthof|herberge|tempel|kapelle|schrein|laden|geschäft|schmiede|werkstatt|turm|halle|mühle|lagerhaus|kontor|bibliothek|bad|arena|keller|gruft|höhle|mine|stollen|ruine|gebäude|anwesen|villa|hütte|kaserne|wache|gefängnis|bordell|stall|markt)$/i,
+    /(haus|taverne|schenke|gasthaus|gasthof|herberge|spital|wachposten|holzlager|tempel|kapelle|schrein|laden|geschäft|schmiede|werkstatt|turm|halle|mühle|lagerhaus|kontor|bibliothek|bad|arena|keller|gruft|höhle|mine|stollen|ruine|gebäude|anwesen|villa|hütte|kaserne|wache|gefängnis|bordell|stall|markt)$/i,
   ],
 ];
 
-/** Die Größe, die das eigene Wort nahelegt – null, wenn es nichts sagt. */
+/**
+ * Die Größe, die das eigene Wort nahelegt – null, wenn es nichts sagt. Die längste passende
+ * Endung gewinnt („Herberge“ ist ein Gebäude, keine „…berge“; „Spital“ kein „…tal“); bei gleicher
+ * Länge das Größere.
+ */
 export function scaleOfWord(word: string): PlaceScale | null {
   const clean = word.trim();
   if (!clean) return null;
-  for (const [scale, pattern] of SCALE_WORDS) if (pattern.test(clean)) return scale;
-  return null;
+  let best: { scale: PlaceScale; length: number } | null = null;
+  for (const [scale, pattern] of SCALE_WORDS) {
+    const length = pattern.exec(clean)?.[0].length ?? 0;
+    if (length > (best?.length ?? 0)) best = { scale, length };
+  }
+  return best?.scale ?? null;
 }
 
 /**

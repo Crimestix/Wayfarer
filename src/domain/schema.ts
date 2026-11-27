@@ -13,8 +13,8 @@ export const PARTY_ID = 'party';
  * Felder wegspeichert, die er nicht kennt. `DATA_SHAPE` ist der Fingerabdruck der Gestalt – der
  * Test `dataVersion.test.ts` sagt, wann beides neu zu setzen ist.
  */
-export const DATA_VERSION = 45;
-export const DATA_SHAPE = '330dbdfcc92c1b64';
+export const DATA_VERSION = 46;
+export const DATA_SHAPE = '60d81cc6c9bba6ee';
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 
@@ -3841,6 +3841,8 @@ export const DungeonPlaySchema = z.object({
     .default({}),
   /** Lichter der Karte, die am Tisch gelöscht oder entzündet wurden: Ding → brennt. */
   lights: z.record(z.string(), z.boolean()).default({}),
+  /** Ebenen, die am Tisch hell oder dunkel geworden sind: Ebene → hell. Ohne Eintrag gilt `level.lit`. */
+  lit: z.record(z.string(), z.boolean()).optional(),
   /** Runden: wer am Zug ist und wie weit er schon gegangen ist; null = freies Erkunden. */
   rounds: z
     .object({
@@ -3868,6 +3870,11 @@ export const DungeonSchema = z.object({
   levels: z.array(DungeonLevelSchema).default([]),
   /** Der Stand am Tisch; null = noch nicht bespielt. */
   play: DungeonPlaySchema.nullable().default(null),
+  /**
+   * Während eines Probelaufs: der Stand am Tisch, der beiseite liegt (`startTrial`, `endTrial`).
+   * Gespeichert, damit er einen Neustart mitten im Probelauf übersteht; fehlt = kein Probelauf.
+   */
+  aside: z.object({ play: DungeonPlaySchema.nullable() }).nullable().optional(),
   /** Der Ort der Welt, der dieser Dungeon ist; über ihn hängt er an einem Feld der Hexkarte. */
   placeId: id.nullable().optional(),
 });

@@ -261,6 +261,8 @@ describe('Die Suche', () => {
       sub: 'Laden · Krämer · Aalinsel',
       href: `/welt/${world.isle.id}`,
       focus: { type: 'shop', id: shop.id },
+      // Ein Klick öffnet den Laden selbst – auch einen, der an einer Stadt nur genannt ist.
+      shopId: shop.id,
     });
     expect(searchWorld(world.data(), 'räucheraal').map((h) => h.key)).toContain(`shop:${shop.id}`);
   });

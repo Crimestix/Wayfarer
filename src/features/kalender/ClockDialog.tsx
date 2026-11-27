@@ -218,7 +218,7 @@ export function ClockDialog({
           <Input
             value={title}
             data-autofocus={!clock || undefined}
-            placeholder="z. B. Die Aalfischer übernehmen den Hafen"
+            placeholder="Wer will was erreichen?"
             onChange={(event) => setTitle(event.target.value)}
           />
         </Field>

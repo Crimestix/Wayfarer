@@ -27,7 +27,7 @@ async function setup() {
   const weekly = (title: string, placeId: string | null) =>
     db.put(
       'events',
-      createEvent({ title, at: now + DAY, placeId, repeat: { every: 1, unit: 'day' } }),
+      createEvent({ title, at: now + DAY, placeId, repeat: { every: 1, unit: 'week' } }),
     );
   return { db, now, land, town, harbour, far, weekly };
 }
@@ -60,7 +60,7 @@ describe('Währenddessen', () => {
         ],
       }),
     );
-    const result = advanceTime(db, now + 3 * DAY);
+    const result = advanceTime(db, now + 15 * DAY);
     const view = meanwhile(db.getSnapshot(), result);
     expect(view.lines).toEqual([
       {
@@ -87,10 +87,10 @@ describe('Währenddessen', () => {
     });
   });
 
-  it('nennt Routinen anderswo einzeln, wenn sonst nichts geschah', async () => {
+  it('nennt Alltag anderswo einzeln, wenn sonst nichts geschah', async () => {
     const { db, now, far, weekly } = await setup();
     weekly('Wachwechsel in Graufels', far.id);
-    const view = meanwhile(db.getSnapshot(), advanceTime(db, now + 2 * DAY));
+    const view = meanwhile(db.getSnapshot(), advanceTime(db, now + 8 * DAY));
     expect(view).toEqual({
       lines: [{ text: 'Wachwechsel in Graufels (2×)', weight: 'side' }],
       elsewhere: 0,
@@ -108,5 +108,36 @@ describe('Währenddessen', () => {
       'Routine 2',
     ]);
     expect(view.elsewhere).toBe(4);
+  });
+  it('wählt nach eventWeight: Alltag am Ort nur gezählt, ein Fest an einem Faden oben', async () => {
+    const { db, now, town, far } = await setup();
+    db.put(
+      'events',
+      createEvent({
+        title: 'Wachwechsel am Tor',
+        at: now + DAY,
+        placeId: town.id,
+        repeat: { every: 1, unit: 'day' },
+      }),
+    );
+    db.put(
+      'events',
+      createEvent({
+        title: 'Fest der Asche',
+        at: now + 2 * DAY,
+        placeId: far.id,
+        weight: 'important',
+        repeat: { every: 1, unit: 'year' },
+      }),
+    );
+    db.put(
+      'events',
+      createEvent({ title: 'Brot backen', at: now + DAY, weight: 'everyday' }),
+    );
+    const view = meanwhile(db.getSnapshot(), advanceTime(db, now + 3 * DAY));
+    expect(view).toEqual({
+      lines: [{ text: 'Eingetreten: Fest der Asche', weight: 'main' }],
+      elsewhere: 2,
+    });
   });
 });

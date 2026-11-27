@@ -22,7 +22,7 @@ import {
   type PlayState,
 } from '../../domain/schema';
 import { SUGGESTION, isDismissed } from '../../domain/dismiss';
-import { deleteArticle, moveArticle, savePageText } from '../wiki/actions';
+import { deleteArticle, moveArticle, savePageText, setArticleMeta } from '../wiki/actions';
 import { flushEdits } from '../wiki/editing';
 import { pageText } from '../wiki/text';
 import { rewireId } from './house';
@@ -148,6 +148,14 @@ export function mergeEntities(
             joinText(keepText, `## Aus „${dropArticle!.title}“`, dropText),
           );
       }
+      // Verweise auf den alten Artikel führen künftig zum Bleibenden: Sein Titel und seine
+      // Zweitnamen werden Zweitnamen des Bleibenden (wie beim Eintrag, `mergedEntity`).
+      const ownTitle = fold(keepArticle!.title);
+      const moreNames = [dropArticle!.title, ...dropArticle!.aliases].filter(
+        (name) => fold(name) !== ownTitle,
+      );
+      if (moreNames.length)
+        setArticleMeta(db, keepArticle!.id, { aliases: [...keepArticle!.aliases, ...moreNames] });
       deleteArticle(db, dropArticle!.id);
     }
 

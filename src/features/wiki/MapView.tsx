@@ -11,7 +11,8 @@ import { useData } from '../../data/hooks';
 import { useMediaSrc } from '../../data/media';
 import { markerOfPlace } from '../../domain/mapDraw';
 import type { GameMap, MapMarker } from '../../domain/schema';
-import { formatWayTime, wayLine, wayMinutes } from '../../domain/ways';
+import { partyTravel } from '../../domain/mounts';
+import { formatWayTime, wayLine, wayMinutesNow } from '../../domain/ways';
 import { openMoveParty } from '../../shell/commands';
 import { Checkbox, IconButton, KindIcon, MenuItem, Popover, cx, entityHref } from '../../ui';
 import './wiki.css';
@@ -40,13 +41,13 @@ export function MapView({
   // Wo die Gruppe auf dieser Karte steht: ihr Ort selbst, sonst der nächste Ort darüber, der
   // hier eingetragen ist.
   // Die Wege des Wegenetzes, deren beide Orte auf dieser Karte liegen – als Linien.
-  const ways = useMemo(
-    () =>
-      Object.values(data.paths)
-        .map((path) => ({ path, line: wayLine(map, path), minutes: wayMinutes(data, path) }))
-        .filter((way) => way.line !== null),
-    [data, map],
-  );
+  // Die Dauer wie im Ortswechsel: mit dem Wetter der letzten Tage und dem Mittel der Gruppe.
+  const ways = useMemo(() => {
+    const how = partyTravel(data);
+    return Object.values(data.paths)
+      .map((path) => ({ path, line: wayLine(map, path), minutes: wayMinutesNow(data, path, how) }))
+      .filter((way) => way.line !== null);
+  }, [data, map]);
   const partyPlaceId = data.state.placeId;
   const hereId = useMemo(
     () => markerOfPlace(data, map, partyPlaceId)?.id ?? null,

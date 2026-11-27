@@ -72,6 +72,20 @@ export function wayMinutes(data: WayData, path: TravelPath, how: Going = 'normal
   return Math.max(1, Math.round(hours * 60));
 }
 
+/**
+ * Steckt das Gelände schon in der Dauer, die `wayMinutes` sagt – oder bremst es das Mittel gar
+ * nicht? Dann verdoppelt ein langsames Gelände der Gegend sie nicht noch einmal (Unterwegs).
+ */
+export function groundCounted(data: WayData, path: TravelPath, how: Going = 'normal'): boolean {
+  if (path.minutes !== null) return true;
+  const by = meansOnWay(how, path);
+  if (by !== null && ignoresGround(by)) return true;
+  const map = path.mapId ? data.maps[path.mapId] : undefined;
+  if (map?.kind === 'drawn' && path.points.length >= 2 && path.distanceKm === null)
+    if (walkAlong(map, path.points, path.road === 'road')) return true;
+  return DIFFICULT.has(path.terrain);
+}
+
 /** Ein Weg aus der Sicht dessen, der ihn geht: woher, wohin, wie lange. */
 export interface Way {
   path: TravelPath;
@@ -134,6 +148,21 @@ export function wayNotes(
 const isPlace = (data: WayData, id: string): boolean => data.entities[id]?.kind === 'place';
 
 /**
+ * Wie lange ein Weg gerade dauert: die Dauer bei trockenem Wetter (`wayMinutes`, im Tempo und mit
+ * dem Mittel von `how`), verlängert durch das Wetter der letzten Tage. Für jede Anzeige einer Dauer.
+ */
+export function wayMinutesNow(
+  data: WayData,
+  path: TravelPath,
+  how: Going = 'normal',
+  weather: WayCondition | null = wayWeather(data, path),
+): number | null {
+  const dry = wayMinutes(data, path, how);
+  // Das Wetter bremst: Ein verschlammter oder verschneiter Weg dauert doppelt so lang.
+  return dry === null ? null : Math.round(dry * (weather?.factor ?? 1));
+}
+
+/**
  * Die Wege, die von einem Ort abgehen – der kürzeste zuerst, unbekannte Dauer zuletzt. `how`: im
  * Reisetempo zu Fuß oder mit einem Fortbewegungsmittel (`partyTravel`).
  */
@@ -148,15 +177,13 @@ export function waysFrom(data: WayData, placeId: string, how: Going = 'normal'):
     if (!isPlace(data, toId)) continue;
     const signs = waySigns(data, path, !forward);
     const weather = wayWeather(data, path);
-    const dry = wayMinutes(data, path, how);
     // Das Wetter wirkt auf Land; ein Schiff auf dem Wasser kümmert kein Schlamm.
     ways.push({
       path,
       fromId: placeId,
       toId,
       reverse: !forward,
-      // Das Wetter bremst: Ein verschlammter oder verschneiter Weg dauert doppelt so lang.
-      minutes: dry === null ? null : Math.round(dry * (weather?.factor ?? 1)),
+      minutes: wayMinutesNow(data, path, how, weather),
       signs,
       barred: signs.some(signBars) || weather?.state === 'lost',
       weather,

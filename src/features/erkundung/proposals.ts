@@ -372,8 +372,9 @@ export function mapProposals(
   area: Pick<Area, 'id' | 'hexes'>,
 ): { fields: HexCoord[]; lairs: Stock[] } {
   return {
+    // Ein Vorschlag auf Fels zählt nicht (ältere Stände, zugeschüttet): Dort gilt er nie.
     fields: area.hexes
-      .filter(hasAnyProposal)
+      .filter((hex) => hasAnyProposal(hex) && roleOfHex(hex) !== 'rock')
       .map((hex) => ({ q: hex.q, r: hex.r, level: hex.level })),
     lairs: liveLairsOnArea(data, area.id).filter(isLairProposal),
   };

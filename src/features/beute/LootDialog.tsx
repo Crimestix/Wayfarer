@@ -17,6 +17,7 @@ export function LootDialog({
   give,
   storyId,
   preset,
+  onSaved,
   onClose,
 }: {
   /** Vorhandener Eintrag zum Ändern; sonst entsteht ein neuer. */
@@ -27,6 +28,8 @@ export function LootDialog({
   storyId?: string | null;
   /** Für einen neuen Eintrag: was die Mitschrift schon sagt („/beute 30 Gold für Mira“). */
   preset?: { text: string; gold: number | null; toId: string | null };
+  /** Nach dem Speichern (etwa: die Zeile der Mitschrift leeren) – nie beim Abbrechen. */
+  onSaved?: () => void;
   onClose: () => void;
 }) {
   const db = useDb();
@@ -70,6 +73,7 @@ export function LootDialog({
       loot?.id,
     );
     onClose();
+    if (saved) onSaved?.();
     if (!saved || !give || loot) return;
     const undo = giveLoot(db, saved.id);
     toast({
@@ -185,7 +189,7 @@ export function LootDialog({
               <Field label="Woher" hint="Die Herkunft – für später.">
                 <Input
                   value={source}
-                  placeholder="aus dem Hort des Aalwächters"
+                  placeholder="Ein Ort, ein Gegner, ein Lohn"
                   onChange={(event) => setSource(event.target.value)}
                 />
               </Field>

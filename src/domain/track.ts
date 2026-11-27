@@ -83,6 +83,16 @@ export function trackLine(track: Track, value: number): string {
   return `${track.name}: ${view.current}${view.reached && track.kind !== 'stages' ? ' – erreicht' : ''}`;
 }
 
+/**
+ * Ob die Schritte einer Leiste die Spieler etwas angehen: nur Leisten der Gruppe oder eines
+ * Gefährten. Die Leiste einer Fraktion, Person oder eines Orts (ein Ritual, ein Vorhaben) führt
+ * der Spielleiter für sich – ihr Schritt steht nur für die Spielleitung in der Chronik.
+ */
+export function trackForPlayers(data: Pick<CampaignData, 'entities'>, track: Track): boolean {
+  if (track.ownerId === null || track.ownerId === PARTY_ID) return true;
+  return data.entities[track.ownerId]?.kind === 'character';
+}
+
 /** Die Leisten eines Eintrags (oder der Gruppe), offene zuerst. */
 export function tracksOf(data: Pick<CampaignData, 'tracks'>, ownerId: string): Track[] {
   return Object.values(data.tracks)

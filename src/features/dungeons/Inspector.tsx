@@ -11,9 +11,7 @@ import {
   COLLAPSE_LABEL,
   SWITCH_LABEL,
   WHEN_LABEL,
-  paintTiles,
   patchZone,
-  rectCells,
   removeZone,
   setLinkMode,
   toggleZoneLink,
@@ -60,7 +58,14 @@ import {
   unlinkStair,
   withLevel,
 } from '../../domain/dungeon';
-import { TILE_RULE, copyRegion, mirrorStamp, rotateStamp } from '../../domain/dungeonTerrain';
+import { tokensOnLevel } from '../../domain/dungeonPlay';
+import {
+  TILE_RULE,
+  copyRegion,
+  cutRegion,
+  mirrorStamp,
+  rotateStamp,
+} from '../../domain/dungeonTerrain';
 import {
   DUNGEON_ACTS,
   DUNGEON_BEHAVES,
@@ -1416,15 +1421,9 @@ function RegionPanel({ editor }: { editor: DungeonEditor }) {
   const { region, clip, level } = editor;
   const take = (cut: boolean) => {
     if (!region || !level) return;
-    editor.setClip(copyRegion(level, region));
-    if (cut)
-      editor.applyLevel((lv) =>
-        paintTiles(
-          lv,
-          rectCells(region, { x: region.x + region.w - 1, y: region.y + region.h - 1 }),
-          null,
-        ),
-      );
+    editor.setClip(copyRegion(level, region, cut));
+    // Treppen, Auslöser und Wirkungen liegen im Ausschnitt; beim Einfügen kommen sie wieder.
+    if (cut) editor.applyLevel((lv) => cutRegion(lv, region));
   };
   return (
     <div className="wf-dungeon-form">
@@ -1550,9 +1549,14 @@ export function LevelPanel({ editor }: { editor: DungeonEditor }) {
   const rename = (name: string) =>
     editor.apply((d) => withLevel(d, level.id, (lv) => ({ ...lv, name: name.trim() || lv.name })));
   const remove = async () => {
+    const standing = tokensOnLevel(dungeon, level.id);
     const ok = await confirmDialog({
       title: `„${level.name || 'Ebene'}“ löschen?`,
-      body: 'Die Ebene verschwindet mit allem, was darauf liegt. Strg+Z holt sie zurück.',
+      body:
+        'Die Ebene verschwindet mit allem, was darauf liegt. Strg+Z holt sie zurück.' +
+        (standing === 0
+          ? ''
+          : ` Am Tisch ${standing === 1 ? 'steht dort eine Figur' : `stehen dort ${standing} Figuren`}; sie sind vom Brett, bis die Ebene zurück ist.`),
       confirmLabel: 'Löschen',
       danger: true,
     });

@@ -284,7 +284,7 @@ export function HintRow({ article, hint }: { article: Article; hint: AiHint }) {
               : when.how === 'undated'
                 ? 'Im Text steht kein Tag. Ohne Tag kommt sie vor den Beginn der Mitschrift, nicht auf heute.'
                 : when.how === 'later'
-                  ? 'Nichts wird in die Zukunft eingetragen.'
+                  ? 'Der genannte Tag liegt nach heute. Ohne anderen Tag kommt sie vor den Beginn der Mitschrift.'
                   : ''}
           </span>
         </div>
@@ -292,7 +292,9 @@ export function HintRow({ article, hint }: { article: Article; hint: AiHint }) {
       {when && !draft && (
         <div className="wf-ki-when">
           {when.how === 'later' && (
-            <span className="wf-mute">Nichts wird in die Zukunft eingetragen.</span>
+            <span className="wf-mute">
+              Der genannte Tag liegt nach heute – sie kommt vor den Beginn der Mitschrift.
+            </span>
           )}
           <button
             type="button"
@@ -363,7 +365,7 @@ export function AiPanel({ article }: { article: Article }) {
           <span>Der KI-Leser arbeitet nur in der installierten App.</span>
         ) : key === false ? (
           <span>
-            Noch kein Claude-Key hinterlegt – das geht in den{' '}
+            Noch kein Claude-Schlüssel hinterlegt – das geht in den{' '}
             <Link href="/einstellungen">Einstellungen</Link>.
           </span>
         ) : key === null ? (

@@ -173,7 +173,7 @@ fn legendkeeper_commands_validate_before_anything_leaves_the_machine() {
     let app = app();
     let main = window(&app, "main");
     let err = invoke(&main, "lk_set_key", json!({ "key": "   " })).unwrap_err();
-    assert!(err.as_str().unwrap().contains("LegendKeeper-Key"), "{err}");
+    assert!(err.as_str().unwrap().contains("LegendKeeper-Schlüssel"), "{err}");
     let err = invoke(&main, "lk_set_key", json!({ "key": "zwei worte" })).unwrap_err();
     assert!(err.as_str().unwrap().contains("sieht nicht nach"), "{err}");
 }

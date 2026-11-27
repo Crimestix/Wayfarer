@@ -4,10 +4,30 @@ import { elarisCampaign } from '../../data/seed';
 import { MemoryStore } from '../../data/store';
 import { addSupplies, startJourney, travelOn } from '../../features/reise/actions';
 import { wayWithHexMap } from '../../features/reise/hexway';
-import { bodyHalts, bountyOf, journeyUnderway, nextHalt, planJourney } from '../journey';
-import { createEntity, createPath, type Place } from '../schema';
+import { walk } from '../../features/wege/actions';
+import {
+  bodyHalts,
+  bountyOf,
+  journeyUnderway,
+  journeyView,
+  nextHalt,
+  planJourney,
+  suppliesWithFound,
+} from '../journey';
+import { marchedMinutes, travelMinutesOf } from '../march';
+import { createEntity, createMount, createPath, type Place } from '../schema';
 import { MINUTES_PER_DAY, dayIndexOf } from '../time/calendar';
-import { animalFeedText, fallDice, hazardLine, heatDc, marchDc } from '../travelRules';
+import {
+  animalFeedText,
+  bodyCheckOf,
+  fallDice,
+  hazardLine,
+  heatDc,
+  hungerText,
+  marchDc,
+  thirstText,
+  thirstToo,
+} from '../travelRules';
 
 const dice = () => () => 20;
 
@@ -81,10 +101,67 @@ describe('Regeln der Reise', () => {
     expect(nextHalt(data(), journeyUnderway(data())!, dice())?.kind).not.toBe('hazard');
   });
 
-  it('rechnet die Strecke nach dem Tempo – feste Dauern gelten immer', async () => {
+  it('rechnet die Strecke nach dem Tempo – feste Dauern gelten immer, ganze Tage als Reisetage', async () => {
     const { data, from, to } = await setup();
+    // 3000 Minuten = 2 Tage 2 Std.: zwei Reisetage zu acht Stunden und zwei Stunden.
     const fixed = planJourney(data(), from.id, to.id, 'fast')!;
-    expect(fixed.minutes).toBe(3000);
+    expect(fixed.minutes).toBe(2 * 8 * 60 + 120);
+    expect(planJourney(data(), from.id, to.id, 'slow')!.minutes).toBe(fixed.minutes);
+  });
+
+  it('versteht „1 Tag“ als Reisetag: ohne Gewaltmarsch, auch über die Wegeliste', async () => {
+    const { db, data, from, to } = await setup(MINUTES_PER_DAY);
+    expect(travelMinutesOf(MINUTES_PER_DAY)).toBe(8 * 60);
+    expect(travelMinutesOf(MINUTES_PER_DAY + 4 * 60)).toBe(12 * 60);
+    expect(planJourney(data(), from.id, to.id)!.minutes).toBe(8 * 60);
+    // Über die Wegeliste gegangen: Die Nacht ist Rast, der letzte Tag zählt mit acht Stunden.
+    walk(db, to.id, MINUTES_PER_DAY);
+    expect(marchedMinutes(data(), data().state.now)).toBe(8 * 60);
+  });
+
+  it('zählt Hunger und Durst zugleich richtig: Rettungswürfe für den Hunger, Durst für alle', () => {
+    const both = `${hungerText(1)} ${thirstText()}`;
+    expect(bodyCheckOf('hunger', both)).toBe('save');
+    expect(thirstToo('hunger', both)).toBe(true);
+    // Ab fünf Tagen ohne Nahrung gibt es keinen Rettungswurf mehr – der Durst kommt dazu.
+    const starving = `${hungerText(5)} ${thirstText()}`;
+    expect(bodyCheckOf('hunger', starving)).toBe('automatic');
+    expect(thirstToo('hunger', starving)).toBe(true);
+    expect(bodyCheckOf('hunger', hungerText(2))).toBe('save');
+    expect(thirstToo('hunger', hungerText(2))).toBe(false);
+  });
+
+  it('reist eine freie Strecke mit dem Mittel der Gruppe – Fliegendes bremst kein Gelände', async () => {
+    const { db, data, from, to, heath, path } = await setup();
+    db.remove('paths', path.id);
+    db.patch('entities', from.id, { place: { ...from.place, geo: { lon: 0, lat: 0 } } });
+    db.patch('entities', to.id, { place: { ...to.place, geo: { lon: 0.5, lat: 0 } } });
+    db.patch('entities', heath.id, { place: { ...heath.place, groundSlow: true } });
+    const onFoot = planJourney(data(), from.id, to.id)!;
+    expect(onFoot.free).toBe(true);
+    const griffin = db.put(
+      'mounts',
+      createMount({ name: 'Greif', kind: 'mount', pace: 60, flies: true }),
+    );
+    db.setState({ travelBy: griffin.id });
+    const flying = planJourney(data(), from.id, to.id)!;
+    const km = onFoot.legs[0]!.distanceKm!;
+    // 60 Meilen je Stunde, ohne Verdoppeln durch das langsame Gelände.
+    expect(flying.minutes).toBeLessThan(onFoot.minutes / 10);
+    expect(Math.abs(flying.minutes - (km / (60 * 1.609344)) * 60)).toBeLessThan(2);
+  });
+
+  it('lässt Gefundenes ab heute zählen, wenn die Vorräte schon aufgebraucht sind', async () => {
+    const { db, data, from, to } = await setup();
+    startJourney(db, { toId: to.id, plan: planJourney(data(), from.id, to.id)!, food: 2 });
+    // Sechs Tage später: Der Proviant ist seit vier Tagen aufgebraucht.
+    db.setState({ now: data().state.now + 6 * MINUTES_PER_DAY });
+    addSupplies(db, 2, 0);
+    const journey = journeyUnderway(data())!;
+    expect(journeyView(data(), journey).food).toBe(2);
+    expect(suppliesWithFound({ supplies: { food: 2, water: null }, departAt: 0 }, 0, 1, 1)).toEqual(
+      { food: 3, water: 1 },
+    );
   });
 
   it('legt Gefundenes zu den Vorräten – mit Zeile in der Chronik und Rückgängig', async () => {

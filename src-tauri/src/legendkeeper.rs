@@ -102,11 +102,11 @@ pub fn check_key(key: &str) -> Result<String, String> {
     let key = key.trim();
     let key = key.strip_prefix("Bearer ").unwrap_or(key).trim();
     if key.is_empty() {
-        return Err("Bitte den LegendKeeper-Key eingeben.".into());
+        return Err("Bitte den LegendKeeper-Schlüssel eingeben.".into());
     }
     if key.chars().count() > MAX_KEY_CHARS || !key.chars().all(|c| c.is_ascii_graphic()) {
         return Err(
-            "Das sieht nicht nach einem LegendKeeper-Key aus (Leerzeichen oder Sonderzeichen enthalten)."
+            "Das sieht nicht nach einem LegendKeeper-Schlüssel aus (Leerzeichen oder Sonderzeichen enthalten)."
                 .into(),
         );
     }
@@ -210,7 +210,7 @@ pub fn api_url(base: &Url, path: &str, query: Option<&Value>) -> Result<Url, Str
 // ── Abruf ────────────────────────────────────────────────────────────────────
 
 fn outside_api_message() -> &'static str {
-    "LegendKeeper leitet auf eine Adresse außerhalb seiner API weiter. Der Key wurde nicht weitergegeben."
+    "LegendKeeper leitet auf eine Adresse außerhalb seiner API weiter. Der Schlüssel wurde nicht weitergegeben."
 }
 
 /// Der HTTP-Client für LegendKeeper. `base` ist außerhalb von Tests immer [`API_BASE`].
@@ -253,7 +253,7 @@ fn request_error(err: reqwest::Error) -> String {
     if err.is_connect() {
         return "LegendKeeper ist nicht erreichbar. Besteht eine Internetverbindung?".into();
     }
-    "Die Verbindung zu LegendKeeper ist fehlgeschlagen. Der Key bleibt gespeichert; bitte erneut versuchen."
+    "Die Verbindung zu LegendKeeper ist fehlgeschlagen. Der Schlüssel bleibt gespeichert; bitte erneut versuchen."
         .into()
 }
 

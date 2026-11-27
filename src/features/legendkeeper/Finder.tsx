@@ -462,7 +462,7 @@ export function Finder({
               </Button>
             }
           >
-            Das Projekt „{projectName}“ ist leer – oder der API-Key darf seine Artikel nicht sehen.
+            Das Projekt „{projectName}“ ist leer – oder der Zugangsschlüssel darf seine Artikel nicht sehen.
             Lege den Artikel in LegendKeeper an und lade das Verzeichnis dann neu.
           </EmptyState>
         </div>

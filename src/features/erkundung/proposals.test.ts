@@ -494,7 +494,7 @@ describe('Karte füllen auf der Karte', () => {
       ),
     });
     const lairs = lairsOnArea(data(), area.id);
-    const undo = rerollArea(db, area.id)!;
+    const undo = rerollArea(db, area.id)!.undo;
     const after = data().areas[area.id]!;
     expect(after.density).toBe('busy');
     for (const h of after.hexes)

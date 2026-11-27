@@ -87,6 +87,10 @@ describe('Fehler ohne Antwort einordnen', () => {
     expect(transportError('Es ist noch kein LegendKeeper-Key hinterlegt.').kind).toBe(
       'not-configured',
     );
+    // Die App sagt inzwischen „Schlüssel“ – ältere Fassungen noch „Key“.
+    expect(transportError('Es ist noch kein LegendKeeper-Schlüssel hinterlegt.').kind).toBe(
+      'not-configured',
+    );
     expect(
       transportError(
         'LegendKeeper hat nicht rechtzeitig geantwortet. Bitte später erneut versuchen.',

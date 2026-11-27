@@ -135,7 +135,8 @@ export function transportError(cause: unknown): LkError {
   if (isLkError(cause)) return cause;
   if (cause instanceof DOMException && cause.name === 'AbortError') return new LkError('aborted');
   const text = typeof cause === 'string' ? cause : cause instanceof Error ? cause.message : '';
-  if (/kein LegendKeeper-Key|noch kein .*Key/i.test(text)) return new LkError('not-configured');
+  if (/kein LegendKeeper-(Key|Schlüssel)|noch kein .*(Key|Schlüssel)/i.test(text))
+    return new LkError('not-configured');
   if (/nicht rechtzeitig|Zeitüberschreitung|timed? ?out/i.test(text)) return new LkError('timeout');
   if (/nicht erreichbar|Internetverbindung|Failed to fetch|NetworkError|Load failed/i.test(text)) {
     return new LkError('offline');
@@ -178,8 +179,8 @@ export function describeError(error: LkError, context: LkErrorContext = 'article
         title: 'LegendKeeper ist noch nicht eingerichtet',
         text:
           context === 'connection'
-            ? 'Hinterlege hier den Schlüssel (API-Key) deines LegendKeeper-Projekts. Danach lassen sich Artikel nachschlagen und mit Einträgen verknüpfen.'
-            : 'Hinterlege in den Einstellungen den Schlüssel (API-Key) deines LegendKeeper-Projekts. Danach kannst du hier Artikel nachschlagen und verknüpfen.',
+            ? 'Hinterlege hier den Zugangsschlüssel deines LegendKeeper-Projekts. Danach lassen sich Artikel nachschlagen und mit Einträgen verknüpfen.'
+            : 'Hinterlege in den Einstellungen den Zugangsschlüssel deines LegendKeeper-Projekts. Danach kannst du hier Artikel nachschlagen und verknüpfen.',
         action: 'settings',
         tone: 'hint',
       };
@@ -193,7 +194,7 @@ export function describeError(error: LkError, context: LkErrorContext = 'article
     case 'unauthorized':
       return {
         title: 'LegendKeeper lehnt den Schlüssel ab',
-        text: `Der hinterlegte API-Key ist unbekannt, abgelaufen oder wurde widerrufen. Erzeuge in LegendKeeper einen neuen und trage ihn ${there} ein.`,
+        text: `Der hinterlegte Zugangsschlüssel ist unbekannt, abgelaufen oder wurde widerrufen. Erzeuge in LegendKeeper einen neuen und trage ihn ${there} ein.`,
         action: 'settings',
         tone: 'problem',
       };
@@ -202,8 +203,8 @@ export function describeError(error: LkError, context: LkErrorContext = 'article
         title: 'Kein Zugriff',
         text:
           error.code === 'WRONG_PROJECT'
-            ? `Der API-Key gehört zu einem anderen LegendKeeper-Projekt als dem, das Wayfarer lesen wollte. Prüfe den Key ${there}.`
-            : 'Der API-Key darf das nicht lesen. Prüfe in LegendKeeper, welche Rolle der Key hat.',
+            ? `Der Zugangsschlüssel gehört zu einem anderen LegendKeeper-Projekt als dem, das Wayfarer lesen wollte. Prüfe den Schlüssel ${there}.`
+            : 'Der Zugangsschlüssel darf das nicht lesen. Prüfe in LegendKeeper, welche Rolle er hat.',
         action: 'settings',
         tone: 'problem',
       };
@@ -218,7 +219,7 @@ export function describeError(error: LkError, context: LkErrorContext = 'article
       if (context === 'article')
         return {
           title: 'Artikel nicht gefunden',
-          text: 'Diesen Artikel gibt es in LegendKeeper nicht mehr – oder der API-Key darf ihn nicht sehen. Löse die Verknüpfung und wähle den passenden Artikel neu.',
+          text: 'Diesen Artikel gibt es in LegendKeeper nicht mehr – oder der Zugangsschlüssel darf ihn nicht sehen. Löse die Verknüpfung und wähle den passenden Artikel neu.',
           action: 'retry',
           tone: 'problem',
         };
@@ -232,7 +233,7 @@ export function describeError(error: LkError, context: LkErrorContext = 'article
       return context === 'browse'
         ? {
             title: 'Artikel nicht gefunden',
-            text: 'Diesen Artikel gibt es in LegendKeeper nicht mehr – oder der API-Key darf ihn nicht sehen. Der Verweis darauf ist veraltet.',
+            text: 'Diesen Artikel gibt es in LegendKeeper nicht mehr – oder der Zugangsschlüssel darf ihn nicht sehen. Der Verweis darauf ist veraltet.',
             action: 'retry',
             tone: 'problem',
           }

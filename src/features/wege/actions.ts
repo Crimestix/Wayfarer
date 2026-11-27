@@ -22,6 +22,7 @@ import {
 } from '../../domain/schema';
 import { WAY_SORT_VALUES, sortOfWay, type WaySort } from '../../domain/wayState';
 import { tradeAt } from '../laden/actions';
+import { marchOfWay } from '../../domain/march';
 import { undoMove } from '../tisch/commands';
 
 export interface WayInput {
@@ -106,14 +107,29 @@ export function walk(
   minutes: number,
   note = '',
   who: readonly string[] = [],
+  options: {
+    /**
+     * Was davon für den Gewaltmarsch zählt. Ohne Angabe: unter einem Tag alles, sonst das Stück
+     * des letzten Tages (`marchOfWay`); 0 = gar nichts (eine Überfahrt, Warten am Anleger).
+     */
+    march?: number;
+  } = {},
 ): WalkResult {
   const length = Math.max(0, Math.round(minutes));
+  const marched = Math.max(0, Math.round(options.march ?? marchOfWay(length)));
   const data = db.getSnapshot();
   if (!isWholeLed(data, who)) {
     const sent = sendOff(db, who, toId, length, note);
-    if (sent.entry && length > 0) noteMinutes(db, sent.entry.id, length);
+    if (sent.entry && marched > 0) noteMinutes(db, sent.entry.id, marched);
     return {
-      advance: sent.advance.occurred.length || sent.advance.steps.length ? sent.advance : null,
+      // Auch erloschene Lichter und stehen gebliebene Uhren gehören in die Meldung (`hasNews`).
+      advance:
+        sent.advance.occurred.length ||
+        sent.advance.steps.length ||
+        sent.advance.expired.length ||
+        sent.advance.blocked.length
+          ? sent.advance
+          : null,
       entry: sent.entry,
       minutes: length,
       undo: sent.undo,
@@ -123,7 +139,7 @@ export function walk(
     const start = db.getSnapshot().state.now;
     const advance = length > 0 ? advanceTime(db, start + length) : null;
     const entry = moveParty(db, toId, note);
-    if (entry && length > 0) noteMinutes(db, entry.id, length);
+    if (entry && marched > 0) noteMinutes(db, entry.id, marched);
     const state = db.getSnapshot().state;
     const leadId = state.leadId;
     const doingBefore = state.groups.find((group) => group.id === leadId)?.doing ?? null;
@@ -240,6 +256,9 @@ export function bookCrossing(
           run.toId,
           input.arrives - now,
           [`mit ${run.name}`, formatWayTime(input.arrives - input.departs)].join(' · '),
+          [],
+          // Warten am Anleger und die Fahrt selbst sind kein Marsch.
+          { march: 0 },
         )
       : null;
     return {

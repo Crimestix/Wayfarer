@@ -5,7 +5,8 @@
  */
 import type { CampaignDb } from '../../data/db';
 import { isDesktopApp, onSyncProgress, type SyncProgress } from '../../data/platform';
-import { DATA_VERSION } from '../../domain/schema';
+import { noteRestoreInTestMode } from '../../data/testMode';
+import { DATA_VERSION, type CampaignData } from '../../domain/schema';
 import { createSyncEngine, type EngineOptions, type SyncEngine } from './engine';
 import { desktopPort, type SyncPort } from './port';
 import { setActiveView } from './state';
@@ -88,12 +89,51 @@ export function setActiveSync(next: { engine: SyncEngine; port: SyncPort; root: 
  * still hoch, sondern fragt, welcher Stand gilt. Ohne Verbindung geschieht nichts.
  */
 export async function syncBeforeRestore(): Promise<void> {
-  if (!active) return;
+  // Im Testmodus ruht der Abgleich: Das Zeichen merkt es sich für den Fall, dass der Spielleiter
+  // beim Ausschalten behält, was entstand (`endTestMode` mit `dropSyncBase`).
+  if (!active) return noteRestoreInTestMode();
   const { engine, port, root } = active;
   // Nie neben einem laufenden Abgleich: Er schriebe sonst den alten gemeinsamen Stand zurück.
   await engine.hold(async () => {
     const st = await port.state(root, DATA_VERSION);
     if (!st.link) return;
     await port.mark({ root, dropBase: true });
+  });
+}
+
+/**
+ * Tauscht den ganzen Spielstand aus (Sicherung einspielen, alte Version übernehmen, neu
+ * beginnen). Erst wird geprüft, ob der Austausch gelingt – scheitert er, bleibt auch der
+ * gemeinsame Stand des Abgleichs, wie er ist. Dann `syncBeforeRestore`, dann der Austausch.
+ */
+export async function replaceAllForSync(db: CampaignDb, next: CampaignData): Promise<void> {
+  db.checkReplace(next);
+  await syncBeforeRestore();
+  db.replaceAll(next);
+}
+
+/**
+ * Ohne laufenden Abgleich (der Testmodus endet, er läuft also noch nicht wieder an): den
+ * gemeinsamen Stand dieses Ordners verwerfen. Läuft einer, geht es über `syncBeforeRestore`.
+ */
+export async function dropSyncBase(root: string): Promise<void> {
+  if (active) return syncBeforeRestore();
+  const env = syncEnv();
+  if (!env) return;
+  const st = await env.port.state(root, DATA_VERSION);
+  if (!st.link) return;
+  await env.port.mark({ root, dropBase: true });
+}
+
+/**
+ * Für den Testmodus: `work` läuft, während kein Abgleich unterwegs ist und keiner beginnt; danach
+ * ruht der Abgleich ganz (nichts aus dem Testmodus erreicht den anderen Rechner). Scheitert
+ * `work`, läuft er weiter wie bisher.
+ */
+export async function pauseSyncFor(work: () => Promise<void>): Promise<void> {
+  if (!active) return work();
+  await active.engine.hold(async () => {
+    await work();
+    stopSync();
   });
 }

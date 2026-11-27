@@ -29,7 +29,7 @@ import {
   sessionSpans,
   type SessionSpan,
 } from '../../domain/history';
-import { isForPlayers } from '../../domain/playerBook';
+import { isForPlayers, isKnownLine } from '../../domain/playerBook';
 import { attitudeLabel } from '../../domain/relations';
 import {
   PARTY_ID,
@@ -964,7 +964,8 @@ export function sessionSummaryText(
   );
 
   const entries = chronicleSorted(data).filter(
-    (e) => e.sessionId === sessionId && (audience === 'gm' || isForPlayers(data, e)),
+    // Für die Spieler gilt dieselbe Regel wie im Spielerbuch: nie Termine oder Schritte von Uhren.
+    (e) => e.sessionId === sessionId && (audience === 'gm' || isKnownLine(data, e)),
   );
   let day: number | null = null;
   for (const entry of entries) {

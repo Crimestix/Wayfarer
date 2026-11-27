@@ -138,7 +138,7 @@ async fn lk_get<R: Runtime>(
     let reader = app.clone();
     let key = blocking(move || reader.state::<LegendKeeper>().keys.get())
         .await?
-        .ok_or_else(|| "Es ist noch kein LegendKeeper-Key hinterlegt.".to_string())?;
+        .ok_or_else(|| "Es ist noch kein LegendKeeper-Schlüssel hinterlegt.".to_string())?;
     app.state::<LegendKeeper>().get(&key, &path, query.as_ref()).await
 }
 
@@ -168,7 +168,7 @@ async fn ai_ask<R: Runtime>(app: AppHandle<R>, request: AiRequest) -> Result<AiR
     let reader = app.clone();
     let key = blocking(move || reader.state::<Ai>().keys.get())
         .await?
-        .ok_or_else(|| "Es ist noch kein Claude-Key hinterlegt.".to_string())?;
+        .ok_or_else(|| "Es ist noch kein Claude-Schlüssel hinterlegt.".to_string())?;
     app.state::<Ai>().ask(&key, &request).await
 }
 

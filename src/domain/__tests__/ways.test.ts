@@ -14,6 +14,7 @@ import {
   suggestedKm,
   wayLine,
   wayMinutes,
+  wayMinutesNow,
   waysAround,
   waysFrom,
 } from '../ways';
@@ -135,6 +136,20 @@ describe('Wege', () => {
     db.patch('paths', stairs.id, { distanceKm: null });
     const route = routeBetween(data(), market.id, upper.id)!;
     expect(route).toMatchObject({ minutes: 0, unknown: true });
+  });
+
+  it('nennt die Dauer eines Weges mit Wetter und Tempo – wie der Ortswechsel', async () => {
+    const { db, data, market, stairs } = await setup();
+    const path = db.patch('paths', stairs.id, { minutes: null, distanceKm: 2.4 });
+    // Ohne Wetterlage: wie bei trockenem Wetter, im gewählten Tempo.
+    expect(wayMinutesNow(data(), path, 'normal', null)).toBe(30);
+    expect(wayMinutesNow(data(), path, 'slow', null)).toBe(45);
+    // Verschlammt dauert es doppelt so lang – die Karte nennt nie die trockene Dauer.
+    const mud = { state: 'muddy', factor: 2, text: 'verschlammt' } as const;
+    expect(wayMinutesNow(data(), path, 'normal', mud)).toBe(60);
+    // Ohne festes Wetter dieselbe Zahl wie die Liste der Wege.
+    const listed = waysFrom(data(), market.id).find((way) => way.path.id === path.id)!;
+    expect(wayMinutesNow(data(), path)).toBe(listed.minutes);
   });
 
   it('misst Wege auf einer Karte mit Maßstab und zeichnet sie zwischen den Punkten', async () => {

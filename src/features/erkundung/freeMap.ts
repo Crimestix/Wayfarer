@@ -13,8 +13,16 @@
  * Reine Rechnung, fest und wiederholbar.
  */
 import { generateCaves } from '../../domain/caves';
-import { SOLID_ROCK } from '../../domain/hexKinds';
-import { hexAt, hexCenter, hexDistance, hexKey, sameHex, type HexCoord } from '../../domain/hex';
+import { SOLID_ROCK, kindKeyOf } from '../../domain/hexKinds';
+import {
+  HEX_DIRECTIONS,
+  hexAt,
+  hexCenter,
+  hexDistance,
+  hexKey,
+  sameHex,
+  type HexCoord,
+} from '../../domain/hex';
 import { seedOf } from '../../domain/random';
 import {
   AreaSchema,
@@ -267,6 +275,24 @@ export function caveArea(
   });
 }
 
+/** Fels unter der Erde: ohne Ausgang oder als Massivfels gemalt. */
+const isSolid = (hex: Hex): boolean =>
+  (hex.exits !== null && hex.exits.length === 0) || kindKeyOf(hex) === SOLID_ROCK;
+
+/**
+ * Verbindet die offenen Felder einer feinen Karte unter der Erde mit jedem offenen Nachbarn (ein
+ * Gang von sechs Meilen ist im Kleinen eine offene Fläche); Fels behält keinen Ausgang.
+ */
+function connectOpen(hexes: Hex[]): void {
+  const open = new Set(hexes.filter((hex) => hex.exits === null).map((hex) => `${hex.q},${hex.r}`));
+  for (const hex of hexes) {
+    if (hex.exits !== null) continue;
+    hex.exits = HEX_DIRECTIONS.flatMap((d, dir) =>
+      open.has(`${hex.q + d.q},${hex.r + d.r}`) ? [{ dir, kind: 'open' as const, found: false }] : [],
+    );
+  }
+}
+
 /** Die feinere Karte eines Feldes, wenn es sie schon gibt. */
 export function zoomOf(
   areas: Readonly<Record<string, Area>>,
@@ -310,6 +336,9 @@ export function zoomArea(
   const byKey = new Map(
     parent.hexes.filter((hex) => hex.level === level).map((hex) => [`${hex.q},${hex.r}`, hex]),
   );
+  // Eine Karte mit Gängen wird im Kleinen wieder eine: Fels ohne Ausgang, das Offene untereinander
+  // verbunden – so gehen Karte, Reise und Werkzeuge dort wie auf der groben Karte.
+  const caves = parent.hexes.some((hex) => hex.exits !== null);
   const hexes: Hex[] = [];
   for (let q = -radius; q <= radius; q++)
     for (let r = -radius; r <= radius; r++) {
@@ -330,9 +359,12 @@ export function zoomArea(
           regionId: under.regionId,
           placeId: q === 0 && r === 0 ? origin.placeId : null,
           discovered: false,
+          // Unter der Erde (eine Karte mit Ausgängen) bleibt Fels Fels; gesetzt wird unten.
+          exits: caves && isSolid(under) ? [] : null,
         }),
       );
     }
+  if (caves) connectOpen(hexes);
   const stamp = nowIso();
   return AreaSchema.parse({
     id: newId(),

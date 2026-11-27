@@ -501,11 +501,18 @@ function takeThread(db: CampaignDb, thread: Thread, toThreadId: string | null): 
   };
 }
 
+/** Bleibt ein Faden, der ein Hinweis wird, zusätzlich als Frage stehen? */
+export function threadKeepsAsHint(thread: Pick<Thread, 'hints' | 'truth'>): boolean {
+  return thread.hints.length > 0 || thread.truth.trim() !== '';
+}
+
 /**
  * Macht aus einem losen Faden einen Hinweis zu einer Frage: Sein Satz wird der Text des
  * Hinweises, sein erster Ort das „Wo?“, seine erste Person das „Wer weiß es?“; kennt die Gruppe
- * den Faden, hat sie den Hinweis. Der Faden selbst ist danach weg; seine Termine hängen an der
- * Frage. Gibt `undo` zurück – null, wenn es Faden oder Frage nicht gibt.
+ * den Faden, hat sie den Hinweis. Hat der Faden eigene Hinweise oder steht bei ihm, was
+ * dahintersteckt (`threadKeepsAsHint`), bleibt er als Frage stehen (nichts geht verloren), sonst
+ * ist er danach weg und seine Termine hängen an der Frage. Gibt `undo` zurück – null, wenn es
+ * Faden oder Frage nicht gibt.
  */
 export function threadToHint(
   db: CampaignDb,
@@ -525,6 +532,13 @@ export function threadToHint(
       ],
     });
     if (thread.known) setHintFound(db, questionId, hintId, true);
+    // Mit eigenen Hinweisen oder dem, was dahintersteckt, bleibt der Faden stehen – als Frage der
+    // Geschichte der Frage. Was dahintersteckt, ist nur für die Spielleitung und gehört nie in
+    // den Text eines Hinweises, den die Gruppe findet.
+    if (threadKeepsAsHint(thread))
+      return question.storyId
+        ? (moveThread(db, thread.id, question.storyId) ?? (() => {}))
+        : () => {};
     return takeThread(db, thread, questionId);
   });
   return () =>
@@ -542,7 +556,8 @@ export function threadToHint(
 
 /**
  * Macht aus einem losen Faden einen Einstieg einer Geschichte: Sein Satz wird der Text, sein
- * erster Ort das „Wo?“. Der Faden selbst ist danach weg. Gibt `undo` zurück.
+ * erster Ort das „Wo?“, was dahintersteckt, steht dabei. Mit Hinweisen bleibt der Faden als Frage
+ * stehen (`settleThread`), sonst ist er danach weg. Gibt `undo` zurück.
  */
 export function threadToEntry(
   db: CampaignDb,
@@ -554,19 +569,20 @@ export function threadToEntry(
   const story = data.stories[storyId];
   if (!thread || !story) return null;
   const entryId = newId();
+  const truth = thread.truth.trim();
   const restore = db.batch(() => {
     db.patch('stories', storyId, {
       entries: [
         ...story.entries,
         {
           id: entryId,
-          text: thread.title,
+          text: truth ? `${thread.title} – ${truth}` : thread.title,
           placeId: threadAnchors(db, thread).placeId,
           standing: 'any' as const,
         },
       ],
     });
-    return takeThread(db, thread, null);
+    return settleThread(db, thread, storyId);
   });
   return () =>
     db.batch(() => {
@@ -976,6 +992,69 @@ function mergedTies(
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
+ * Was auf dem Brett an Karten hing, die weggehen (Schnüre, Notiz, Einstieg, „Hier steht die
+ * Gruppe“, gespielter Weg), hängt danach an `keepKey` – ohne doppelte Schnur und ohne Schnur von
+ * der Karte zu sich selbst. Gibt `undo` zurück (nur, was noch so dasteht).
+ */
+function rekeyBoard(db: CampaignDb, gone: ReadonlySet<string>, keepKey: string): () => void {
+  const state = db.getSnapshot().state;
+  const to = (key: string) => (gone.has(key) ? keepKey : key);
+  const touches = (key: string) => gone.has(key);
+  const list = (keys: readonly string[]) => [...new Set(keys.map(to))];
+  const before = {
+    boardLinks: state.boardLinks,
+    boardNotes: state.boardNotes,
+    boardStarts: state.boardStarts,
+    boardNow: state.boardNow,
+    boardPlayed: state.boardPlayed,
+  };
+  // Schnüre, die nichts Weggehendes berühren, bleiben, wie sie sind; nur umgehängte fallen weg,
+  // wenn sie sich selbst träfen oder dasselbe Paar schon verbinden.
+  const pairOf = (a: string, b: string) => [a, b].sort().join('|');
+  const pairs = new Set(
+    state.boardLinks
+      .filter((link) => !touches(link.a) && !touches(link.b))
+      .map((link) => pairOf(link.a, link.b)),
+  );
+  const boardLinks: typeof state.boardLinks = [];
+  for (const link of state.boardLinks) {
+    if (!touches(link.a) && !touches(link.b)) {
+      boardLinks.push(link);
+      continue;
+    }
+    const [a, b] = [to(link.a), to(link.b)];
+    const pair = pairOf(a, b);
+    if (a === b || pairs.has(pair)) continue;
+    pairs.add(pair);
+    boardLinks.push({ ...link, a, b });
+  }
+  const boardNotes = { ...state.boardNotes };
+  for (const key of Object.keys(state.boardNotes))
+    if (touches(key)) {
+      const note = boardNotes[key]!;
+      delete boardNotes[key];
+      if (!boardNotes[keepKey]?.text.trim()) boardNotes[keepKey] = note;
+    }
+  const after = {
+    boardLinks,
+    boardNotes,
+    boardStarts: list(state.boardStarts),
+    boardNow: list(state.boardNow),
+    boardPlayed: list(state.boardPlayed),
+  };
+  const changed = (Object.keys(after) as (keyof typeof after)[]).filter(
+    (key) => !same(after[key], before[key]),
+  );
+  if (!changed.length) return () => {};
+  db.setState(Object.fromEntries(changed.map((key) => [key, after[key]])));
+  return () => {
+    const now = db.getSnapshot().state;
+    const back = changed.filter((key) => same(now[key], after[key]));
+    if (back.length) db.setState(Object.fromEntries(back.map((key) => [key, before[key]])));
+  };
+}
+
+/**
  * Legt Fäden zusammen, die dasselbe sagen: `keepId` bleibt und bekommt von den anderen, was ihm
  * fehlt – Hinweise (gleiche nur einmal; gefunden bleibt gefunden), woran sie hängen, was
  * dahintersteckt (Verschiedenes untereinander), die Sessions, aus denen sie stammen, ihre
@@ -1045,6 +1124,14 @@ export function mergeThreads(
   const clues = Object.values(data.chronicle).filter(
     (entry) => entry.clue?.threadId && gone.has(entry.clue.threadId),
   );
+  const movedHint = (hintId: string) => hintMoved.get(hintId) ?? hintId;
+  // Aufgedeckte Hinweise der Chronik und Geheimnisse der Abend-Blätter folgen dem Hinweis.
+  const reveals = Object.values(data.chronicle).filter(
+    (entry) => entry.reveal?.hint && gone.has(entry.reveal.hint.threadId),
+  );
+  const sheets = Object.values(data.preps).filter((prep) =>
+    prep.secrets.some((secret) => secret.hint && gone.has(secret.hint.threadId)),
+  );
   // Was an den anderen hing (Verbindung, Hinweis führt zu), hängt danach am Bleibenden.
   const pointing = Object.values(data.threads).filter(
     (thread) =>
@@ -1072,7 +1159,31 @@ export function mergeThreads(
             : null,
         },
       });
+    for (const entry of reveals)
+      db.patch('chronicle', entry.id, {
+        reveal: {
+          ...entry.reveal!,
+          hint: {
+            ...entry.reveal!.hint!,
+            threadId: keepId,
+            hintId: movedHint(entry.reveal!.hint!.hintId),
+          },
+        },
+      });
+    for (const prep of sheets)
+      db.patch('preps', prep.id, {
+        secrets: prep.secrets.map((secret) =>
+          secret.hint && gone.has(secret.hint.threadId)
+            ? { ...secret, hint: { threadId: keepId, hintId: movedHint(secret.hint.hintId) } }
+            : secret,
+        ),
+      });
     return [
+      rekeyBoard(
+        db,
+        new Set(others.map((other) => spotKey(other.id))),
+        spotKey(keepId),
+      ),
       takeSpots(
         db,
         others.map((other) => other.id),
@@ -1094,6 +1205,21 @@ export function mergeThreads(
       for (const entry of clues)
         if (now.chronicle[entry.id]?.clue?.threadId === keepId)
           db.patch('chronicle', entry.id, { clue: entry.clue });
+      for (const entry of reveals)
+        if (now.chronicle[entry.id]?.reveal?.hint?.threadId === keepId)
+          db.patch('chronicle', entry.id, { reveal: entry.reveal });
+      for (const prep of sheets) {
+        const sheet = now.preps[prep.id];
+        if (!sheet) continue;
+        const old = new Map(prep.secrets.map((secret) => [secret.id, secret.hint]));
+        db.patch('preps', prep.id, {
+          secrets: sheet.secrets.map((secret) =>
+            secret.hint?.threadId === keepId && old.get(secret.id)
+              ? { ...secret, hint: old.get(secret.id)! }
+              : secret,
+          ),
+        });
+      }
       for (const thread of pointing)
         if (now.threads[thread.id])
           db.patch('threads', thread.id, { ties: thread.ties, hints: thread.hints });

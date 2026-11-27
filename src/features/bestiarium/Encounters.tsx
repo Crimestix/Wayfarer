@@ -9,7 +9,7 @@ import { BookCheck, Footprints, Minus, Plus, RotateCcw, Swords, Trash2, X } from
 import { useData, useDb } from '../../data/hooks';
 import { DIFFICULTY_LABEL, encounterView, type FoeView } from '../../domain/creature';
 import { journeyUnderway } from '../../domain/journey';
-import { fielded, isLairProposal, lossPlan, stockView } from '../../domain/stock';
+import { fieldedAnywhere, isLairProposal, lossPlan, stockView } from '../../domain/stock';
 import {
   Button,
   EmptyState,
@@ -249,7 +249,7 @@ export default function EncountersPage() {
                             (group) =>
                               group.resolved &&
                               group.alive >
-                                fielded(encounter, entry.stock.id, group.group.creatureId),
+                                fieldedAnywhere(data.encounters, entry.stock.id, group.group.creatureId),
                           )
                           .map((group) => (
                             <option
@@ -258,7 +258,7 @@ export default function EncountersPage() {
                             >
                               {group.name} –{' '}
                               {group.alive -
-                                fielded(encounter, entry.stock.id, group.group.creatureId)}{' '}
+                                fieldedAnywhere(data.encounters, entry.stock.id, group.group.creatureId)}{' '}
                               übrig
                             </option>
                           ))}

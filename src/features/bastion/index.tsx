@@ -71,7 +71,7 @@ function NewBastion() {
           <Field label="Name">
             <Input
               value={name}
-              placeholder="Feste Orvyndra"
+              placeholder="Wie heißt die Bastion?"
               onChange={(e) => setName(e.target.value)}
             />
           </Field>

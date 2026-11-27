@@ -36,6 +36,8 @@ export interface TestManifest {
   startedAt: string;
   /** Aus so vielen Teilen besteht der Stand. */
   parts: number;
+  /** Im Testmodus wurde der ganze Stand ausgetauscht (Sicherung, alte Version, neu beginnen). */
+  restored?: boolean;
   campaign: CampaignMeta;
   state: PlayState;
 }

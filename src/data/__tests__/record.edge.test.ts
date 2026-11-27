@@ -222,7 +222,8 @@ describe('Festhalten: Spielerwunsch als Ziel', () => {
     // Löschen des älteren lässt das heutige Ziel stehen und gibt dem jüngeren den Stand davor zurück.
     removeRecorded(db, older.entry.id);
     expect(goal(db, brann.id)).toBe('Den Turm von Hohenfurt zurückerobern');
-    expect(data(db).chronicle[today.entry.id]!.wish?.before).toBeNull();
+    // Der Stand vor beiden: noch kein Ziel.
+    expect(data(db).chronicle[today.entry.id]!.wish?.before).toBe('');
     // Löschen des jüngsten stellt das Ziel davor wieder her.
     removeRecorded(db, today.entry.id);
     expect(goal(db, brann.id)).toBe('');
@@ -248,5 +249,60 @@ describe('Bearbeiten: gleiche Minute', () => {
       .sort((a, b) => a.created.localeCompare(b.created));
     // Der Stand von heute folgt dem Eintrag, der zuletzt steht.
     expect(status(db, krummzahn.id)).toBe(fates.at(-1)!.fate!.status);
+  });
+});
+
+describe('Nachtragen vor einem späteren Eintrag ohne früheren', () => {
+  it('übernimmt den Stand vor beiden – und Löschen gibt ihn zurück', async () => {
+    const { db, mira } = await setup();
+    // „War schon so“: +2 ohne Eintrag in der Chronik; heute fällt die Haltung auf −1.
+    setAttitude(db, mira.id, PARTY_ID, 2, '', 'given');
+    const later = ok(
+      recordEntry(db, { kind: 'attitude', attitude: { fromId: mira.id, toId: PARTY_ID, value: -1 } }),
+    ).entry;
+    expect(data(db).chronicle[later.id]!.attitude!.before).toBe(2);
+    const earlier = ok(
+      recordEntry(db, {
+        kind: 'attitude',
+        at: NOW - DAY,
+        attitude: { fromId: mira.id, toId: PARTY_ID, value: 3 },
+      }),
+    ).entry;
+    expect(data(db).chronicle[earlier.id]!.attitude!.before).toBe(2);
+    expect(data(db).chronicle[later.id]!.attitude!.before).toBe(3);
+    removeRecorded(db, earlier.id);
+    expect(data(db).chronicle[later.id]!.attitude!.before).toBe(2);
+    removeRecorded(db, later.id);
+    expect(findRelation(data(db), mira.id, PARTY_ID)?.attitude).toBe(2);
+  });
+
+  it('gilt ebenso für Schicksal und Aufenthalt', async () => {
+    const { db, krummzahn, grotte, moor } = await setup();
+    db.patch('entities', krummzahn.id, {
+      person: { ...(data(db).entities[krummzahn.id] as Extract<Entity, { kind: 'person' }>).person, placeId: grotte.id },
+    });
+    ok(recordEntry(db, { kind: 'fate', fate: { entityId: krummzahn.id, status: 'dead' } }));
+    ok(
+      recordEntry(db, {
+        kind: 'whereabouts',
+        whereabouts: { entityId: krummzahn.id, placeId: moor.id },
+      }),
+    );
+    const fate = ok(
+      recordEntry(db, {
+        kind: 'fate',
+        at: NOW - DAY,
+        fate: { entityId: krummzahn.id, status: 'missing' },
+      }),
+    ).entry;
+    const where = ok(
+      recordEntry(db, {
+        kind: 'whereabouts',
+        at: NOW - DAY,
+        whereabouts: { entityId: krummzahn.id, placeId: null },
+      }),
+    ).entry;
+    expect(data(db).chronicle[fate.id]!.fate!.before).toBe('alive');
+    expect(data(db).chronicle[where.id]!.whereabouts!.before).toBe(grotte.id);
   });
 });

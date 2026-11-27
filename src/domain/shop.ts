@@ -16,6 +16,7 @@ import {
   chronicleSorted,
   entityName,
   normalize,
+  personPlace,
   placeAncestors,
   searchEntities,
 } from './derive';
@@ -185,14 +186,18 @@ export function amountText(qty: number, text: string, unit = ''): string {
 
 /**
  * Wo ein Laden steht: sein Ort – sonst dort, wo der Händler gerade ist (fahrender Händler). Ein
- * toter oder verschollener Händler ist nirgends, sein fahrender Laden also auch nicht.
+ * toter oder verschollener Händler ist nirgends, sein fahrender Laden also auch nicht. Wo der
+ * Händler ist, sagt `personPlace` – wer die Gruppe begleitet, ist dort, wo sie ist.
  */
-export function shopPlaceId(data: Pick<CampaignData, 'entities'>, shop: Shop): string | null {
+export function shopPlaceId(
+  data: Pick<CampaignData, 'entities' | 'relations' | 'state'>,
+  shop: Shop,
+): string | null {
   if (shop.placeId && data.entities[shop.placeId]?.kind === 'place') return shop.placeId;
   const keeper = shop.keeperId ? data.entities[shop.keeperId] : undefined;
   if (keeper?.kind === 'person') {
     if (keeper.person.status === 'dead' || keeper.person.status === 'missing') return null;
-    return keeper.person.placeId ?? keeper.person.homeId;
+    return personPlace(data, keeper) ?? keeper.person.homeId;
   }
   if (keeper?.kind === 'faction') return keeper.faction.seatId;
   // Ein Haus (Familie) handelt von seinem Stammsitz aus.

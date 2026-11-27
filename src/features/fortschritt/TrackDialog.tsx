@@ -13,7 +13,7 @@ const KIND_LABEL: Record<TrackKind, string> = {
   steps: 'Abschnitte',
 };
 const KIND_HINT: Record<TrackKind, string> = {
-  stages: 'Ein Ausbildungsweg, ein Rang: Schwarz → Dunkelgrün → … → Gold.',
+  stages: 'Ein Ausbildungsweg, ein Rang: erste Stufe → zweite → … → letzte.',
   count: 'Schulden, Ruf, gesammelte Stücke: 12.000 von 50.000 Gold.',
   steps: 'Eine Studie, eine Reparatur, ein Ritual: 3 von 6 Abschnitten.',
 };
@@ -103,7 +103,7 @@ export function TrackDialog({
             <Input
               autoFocus
               value={name}
-              placeholder="Weg zur Dunkelrobe"
+              placeholder="Wie heißt die Leiste?"
               onChange={(event) => setName(event.target.value)}
             />
           </Field>
@@ -130,7 +130,7 @@ export function TrackDialog({
               <TextArea
                 rows={5}
                 value={stages}
-                placeholder={'Schwarz\nDunkelgrün\nBlau\nRot\nPurpur\nGold'}
+                placeholder={'Erste Stufe\nZweite Stufe\nDritte Stufe'}
                 onChange={(event) => setStages(event.target.value)}
               />
             </Field>

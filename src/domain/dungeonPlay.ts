@@ -100,6 +100,16 @@ export const trapFoundKey = (trapId: string) => `trap:${trapId}`;
 export const stairFoundKey = (stairId: string) => `stair:${stairId}`;
 const doorKey = (levelId: string, key: string) => `${levelId}:${key}`;
 
+/** Ob es auf einer Ebene hell ist: am Tisch gesetzt (`play.lit`), sonst wie gebaut. */
+export const levelLit = (level: DungeonLevel, play: DungeonPlay | null): boolean =>
+  play?.lit?.[level.id] ?? level.lit;
+
+/** Am Tisch wird es auf einer Ebene hell oder dunkel – das Gebaute bleibt, wie es ist. */
+export const setLevelLit = (play: DungeonPlay, levelId: string, lit: boolean): DungeonPlay => ({
+  ...play,
+  lit: { ...play.lit, [levelId]: lit },
+});
+
 /**
  * Die Ebene, wie sie am Tisch gerade ist: mit den Türen, wie die Gruppe sie hinterlassen hat.
  * Das Gebaute bleibt unberührt.
@@ -351,7 +361,7 @@ export function visibleCells(dungeon: Dungeon, levelId: string): Set<string> {
   if (heroes.length === 0) return seen;
   const ctx = ctxOf(level, play);
   const feet = dungeon.cellFeet;
-  const lit = level.lit ? null : litCells(ctx, play, feet);
+  const lit = levelLit(level, play) ? null : litCells(ctx, play, feet);
   for (const hero of heroes) {
     const here = { x: hero.x, y: hero.y };
     seen.add(keyOf(here));
@@ -443,6 +453,22 @@ export interface Route {
   cells: DungeonCell[];
   /** Länge in Fuß (schwieriges Gelände zählt doppelt). */
   feet: number;
+}
+
+/**
+ * Der Weg, wie ihn die Spieler sehen dürfen: nur, wenn er ganz über Felder führt, die die Gruppe
+ * schon gesehen hat – sonst zeigte die Linie Gänge, die niemand kennt.
+ */
+export function playerRoute(
+  dungeon: Dungeon,
+  levelId: string,
+  from: DungeonCell,
+  to: DungeonCell,
+): Route | null {
+  const seen = new Set(dungeon.play?.seen[levelId] ?? []);
+  if (!seen.has(keyOf(to))) return null;
+  const route = routeBetween(dungeon, levelId, from, to);
+  return route && route.cells.every((cell) => seen.has(keyOf(cell))) ? route : null;
 }
 
 /**
@@ -1316,7 +1342,7 @@ export function stirFoes(
     if (!foe.alert) {
       const ctx = ctxOf(level, play);
       const here = { x: foe.x, y: foe.y };
-      const lit = level.lit ? null : litCells(ctx, play, feet);
+      const lit = levelLit(level, play) ? null : litCells(ctx, play, feet);
       const seen = play.tokens.find((hero) => {
         if (hero.kind !== 'hero' || hero.levelId !== foe.levelId) return false;
         // Wer schleicht, wird nur bemerkt, wenn die passive Wahrnehmung reicht.
@@ -1853,13 +1879,40 @@ export function rollInits(
 
 /** Ganze Minuten im Dungeon, die noch nicht in die Weltzeit übernommen sind. */
 export const unsyncedMinutes = (play: DungeonPlay): number =>
-  Math.floor((play.seconds - play.synced) / 60);
+  Math.max(0, Math.floor((play.seconds - play.synced) / 60));
 
 /** Merkt, dass diese Minuten in der Weltzeit stehen. */
 export const markSynced = (play: DungeonPlay, minutes: number): DungeonPlay => ({
   ...play,
   synced: play.synced + minutes * 60,
 });
+
+/**
+ * Ein früherer Stand, zu dem „Zurück“ führt: Was schon in der Weltzeit steht, bleibt übernommen –
+ * die Weltzeit dreht sich nie zurück, also darf „Übernehmen“ dieselben Minuten nicht noch einmal
+ * anbieten.
+ */
+export function backTo(past: DungeonPlay | null, now: DungeonPlay | null): DungeonPlay | null {
+  if (!past || !now || past.synced >= now.synced) return past;
+  return { ...past, synced: now.synced };
+}
+
+// ── Probelauf ──────────────────────────────────────────────────────────────
+
+/** Läuft gerade ein Probelauf? Dann liegt der Stand am Tisch beiseite (`dungeon.aside`). */
+export const inTrial = (dungeon: Pick<Dungeon, 'aside'>): boolean => !!dungeon.aside;
+
+/** Beginnt einen Probelauf: Der Stand am Tisch liegt beiseite, gespielt wird auf leerem Brett. */
+export function startTrial(dungeon: Dungeon): Pick<Dungeon, 'play' | 'aside'> | null {
+  if (inTrial(dungeon)) return null;
+  return { play: null, aside: { play: dungeon.play } };
+}
+
+/** Beendet den Probelauf: Der beiseitegelegte Stand liegt wieder da, wie er war. */
+export function endTrial(dungeon: Dungeon): Pick<Dungeon, 'play' | 'aside'> | null {
+  if (!dungeon.aside) return null;
+  return { play: dungeon.aside.play, aside: null };
+}
 
 // ── Figuren ────────────────────────────────────────────────────────────────
 
@@ -1980,9 +2033,23 @@ export function turnOrder(play: DungeonPlay): DungeonToken[] {
   );
 }
 
+/** Wie viele Figuren am Tisch auf einer Ebene stehen – vor dem Löschen der Ebene ein Hinweis. */
+export const tokensOnLevel = (dungeon: Pick<Dungeon, 'play'>, levelId: string): number =>
+  dungeon.play?.tokens.filter((t) => t.levelId === levelId).length ?? 0;
+
+/**
+ * Wer in Runden an die Reihe kommt: die Reihenfolge ohne Besiegte (0 Trefferpunkte) und ohne
+ * Figuren auf Ebenen, die es nicht mehr gibt (`levelIds`; fehlt es, zählt jede Ebene).
+ */
+export function turnTakers(play: DungeonPlay, levelIds?: ReadonlySet<string>): DungeonToken[] {
+  return turnOrder(play).filter(
+    (t) => t.hp !== 0 && (!levelIds || levelIds.has(t.levelId)),
+  );
+}
+
 /** Beginnt Runden: Der Erste der Reihenfolge ist am Zug. */
-export function startRounds(play: DungeonPlay): DungeonPlay {
-  const first = turnOrder(play)[0];
+export function startRounds(play: DungeonPlay, levelIds?: ReadonlySet<string>): DungeonPlay {
+  const first = turnTakers(play, levelIds)[0];
   return logged(
     { ...play, rounds: { turn: first?.id ?? null, moved: 0, round: 1 } },
     'Runden beginnen',
@@ -1994,11 +2061,17 @@ export const endRounds = (play: DungeonPlay): DungeonPlay =>
   logged({ ...play, rounds: null }, 'Runden enden');
 
 /** Der Nächste ist am Zug; nach dem Letzten beginnt eine neue Runde, und sechs Sekunden vergehen. */
-export function nextTurn(play: DungeonPlay): { play: DungeonPlay; out: DungeonToken | null } {
+export function nextTurn(
+  play: DungeonPlay,
+  levelIds?: ReadonlySet<string>,
+): { play: DungeonPlay; out: DungeonToken | null } {
   if (!play.rounds) return { play, out: null };
-  const order = turnOrder(play);
-  const index = order.findIndex((t) => t.id === play.rounds!.turn);
-  const next = order[index + 1];
+  const order = turnTakers(play, levelIds);
+  const ids = new Set(order.map((t) => t.id));
+  // Der Nächste nach dem, der am Zug war – auch wenn der inzwischen besiegt ist.
+  const all = turnOrder(play);
+  const at = all.findIndex((t) => t.id === play.rounds!.turn);
+  const next = at < 0 ? order[0] : all.slice(at + 1).find((t) => ids.has(t.id));
   if (next)
     return { play: { ...play, rounds: { ...play.rounds, turn: next.id, moved: 0 } }, out: null };
   const passed = advance(play, ROUND_SECONDS);
@@ -2059,7 +2132,10 @@ export function playerLevel(level: DungeonLevel, play: DungeonPlay): DungeonLeve
     rooms: now.rooms.map((room) =>
       known.has(room.id) ? room : { ...room, name: '', round: null },
     ),
-    traps: now.traps.filter((trap) => trapKnown(play, trap)),
+    // Eine gefundene Falle kennen sie; eine offene Gefahr erst, wenn sie eines ihrer Felder sahen.
+    traps: now.traps.filter((trap) =>
+      trap.hidden ? trapKnown(play, trap) : trap.cells.some((c) => seen.has(keyOf(c))),
+    ),
     stairs: now.stairs.filter(
       (stair) =>
         seen.has(cellKey(stair.x, stair.y)) &&

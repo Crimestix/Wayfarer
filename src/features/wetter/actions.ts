@@ -2,7 +2,7 @@
 import type { CampaignDb } from '../../data/db';
 import { newId, nowIso, weatherId, WeatherSchema, type Weather } from '../../domain/schema';
 import { presetClimate, presetClimateId, type ClimatePreset } from '../../domain/weather';
-import { warmestMonth, type WeatherZone } from '../../domain/weatherZone';
+import { warmestMonth, zoneWeatherId, type WeatherZone } from '../../domain/weatherZone';
 
 /**
  * Sorgt dafür, dass die Klimazone im Spielstand liegt. Erkannte und angenommene Zonen entstehen
@@ -60,7 +60,7 @@ export function setManualWeather(
     // Die Zone muss im Spielstand liegen, damit das Wetter beim Laden seinen Platz findet.
     if (!db.getSnapshot().climates[zone.climate.id])
       db.put('climates', { ...zone.climate, created: nowIso(), updated: nowIso() });
-    const id = weatherId(zone.climate.id, day);
+    const id = zoneWeatherId(zone, day);
     const existing = db.getSnapshot().weather[id];
     const stamp = nowIso();
     db.put(
@@ -79,9 +79,12 @@ export function setManualWeather(
   });
 }
 
-/** Überlässt das Wetter eines Tages wieder Wayfarer. */
+/** Überlässt das Wetter eines Tages wieder Wayfarer (auch ein nach älterer Art abgelegtes). */
 export function clearManualWeather(db: CampaignDb, zone: WeatherZone, day: number): void {
-  db.remove('weather', weatherId(zone.climate.id, day));
+  db.batch(() => {
+    for (const id of [zoneWeatherId(zone, day), weatherId(zone.climate.id, day)])
+      if (db.getSnapshot().weather[id]) db.remove('weather', id);
+  });
 }
 
 /** Legt fest, welcher Monat der wärmste des Jahres ist; null = aus dem Kalender abgeleitet. */

@@ -4,6 +4,7 @@ import { entitiesOfKind, partyStays, placeCast } from '../../domain/derive';
 import {
   PARTY_ID,
   createEntity,
+  createEvent,
   createRelation,
   type CampaignData,
   type Entity,
@@ -256,6 +257,30 @@ describe('Dossier', () => {
     expect(titles(find('Brann Eisenhaken').id)).toEqual(['Treffen mit Brann am Nordkai']);
     expect(titles(find('Haus Duskryn').id)).toEqual(['Der Graue Fang legt ab']);
     expect(titles(find('Krähenmoor').id)).toEqual([]);
+  });
+
+  it('zeigt kommende Termine ohne Alltag – und täglicher Alltag anderswo verdrängt nichts', () => {
+    const town = createEntity({ kind: 'place', name: 'Krähenfurt' });
+    const elsewhere = createEntity({ kind: 'place', name: 'Anderswo' });
+    const now = data.state.now;
+    const daily = (title: string, placeId: string) =>
+      createEvent({ title, at: now + 60, placeId, repeat: { every: 1, unit: 'day' } });
+    const events = [
+      daily('Markt öffnet', town.id),
+      // Zehn tägliche Termine anderswo: über 120 Tage weit mehr als 500 Vorkommen.
+      ...Array.from({ length: 10 }, (_, i) => daily(`Wache ${i + 1}`, elsewhere.id)),
+      createEvent({ title: 'Krönung des Fürsten', at: now + 21 * MINUTES_PER_DAY, placeId: town.id }),
+      createEvent({ title: 'Erntefest', at: now + 80 * MINUTES_PER_DAY, placeId: town.id }),
+    ];
+    const world: CampaignData = {
+      ...data,
+      entities: { ...data.entities, [town.id]: town, [elsewhere.id]: elsewhere },
+      events: Object.fromEntries(events.map((event) => [event.id, event])),
+    };
+    expect(upcomingFor(world, town.id).map((o) => o.event.title)).toEqual([
+      'Krönung des Fürsten',
+      'Erntefest',
+    ]);
   });
 
   it('nennt die Mitglieder einer Fraktion, die Führung zuerst', () => {

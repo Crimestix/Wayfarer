@@ -187,8 +187,11 @@ function prepare(data: CampaignData, input: RecordInput, strictOrder: boolean): 
         return { problem: 'Die Haltung reicht von −5 bis +5.' };
       const attitude = { fromId: a.fromId, toId: a.toId, before: null, after: a.value };
       const { previous, next } = neighboursOfSort(data, probe({ attitude }));
+      // Steht schon ein späterer, aber kein früherer Eintrag da, galt vor beiden dessen „vorher“.
       const before = next
-        ? (previous?.attitude?.after ?? null)
+        ? previous
+          ? (previous.attitude?.after ?? null)
+          : (next.attitude?.before ?? null)
         : (findRelation(data, a.fromId, a.toId)?.attitude ?? null);
       refs = [...new Set([...[a.fromId, a.toId].filter((id) => id !== PARTY_ID), ...refs])];
       return { entry: probe({ placeId, refs, attitude: { ...attitude, before }, ...rest() }) };
@@ -232,7 +235,11 @@ function prepare(data: CampaignData, input: RecordInput, strictOrder: boolean): 
       if (!PERSON_STATUS.includes(f.status)) return { problem: 'Unbekanntes Schicksal.' };
       const fate = { entityId: f.entityId, status: f.status, before: null };
       const { previous, next } = neighboursOfSort(data, probe({ fate }));
-      const before = next ? (previous?.fate?.status ?? null) : statusOf(data, f.entityId);
+      const before = next
+        ? previous
+          ? (previous.fate?.status ?? null)
+          : (next.fate?.before ?? null)
+        : statusOf(data, f.entityId);
       refs = [...new Set([f.entityId, ...refs])];
       return { entry: probe({ placeId, refs, fate: { ...fate, before }, ...rest() }) };
     }
@@ -247,7 +254,11 @@ function prepare(data: CampaignData, input: RecordInput, strictOrder: boolean): 
       const whereabouts = { entityId: w.entityId, placeId: w.placeId, before: null };
       const { previous, next } = neighboursOfSort(data, probe({ whereabouts }));
       const current = entity.kind === 'person' ? entity.person.placeId : entity.character.placeId;
-      const before = next ? (previous?.whereabouts?.placeId ?? null) : current;
+      const before = next
+        ? previous
+          ? (previous.whereabouts?.placeId ?? null)
+          : (next.whereabouts?.before ?? null)
+        : current;
       refs = [...new Set([...[w.entityId, w.placeId].filter((id): id is string => !!id), ...refs])];
       return {
         entry: probe({ placeId, refs, whereabouts: { ...whereabouts, before }, ...rest() }),
@@ -338,7 +349,9 @@ function prepare(data: CampaignData, input: RecordInput, strictOrder: boolean): 
         const { previous, next } = neighboursOfSort(data, probe({ milestone }));
         const character = data.entities[m.characterId]!;
         before = next
-          ? (previous?.milestone?.level ?? null)
+          ? previous
+            ? (previous.milestone?.level ?? null)
+            : (next.milestone?.before ?? null)
           : character.kind === 'character'
             ? character.character.level
             : null;
@@ -358,7 +371,9 @@ function prepare(data: CampaignData, input: RecordInput, strictOrder: boolean): 
         // Wie bei den übrigen Sorten: Ziel wird nur der jüngste Wunsch, der Ziel werden soll.
         const { previous, next } = neighboursOfSort(data, probe({ refs, wish }));
         wish.before = next
-          ? (previous?.text ?? null)
+          ? previous
+            ? previous.text
+            : (next.wish?.before ?? null)
           : character.kind === 'character'
             ? character.character.goal
             : null;
@@ -1250,6 +1265,10 @@ export function removeRecorded(db: CampaignDb, entryId: string): (() => void) | 
       default:
         break;
     }
+    // Die Zeile einer Übergabe (`giveHandout`): Ohne sie gilt das Handout als nicht übergeben.
+    for (const handout of Object.values(data.handouts))
+      if (handout.chronicleId === entry.id)
+        changes.patch('handouts', handout.id, { givenAt: null, chronicleId: null });
     changes.remove('chronicle', entry.id);
     changes.seal();
   });

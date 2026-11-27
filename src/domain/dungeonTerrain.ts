@@ -5,11 +5,13 @@
  * Spiegeln und Drehen. Reine Rechnung; erzeugt wird nur Gestalt, nach festen Regeln
  * (`domain/random.ts`), nie Inhalt.
  */
-import { cellKey, cellOfKey, cellsOfEdge, keyOf } from './dungeon';
+import { cellKey, cellOfKey, cellsOfEdge, keyOf, paintTiles, rectCells } from './dungeon';
 import { rngOf, seedOf } from './random';
 import {
   newId,
+  type Dungeon,
   type DungeonCell,
+  type DungeonEffect,
   type DungeonLevel,
   type DungeonSave,
   type DungeonTile,
@@ -345,18 +347,39 @@ type Stamped = Pick<
   | 'rough'
   | 'cave'
   | 'corners'
+  | 'stairs'
+  | 'zones'
 >;
+
+/**
+ * Wirkungen auf Kanten im Ausschnitt tragen diese Ebene: Ihr `ref` ist die Kante im Ausschnitt;
+ * `zone.edgeRef` einer solchen Kante beginnt mit `~`.
+ */
+export const IN_STAMP = '~';
 
 /** Ein Ausschnitt einer Ebene, gemessen von seiner linken oberen Ecke. */
 export interface Stamp extends Stamped {
   w: number;
   h: number;
+  /** Die Ebene, aus der er stammt. */
+  fromLevelId: string;
+  /** Kante im Ausschnitt → ihr Schlüssel an der alten Stelle (zum Umhängen nach dem Ausschneiden). */
+  edgeFrom: Record<string, string>;
+  /** Ausgeschnitten: Beim ersten Einfügen bleibt es dasselbe Ding – mit Treppen und Wirkungen. */
+  cut: boolean;
+}
+
+/** Eine Kante, deren Felder beide um `at` verschoben sind („x,y,n“ hängt am Feld b). */
+function shiftEdgeKey(key: string, at: DungeonCell): string {
+  const { b, side } = cellsOfEdge(key);
+  return `${b.x + at.x},${b.y + at.y},${side}`;
 }
 
 /** Hebt alles in einem Rechteck als Ausschnitt heraus – die Ebene bleibt, wie sie ist. */
 export function copyRegion(
   level: DungeonLevel,
   rect: { x: number; y: number; w: number; h: number },
+  cut = false,
 ): Stamp {
   const inside = (c: DungeonCell) =>
     c.x >= rect.x && c.y >= rect.y && c.x < rect.x + rect.w && c.y < rect.y + rect.h;
@@ -369,18 +392,42 @@ export function copyRegion(
         .map(([key, value]) => [relKey(key), value]),
     );
   const edges: Stamp['edges'] = {};
+  const edgeFrom: Record<string, string> = {};
+  const relEdge = new Map<string, string>();
   for (const [key, edge] of Object.entries(level.edges)) {
     const { a, b, side } = cellsOfEdge(key);
     // Nur Kanten, deren beide Felder im Ausschnitt liegen – Türen nach draußen bleiben draußen.
     if (!inside(a) || !inside(b)) continue;
     const moved = rel(b);
-    edges[`${moved.x},${moved.y},${side}`] = edge;
+    const relKey = `${moved.x},${moved.y},${side}`;
+    edges[relKey] = edge;
+    edgeFrom[relKey] = key;
+    relEdge.set(key, relKey);
   }
+  // Wirkungen auf Kanten im Ausschnitt gehen mit ihnen.
+  const relLinks = (links: DungeonEffect[]): DungeonEffect[] =>
+    links.map((e) =>
+      e.kind === 'edge' && e.levelId === level.id && relEdge.has(e.ref)
+        ? { ...e, levelId: IN_STAMP, ref: relEdge.get(e.ref)! }
+        : e,
+    );
   const roomOf = pickKeys(level.roomOf);
   const used = new Set(Object.values(roomOf));
   return {
     w: rect.w,
     h: rect.h,
+    fromLevelId: level.id,
+    edgeFrom,
+    cut,
+    stairs: level.stairs.filter(inside).map(rel),
+    zones: level.zones
+      .filter((zone) => zone.cells.length > 0 && zone.cells.every(inside))
+      .map((zone) => ({
+        ...zone,
+        cells: zone.cells.map(rel),
+        links: relLinks(zone.links),
+        edgeRef: relEdge.has(zone.edgeRef) ? IN_STAMP + relEdge.get(zone.edgeRef)! : zone.edgeRef,
+      })),
     tiles: pickKeys(level.tiles),
     roomOf,
     rooms: level.rooms.filter((room) => used.has(room.id)),
@@ -392,7 +439,9 @@ export function copyRegion(
         cells: trap.cells.map(rel),
         spots: trap.spots.filter(inside).map(rel),
       })),
-    markers: level.markers.filter(inside).map(rel),
+    markers: level.markers
+      .filter(inside)
+      .map((m) => ({ ...rel(m), links: relLinks(m.links) })),
     dwellers: level.dwellers
       .filter(inside)
       .map((d) => ({ ...rel(d), route: d.route.filter(inside).map(rel) })),
@@ -417,22 +466,47 @@ function mapStamp(
   const mapKey = (key: string) => keyOf(cell(cellOfKey(key)));
   const mapRecord = <V>(record: Record<string, V>): Record<string, V> =>
     Object.fromEntries(Object.entries(record).map(([key, value]) => [mapKey(key), value]));
-  const edges: Stamp['edges'] = {};
-  for (const [key, edge] of Object.entries(stamp.edges)) {
+  const mapEdge = (key: string): { key: string; swapped: boolean } => {
     const { a, b } = cellsOfEdge(key);
     const na = cell(a);
     const nb = cell(b);
     const vertical = na.y === nb.y;
     const first = vertical ? (na.x < nb.x ? na : nb) : na.y < nb.y ? na : nb;
     const second = first === na ? nb : na;
+    return { key: `${second.x},${second.y},${vertical ? 'w' : 'n'}`, swapped: first !== na };
+  };
+  const edges: Stamp['edges'] = {};
+  for (const [key, edge] of Object.entries(stamp.edges)) {
+    const mapped = mapEdge(key);
     // Eine Einbahntür zeigt weiter in dieselbe Richtung, auch wenn ihre Felder die Plätze tauschen.
-    const swapped = first !== na;
     const oneWay =
-      edge.oneWay === 'none' || !swapped ? edge.oneWay : edge.oneWay === 'ab' ? 'ba' : 'ab';
-    edges[`${second.x},${second.y},${vertical ? 'w' : 'n'}`] = { ...edge, oneWay };
+      edge.oneWay === 'none' || !mapped.swapped
+        ? edge.oneWay
+        : edge.oneWay === 'ab'
+          ? 'ba'
+          : 'ab';
+    edges[mapped.key] = { ...edge, oneWay };
   }
+  const mapLinks = (links: DungeonEffect[]): DungeonEffect[] =>
+    links.map((e) =>
+      e.kind === 'edge' && e.levelId === IN_STAMP ? { ...e, ref: mapEdge(e.ref).key } : e,
+    );
   return {
     ...size,
+    fromLevelId: stamp.fromLevelId,
+    cut: stamp.cut,
+    edgeFrom: Object.fromEntries(
+      Object.entries(stamp.edgeFrom).map(([key, from]) => [mapEdge(key).key, from]),
+    ),
+    stairs: stamp.stairs.map(mapCell),
+    zones: stamp.zones.map((z) => ({
+      ...z,
+      cells: z.cells.map(mapCell),
+      links: mapLinks(z.links),
+      edgeRef: z.edgeRef.startsWith(IN_STAMP)
+        ? IN_STAMP + mapEdge(z.edgeRef.slice(IN_STAMP.length)).key
+        : z.edgeRef,
+    })),
     tiles: mapRecord(stamp.tiles),
     roomOf: mapRecord(stamp.roomOf),
     // Rund bleibt ein Raum nur ungedreht – sonst ist er ein Raum aus seinen Feldern.
@@ -443,7 +517,7 @@ function mapStamp(
       cells: t.cells.map(mapCell),
       spots: t.spots.map(mapCell),
     })),
-    markers: stamp.markers.map(mapCell),
+    markers: stamp.markers.map((m) => ({ ...mapCell(m), links: mapLinks(m.links) })),
     dwellers: stamp.dwellers.map((d) => ({ ...mapCell(d), route: d.route.map(mapCell) })),
     heights: mapRecord(stamp.heights),
     rough: stamp.rough.map(mapKey),
@@ -472,11 +546,44 @@ export const mirrorStamp = (stamp: Stamp): Stamp =>
     (c) => FLIP_CORNER[c],
   );
 
+/** Die Kennungen der Dinge in einem Ausschnitt. */
+const stampIds = (stamp: Stamp): Set<string> =>
+  new Set([
+    ...stamp.traps.map((t) => t.id),
+    ...stamp.markers.map((m) => m.id),
+    ...stamp.dwellers.map((d) => d.id),
+    ...stamp.zones.map((z) => z.id),
+    ...stamp.stairs.map((s) => s.id),
+  ]);
+
 /**
- * Legt einen Ausschnitt auf die Ebene – was dort lag, weicht. Räume, Fallen, Einrichtung und
- * Bewohner bekommen neue Kennungen: Es ist eine Kopie, nie dasselbe Ding zweimal.
+ * Legt einen Ausschnitt auf die Ebene – was dort lag, weicht. Räume, Fallen, Einrichtung,
+ * Bewohner, Auslöser und Etagenwechsel bekommen neue Kennungen: Es ist eine Kopie, nie dasselbe
+ * Ding zweimal; ein kopierter Etagenwechsel hat noch kein Ziel. Wirkungen innerhalb des
+ * Ausschnitts zeigen auf die Kopie. Mit `keep` (ausgeschnitten, `pasteStampIn`) bleibt jedes Ding,
+ * was es war.
  */
-export function pasteStamp(level: DungeonLevel, stamp: Stamp, at: DungeonCell): DungeonLevel {
+export function pasteStamp(
+  level: DungeonLevel,
+  stamp: Stamp,
+  at: DungeonCell,
+  keep = false,
+): DungeonLevel {
+  const own = stampIds(stamp);
+  const fresh = new Map<string, string>();
+  const idOf = (id: string) => {
+    if (keep) return id;
+    if (!fresh.has(id)) fresh.set(id, newId());
+    return fresh.get(id)!;
+  };
+  const links = (list: DungeonEffect[]): DungeonEffect[] =>
+    list.map((e) =>
+      e.kind === 'edge' && e.levelId === IN_STAMP
+        ? { ...e, levelId: level.id, ref: shiftEdgeKey(e.ref, at) }
+        : e.levelId === stamp.fromLevelId && own.has(e.ref)
+          ? { ...e, levelId: level.id, ref: idOf(e.ref) }
+          : e,
+    );
   const move = <T extends DungeonCell>(c: T): T => ({ ...c, x: c.x + at.x, y: c.y + at.y });
   const moveKey = (key: string) => keyOf(move(cellOfKey(key)));
   const inside = (c: DungeonCell) =>
@@ -523,26 +630,141 @@ export function pasteStamp(level: DungeonLevel, stamp: Stamp, at: DungeonCell): 
         .filter((t) => t.cells.length > 0),
       ...stamp.traps.map((t) => ({
         ...t,
-        id: newId(),
+        id: idOf(t.id),
         cells: t.cells.map(move),
         spots: t.spots.map(move),
       })),
     ],
-    stairs: level.stairs.filter((s) => !inside(s)),
+    stairs: [
+      ...level.stairs.filter((s) => !inside(s)),
+      ...stamp.stairs.map((s) => ({ ...move(s), id: idOf(s.id), to: keep ? s.to : null })),
+    ],
     markers: [
       ...level.markers.filter((m) => !inside(m)),
-      ...stamp.markers.map((m) => ({ ...move(m), id: newId(), links: [] })),
+      ...stamp.markers.map((m) => ({ ...move(m), id: idOf(m.id), links: links(m.links) })),
     ],
     dwellers: [
       ...level.dwellers.filter((d) => !inside(d)),
-      ...stamp.dwellers.map((d) => ({ ...move(d), id: newId(), route: d.route.map(move) })),
+      ...stamp.dwellers.map((d) => ({ ...move(d), id: idOf(d.id), route: d.route.map(move) })),
     ],
-    zones: level.zones
-      .map((z) => ({ ...z, cells: z.cells.filter((c) => !inside(c)) }))
-      .filter((z, i) => z.cells.length > 0 || level.zones[i]!.cells.length === 0),
+    zones: [
+      ...level.zones
+        .map((z) => ({ ...z, cells: z.cells.filter((c) => !inside(c)) }))
+        .filter((z, i) => z.cells.length > 0 || level.zones[i]!.cells.length === 0),
+      ...stamp.zones.map((z) => ({
+        ...z,
+        id: idOf(z.id),
+        cells: z.cells.map(move),
+        links: links(z.links),
+        edgeRef: z.edgeRef.startsWith(IN_STAMP)
+          ? shiftEdgeKey(z.edgeRef.slice(IN_STAMP.length), at)
+          : z.edgeRef,
+        dwellerRef: z.dwellerRef && own.has(z.dwellerRef) ? idOf(z.dwellerRef) : z.dwellerRef,
+      })),
+    ],
     heights: { ...outsideKeys(level.heights), ...placed(stamp.heights) },
     rough: [...level.rough.filter((key) => !inside(cellOfKey(key))), ...stamp.rough.map(moveKey)],
     cave: [...level.cave.filter((key) => !inside(cellOfKey(key))), ...stamp.cave.map(moveKey)],
     corners: { ...outsideKeys(level.corners), ...placed(stamp.corners) },
   };
+}
+
+/**
+ * Schneidet ein Rechteck aus: Es wird Fels, Auslöser ganz darin verschwinden mit ihm (sie liegen
+ * im Ausschnitt, `copyRegion(…, true)`).
+ */
+export function cutRegion(
+  level: DungeonLevel,
+  rect: { x: number; y: number; w: number; h: number },
+): DungeonLevel {
+  const inside = (c: DungeonCell) =>
+    c.x >= rect.x && c.y >= rect.y && c.x < rect.x + rect.w && c.y < rect.y + rect.h;
+  const rock = paintTiles(
+    level,
+    rectCells(rect, { x: rect.x + rect.w - 1, y: rect.y + rect.h - 1 }),
+    null,
+  );
+  return {
+    ...rock,
+    zones: rock.zones
+      .filter((z) => z.cells.length === 0 || !z.cells.every(inside))
+      .map((z) => (z.cells.some(inside) ? { ...z, cells: z.cells.filter((c) => !inside(c)) } : z)),
+  };
+}
+
+/**
+ * Fügt einen Ausschnitt auf einer Ebene des Dungeons ein. Ist er ausgeschnitten und liegt noch
+ * nirgends, ist es ein Verlegen: Dinge behalten ihre Kennung, Etagenwechsel ihr Gegenstück (das
+ * wieder auf sie zeigt), und Schalter und Auslöser auf allen Ebenen, die auf seine Türen oder Dinge
+ * wirkten, wirken danach auf sie an der neuen Stelle. Sonst ist es eine Kopie (`pasteStamp`).
+ */
+export function pasteStampIn<D extends Pick<Dungeon, 'levels'>>(
+  dungeon: D,
+  levelId: string,
+  stamp: Stamp,
+  at: DungeonCell,
+): D {
+  const target = dungeon.levels.find((l) => l.id === levelId);
+  if (!target) return dungeon;
+  const own = stampIds(stamp);
+  const present = new Set(
+    dungeon.levels.flatMap((l) => [
+      ...l.traps.map((t) => t.id),
+      ...l.markers.map((m) => m.id),
+      ...l.dwellers.map((d) => d.id),
+      ...l.zones.map((z) => z.id),
+      ...l.stairs.map((s) => s.id),
+    ]),
+  );
+  const keep = stamp.cut && ![...own].some((id) => present.has(id));
+  const pasted = pasteStamp(target, stamp, at, keep);
+  if (!keep)
+    return { ...dungeon, levels: dungeon.levels.map((l) => (l.id === levelId ? pasted : l)) };
+  const from = stamp.fromLevelId;
+  const edgeTo = new Map(
+    Object.entries(stamp.edgeFrom).map(([rel, old]) => [old, shiftEdgeKey(rel, at)] as const),
+  );
+  const relink = (list: DungeonEffect[]): DungeonEffect[] =>
+    list.map((e) =>
+      e.levelId !== from
+        ? e
+        : e.kind === 'edge'
+          ? edgeTo.has(e.ref)
+            ? { ...e, levelId, ref: edgeTo.get(e.ref)! }
+            : e
+          : own.has(e.ref)
+            ? { ...e, levelId }
+            : e,
+    );
+  const back = new Map(
+    stamp.stairs.filter((s) => s.to).map((s) => [s.to!.stairId, s.id] as const),
+  );
+  const levels = dungeon.levels.map((l) => {
+    const level = l.id === levelId ? pasted : l;
+    return {
+      ...level,
+      // Die eingefügten Dinge sind schon umgehängt.
+      markers: level.markers.map((m) => (own.has(m.id) ? m : { ...m, links: relink(m.links) })),
+      zones: level.zones.map((z) =>
+        own.has(z.id)
+          ? z
+          : {
+              ...z,
+              links: relink(z.links),
+              edgeRef:
+                level.id === from && from === levelId && edgeTo.has(z.edgeRef)
+                  ? edgeTo.get(z.edgeRef)!
+                  : z.edgeRef,
+            },
+      ),
+      // Das Gegenstück eines verlegten Etagenwechsels zeigt wieder auf ihn.
+      stairs: level.stairs.map((s) =>
+        // Auch wenn es noch auf die alte Ebene zeigt (der Stand wurde zwischendurch nicht geheilt).
+        back.has(s.id) && (s.to === null || s.to.stairId === back.get(s.id))
+          ? { ...s, to: { levelId, stairId: back.get(s.id)! } }
+          : s,
+      ),
+    };
+  });
+  return { ...dungeon, levels };
 }

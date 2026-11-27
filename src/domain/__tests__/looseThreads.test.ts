@@ -399,6 +399,16 @@ describe('Geschichten und Fäden zur Wahl', () => {
     expect(storyChoices(data(), [light, warned])[0]!.reason).toBe(
       'alle nennen auch Mira Tannhaus und Salzgrotte',
     );
+    // Weggeklickt „passt nicht“: steht weiter zur Wahl, aber ohne Grund und nicht mehr vorn.
+    db.setState({ dismissed: [`fit:${light.id}:${pact.id}`] });
+    expect(storyChoices(data(), [light]).map((choice) => [choice.story.id, choice.reason])).toEqual(
+      [
+        [other.id, ''],
+        [feud.id, ''],
+        [pact.id, ''],
+      ],
+    );
+    db.setState({ dismissed: [] });
     // Die Suche findet nach dem Namen der Geschichte und dem ihres Antreibers.
     db.patch('stories', other.id, { ownerId: guild.id });
     const all = storyChoices(data(), [light]);

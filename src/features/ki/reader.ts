@@ -322,8 +322,8 @@ export function replyProblem(status: number, body: string): string {
   } catch {
     // Keine lesbare Fehlermeldung – der Status sagt genug.
   }
-  if (status === 401) return 'Claude nimmt den Key nicht an. Bitte in den Einstellungen prüfen.';
-  if (status === 403) return 'Dieser Key darf das gewählte Modell nicht benutzen.';
+  if (status === 401) return 'Claude nimmt den Schlüssel nicht an. Bitte in den Einstellungen prüfen.';
+  if (status === 403) return 'Dieser Schlüssel darf das gewählte Modell nicht benutzen.';
   if (status === 429)
     return 'Claude nimmt gerade keine weiteren Anfragen an (zu viele auf einmal). Bitte kurz warten.';
   if (status === 400 && /credit balance/i.test(message))
@@ -577,8 +577,9 @@ export interface PromiseWhen {
   /** Der Abend, zu dem der Eintrag gehört – nur, wenn es an einem Abend geschah. */
   sessionId: string | null;
   /**
-   * dated = am genannten Tag; later = genannt war ein Tag nach heute, eingetragen wird heute;
-   * undated = kein Tag bekannt, der Eintrag steht vor dem Beginn der Mitschrift.
+   * dated = am genannten Tag; later = genannt war ein Tag nach heute (eher eine Frist), der
+   * Eintrag steht wie ohne Tag vor dem Beginn der Mitschrift; undated = kein Tag bekannt, der
+   * Eintrag steht vor dem Beginn der Mitschrift.
    */
   how: 'dated' | 'later' | 'undated';
   /** „am 3. Tauwind 701 AD“ – so steht es hinter dem Vorschlag. */
@@ -593,24 +594,23 @@ export interface PromiseWhen {
 export function promiseWhen(data: CampaignData, date: WorldTime | null): PromiseWhen {
   const cal = data.campaign.calendar;
   const now = data.state.now;
+  const before = Math.max(0, recordStart(data) - 1);
   if (date === null)
+    return { at: before, sessionId: null, how: 'undated', text: 'vor Beginn der Mitschrift' };
+  // Ein Tag nach heute ist nicht der Tag, an dem sie getroffen wurde (eher ihre Frist): Sie
+  // kommt wie ohne Tag vor den Beginn der Mitschrift – nie auf „jetzt“, nie an den laufenden Abend.
+  if (date > now)
     return {
-      at: Math.max(0, recordStart(data) - 1),
+      at: before,
       sessionId: null,
-      how: 'undated',
-      text: 'vor Beginn der Mitschrift',
+      how: 'later',
+      text: `vor Beginn der Mitschrift (genannt ist der ${formatDate(cal, date)} – das liegt nach heute)`,
     };
-  const later = date > now;
-  const at = later ? now : date;
   return {
-    at,
-    // Auf heute geholt, weil der genannte Tag nach heute liegt: geschehen ist sie trotzdem nicht
-    // am laufenden Abend.
-    sessionId: later ? null : (sessionAt(data, at)?.id ?? null),
-    how: later ? 'later' : 'dated',
-    text: later
-      ? `am ${formatDate(cal, at)} (genannt ist der ${formatDate(cal, date)} – das liegt nach heute)`
-      : `am ${formatDate(cal, at)}`,
+    at: date,
+    sessionId: sessionAt(data, date)?.id ?? null,
+    how: 'dated',
+    text: `am ${formatDate(cal, date)}`,
   };
 }
 

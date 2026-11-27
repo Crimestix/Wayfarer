@@ -238,19 +238,23 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  opacity: 0.55;
 }
-.wf-kal-moon--major {
-  opacity: 1;
-}
+/* Nebenmonde leiser: das Zeichen durchscheinend, der Name in --ink-faint (nie dunkler). */
 .wf-kal-moon svg {
   flex: none;
+  opacity: 0.55;
+}
+.wf-kal-moon--major svg {
+  opacity: 1;
 }
 .wf-kal-moon__name {
   font-family: var(--font-caps);
-  font-size: 0.66rem;
+  font-size: var(--text-2xs);
   letter-spacing: 0.08em;
   text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.wf-kal-moon--major .wf-kal-moon__name {
   color: var(--ink-mute);
 }
 /* In schmalen Feldern bleibt vom Mondnamen nur der Anfangsbuchstabe. */

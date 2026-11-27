@@ -53,7 +53,7 @@ import { Hint, Section } from '../welt/parts';
 import {
   addStockLines,
   moveStockLine,
-  newShop,
+  newShopOf,
   patchStockLine,
   rememberAsTemplate,
   removeStockLine,
@@ -100,17 +100,7 @@ export function ShopSection({
   });
 
   const create = () => {
-    const shop = newShop(
-      db,
-      entity.kind === 'place'
-        ? { placeId: entity.id }
-        : {
-            keeperId: entity.id,
-            placeId:
-              entity.kind === 'person' ? (entity.person.placeId ?? entity.person.homeId) : null,
-            kind: entity.kind === 'person' ? entity.person.role : '',
-          },
-    );
+    const shop = newShopOf(db, entity);
     setEditing(shop.id);
     setFresh(shop.id);
   };

@@ -4,6 +4,7 @@ import { Copy, Download, Upload } from 'lucide-react';
 import { useData, useDb } from '../../data/hooks';
 import { FolderStore, campaignCopy, isDesktopApp, pickFolder } from '../../data/platform';
 import { useLocalMediaCount } from '../../data/media';
+import { realSnapshot, useTestMode } from '../../data/testMode';
 import { Button, toast } from '../../ui';
 import {
   backupFileName,
@@ -18,9 +19,11 @@ import {
 import { errorText, readJsonFile, saveBackupFile } from './files';
 import { ActionRow, Notice, useFilePicker } from './parts';
 import { PartsLine, ReplaceDialog } from './ReplaceDialog';
-import { syncBeforeRestore } from '../abgleich';
+import { replaceAllForSync } from '../abgleich';
 
 const MAX_LISTED = 6;
+const TEST_MODE_COPY_NOTE =
+  'Der Testmodus läuft in der Kopie weiter: Schaltest du ihn dort aus, gilt der echte Stand.';
 
 export function BackupSection() {
   const db = useDb();
@@ -32,6 +35,7 @@ export function BackupSection() {
   // Bleibt beim Schließen stehen, damit der Dialog nicht leer ausblendet.
   const [shown, setShown] = useState<{ result: RestoreResult; fileName: string } | null>(null);
 
+  const testMode = useTestMode() !== null;
   const localImages = useLocalMediaCount();
   const folder = db.store instanceof FolderStore ? db.store.root : null;
 
@@ -50,7 +54,9 @@ export function BackupSection() {
       );
       toast({
         title: 'Vollständige Kopie angelegt',
-        body: `${report.files} Dateien, davon ${report.media} Bilder – in ${report.folder}`,
+        body:
+          `${report.files} Dateien, davon ${report.media} Bilder – in ${report.folder}` +
+          (testMode ? ` ${TEST_MODE_COPY_NOTE}` : ''),
         duration: 12000,
       });
     } catch (e) {
@@ -65,10 +71,15 @@ export function BackupSection() {
     try {
       const where = await saveBackupFile(
         backupFileName(data.campaign.name),
-        serializeBackup(db.getSnapshot()),
+        // Im Testmodus der beiseitegelegte echte Stand, nie die Testwelt.
+        serializeBackup(await realSnapshot(db)),
         db.store.location,
       );
-      if (where) toast({ title: 'Sicherung gespeichert', body: where });
+      if (where)
+        toast({
+          title: testMode ? 'Echter Stand gesichert' : 'Sicherung gespeichert',
+          body: where,
+        });
     } catch (e) {
       toast({ title: 'Die Sicherung wurde nicht gespeichert', body: errorText(e), tone: 'danger' });
     } finally {
@@ -95,13 +106,13 @@ export function BackupSection() {
     if (!pending) return;
     // Der gemeinsame Stand des Abgleichs gilt danach nicht mehr: Der nächste Abgleich fragt,
     // welcher Stand gilt, statt den eingespielten still zu verteilen.
+    // Erst wird geprüft – scheitert das Einspielen, bleibt auch der gemeinsame Stand.
     try {
-      await syncBeforeRestore();
+      await replaceAllForSync(db, pending.result.data);
     } catch (e) {
-      toast({ title: 'Abgleich nicht vorbereitet', body: errorText(e), tone: 'danger' });
+      toast({ title: 'Nicht eingespielt', body: errorText(e), tone: 'danger' });
       return;
     }
-    db.replaceAll(pending.result.data);
     setPending(null);
     toast({
       title: 'Sicherung eingespielt',
@@ -139,6 +150,7 @@ export function BackupSection() {
           sich neu holen, solange ihre Quelle erreichbar ist. Von Hand gewählte Bilder stecken in
           der Datei.
           {desktop && ' Du wählst den Ordner; am besten einen außerhalb des Kampagnenordners.'}
+          {testMode && ' Der Testmodus läuft: Gesichert wird der echte Stand, nicht die Testwelt.'}
           {backupGapText(localImages) && ` ${backupGapText(localImages)}`}
         </ActionRow>
         {folder && (
@@ -154,6 +166,7 @@ export function BackupSection() {
             Kopiert den ganzen Kampagnenordner samt Bildern in einen neuen Ordner – der vollständige
             Rückfall. Zurück geht es, indem du die Kopie beim Start als Kampagne öffnest. Der
             Abgleich zieht nicht mit: Eine geöffnete Kopie gleicht erst ab, wenn du es einrichtest.
+            {testMode && ` ${TEST_MODE_COPY_NOTE}`}
           </ActionRow>
         )}
         <ActionRow

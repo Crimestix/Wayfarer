@@ -23,7 +23,15 @@ import { articleFacts, entryForTitle, planFacts, statedKind, twins } from './fac
 import { addBlankFactLines } from './factLines';
 import { scaffoldOf, scaffoldText, withScaffold, type ScaffoldKind } from './scaffold';
 import type { RelationHint } from './sentences';
-import { articleAsText, linkIndex, pageText, relinked, titleKey, withFirstWords } from './text';
+import {
+  articleAsText,
+  linkIndex,
+  pageText,
+  relinked,
+  relinkedText,
+  titleKey,
+  withFirstWords,
+} from './text';
 import { requestFocusEnd } from './editing';
 
 export interface AppliedLkImport {
@@ -122,6 +130,56 @@ export function adoptArticle(
   );
 }
 
+export interface ArticleTaken {
+  /** Der Eintrag, dem der Artikel jetzt gehört – oder dem der Name schon gehört. */
+  entity: Entity;
+  /** Neu angelegt. */
+  created: boolean;
+  /** Ein vorhandener Eintrag gleichen Namens ohne Artikel hat ihn bekommen. */
+  linked: boolean;
+}
+
+/**
+ * Nimmt einen Artikel als Eintrag in die Welt auf – nie als zweiten Eintrag eines Namens
+ * (`entryForTitle`): Gehört der Titel einem Eintrag ohne Artikel, wird dieser Artikel sein Text;
+ * gehört er schon einem anderen, entsteht nichts (`created` und `linked` sind dann falsch). Mit
+ * `strict` (von selbst, etwa beim Lesen der Steckbriefe) wird nur verbunden, was eindeutig ist:
+ * dieselbe Art und kein zweiter Artikel ohne Eintrag gleichen Titels. Null, wenn nichts geschah,
+ * weil es nicht eindeutig war.
+ */
+export function takeArticle(
+  db: CampaignDb,
+  article: Article,
+  kind: EntityKind,
+  options: { strict?: boolean; more?: EntityExtras } = {},
+): ArticleTaken | null {
+  const data = db.getSnapshot();
+  const named = entryForTitle(data, article.title);
+  if (!named)
+    return { entity: adoptArticle(db, article, kind, options.more), created: true, linked: false };
+  if ('taken' in named) return { entity: named.taken, created: false, linked: false };
+  if (options.strict) {
+    const sameKind = (named.free.kind === 'character' ? 'person' : named.free.kind) === kind;
+    const owned = new Set(
+      Object.values(data.entities).flatMap((entity) => (entity.lk ? [entity.lk.resourceId] : [])),
+    );
+    const key = titleKey(article.title);
+    const others = Object.values(data.articles).some(
+      (other) =>
+        other.id !== article.id &&
+        !other.template &&
+        !owned.has(other.id) &&
+        titleKey(other.title) === key,
+    );
+    if (!sameKind || others) return null;
+  }
+  const entity = db.put('entities', {
+    ...named.free,
+    lk: { resourceId: article.id, title: article.title },
+  });
+  return { entity, created: false, linked: true };
+}
+
 // ── Schreiben ──────────────────────────────────────────────────────────────
 
 type Articles = CampaignData['articles'];
@@ -137,10 +195,17 @@ function owned(articles: Articles, article: Article): Article {
   return base.source === 'wayfarer' ? base : { ...base, source: 'wayfarer' };
 }
 
-/** Schreibt die Artikel, deren Verweise nach einer Änderung der Titel nachgezogen wurden. */
+/**
+ * Schreibt die Artikel, deren Verweise nach einer Änderung der Titel nachgezogen wurden – und die
+ * Regeln des Tisches, die dieselben Verweise tragen. Gibt die Zahl der geänderten Artikel zurück.
+ */
 function putRelinked(db: CampaignDb, before: Articles): number {
-  const changed = relinked(before, db.getSnapshot().articles);
+  const now = db.getSnapshot();
+  const changed = relinked(before, now.articles);
   for (const article of changed) db.put('articles', article);
+  const rules = now.campaign.tableRules;
+  const nextRules = relinkedText(before, now.articles, rules);
+  if (nextRules !== rules) db.setCampaign({ tableRules: nextRules });
   return changed.length;
 }
 
@@ -154,6 +219,7 @@ function keepVersion(
   docId: string,
   previousText: string,
   force: boolean,
+  reason: 'edit' | 'restore' = force ? 'restore' : 'edit',
 ): void {
   const mine = Object.values(db.getSnapshot().versions).filter((v) => v.articleId === article.id);
   const now = nowIso();
@@ -166,7 +232,7 @@ function keepVersion(
       title: article.title,
       text: previousText,
       savedAt: now,
-      reason: force ? 'restore' : 'edit',
+      reason,
     }),
   );
   for (const id of pruneVersions([...mine, version])) db.remove('versions', id);
@@ -470,16 +536,33 @@ export function deleteArticle(db: CampaignDb, articleId: string): (() => void) |
 /**
  * Holt eine frühere Fassung einer Seite zurück. Der heutige Wortlaut wird vorher selbst zu einer
  * Fassung („vor dem Zurückholen“), geht also nie verloren. `undo` stellt den Text von vorhin wieder
- * her, solange seither niemand weiterschrieb. Gibt `null` zurück, wenn es die Seite nicht mehr gibt
- * oder sie schon so lautet.
+ * her, solange seither niemand weiterschrieb. Gibt es die Seite nicht mehr (gelöscht), kommt sie
+ * mit diesem Wortlaut als neue Seite zurück. Gibt `null` zurück, wenn es den Artikel nicht mehr
+ * gibt oder die Seite schon so lautet.
  */
 export function restoreVersion(db: CampaignDb, versionId: string): { undo: () => void } | null {
   const data = db.getSnapshot();
   const version = data.versions[versionId];
   if (!version || version.reason === 'delete' || !version.docId) return null;
   const article = data.articles[version.articleId];
-  const doc = article?.docs.find((d) => d.id === version.docId && d.kind === 'page');
-  if (!article || !doc) return null;
+  if (!article) return null;
+  const docId = version.docId;
+  if (!article.docs.some((d) => d.id === docId)) {
+    const own = owned(data.articles, article);
+    const page: ArticleDoc = { ...emptyPage(), id: docId, text: version.text };
+    const at = own.docs.filter((d) => d.kind === 'page' || d.kind === 'map').length;
+    db.put('articles', { ...own, docs: [...own.docs.slice(0, at), page, ...own.docs.slice(at)] });
+    return {
+      undo: () => {
+        const now = db.getSnapshot().articles[article.id];
+        const back = now?.docs.find((d) => d.id === docId);
+        if (now && back?.text === version.text)
+          db.put('articles', { ...now, docs: now.docs.filter((d) => d.id !== docId) });
+      },
+    };
+  }
+  const doc = article.docs.find((d) => d.id === docId && d.kind === 'page');
+  if (!doc) return null;
   const before = pageText(data.articles, article, doc);
   if (before === version.text) return null;
   savePageText(db, article.id, doc.id, version.text, { restoring: true });
@@ -594,7 +677,10 @@ export function renamePage(db: CampaignDb, articleId: string, docId: string, tit
   });
 }
 
-/** Entfernt eine Seite eines Artikels; `undo` holt sie an ihre Stelle zurück. */
+/**
+ * Entfernt eine Seite eines Artikels; `undo` holt sie an ihre Stelle zurück. Ihr Wortlaut bleibt
+ * als frühere Fassung erhalten – von dort lässt sie sich auch später noch zurückholen.
+ */
 export function removePage(db: CampaignDb, articleId: string, docId: string): (() => void) | null {
   const articles = db.getSnapshot().articles;
   const current = articles[articleId];
@@ -602,7 +688,11 @@ export function removePage(db: CampaignDb, articleId: string, docId: string): ((
   const article = owned(articles, current);
   const index = article.docs.findIndex((d) => d.id === docId);
   const removed = article.docs[index]!;
-  db.put('articles', { ...article, docs: article.docs.filter((d) => d.id !== docId) });
+  db.batch(() => {
+    if (removed.kind === 'page')
+      keepVersion(db, article, docId, pageText(articles, article, removed), true, 'edit');
+    db.put('articles', { ...article, docs: article.docs.filter((d) => d.id !== docId) });
+  });
   return () => {
     const now = db.getSnapshot().articles[articleId];
     if (!now || now.docs.some((d) => d.id === docId)) return;
@@ -678,17 +768,11 @@ export function syncFacts(
       if (Object.values(data.entities).some((e) => e.lk?.resourceId === id)) continue;
       const stated = statedKind(articleFacts(data.articles, article));
       if (!stated) continue;
-      const entity = db.put(
-        'entities',
-        createEntity({
-          kind: stated.kind,
-          name: article.title,
-          aliases: article.aliases,
-          lk: { resourceId: article.id, title: article.title },
-        }),
-      );
-      touchedEntities.add(entity.id);
-      out.created.push(entity);
+      // Gibt es den Namen schon, entsteht kein zweiter Eintrag (`takeArticle`).
+      const taken = takeArticle(db, article, stated.kind, { strict: true });
+      if (!taken || (!taken.created && !taken.linked)) continue;
+      touchedEntities.add(taken.entity.id);
+      if (taken.created) out.created.push(taken.entity);
     }
     for (const id of ids) {
       const article = db.getSnapshot().articles[id];

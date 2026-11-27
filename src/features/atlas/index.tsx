@@ -212,6 +212,14 @@ export default function AtlasPage() {
     [placed],
   );
 
+  // Alle Hooks stehen vor der Leer-Ansicht: Der Planet kann kommen und gehen, während die Seite
+  // offen ist (Abgleich, Testmodus) – sonst ändert sich die Zahl der Hooks.
+  const placeId = place?.id ?? null;
+  const leg = useMemo(
+    () => (placeId && data.state.placeId ? legBetween(data, data.state.placeId, placeId) : null),
+    [data, placeId],
+  );
+
   if (!planet)
     return (
       <div className="wf-atlas-empty">
@@ -337,11 +345,6 @@ export default function AtlasPage() {
     });
   };
 
-  const placeId = place?.id ?? null;
-  const leg = useMemo(
-    () => (placeId && data.state.placeId ? legBetween(data, data.state.placeId, placeId) : null),
-    [data, placeId],
-  );
   const daylight = located ? daylightAt(data, located.geo, data.state.now) : null;
 
   return (
@@ -702,7 +705,7 @@ export default function AtlasPage() {
             <div className="wf-atlas-card__acts">
               <Button
                 size="sm"
-                variant={placing ? 'primary' : undefined}
+                aria-pressed={placing}
                 icon={<Crosshair />}
                 onClick={() => setPlacing((on) => !on)}
               >

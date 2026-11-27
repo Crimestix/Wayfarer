@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   addLevel,
+  addMarker,
   addRoom,
+  addZone,
+  moveRoomIn,
+  toggleMarkerLink,
+  toggleZoneLink,
   addStair,
   addTrap,
   assignRoom,
@@ -373,5 +378,35 @@ describe('Größe beim Aufziehen', () => {
     expect(rectWords({ x: 2, y: 3 }, { x: 7, y: 10 }, 5)).toBe('30 × 40 Fuß');
     expect(rectWords({ x: 7, y: 10 }, { x: 2, y: 3 }, 5)).toBe('30 × 40 Fuß');
     expect(rectWords({ x: 0, y: 0 }, { x: 0, y: 0 }, 5)).toBe('5 × 5 Fuß');
+  });
+});
+
+describe('Raum verschieben mit Wirkungen und Auslösern', () => {
+  it('Auslöser im Raum ziehen mit, Schalter auf allen Ebenen wirken weiter auf die Tür', () => {
+    const { level, room } = withRoom();
+    const doorKey = edgeKey({ x: 2, y: 0 }, 'e');
+    let top = setEdge(level, doorKey, { kind: 'door' });
+    const zone = addZone(top, [{ x: 1, y: 1 }]);
+    top = toggleZoneLink(zone.level, zone.zone.id, { kind: 'edge', levelId: top.id, ref: doorKey });
+    top = {
+      ...top,
+      zones: top.zones.map((z) => (z.id === zone.zone.id ? { ...z, edgeRef: doorKey } : z)),
+    };
+    const lever = addMarker(blank('zwei', -1), { x: 5, y: 5 }, 'lever');
+    const cellar = toggleMarkerLink(lever.level, lever.marker.id, {
+      kind: 'edge',
+      levelId: top.id,
+      ref: doorKey,
+    });
+    const moved = moveRoomIn({ levels: [top, cellar] }, top.id, room.id, 4, 2)!;
+    const newKey = edgeKey({ x: 6, y: 2 }, 'e');
+    const [up, down] = moved.levels;
+    expect(up!.edges[newKey]?.kind).toBe('door');
+    expect(up!.zones[0]!.cells).toEqual([{ x: 5, y: 3 }]);
+    expect(up!.zones[0]!.edgeRef).toBe(newKey);
+    expect(up!.zones[0]!.links[0]!.ref).toBe(newKey);
+    expect(down!.markers[0]!.links[0]).toMatchObject({ levelId: top.id, ref: newKey });
+    // Die alte Form nimmt die Auslöser ebenfalls mit.
+    expect(moveRoom(top, room.id, 4, 2)!.zones[0]!.cells).toEqual([{ x: 5, y: 3 }]);
   });
 });

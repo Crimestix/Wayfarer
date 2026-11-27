@@ -1,12 +1,12 @@
 /**
  * „Währenddessen“: Was in der Welt geschehen ist, während Zeit verging – das Wichtige zuerst.
- * Eine lange Reise soll nicht mit zwanzig Markttagen antworten: Schritte von Uhren, einmalige
- * Ereignisse und abgelaufene Wirkungen stehen oben, Routinen am Ort der Gruppe darunter, alle
- * übrigen Routinen werden nur gezählt. Reine Funktion.
+ * Eine lange Reise soll nicht mit zwanzig Markttagen antworten: Schritte von Uhren, Termine, die
+ * nach `eventWeight` zählen, und abgelaufene Wirkungen stehen oben, Wiederkehrendes am Ort der
+ * Gruppe darunter, Alltag wird nur gezählt. Reine Funktion.
  */
 import type { TimeAdvanceResult } from '../data/actions';
 import type { CampaignData } from '../domain/schema';
-import { isNear } from '../domain/weight';
+import { eventWeight, type EventWeight } from '../domain/weight';
 
 export interface MeanwhileLine {
   text: string;
@@ -16,7 +16,7 @@ export interface MeanwhileLine {
 
 export interface Meanwhile {
   lines: MeanwhileLine[];
-  /** Routinen anderswo, die nicht einzeln aufgeführt sind. */
+  /** Alltag und Routinen, die nicht einzeln aufgeführt sind. */
   elsewhere: number;
 }
 
@@ -50,34 +50,34 @@ export function meanwhile(
   for (const b of result.blocked ?? [])
     main.push(`Steht still: ${b.clock.title} – ${b.reason} (siehe Weltgeschehen)`);
 
-  // Wiederkehrende Termine nur einmal, mit Anzahl; einmalige einzeln.
-  const routines = new Map<string, { title: string; count: number; here: boolean }>();
+  // Was ein Termin wiegt, sagt `eventWeight`: Geschichte und Wichtiges (auch ein Fest, das
+  // wiederkehrt) stehen oben, Wiederkehrendes am Ort der Gruppe darunter, Alltag wird nur gezählt.
+  // Wiederkehrendes nur einmal, mit Anzahl; Einmaliges einzeln.
+  const routines = new Map<string, { title: string; count: number; weight: EventWeight }>();
   for (const o of result.occurred) {
-    if (!o.event.repeat) {
+    const weight = eventWeight(data, o.event);
+    if (!o.event.repeat && weight !== 'everyday') {
       main.push(`Eingetreten: ${o.event.title}`);
       continue;
     }
     const known = routines.get(o.event.id);
     if (known) known.count++;
-    else
-      routines.set(o.event.id, {
-        title: o.event.title,
-        count: 1,
-        here: isNear(data, o.event.placeId),
-      });
+    else routines.set(o.event.id, { title: o.event.title, count: 1, weight });
   }
-  for (const timer of result.expired)
-    main.push(`${timer.kind === 'light' ? 'Erloschen' : 'Abgelaufen'}: ${timer.label}`);
-
   const label = (r: { title: string; count: number }) =>
     `${r.title}${r.count > 1 ? ` (${r.count}×)` : ''}`;
   // Feste Reihenfolge: nach dem Namen.
   const sorted = [...routines.values()].sort((x, y) => x.title.localeCompare(y.title, 'de'));
-  const here = sorted.filter((r) => r.here).map(label);
-  const away = sorted.filter((r) => !r.here);
+  for (const r of sorted)
+    if (r.weight === 'story' || r.weight === 'main') main.push(`Eingetreten: ${label(r)}`);
+  for (const timer of result.expired)
+    main.push(`${timer.kind === 'light' ? 'Erloschen' : 'Abgelaufen'}: ${timer.label}`);
+
+  const here = sorted.filter((r) => r.weight === 'local').map(label);
+  const away = sorted.filter((r) => r.weight === 'everyday');
 
   const lines: MeanwhileLine[] = main.map((text) => ({ text, weight: 'main' as const }));
-  // Gibt es sonst nichts zu melden, dürfen auch Routinen anderswo einzeln stehen.
+  // Gibt es sonst nichts zu melden, darf auch Alltag einzeln stehen.
   const side = [...here, ...(main.length + here.length === 0 ? away.splice(0).map(label) : [])];
   for (const text of side) lines.push({ text, weight: 'side' });
 

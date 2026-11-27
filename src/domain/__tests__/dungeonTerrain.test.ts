@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addMarker,
   addRoom,
+  addStair,
+  addZone,
+  healStairs,
+  linkStairs,
+  toggleMarkerLink,
   canPass,
   edgeBetween,
   edgeKeyBetween,
@@ -12,6 +18,8 @@ import {
   caveAfterPaint,
   climbBetween,
   copyRegion,
+  cutRegion,
+  pasteStampIn,
   fallWords,
   generateCave,
   heightPlateaus,
@@ -186,5 +194,73 @@ describe('Höhen als Flächen', () => {
   it('trennt gleich hohe Flächen, die sich nicht berühren', () => {
     expect(heightPlateaus({ '0,0': 10, '2,0': 10, '1,1': 10 })).toHaveLength(3);
     expect(heightPlateaus({})).toEqual([]);
+  });
+});
+
+describe('Ausschneiden und Einfügen verlegt mit allem', () => {
+  it('Treppe, Auslöser und Hebel kommen mit; das Gegenstück zeigt wieder auf die Treppe', () => {
+    const doorKey = edgeKeyBetween({ x: 1, y: 0 }, { x: 2, y: 0 })!;
+    let up = setEdge(hall(), doorKey, { kind: 'door' });
+    const stair = addStair(up, { x: 0, y: 2 });
+    up = stair.level;
+    const zone = addZone(up, [{ x: 3, y: 2 }]);
+    up = zone.level;
+    const lever = addMarker(up, { x: 3, y: 0 }, 'lever');
+    up = toggleMarkerLink(lever.level, lever.marker.id, { kind: 'edge', levelId: up.id, ref: doorKey });
+    up = toggleMarkerLink(up, lever.marker.id, { kind: 'zone', levelId: up.id, ref: zone.zone.id });
+    const cellar = addRoom(
+      DungeonLevelSchema.parse({ id: 'zwei', name: 'zwei', order: -1 }),
+      rectCells({ x: 0, y: 0 }, { x: 2, y: 2 }),
+      'Keller',
+    ).level;
+    let d = linkStairs(
+      { levels: [up, cellar] },
+      { levelId: up.id, stairId: stair.stair.id },
+      { levelId: cellar.id, x: 1, y: 1 },
+    );
+    const rect = { x: 0, y: 0, w: 4, h: 3 };
+    const clip = copyRegion(d.levels[0]!, rect, true);
+    d = healStairs({ levels: [cutRegion(d.levels[0]!, rect), d.levels[1]!] });
+    expect(d.levels[0]!.zones).toHaveLength(0);
+    expect(d.levels[1]!.stairs[0]!.to).toBeNull();
+    const placed = pasteStampIn(d, up.id, clip, { x: 10, y: 5 });
+    const [top, below] = placed.levels;
+    const moved = top!.stairs.find((s) => s.id === stair.stair.id)!;
+    expect([moved.x, moved.y]).toEqual([10, 7]);
+    expect(below!.stairs[0]!.to).toEqual({ levelId: up.id, stairId: stair.stair.id });
+    expect(top!.zones[0]!.cells).toEqual([{ x: 13, y: 7 }]);
+    const pulled = top!.markers[0]!;
+    expect(pulled.links).toEqual([
+      expect.objectContaining({ kind: 'edge', ref: edgeKeyBetween({ x: 11, y: 5 }, { x: 12, y: 5 }) }),
+      expect.objectContaining({ kind: 'zone', ref: zone.zone.id }),
+    ]);
+    // Ein zweites Einfügen ist eine Kopie: eigene Kennungen, Treppe ohne Ziel, Hebel wirkt auf die Kopie.
+    const again = pasteStampIn(placed, up.id, clip, { x: 20, y: 5 }).levels[0]!;
+    const copy = again.markers.find((m) => m.x === 23)!;
+    expect(copy.id).not.toBe(pulled.id);
+    expect(again.stairs.find((s) => s.x === 20)!.to).toBeNull();
+    const copyZone = again.zones.find((z) => z.cells[0]!.x === 23)!;
+    expect(copy.links[1]!.ref).toBe(copyZone.id);
+    expect(copy.links[0]!.ref).toBe(edgeKeyBetween({ x: 21, y: 5 }, { x: 22, y: 5 }));
+  });
+
+  it('auf eine andere Ebene verlegt, zeigt das Gegenstück dorthin – auch ungeheilt', () => {
+    const stair = addStair(hall(), { x: 0, y: 2 });
+    const cellar = addRoom(
+      DungeonLevelSchema.parse({ id: 'zwei', name: 'zwei', order: -1 }),
+      rectCells({ x: 0, y: 0 }, { x: 2, y: 2 }),
+      'Keller',
+    ).level;
+    const attic = DungeonLevelSchema.parse({ id: 'drei', name: 'drei', order: 1 });
+    const d = linkStairs(
+      { levels: [stair.level, cellar, attic] },
+      { levelId: stair.level.id, stairId: stair.stair.id },
+      { levelId: cellar.id, x: 1, y: 1 },
+    );
+    const rect = { x: 0, y: 0, w: 4, h: 3 };
+    const clip = copyRegion(d.levels[0]!, rect, true);
+    const cut = { levels: [cutRegion(d.levels[0]!, rect), d.levels[1]!, d.levels[2]!] };
+    const placed = pasteStampIn(cut, attic.id, clip, { x: 4, y: 4 });
+    expect(placed.levels[1]!.stairs[0]!.to).toEqual({ levelId: attic.id, stairId: stair.stair.id });
   });
 });

@@ -75,7 +75,7 @@ describe('Hexkarten im Spielstand', () => {
     const { db, area } = await setup();
     patchHex(db, area.id, area.hexes[3]!, { note: 'eigener Eintrag' });
     const before = db.getSnapshot().areas[area.id]!;
-    const undo = rerollArea(db, area.id)!;
+    const undo = rerollArea(db, area.id)!.undo;
     const after = db.getSnapshot().areas[area.id]!;
     expect(after.seed).not.toBe(before.seed);
     expect(after.name).toBe(before.name);

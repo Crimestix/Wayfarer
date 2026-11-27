@@ -1,5 +1,5 @@
 /**
- * Abschnitt der Einstellungen: der KI-Leser. Key hinterlegen, Modell wählen, sehen, was es
+ * Abschnitt der Einstellungen: der KI-Leser. Schlüssel hinterlegen, Modell wählen, sehen, was es
  * bisher gekostet hat, und alle noch ungelesenen Artikel auf einmal lesen lassen.
  */
 import { useMemo, useRef, useState, type FormEvent } from 'react';
@@ -46,7 +46,7 @@ export function AiSection() {
     event.preventDefault();
     const value = key.trim();
     if (!value) {
-      setError('Bitte füge zuerst den Key ein.');
+      setError('Bitte füge zuerst den Schlüssel ein.');
       return;
     }
     setSaving(true);
@@ -55,7 +55,7 @@ export function AiSection() {
       .then(async () => {
         setKey('');
         await refreshAiKey();
-        toast({ title: 'Key gespeichert', body: 'Er liegt im Schlüsselbund deines Rechners.' });
+        toast({ title: 'Schlüssel gespeichert', body: 'Er liegt im Schlüsselbund deines Rechners.' });
       })
       .catch((cause: unknown) =>
         setError(cause instanceof Error ? cause.message : 'Das hat nicht geklappt.'),
@@ -65,8 +65,8 @@ export function AiSection() {
 
   const remove = async () => {
     const ok = await confirmDialog({
-      title: 'Claude-Key entfernen?',
-      body: 'Der Key wird aus dem Schlüsselbund gelöscht. Vorschläge, die schon vorliegen, bleiben.',
+      title: 'Claude-Schlüssel entfernen?',
+      body: 'Der Schlüssel wird aus dem Schlüsselbund gelöscht. Vorschläge, die schon vorliegen, bleiben.',
       confirmLabel: 'Entfernen',
       danger: true,
     });
@@ -128,21 +128,21 @@ export function AiSection() {
       <p className="wf-ki-set__note">
         Zum Lesen wird der Text des Artikels an Anthropic geschickt, den Hersteller von Claude.
         Abgerechnet wird dort nach Textmenge über ein eigenes Konto mit Guthaben – das Claude-Abo
-        gilt dafür nicht. Den Key erstellst du in der Konsole von Anthropic (platform.claude.com).
+        gilt dafür nicht. Den Schlüssel erstellst du in der Konsole von Anthropic (platform.claude.com).
       </p>
 
       {!desktop ? (
         <p>Der KI-Leser arbeitet nur in der installierten App, nicht in der Vorschau im Browser.</p>
       ) : hasKey ? (
         <div className="wf-ki-set__row">
-          <span>Ein Claude-Key ist hinterlegt.</span>
+          <span>Ein Claude-Schlüssel ist hinterlegt.</span>
           <Button size="sm" icon={<Trash2 />} onClick={() => void remove()}>
-            Key entfernen
+            Schlüssel entfernen
           </Button>
         </div>
       ) : (
         <form className="wf-ki-set__key" onSubmit={save}>
-          <Field label="Claude-Key" hint="Er wird im Schlüsselbund deines Rechners abgelegt.">
+          <Field label="Claude-Schlüssel" hint="Er wird im Schlüsselbund deines Rechners abgelegt.">
             <Input
               type="password"
               autoComplete="off"
@@ -152,7 +152,7 @@ export function AiSection() {
             />
           </Field>
           <Button type="submit" variant="primary" icon={<KeyRound />} disabled={saving}>
-            Key speichern
+            Schlüssel speichern
           </Button>
         </form>
       )}

@@ -12,7 +12,8 @@ import {
   setBoardStart,
 } from '../../features/faeden/actions';
 import { boardFacts, factKindOf, foundAt, knownBy, leadsInto } from '../boardFacts';
-import { createEntity } from '../schema';
+import { ArticleSchema, createEntity, createThread, newId } from '../schema';
+import { pinForParty } from '../threadWeb';
 import { storyAdvice } from '../story';
 import { frameReadiness } from '../whiteboard';
 
@@ -52,6 +53,53 @@ describe('Was die Fäden sagen', () => {
     expect(foundAt(data(), forge.id).map((fact) => fact.from)).toEqual([`node:${diary.id}`]);
     expect(knownBy(data(), daria.id).map((fact) => fact.to)).toEqual([`node:${theo.id}`]);
     expect(boardFacts(data())).toHaveLength(2);
+  });
+
+  it('zeigt in der Sicht der Gruppe nur Namen und Artikel, die sie kennen kann', async () => {
+    const { db, data, daria, diary } = await setup();
+    const hidden = db.put(
+      'articles',
+      ArticleSchema.parse({ id: newId(), title: 'Der Kult', hidden: true }),
+    );
+    const open = db.put('articles', ArticleSchema.parse({ id: newId(), title: 'Die Stadt' }));
+    expect(pinForParty(data(), `node:${daria.id}`)).toBe(false);
+    expect(pinForParty(data(), `node:${diary.id}`)).toBe(true);
+    expect(pinForParty(data(), `article:${hidden.id}`)).toBe(false);
+    expect(pinForParty(data(), `article:${open.id}`)).toBe(true);
+    expect(pinForParty(data(), 'node:gibtsnicht')).toBe(false);
+    const met = db.put(
+      'entities',
+      createEntity({ kind: 'person', name: 'Wirtin Ilse', person: { met: true } }),
+    );
+    expect(pinForParty(data(), `node:${met.id}`)).toBe(true);
+  });
+
+  it('kennt Räume auf Etagen und vergisst Schnüre an Gelöschtem', async () => {
+    const { db, data, diary, forge, link } = await setup();
+    const floor = db.put(
+      'entities',
+      createEntity({
+        kind: 'place',
+        name: 'Erster Stock',
+        place: { parentId: forge.id, room: true, floor: true },
+      }),
+    );
+    const study = db.put(
+      'entities',
+      createEntity({
+        kind: 'place',
+        name: 'Arbeitszimmer',
+        place: { parentId: floor.id, room: true },
+      }),
+    );
+    link(`node:${diary.id}`, `node:${study.id}`, 'liegt in');
+    expect(foundAt(data(), forge.id).map((fact) => fact.from)).toEqual([`node:${diary.id}`]);
+
+    const amulet = db.put('threads', createThread({ title: 'Das Amulett' }));
+    link(`thread:${amulet.id}`, `node:${forge.id}`, 'liegt in');
+    expect(foundAt(data(), forge.id)).toHaveLength(2);
+    db.remove('threads', amulet.id);
+    expect(foundAt(data(), forge.id).map((fact) => fact.from)).toEqual([`node:${diary.id}`]);
   });
 
   it('zählt die Fäden zum Kern und macht einen Rahmen spielbar', async () => {

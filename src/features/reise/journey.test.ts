@@ -20,9 +20,12 @@ import {
   createCreature,
   createPath,
   createRollTable,
+  createEvent,
+  createMount,
   type Hex,
   type Place,
 } from '../../domain/schema';
+import { waysFrom } from '../../domain/ways';
 import { sameHex, type HexCoord } from '../../domain/hex';
 import { placeSuggestions, placeWorldPlaces } from '../erkundung/actions';
 import { seenFrom, sightRadius } from '../erkundung/travel';
@@ -96,14 +99,20 @@ describe('Unterwegs', () => {
     const march = travelOn(db, dice())!;
     expect(march.halt).toMatchObject({ kind: 'march', minutes: 60 });
     expect(march.halt.text).toContain('SG 11');
+    // Der Rettungswurf der zehnten Stunde fällt auf die Minute der Ankunft: Er kommt zuerst.
+    const tenth = travelOn(db, dice())!;
+    expect(tenth.halt).toMatchObject({ kind: 'march', minutes: 60, arrives: false });
+    expect(tenth.halt.text).toContain('SG 12');
+    expect(data().state.placeId).not.toBe(grotto.id);
     const second = travelOn(db, dice())!;
-    expect(second.halt).toMatchObject({ kind: 'place', minutes: 60, arrives: true });
+    expect(second.halt).toMatchObject({ kind: 'place', minutes: 0, arrives: true });
     expect(data().state.placeId).toBe(grotto.id);
     expect(journeyUnderway(data())!.progress).toMatchObject({ leg: 1, minutes: 0 });
     // Die Prüfungen nach vier und acht Stunden ergaben nichts – das hält nicht an.
     second.undo();
     expect(data().state.placeId).not.toBe(grotto.id);
-    expect(journeyUnderway(data())!.progress).toMatchObject({ leg: 0, minutes: 540 });
+    expect(journeyUnderway(data())!.progress).toMatchObject({ leg: 0, minutes: 600 });
+    expect(marchedMinutes(data(), data().state.now)).toBe(600);
   });
 
   it('hält an Gefahr und Vorbereitetem am Weg genau einmal – auch nach „Zur Kenntnis“', async () => {
@@ -489,5 +498,131 @@ describe('Simulierte Hexkarte: Flüsse, Orientierung, Sicht, Orte', () => {
     // Ohne Lage in der Welt setzt Wayfarer nichts von selbst.
     expect(placeWorldPlaces(db, area.id)!.added).toBe(0);
     expect(hidden.id).toBeTruthy();
+  });
+});
+
+describe('Prüfung 27. 11.: Unterwegs', () => {
+  it('kommt im Viertel an, auch wenn der Weg bei dem Ort darüber endet', async () => {
+    const { db, data, goal } = await setup();
+    const quarter = db.put(
+      'entities',
+      createEntity({ kind: 'place', name: 'Zinnenviertel', place: { parentId: goal.id } }),
+    ) as Place;
+    const plan = planJourney(data(), data().state.placeId!, quarter.id)!;
+    expect(plan.legs[plan.legs.length - 1]!.toId).toBe(quarter.id);
+    startJourney(db, { toId: quarter.id, plan });
+    for (let i = 0; i < 40 && journeyUnderway(data()); i++) travelOn(db, dice());
+    expect(data().state.placeId).toBe(quarter.id);
+  });
+
+  it('hält an der Gefahr auch, wenn es nach dem Vorbereiteten gleich weitergeht', async () => {
+    const { db, data, start, grotto, goal } = await setup();
+    const way = Object.values(data().paths).find(
+      (path) => path.fromId === start.id && path.toId === grotto.id,
+    )!;
+    db.patch('paths', way.id, {
+      onTheWay: 'Ein Bettler warnt vor dem Pass',
+      hazard: { kind: 'slope', dc: 13, fallFeet: 40, text: '' },
+    });
+    startJourney(db, { toId: goal.id, plan: planJourney(data(), start.id, goal.id)! });
+    expect(travelOn(db, dice())!.halt.kind).toBe('prepared');
+    // Ohne „Zur Kenntnis“ gleich weiter: Die Gefahr kommt trotzdem.
+    expect(travelOn(db, dice())!.halt).toMatchObject({ kind: 'hazard', minutes: 0 });
+  });
+
+  it('zählt schwieriges Gelände nur einmal – wie die Wege am Tisch', async () => {
+    const { db, data, grotto, goal } = await setup();
+    const way = Object.values(data().paths).find((path) => path.fromId === grotto.id)!;
+    const atTable = () => waysFrom(data(), grotto.id).find((w) => w.toId === goal.id)!.minutes!;
+    // Ein gewöhnlicher Weg in der langsamen Gegend: doppelt so lang wie bei trockenem Gelände.
+    expect(planJourney(data(), grotto.id, goal.id)!.legs[0]!.minutes).toBe(2 * atTable());
+    // Ein Sumpfpfad zählt sein Gelände schon selbst – die Gegend verdoppelt nicht noch einmal.
+    db.patch('paths', way.id, { terrain: 'swamp' });
+    expect(planJourney(data(), grotto.id, goal.id)!.legs[0]!.minutes).toBe(atTable());
+  });
+
+  it('reist auf dem Schiff ohne Gewaltmarsch', async () => {
+    const { db, data, grotto, goal } = await setup();
+    const way = Object.values(data().paths).find((path) => path.fromId === grotto.id)!;
+    db.patch('paths', way.id, { terrain: 'water' });
+    const boat = db.put('mounts', createMount({ name: 'Grottenkahn', kind: 'ship', pace: 3 }));
+    db.setState({ placeId: grotto.id, travelBy: boat.id });
+    startJourney(db, { toId: goal.id, plan: planJourney(data(), grotto.id, goal.id)! });
+    const kinds: string[] = [];
+    for (let i = 0; i < 40 && journeyUnderway(data()); i++)
+      kinds.push(travelOn(db, dice())!.halt.kind);
+    expect(data().state.placeId).toBe(goal.id);
+    expect(kinds).not.toContain('rest');
+    expect(kinds).not.toContain('march');
+    expect(marchedMinutes(data(), data().state.now)).toBe(0);
+  });
+
+  it('hält nicht an einem Termin, der schon erledigt ist', async () => {
+    const { db, data, goal } = await setup();
+    startJourney(db, { toId: goal.id, plan: planJourney(data(), data().state.placeId!, goal.id)! });
+    const now = data().state.now;
+    db.put(
+      'events',
+      createEvent({ title: 'Der Rat tagt', at: now + 120, timed: true, done: true }),
+    );
+    db.put('events', createEvent({ title: 'Die Glocke schlägt', at: now + 180, timed: true }));
+    expect(nextHalt(data(), journeyUnderway(data())!, dice())).toMatchObject({
+      kind: 'event',
+      text: 'Die Glocke schlägt',
+      minutes: 180,
+    });
+  });
+
+  it('nimmt das Tempo der Reise auf einen Weg mit Hexkarte mit', async () => {
+    const { db, data, grotto, goal } = await setup();
+    db.setState({ placeId: grotto.id });
+    const path = Object.values(data().paths).find((p) => p.fromId === grotto.id)!;
+    hexMapForWay(db, path.id);
+    const minutes = (pace: 'slow' | 'normal' | 'fast') =>
+      withHexes(data(), planJourney(data(), grotto.id, goal.id, pace)!, pace).legs[0]!.minutes;
+    expect(minutes('slow')).toBeGreaterThan(minutes('normal'));
+  });
+
+  it('hält an einer Besonderheit beim Betreten – auch wenn das Feld schon zu sehen war', async () => {
+    const { db, data, grotto, goal } = await setup();
+    db.setState({ placeId: grotto.id });
+    const path = Object.values(data().paths).find((p) => p.fromId === grotto.id)!;
+    const area = hexMapForWay(db, path.id)!;
+    // Gänge ohne schwierige Stellen, damit nichts anderes auf dem Feld hält.
+    const easy = (hex: Hex): Hex => ({
+      ...hex,
+      road: 'none',
+      river: '',
+      prepared: '',
+      feature: '',
+      hazard: null,
+      exits:
+        hex.exits?.map((exit) =>
+          exit.kind === 'open' || exit.kind === 'hidden'
+            ? exit
+            : { ...exit, kind: 'open' as const },
+        ) ?? null,
+    });
+    db.patch('areas', area.id, { hexes: data().areas[area.id]!.hexes.map(easy) });
+    const line = withHexes(data(), planJourney(data(), grotto.id, goal.id)!).legs[0]!.hexes;
+    const spot = line[Math.floor(line.length / 2)]!;
+    db.patch('areas', area.id, {
+      hexes: data().areas[area.id]!.hexes.map((hex) =>
+        sameHex(hex, spot)
+          ? { ...hex, feature: 'Ein umgestürzter Wagen', discovered: true, placeId: null }
+          : hex,
+      ),
+    });
+    startJourney(db, {
+      toId: goal.id,
+      plan: withHexes(data(), planJourney(data(), grotto.id, goal.id)!),
+    });
+    const kinds: string[] = [];
+    for (let i = 0; i < 80 && journeyUnderway(data()); i++) {
+      const halt = travelOn(db, dice())!.halt;
+      kinds.push(halt.kind);
+      if (halt.kind === 'feature') expect(halt.text).toBe('Ein umgestürzter Wagen');
+    }
+    expect(kinds).toContain('feature');
   });
 });

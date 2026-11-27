@@ -8,6 +8,11 @@ export interface StoredFile {
   /** Relativer Pfad mit „/“, z. B. „entities/abc123.json“. */
   path: string;
   content: string;
+  /**
+   * Warum die Datei nicht gelesen wurde (zu groß, kein UTF-8) – dann ist `content` leer. Die
+   * Datenbank meldet sie als unlesbar und überschreibt sie nie.
+   */
+  problem?: string;
 }
 
 export interface CampaignStore {
@@ -25,21 +30,33 @@ export interface CampaignStore {
 export class MemoryStore implements CampaignStore {
   readonly location = 'Arbeitsspeicher';
   readonly files = new Map<string, string>();
+  /** Dateien, die die echte Ablage nicht lesen könnte (zu groß, kein UTF-8), mit dem Grund. */
+  readonly unreadable = new Map<string, string>();
   private watchers = new Set<(paths: string[]) => void>();
 
   constructor(initial: StoredFile[] = []) {
-    for (const f of initial) this.files.set(f.path, f.content);
+    for (const f of initial) {
+      if (f.problem) this.unreadable.set(f.path, f.problem);
+      else this.files.set(f.path, f.content);
+    }
   }
-  async readAll() {
-    return [...this.files].map(([path, content]) => ({ path, content }));
+  async readAll(): Promise<StoredFile[]> {
+    return [
+      ...[...this.files].map(([path, content]) => ({ path, content })),
+      ...[...this.unreadable].map(([path, problem]) => ({ path, content: '', problem })),
+    ];
   }
   async read(path: string) {
+    const problem = this.unreadable.get(path);
+    if (problem) throw new Error(`„${path}“ lässt sich nicht lesen: ${problem}`);
     return this.files.get(path) ?? null;
   }
   async write(path: string, content: string) {
+    this.unreadable.delete(path);
     this.files.set(path, content);
   }
   async remove(path: string) {
+    this.unreadable.delete(path);
     this.files.delete(path);
   }
   watch(onChange: (paths: string[]) => void) {
@@ -50,6 +67,12 @@ export class MemoryStore implements CampaignStore {
   externalWrite(path: string, content: string | null) {
     if (content === null) this.files.delete(path);
     else this.files.set(path, content);
+    for (const w of this.watchers) w([path]);
+  }
+  /** Simuliert eine Datei, die von außen unlesbar wurde (zu groß, kein UTF-8). */
+  externalUnreadable(path: string, problem: string) {
+    this.files.delete(path);
+    this.unreadable.set(path, problem);
     for (const w of this.watchers) w([path]);
   }
 }

@@ -16,9 +16,13 @@ import {
   playChoices,
   playView,
 } from '../../domain/play';
+import { hintOnSheet, prepView } from '../../domain/prep';
 import { createEntity, createEvent, createSession, newId, type Place } from '../../domain/schema';
+import { takeHint } from '../abend/actions';
 import { boardCards, boardLayout, threadsOf } from '../../domain/story';
 import {
+  addBoardLink,
+  setBoardStart,
   markTwinsApart,
   mergeThreads,
   moveThread,
@@ -177,6 +181,46 @@ describe('Fäden zusammenlegen', () => {
     undo();
     expect(data().threads[keep.id]!.truth).toBe('Mira stellt es auf. Odo weiß davon.');
     expect(data().threads[twin.id]).toBeDefined();
+  });
+
+  it('nimmt Hinweise auf dem Abend-Blatt und alles auf dem Brett mit', async () => {
+    const { db, data, thread, hint, grotto } = await setup();
+    const keep = thread('Wer stahl das Siegel?');
+    const twin = thread('Wer stahl das Siegel', { hints: [hint('Wachs am Fenster')] });
+    const hintId = data().threads[twin.id]!.hints[0]!.id;
+    expect(takeHint(db, twin.id, hintId)).not.toBeNull();
+    const twinKey = `thread:${twin.id}`;
+    const keepKey = `thread:${keep.id}`;
+    const tavern = `node:${grotto.id}`;
+    addBoardLink(db, twinKey, tavern);
+    addBoardLink(db, twinKey, keepKey);
+    setBoardStart(db, twinKey, true);
+    // Schnüre, die den weggelegten Faden nicht berühren, bleiben – auch in beiden Richtungen.
+    const other = `node:${newId()}`;
+    db.setState({
+      boardLinks: [
+        ...data().state.boardLinks,
+        { id: newId(), a: tavern, b: other, word: 'führt zu', dir: 'to' },
+        { id: newId(), a: other, b: tavern, word: 'weiß von', dir: 'none' },
+      ],
+    });
+    const linksBefore = data().state.boardLinks;
+
+    const undo = mergeThreads(db, keep.id, [twin.id])!;
+    const sheet = () => prepView(data()).content;
+    expect(hintOnSheet(sheet(), keep.id, hintId)).toBe(true);
+    // Die Schnur zur Grotte hängt am Bleibenden; die Schnur zu ihm selbst fällt weg.
+    expect(data().state.boardLinks.map((link) => [link.a, link.b])).toEqual([
+      [keepKey, tavern],
+      [tavern, other],
+      [other, tavern],
+    ]);
+    expect(data().state.boardStarts).toEqual([keepKey]);
+
+    undo();
+    expect(hintOnSheet(sheet(), twin.id, hintId)).toBe(true);
+    expect(data().state.boardLinks).toEqual(linksBefore);
+    expect(data().state.boardStarts).toEqual([twinKey]);
   });
 
   it('merkt sich, was verschieden ist', async () => {

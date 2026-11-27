@@ -40,8 +40,10 @@ import { TableRulesButton } from './TableRules';
 import { groupByDay, journal, keptMentions, mentionSuggestions, type Mention } from './model';
 import { onJournalName, withName } from './journalInsert';
 import {
+  lineAfterHandgrip,
   lootPreset,
   moveNote,
+  otherKindRequest,
   namedIn,
   placeIn,
   quickChoiceOf,
@@ -139,9 +141,10 @@ export function MentionInput({
   /**
    * Die Mitschrift kann alles, was die Chronik kann: „/“ am Zeilenanfang wählt die Art, und was
    * Wayfarer im Satz erkennt, steht als Knopf darunter. `clear` leert die Zeile – sofort oder
-   * erst, wenn ein geöffneter Handgriff festgehalten hat.
+   * erst, wenn ein geöffneter Handgriff festgehalten hat. `keep` lässt die Worte als gewöhnliche
+   * Zeile stehen (ohne gewählte Art), wenn der Handgriff keinen Satz aufnimmt.
    */
-  onQuick?: (action: QuickAction, clear: () => void) => void;
+  onQuick?: (action: QuickAction, clear: () => void, keep: (text: string) => void) => void;
   /** Name des Feldes für Vorleseprogramme. */
   label: string;
   placeholder: string;
@@ -235,6 +238,15 @@ export function MentionInput({
     // Nach einem Fenster (Ortswechsel, Zauber …) erst, wenn es zu ist – sonst bliebe der Fokus dort.
     setTimeout(() => field.current?.focus(), 0);
   };
+  const keep = (rest: string) => {
+    if (!rest.trim()) {
+      clear();
+      return;
+    }
+    setChosen(null);
+    setText(rest);
+    pendingCaret.current = rest.length;
+  };
   const choose = (option: QuickOption, rest: string) => {
     setChosen(option);
     setMarked(0);
@@ -246,13 +258,13 @@ export function MentionInput({
     const clean = text.trim();
     const refs = kept.map((m) => m.id);
     if (onQuick && chosen) {
-      onQuick({ type: 'choice', option: chosen, text: clean, refs }, clear);
+      onQuick({ type: 'choice', option: chosen, text: clean, refs }, clear, keep);
       return;
     }
     // „/ort Menzoberranzan“ in einem Zug getippt: Die Art gilt wie gewählt.
     const typed = slash && !slash.typing ? quickChoiceOf(slash.query) : null;
     if (onQuick && typed && slash) {
-      onQuick({ type: 'choice', option: typed, text: slash.rest.trim(), refs }, clear);
+      onQuick({ type: 'choice', option: typed, text: slash.rest.trim(), refs }, clear, keep);
       return;
     }
     if (!clean) return;
@@ -262,7 +274,7 @@ export function MentionInput({
     field.current?.focus();
   };
   const takeRecognized = (item: Recognized) =>
-    onQuick?.({ type: 'recognized', item, text: text.trim(), refs: keptIds }, clear);
+    onQuick?.({ type: 'recognized', item, text: text.trim(), refs: keptIds }, clear, keep);
 
   return (
     <div className="wf-tisch-composer">
@@ -437,12 +449,15 @@ export function MentionInput({
  */
 function useQuickRun() {
   const db = useDb();
-  return (action: QuickAction, clear: () => void) => {
+  return (action: QuickAction, clear: () => void, keep: (text: string) => void) => {
     const data = db.getSnapshot();
     const { text, refs } = action;
     const choice: QuickChoice =
       action.type === 'choice' ? action.option.choice : choiceOfRecognized(action.item);
-    switch (routeOf(choice)) {
+    const route = routeOf(choice);
+    // Rast, freie Zeit und Handel nehmen keinen Satz auf: Die Worte bleiben in der Zeile.
+    if (lineAfterHandgrip(route) === 'keep') keep(text);
+    switch (route) {
       case 'move': {
         const toId =
           action.type === 'recognized'
@@ -461,24 +476,19 @@ function useQuickRun() {
             ? (action.item.payload.rest?.long ?? true)
             : restKindIn(text) === 'long';
         openRest(long ? 'long' : 'short');
-        clear();
         return;
       }
       case 'downtime':
         openDowntime();
-        clear();
         return;
       case 'shop':
         openShop();
-        clear();
         return;
       case 'loot':
-        openQuickLog({ own: 'loot', loot: lootPreset(data, text, refs) });
-        clear();
+        openQuickLog({ own: 'loot', loot: lootPreset(data, text, refs), onSaved: clear });
         return;
       case 'guess':
-        openQuickLog({ own: 'guess', text, refs });
-        clear();
+        openQuickLog({ own: 'guess', text, refs, onSaved: clear });
         return;
       case 'spell':
         openSpell({ text, refs: namedIn(data, text, refs), onSaved: clear });
@@ -558,12 +568,7 @@ function EntryDialog({ entry, onClose }: { entry: ChronicleEntry; onClose: () =>
             <Button
               onClick={() => {
                 onClose();
-                openQuickLog({
-                  text,
-                  refs: [...meaningRefsOf(entry), ...refs],
-                  at: entry.at,
-                  replaces: entry.id,
-                });
+                openQuickLog(otherKindRequest(entry, text, [...meaningRefsOf(entry), ...refs]));
               }}
               title="Die Notiz als Ortswechsel, Haltung, Schicksal … festhalten – sie tritt dann an deren Stelle"
             >

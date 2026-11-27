@@ -205,6 +205,8 @@ export function createSyncEngine(
   let applying = false;
   let retryKey = false;
   let started = false;
+  /** Nach `stop()`: Ein Lauf, der noch unterwegs ist, endet – kein weiterer Versuch, kein nächster. */
+  let ended = false;
   let failures = 0;
   /** Kein Netz oder Pause von GitHub: Von selbst wird vorher nicht wieder gefragt. */
   let notBefore = 0;
@@ -256,6 +258,7 @@ export function createSyncEngine(
   // ── Ein Lauf ──────────────────────────────────────────────────────────────
 
   async function run(mode: 'full' | 'push'): Promise<void> {
+    if (ended) return;
     if (running) {
       again = again === 'full' || mode === 'full' ? 'full' : 'push';
       // Erst fertig, wenn auch der gewünschte Lauf gelaufen ist – nicht schon mit dem laufenden.
@@ -272,7 +275,7 @@ export function createSyncEngine(
       }
     })();
     await running;
-    if (again) {
+    if (again && !ended) {
       const next = again;
       again = null;
       await run(next);
@@ -293,7 +296,7 @@ export function createSyncEngine(
     } finally {
       running = null;
       release();
-      if (again) {
+      if (again && !ended) {
         const next = again;
         again = null;
         void run(next);
@@ -319,6 +322,7 @@ export function createSyncEngine(
       if (st.key === 'no') return needs('nokey');
       if (st.key === 'denied' && !retryKey) return needs('keychain');
       for (let attempt = 0; attempt < TIMING.attempts; attempt++) {
+        if (ended) return;
         const result = await tryOnce(mode);
         if (result !== 'again') {
           failures = 0;
@@ -1167,6 +1171,7 @@ export function createSyncEngine(
   function start() {
     if (started) return;
     started = true;
+    ended = false;
     let sessionId = db.getSnapshot().state.sessionId;
     offs.push(
       db.subscribeStatus(() => {
@@ -1191,6 +1196,7 @@ export function createSyncEngine(
 
   function stop() {
     started = false;
+    ended = true;
     for (const off of offs) off();
     offs = [];
     draftsOff?.();

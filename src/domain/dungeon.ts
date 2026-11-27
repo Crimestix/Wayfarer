@@ -668,7 +668,8 @@ function shiftRecord<V>(
 
 /**
  * Verschiebt einen Raum mit allem, was dazugehört: Boden, Türen und Wände an seinen Feldern,
- * Fallen, Etagenwechsel, Einrichtung. Liegt am Ziel schon anderer Boden, geschieht nichts (null).
+ * Fallen, Etagenwechsel, Einrichtung, Auslöser. Liegt am Ziel schon anderer Boden, geschieht
+ * nichts (null). Verweise auf seine Türen von anderen Ebenen zieht erst `moveRoomIn` mit.
  */
 export function moveRoom(
   level: DungeonLevel,
@@ -676,7 +677,68 @@ export function moveRoom(
   dx: number,
   dy: number,
 ): DungeonLevel | null {
-  if (dx === 0 && dy === 0) return level;
+  return shiftRoom(level, roomId, dx, dy)?.level ?? null;
+}
+
+/**
+ * Verschiebt einen Raum auf einer Ebene des Dungeons; Schalter und Auslöser auf allen Ebenen,
+ * die auf eine seiner Türen wirken, wirken danach auf dieselbe Tür an ihrer neuen Stelle.
+ */
+export function moveRoomIn<D extends Pick<Dungeon, 'levels'>>(
+  dungeon: D,
+  levelId: string,
+  roomId: string,
+  dx: number,
+  dy: number,
+): D | null {
+  const level = dungeon.levels.find((l) => l.id === levelId);
+  const shifted = level && shiftRoom(level, roomId, dx, dy);
+  if (!shifted) return null;
+  // Die eigene Ebene hat `shiftRoom` schon umgeschrieben.
+  const levels = dungeon.levels.map((l) =>
+    l.id === levelId ? shifted.level : rewireEdges(l, levelId, shifted.edgeMoves),
+  );
+  return { ...dungeon, levels };
+}
+
+/** Schreibt Wirkungen auf verschobene Kanten (`kind: 'edge'`) auf ihre neuen Schlüssel um. */
+function rewireEdges(
+  level: DungeonLevel,
+  levelId: string,
+  moves: ReadonlyMap<string, string>,
+): DungeonLevel {
+  if (moves.size === 0) return level;
+  const relink = (links: DungeonEffect[]): DungeonEffect[] =>
+    links.some((e) => e.kind === 'edge' && e.levelId === levelId && moves.has(e.ref))
+      ? links.map((e) =>
+          e.kind === 'edge' && e.levelId === levelId && moves.has(e.ref)
+            ? { ...e, ref: moves.get(e.ref)! }
+            : e,
+        )
+      : links;
+  return {
+    ...level,
+    markers: level.markers.map((m) => {
+      const links = relink(m.links);
+      return links === m.links ? m : { ...m, links };
+    }),
+    zones: level.zones.map((z) => {
+      const links = relink(z.links);
+      const edgeRef =
+        level.id === levelId && moves.has(z.edgeRef) ? moves.get(z.edgeRef)! : z.edgeRef;
+      return links === z.links && edgeRef === z.edgeRef ? z : { ...z, links, edgeRef };
+    }),
+  };
+}
+
+function shiftRoom(
+  level: DungeonLevel,
+  roomId: string,
+  dx: number,
+  dy: number,
+): { level: DungeonLevel; edgeMoves: Map<string, string> } | null {
+  const edgeMoves = new Map<string, string>();
+  if (dx === 0 && dy === 0) return { level, edgeMoves };
   const own = roomCells(level, roomId);
   if (own.length === 0) return null;
   const ownKeys = new Set(own.map(keyOf));
@@ -700,18 +762,26 @@ export function moveRoom(
   const carried: [string, DungeonEdge][] = [];
   for (const [key, edge] of Object.entries(level.edges)) {
     const { a, b } = cellsOfEdge(key);
-    if (ownKeys.has(keyOf(a)) || ownKeys.has(keyOf(b))) carried.push([shiftKey(key, dx, dy), edge]);
-    else edges[key] = edge;
+    if (ownKeys.has(keyOf(a)) || ownKeys.has(keyOf(b))) {
+      carried.push([shiftKey(key, dx, dy), edge]);
+      edgeMoves.set(key, shiftKey(key, dx, dy));
+    } else edges[key] = edge;
   }
   for (const [key, edge] of carried) edges[key] = edge;
   const inRoom = (cell: DungeonCell) => ownKeys.has(keyOf(cell));
   const shift = <T extends DungeonCell>(thing: T): T =>
     inRoom(thing) ? { ...thing, ...moved(thing) } : thing;
-  return tidy({
+  const zoneInRoom = (zone: DungeonLevel['zones'][number]) =>
+    zone.cells.length > 0 && zone.cells.every(inRoom);
+  const next = tidy({
     ...level,
     tiles,
     roomOf,
     edges,
+    // Ein Auslöser ganz im Raum geht mit; einer, der über ihn hinausreicht, bleibt liegen.
+    zones: level.zones.map((zone) =>
+      zoneInRoom(zone) ? { ...zone, cells: zone.cells.map(shift) } : zone,
+    ),
     rooms: level.rooms.map((room) =>
       room.id === roomId && room.round
         ? { ...room, round: { ...room.round, x: room.round.x + dx, y: room.round.y + dy } }
@@ -733,6 +803,7 @@ export function moveRoom(
       route: dweller.route.map(shift),
     })),
   });
+  return { level: rewireEdges(next, level.id, edgeMoves), edgeMoves };
 }
 
 // ── Räume über mehrere Ebenen ──────────────────────────────────────────────

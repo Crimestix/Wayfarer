@@ -9,7 +9,11 @@ import { activeParty } from '../../domain/derive';
 import { edgeRun, thingAt, type DungeonPick } from '../../domain/dungeon';
 import {
   addToken,
+  backTo,
   breachCell,
+  inTrial,
+  playerRoute,
+  setLevelLit,
   breachEdge,
   fireZone,
   makeNoise,
@@ -58,10 +62,7 @@ import { fairDie } from '../bestiarium/model';
 import { marchRows } from '../gruppe/march';
 import type { PlayControl } from './DungeonCanvas';
 import type { DungeonEditor } from './editor';
-
-/** Frühere Stände je Dungeon – „Zurück“ am Tisch. Übersteht den Wechsel der Seite, nicht den Neustart. */
-const pasts = new Map<string, (DungeonPlay | null)[]>();
-const PAST_STEPS = 40;
+import { hasPast, rememberPast, takePast } from './pasts';
 
 /** Wer mitspielt: die Gefährten in Marschordnung, sonst vier freie Figuren. */
 export function heroesOf(data: CampaignData): HeroInit[] {
@@ -101,10 +102,7 @@ export function usePlay(db: CampaignDb, dungeon: Dungeon, editor: DungeonEditor)
     (next: DungeonPlay | null, remember = true) => {
       const before = latest.current.play;
       if (next === before) return;
-      if (remember) {
-        const past = pasts.get(dungeon.id) ?? [];
-        pasts.set(dungeon.id, [...past, before].slice(-PAST_STEPS));
-      }
+      if (remember) rememberPast(dungeon.id, before);
       latest.current = { ...latest.current, play: next };
       db.patch('dungeons', dungeon.id, { play: next });
       bump((n) => n + 1);
@@ -113,10 +111,10 @@ export function usePlay(db: CampaignDb, dungeon: Dungeon, editor: DungeonEditor)
   );
 
   const back = useCallback(() => {
-    const past = pasts.get(dungeon.id) ?? [];
-    if (past.length === 0) return;
-    pasts.set(dungeon.id, past.slice(0, -1));
-    write(past[past.length - 1] ?? null, false);
+    const past = takePast(dungeon.id);
+    if (past === undefined) return;
+    // Schon übernommene Minuten bleiben übernommen – die Weltzeit dreht sich nicht zurück.
+    write(backTo(past, latest.current.play), false);
     setHalt(null);
     setSearch(null);
   }, [dungeon.id, write]);
@@ -138,7 +136,9 @@ export function usePlay(db: CampaignDb, dungeon: Dungeon, editor: DungeonEditor)
    */
   const movers = useMemo((): DungeonToken[] => {
     if (!play) return [];
-    if (play.rounds) return play.tokens.filter((t) => t.id === play.rounds!.turn);
+    // In Runden zieht nur, wer am Zug ist – und nur auf seiner eigenen Ebene.
+    if (play.rounds)
+      return play.tokens.filter((t) => t.id === play.rounds!.turn && t.levelId === levelId);
     const chosen = play.tokens.filter((t) => selected.includes(t.id) && t.levelId === levelId);
     return chosen.length > 0 ? chosen : tokensHere.filter((t) => t.kind === 'hero');
   }, [play, selected, levelId, tokensHere]);
@@ -231,7 +231,8 @@ export function usePlay(db: CampaignDb, dungeon: Dungeon, editor: DungeonEditor)
       preview: (cell) => {
         const first = movers[0];
         if (!first || placing) return null;
-        const route = routeBetween(latest.current, level.id, { x: first.x, y: first.y }, cell);
+        const from = { x: first.x, y: first.y };
+        const route = (playerView ? playerRoute : routeBetween)(latest.current, level.id, from, cell);
         return route && route.cells.length > 1 ? route : null;
       },
       onToken: (id, add) => {
@@ -407,16 +408,21 @@ export function usePlay(db: CampaignDb, dungeon: Dungeon, editor: DungeonEditor)
     (on: boolean) => {
       const now = latest.current.play;
       if (!now) return;
-      write(on ? startRounds(now) : endRounds(now));
+      const levelIds = new Set(latest.current.levels.map((l) => l.id));
+      const next = on ? startRounds(now, levelIds) : endRounds(now);
+      write(next);
       setHalt(null);
+      // Wer als Erster am Zug ist, steht im Bild.
+      const turn = next.tokens.find((t) => t.id === next.rounds?.turn);
+      if (turn && turn.levelId !== levelId) editor.openLevel(turn.levelId);
     },
-    [write],
+    [write, levelId, editor],
   );
 
   const endTurn = useCallback(() => {
     const now = latest.current.play;
     if (!now) return;
-    const result = nextTurn(now);
+    const result = nextTurn(now, new Set(latest.current.levels.map((l) => l.id)));
     write(result.play);
     setHalt(
       result.out
@@ -535,12 +541,22 @@ export function usePlay(db: CampaignDb, dungeon: Dungeon, editor: DungeonEditor)
   /** Übernimmt die im Dungeon vergangenen Minuten in die Weltzeit – nur auf Klick. */
   const syncTime = useCallback(() => {
     const now = latest.current.play;
-    if (!now) return;
+    // Ein Probelauf rührt die Weltzeit nicht an.
+    if (!now || inTrial(latest.current)) return;
     const minutes = unsyncedMinutes(now);
     if (minutes < 1) return;
     advanceAndReport(db, db.getSnapshot().state.now + minutes);
     write(markSynced(now, minutes), false);
   }, [db, write]);
+
+  /** Am Tisch wird es auf der gezeigten Ebene hell oder dunkel – das Gebaute bleibt. */
+  const setLit = useCallback(
+    (lit: boolean) => {
+      const now = latest.current.play;
+      if (now && levelId) write(setLevelLit(now, levelId, lit));
+    },
+    [levelId, write],
+  );
 
   const restart = useCallback(() => {
     write(null);
@@ -567,7 +583,7 @@ export function usePlay(db: CampaignDb, dungeon: Dungeon, editor: DungeonEditor)
     setPlacing,
     search,
     setSearch,
-    canBack: (pasts.get(dungeon.id) ?? []).length > 0,
+    canBack: hasPast(dungeon.id),
     back,
     door,
     found,
@@ -591,6 +607,7 @@ export function usePlay(db: CampaignDb, dungeon: Dungeon, editor: DungeonEditor)
     rollInit,
     foeMove,
     syncTime,
+    setLit,
     restart,
   };
 }

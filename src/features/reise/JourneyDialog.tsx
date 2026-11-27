@@ -18,7 +18,7 @@ import { wayWithHexMap, withHexes } from './hexway';
 /** Der Plan mit den Hexkarten der Wege. */
 const planOf = (data: CampaignData, fromId: string, toId: string, pace: Pace = 'normal') => {
   const plan = planJourney(data, fromId, toId, pace);
-  return plan ? withHexes(data, plan) : null;
+  return plan ? withHexes(data, plan, pace) : null;
 };
 import { createEntity } from '../../domain/schema';
 import { formatWayTime } from '../../domain/ways';

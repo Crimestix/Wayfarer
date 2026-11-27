@@ -3,7 +3,7 @@
  * festhalten, Haltung ändern, Ort wechseln, suchen. So sehen diese Handgriffe überall gleich aus.
  */
 import { useSyncExternalStore } from 'react';
-import type { ChronicleKind } from '../domain/schema';
+import type { ChronicleKind, ChroniclePrecision } from '../domain/schema';
 import type { WorldTime } from '../domain/time/calendar';
 import type { RecordPart } from '../features/chronik/recordDraft';
 
@@ -21,6 +21,12 @@ export interface QuickLogRequest {
   at?: WorldTime;
   /** Die Notiz, an deren Stelle der neue Eintrag tritt – sie verschwindet beim Festhalten. */
   replaces?: string;
+  /** Vorwahl „Nur für die Spielleitung“ (die umgewandelte Notiz war es schon). */
+  secret?: boolean;
+  /** Die Geschichte, zu der der Eintrag gehört (von der umgewandelten Notiz). */
+  storyId?: string | null;
+  /** Wie genau der Zeitpunkt bekannt ist (von der umgewandelten Notiz). */
+  precision?: ChroniclePrecision;
   /** Nach dem Festhalten (etwa: die Zeile der Mitschrift leeren). */
   onSaved?: () => void;
 }
@@ -105,6 +111,14 @@ export const openDowntime = () => set({ type: 'downtime' });
 export const openShop = (shopId: string | null = null, direction: 'buy' | 'sell' = 'buy') =>
   set({ type: 'shop', shopId, direction });
 export const closeShellRequest = () => set(null);
+
+/**
+ * Darf ein Tastenkürzel (Strg+K, Strg+E) jetzt ein Fenster öffnen? Nur, wenn keines offen ist oder
+ * nur die Suche – ein anderes Fenster hält Eingaben, die ein Kürzel sonst still wegwürfe.
+ */
+export function shortcutMayOpen(request: ShellRequest = current): boolean {
+  return request === null || request.type === 'search';
+}
 
 export function useShellRequest(): ShellRequest {
   return useSyncExternalStore(

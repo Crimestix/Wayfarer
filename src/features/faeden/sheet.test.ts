@@ -302,15 +302,58 @@ describe('Lose Fäden und Fragen', () => {
   it('macht aus einem losen Faden einen Einstieg', async () => {
     const { db, data, grotto, thread, hint } = await setup();
     const pact = newStory(db, { title: 'Die Pacht der Grotte' });
-    const loose = thread('Ein Aushang sucht Träger', { hints: [hint('Am Brett', grotto.id)] });
+    const loose = thread('Ein Aushang sucht Träger', {
+      truth: 'Die Salzsieder suchen Spitzel.',
+      hints: [hint('Am Brett', grotto.id)],
+    });
     const undo = threadToEntry(db, loose.id, pact.id)!;
-    expect(data().threads[loose.id]).toBeUndefined();
+    // Mit seinem Hinweis bleibt der Faden als Frage der Geschichte stehen.
+    expect(data().threads[loose.id]).toMatchObject({ storyId: pact.id });
+    expect(data().threads[loose.id]!.hints).toHaveLength(1);
     expect(data().stories[pact.id]!.entries).toMatchObject([
-      { text: 'Ein Aushang sucht Träger', placeId: grotto.id, standing: 'any' },
+      {
+        text: 'Ein Aushang sucht Träger – Die Salzsieder suchen Spitzel.',
+        placeId: grotto.id,
+        standing: 'any',
+      },
     ]);
     undo();
     expect(data().stories[pact.id]!.entries).toEqual([]);
+    expect(data().threads[loose.id]).toMatchObject({ storyId: null });
+    // Ohne Hinweise ist der Faden danach weg.
+    const plain = thread('Ein Fremder fragt nach dem Weg');
+    threadToEntry(db, plain.id, pact.id);
+    expect(data().threads[plain.id]).toBeUndefined();
+  });
+
+  it('ein Faden mit eigenen Hinweisen bleibt als Frage, wenn er Hinweis einer anderen wird', async () => {
+    const { db, data, grotto, thread, hint } = await setup();
+    const pact = newStory(db, { title: 'Die Pacht der Grotte' });
+    const question = thread('Wer hat unterschrieben?', { storyId: pact.id });
+    const loose = thread('Der Schmuggler am Hafen', {
+      truth: 'arbeitet für die Gilde',
+      hints: [hint('Teer an den Stiefeln', grotto.id)],
+    });
+    const undo = threadToHint(db, loose.id, question.id)!;
+    // Was dahintersteckt, ist nur für die Spielleitung – nie im Text eines Hinweises.
+    expect(data().threads[question.id]!.hints.map((entry) => entry.text)).toEqual([
+      'Der Schmuggler am Hafen',
+    ]);
+    expect(data().threads[loose.id]).toMatchObject({
+      storyId: pact.id,
+      truth: 'arbeitet für die Gilde',
+    });
     expect(data().threads[loose.id]!.hints).toHaveLength(1);
+    undo();
+    expect(data().threads[loose.id]).toMatchObject({ storyId: null });
+    expect(data().threads[question.id]!.hints).toEqual([]);
+    // Auch nur mit dem, was dahintersteckt, bleibt er stehen; ohne beides ist er danach weg.
+    const secret = thread('Ein Brief ohne Siegel', { truth: 'vom Vogt selbst' });
+    threadToHint(db, secret.id, question.id);
+    expect(data().threads[secret.id]).toMatchObject({ storyId: pact.id });
+    const plain = thread('Ein Fremder fragt nach dem Weg');
+    threadToHint(db, plain.id, question.id);
+    expect(data().threads[plain.id]).toBeUndefined();
   });
 });
 

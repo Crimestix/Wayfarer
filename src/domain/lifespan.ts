@@ -90,11 +90,14 @@ export function readDatePoint(
   const raw = text.trim();
   if (!raw) return null;
   const thisYear = fromTime(cal, now).year;
-  const yearStart = (year: number): WorldTime =>
-    toTime(cal, { year, month: 0, day: 1, hour: 0, minute: 0 });
+  // Vor dem ersten Jahr der Zeitrechnung gibt es keinen Tag: dann ist nichts zu lesen.
+  const yearStart = (year: number): DatePoint | null =>
+    year >= 1
+      ? { at: toTime(cal, { year, month: 0, day: 1, hour: 0, minute: 0 }), precision: 'year' }
+      : null;
   // „vor 300 Jahren“
   const ago = /^(?:etwa\s+|ungefähr\s+|ca\.?\s+)?vor\s+(\d{1,5})\s+Jahr(?:en)?$/i.exec(raw);
-  if (ago) return { at: yearStart(thisYear - Number(ago[1])), precision: 'year' };
+  if (ago) return yearStart(thisYear - Number(ago[1]));
   // Ein Alter: „34 Jahre“, „34 Jahre alt“, „Alter 34“ – nur, wo ein Alter gemeint sein kann. Eine
   // Zahl allein („Geboren: 650“) ist ein Jahr, außer das Feld selbst heißt „Alter“.
   const age = /^(Alter\s*:?\s*)?(\d{1,4})(\s+Jahre?(?:\s+alt)?)?$/i.exec(raw);
@@ -105,7 +108,7 @@ export function readDatePoint(
     (marked || options.bareAge) &&
     Number(age[2]) < 2000
   )
-    return { at: yearStart(thisYear - Number(age[2])), precision: 'year' };
+    return yearStart(thisYear - Number(age[2]));
   const found = findDates(cal, raw, now)[0];
   if (found && !found.assumedYear) return { at: found.time, precision: found.precision };
   // Eine Jahreszahl allein, mit oder ohne Zeitrechnung: „667“, „Jahr 667“, „667 AD“.
@@ -114,7 +117,7 @@ export function readDatePoint(
     `^(?:Jahr\\s+)?(\\d{1,5})(?:\\s*${era.label ? era.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : ''})?$`,
     'i',
   ).exec(raw);
-  if (year) return { at: yearStart(Number(year[1]) + era.offset), precision: 'year' };
+  if (year) return yearStart(Number(year[1]) + era.offset);
   if (found) return { at: found.time, precision: found.precision };
   return null;
 }

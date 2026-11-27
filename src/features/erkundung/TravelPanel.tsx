@@ -161,7 +161,6 @@ function LastStep({ area, last, onUndo }: { area: Area; last: TravelResult; onUn
       )}
       {step.arrivedAt && data.state.placeId !== step.arrivedAt && (
         <Button
-          variant="primary"
           size="sm"
           className="wf-erk-wrap"
           icon={<MapPin />}

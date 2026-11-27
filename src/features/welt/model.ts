@@ -66,6 +66,7 @@ import {
   type WorldTime,
 } from '../../domain/time/calendar';
 import { knowsPerson } from '../../domain/known';
+import { isEveryday } from '../../domain/weight';
 import { templatesOfKind } from '../../domain/pageTemplate';
 
 // ── Arten ──────────────────────────────────────────────────────────────────
@@ -746,13 +747,16 @@ export function upcomingFor(
 ): Occurrence[] {
   const entity = data.entities[entityId];
   const placeIds = entity?.kind === 'place' ? placeSubtreeIds(data, entityId) : null;
-  return upcomingOccurrences(data, days, 500)
+  // Erst nach dem Eintrag und ohne Alltag filtern, dann begrenzen – sonst nähmen tägliche Termine
+  // anderswo die Plätze weg.
+  return upcomingOccurrences(data, days, Number.POSITIVE_INFINITY)
     .filter(
       ({ event }) =>
-        event.refs.includes(entityId) ||
+        !isEveryday(data, event) &&
+        (event.refs.includes(entityId) ||
         (placeIds !== null &&
           ((event.placeId !== null && placeIds.has(event.placeId)) ||
-            event.refs.some((ref) => placeIds.has(ref)))),
+            event.refs.some((ref) => placeIds.has(ref))))),
     )
     .slice(0, limit);
 }

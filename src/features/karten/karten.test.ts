@@ -151,6 +151,42 @@ describe('Linien, die etwas bedeuten', () => {
     expect(data().paths[known.id]).toMatchObject({ mapId: null, points: [], road: 'none' });
   });
 
+  it('ein übernommener Weg bleibt, wenn Linie oder Karte verschwinden', async () => {
+    const { db, data, town, rock, mapId } = await setup();
+    const known = db.put(
+      'paths',
+      createPath({ fromId: town.id, toId: rock.id, minutes: 240, onTheWay: 'Ein Zollposten' }),
+    );
+    const across: [number, number][] = [
+      [100, 300],
+      [900, 300],
+    ];
+    const first = drawLine(db, mapId, 'road', across);
+    const restore = removeLine(db, mapId, first.line!.id);
+    expect(data().paths[known.id]).toMatchObject({ mapId: null, points: [], minutes: 240 });
+    restore();
+    expect(data().paths[known.id]).toMatchObject({ mapId, minutes: 240 });
+
+    removeDrawnMap(db, mapId);
+    expect(data().paths[known.id]).toMatchObject({
+      mapId: null,
+      points: [],
+      minutes: 240,
+      onTheWay: 'Ein Zollposten',
+    });
+  });
+
+  it('ein schlichter Weg des Wegenetzes bleibt ebenfalls', async () => {
+    const { db, data, town, rock, mapId } = await setup();
+    const known = db.put('paths', createPath({ fromId: town.id, toId: rock.id }));
+    drawLine(db, mapId, 'road', [
+      [100, 300],
+      [900, 300],
+    ]);
+    removeDrawnMap(db, mapId);
+    expect(data().paths[known.id]).toMatchObject({ mapId: null, points: [] });
+  });
+
   it('ein Pfad durch den Wald braucht länger als die Straße', async () => {
     const { db, data, mapId } = await setup();
     const { line } = drawLine(db, mapId, 'path', [

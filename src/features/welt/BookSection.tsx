@@ -150,7 +150,7 @@ export function BookSection({ item }: { item: Item }) {
               <Written
                 label="Verfasser in Worten"
                 value={book.authorText}
-                placeholder="oder in Worten: „Bruder Anselm aus Graufels“"
+                placeholder="oder in Worten: Wer hat es geschrieben?"
                 onSave={(authorText) => patchBook(db, item.id, { authorText: authorText.trim() })}
               />
             )}

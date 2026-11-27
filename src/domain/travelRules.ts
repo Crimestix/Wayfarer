@@ -56,12 +56,20 @@ export const thirstText = (): string =>
 /** Ob an diesem Halt eine Probe (je Gefährte geschafft oder nicht) oder die Folge für alle gilt. */
 export type BodyCheck = 'save' | 'automatic';
 
+/** Ab fünf Tagen ohne Nahrung gibt es keinen Rettungswurf mehr – der Satz beginnt dann so. */
+const STARVING = /^Hunger, \d+\. Tag ohne Nahrung/;
+
 export const bodyCheckOf = (kind: string, text: string): BodyCheck | null => {
   if (kind === 'march' || kind === 'cold' || kind === 'heat') return 'save';
-  if (kind === 'hunger') return /eine Stufe Erschöpfung\.$/.test(text) ? 'automatic' : 'save';
+  // Am Anfang des Satzes steht, was der Hunger verlangt – der Durst dahinter zählt für sich.
+  if (kind === 'hunger') return STARVING.test(text) ? 'automatic' : 'save';
   if (kind === 'thirst') return 'automatic';
   return null;
 };
+
+/** Steht neben dem Hunger auch der Durst an (beides in einem Halt) – dafür ein eigener Knopf. */
+export const thirstToo = (kind: string, text: string): boolean =>
+  kind === 'hunger' && text.includes(thirstText());
 
 // ── Gefahren unterwegs ─────────────────────────────────────────────────────
 

@@ -13,8 +13,16 @@ interface Props {
   resetKey: string;
   /** Führt aus dem Bereich heraus, z. B. zum Spieltisch. */
   onLeave: () => void;
+  /** Wohin `onLeave` führt (der Wert von `resetKey` dort). */
+  homeKey: string;
   children: ReactNode;
 }
+
+/**
+ * Steht „Zum Spieltisch“ zur Wahl? Nicht, wenn der Fehler dort selbst auftrat: Der Ort wechselte
+ * nicht, der Knopf täte nichts – dort bleibt „Noch einmal versuchen“.
+ */
+export const offersLeave = (at: string, homeKey: string): boolean => at !== homeKey;
 
 interface State {
   error: Error | null;
@@ -70,7 +78,9 @@ export class ErrorBoundary extends Component<Props, State> {
               >
                 {loading ? 'Wayfarer neu laden' : 'Noch einmal versuchen'}
               </Button>
-              <Button onClick={this.props.onLeave}>Zum Spieltisch</Button>
+              {offersLeave(this.state.at, this.props.homeKey) && (
+                <Button onClick={this.props.onLeave}>Zum Spieltisch</Button>
+              )}
             </div>
           }
         >

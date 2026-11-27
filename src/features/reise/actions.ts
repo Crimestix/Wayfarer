@@ -9,7 +9,9 @@ import type { CampaignDb } from '../../data/db';
 import {
   HALT_LABEL,
   HEADING_LABEL,
+  legAboard,
   legSeenKey,
+  suppliesWithFound,
   veerHeading,
   journeyGroup,
   journeyUnderway,
@@ -151,6 +153,7 @@ export function travelOn(
   if (!halt) return null;
   const leg = journey.legs[journey.progress.leg]!;
   const left = Math.max(0, leg.minutes - journey.progress.minutes);
+  const aboard = legAboard(data, leg);
   const areaBefore = leg.areaId ? data.areas[leg.areaId] : undefined;
   const figure = areaBefore?.party;
   const backOnWay =
@@ -163,12 +166,14 @@ export function travelOn(
     if (halt.minutes > 0 || halt.arrives) {
       if (halt.arrives && leg.toId) {
         const path = leg.pathId ? db.getSnapshot().paths[leg.pathId] : undefined;
+        // Die Zeit des Abschnitts ist Reisezeit – an Bord eines Schiffes kein Marsch.
         const walked = walk(
           db,
           leg.toId,
           left,
           path?.name ? `über ${path.name}` : 'unterwegs',
           journeyWho(data, journey),
+          { march: aboard ? 0 : left },
         );
         undos.push(walked.undo);
         progress = { leg: journey.progress.leg + 1, minutes: 0, km: 0 };
@@ -178,7 +183,8 @@ export function travelOn(
         advanceTime(db, start + halt.minutes);
         undos.push(() => undoTimeAdvance(db));
         progress = { ...progress, minutes: progress.minutes + halt.minutes };
-        steps = [...steps, { at: start + halt.minutes, minutes: halt.minutes }].slice(-20);
+        if (!aboard)
+          steps = [...steps, { at: start + halt.minutes, minutes: halt.minutes }].slice(-20);
       }
     }
     // Die Hexkarte des Weges zieht mit: Die Gruppe steht dort, wo die Reise ist.
@@ -698,10 +704,7 @@ export function addSupplies(db: CampaignDb, food: number, water: number): (() =>
   const before = journey.supplies;
   return db.batch(() => {
     db.patch('journeys', journey.id, {
-      supplies: {
-        food: food > 0 ? (before.food ?? 0) + food : before.food,
-        water: water > 0 ? (before.water ?? 0) + water : before.water,
-      },
+      supplies: suppliesWithFound(journey, db.getSnapshot().state.now, food, water),
     });
     const found = [
       food > 0 ? `${food} ${food === 1 ? 'Tag' : 'Tage'} Proviant` : '',

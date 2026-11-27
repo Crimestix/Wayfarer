@@ -107,10 +107,10 @@ export function VersionsDialog({ article, onClose }: { article: Article; onClose
             <Button
               variant="primary"
               icon={<RotateCcw />}
-              disabled={chosen.sameAsNow || !chosen.pageExists}
+              disabled={chosen.sameAsNow && chosen.pageExists}
               title={
                 !chosen.pageExists
-                  ? 'Die Seite dieser Fassung gibt es nicht mehr.'
+                  ? 'Die Seite dieser Fassung gibt es nicht mehr – sie kommt als neue Seite zurück.'
                   : chosen.sameAsNow
                     ? 'Die Seite lautet heute genau so.'
                     : undefined
@@ -190,7 +190,8 @@ export function VersionsDialog({ article, onClose }: { article: Article; onClose
                   </>
                 ) : (
                   <p className="wf-mute">
-                    Die Seite dieser Fassung gibt es nicht mehr – lesen lässt sie sich trotzdem.
+                    Die Seite dieser Fassung gibt es nicht mehr – lesen und zurückholen lässt sie
+                    sich trotzdem.
                   </p>
                 )}
               </>

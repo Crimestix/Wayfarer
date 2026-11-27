@@ -16,10 +16,12 @@ import {
   type CampaignData,
   type Journey,
   type Landscape,
+  type Pace,
   type Terrain,
   type TravelPath,
 } from '../../domain/schema';
 import { paintOfLandscape } from '../../domain/landscape';
+import { wayWeather } from '../../domain/ways';
 import { DAY_KM } from '../../domain/terrain';
 import { areaLine, generateArea, groundOf, recognize, suggestHexKm } from '../erkundung/generate';
 import { hexMinutes, hexOfPlace, passageMinutes, stepMinutes } from '../erkundung/travel';
@@ -122,8 +124,10 @@ export function hexTrail(
   area: Area,
   reverse: boolean,
   slow: boolean,
+  pace: Pace = 'normal',
 ): { hexes: { q: number; r: number; level: number; at: number }[]; minutes: number } {
-  if (area.hexes.some((hex) => hex.exits !== null)) return caveTrail(data, area, reverse, slow);
+  if (area.hexes.some((hex) => hex.exits !== null))
+    return caveTrail(data, area, reverse, slow, pace);
   const line = areaLine(area);
   const ordered: HexCoord[] = reverse ? [...line].reverse() : line;
   const byKey = new Map(area.hexes.map((hex) => [hexKey(hex), hex]));
@@ -133,8 +137,8 @@ export function hexTrail(
     if (index > 0) {
       const hex = byKey.get(hexKey(coord));
       // Gemalte Gegend und Straße zählen (`stepMinutes`); ohne eigene Gegend gilt die des Weges.
-      const own = hex ? stepMinutes(data, area, hex, 'normal', by) : null;
-      const step = own ?? hexMinutes(area.hexKm, hex?.terrain ?? null, 'normal', by) ?? 0;
+      const own = hex ? stepMinutes(data, area, hex, pace, by) : null;
+      const step = own ?? hexMinutes(area.hexKm, hex?.terrain ?? null, pace, by) ?? 0;
       at += step * (slow && !hex?.regionId && hex?.road === 'none' ? 2 : 1);
     }
     return { q: coord.q, r: coord.r, level: 0, at: Math.round(at) };
@@ -152,13 +156,14 @@ function caveTrail(
   area: Area,
   reverse: boolean,
   slow: boolean,
+  pace: Pace,
 ): { hexes: { q: number; r: number; level: number; at: number }[]; minutes: number } {
   const from = hexOfPlace(area, reverse ? area.toId : area.fromId);
   const to = hexOfPlace(area, reverse ? area.fromId : area.toId);
   const by = partyMeans(data);
   if (!from || !to) return { hexes: [], minutes: 0 };
   const found = cheapestPath(indexHexes(area.hexes), from, to, (passage) => {
-    const minutes = passageMinutes(data, area, passage, 'normal', by);
+    const minutes = passageMinutes(data, area, passage, pace, by);
     if (minutes === null) return null;
     const double = slow && passage.dir < 6 && !passage.to.regionId && passage.to.road === 'none';
     return minutes * (double ? 2 : 1);
@@ -170,7 +175,7 @@ function caveTrail(
   const index = indexHexes(area.hexes);
   for (const hex of found.steps) {
     const passage = passagesFrom(index, prev).find((p) => p.to === hex);
-    const minutes = passage ? (passageMinutes(data, area, passage, 'normal', by) ?? 0) : 0;
+    const minutes = passage ? (passageMinutes(data, area, passage, pace, by) ?? 0) : 0;
     const double = slow && passage && passage.dir < 6 && !hex.regionId && hex.road === 'none';
     at += minutes * (double ? 2 : 1);
     hexes.push({ q: hex.q, r: hex.r, level: hex.level, at: Math.round(at) });
@@ -179,22 +184,30 @@ function caveTrail(
   return { hexes, minutes: Math.round(at) };
 }
 
-/** Nimmt in einen Reiseplan die Hexkarten der Wege auf: Solche Abschnitte gehen Feld für Feld. */
-export function withHexes(data: CampaignData, plan: JourneyPlan): JourneyPlan {
+/**
+ * Nimmt in einen Reiseplan die Hexkarten der Wege auf: Solche Abschnitte gehen Feld für Feld – im
+ * Tempo der Reise (`pace`) und so viel langsamer, wie das Wetter den Weg gemacht hat.
+ */
+export function withHexes(
+  data: CampaignData,
+  plan: JourneyPlan,
+  pace: Pace = 'normal',
+): JourneyPlan {
   const legs = plan.legs.map((leg): LegPlan => {
     const path = leg.pathId ? data.paths[leg.pathId] : undefined;
     const area = path?.areaId ? data.areas[path.areaId] : undefined;
-    if (!area) return leg;
-    const trail = hexTrail(data, area, leg.reverse, leg.slow);
+    if (!path || !area) return leg;
+    const trail = hexTrail(data, area, leg.reverse, leg.slow, pace);
     if (trail.hexes.length < 2 || trail.minutes <= 0) return leg;
-    // Eine feste Dauer am Weg gilt weiter; die Felder teilen sie dann gleichmäßig auf.
-    const fixed = path?.minutes ?? null;
-    const scale = fixed ? fixed / trail.minutes : 1;
+    // Eine feste Dauer am Weg gilt weiter (wie `planJourney` sie rechnet: Reisetage, Wetter); die
+    // Felder teilen sie dann gleichmäßig auf. Sonst bremst das Wetter jedes Feld.
+    const fixed = path.minutes !== null && leg.minutes > 0 ? leg.minutes : null;
+    const scale = fixed ? fixed / trail.minutes : (wayWeather(data, path)?.factor ?? 1);
     return {
       ...leg,
       areaId: area.id,
       hexes: trail.hexes.map((hex) => ({ ...hex, at: Math.round(hex.at * scale) })),
-      minutes: fixed ?? trail.minutes,
+      minutes: fixed ?? Math.round(trail.minutes * scale),
     };
   });
   return { ...plan, legs, minutes: legs.reduce((sum, leg) => sum + leg.minutes, 0) };

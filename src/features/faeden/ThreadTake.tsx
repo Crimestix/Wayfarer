@@ -8,7 +8,14 @@ import { KIND_LABEL } from '../../domain/derive';
 import { CREATE_KINDS } from '../../domain/pick';
 import type { EntityKind, Story, Thread } from '../../domain/schema';
 import { Button, Select } from '../../ui';
-import { moveThread, threadToCast, threadToEntry, threadToHint, threadToScene } from './actions';
+import {
+  moveThread,
+  threadKeepsAsHint,
+  threadToCast,
+  threadToEntry,
+  threadToHint,
+  threadToScene,
+} from './actions';
 import { threadIsName, threadNames } from './attach';
 
 export function ThreadTake({
@@ -101,7 +108,11 @@ export function ThreadTake({
             if (!questionId) return;
             onDone(
               'Als Hinweis übernommen',
-              `„${thread.title}“ ist jetzt ein Hinweis zu „${data.threads[questionId]?.title ?? ''}“. Den losen Faden gibt es nicht mehr.`,
+              `„${thread.title}“ ist jetzt ein Hinweis zu „${data.threads[questionId]?.title ?? ''}“.${
+                threadKeepsAsHint(thread)
+                  ? ' Mit allem, was an ihm steht, bleibt er auch als Frage dort.'
+                  : ' Den losen Faden gibt es nicht mehr.'
+              }`,
               threadToHint(db, thread.id, questionId),
             );
           }}
@@ -120,7 +131,7 @@ export function ThreadTake({
         onClick={() =>
           onDone(
             'Als Einstieg übernommen',
-            `„${thread.title}“ ist jetzt ein Einstieg von „${story.title}“. Den losen Faden gibt es nicht mehr.`,
+            `„${thread.title}“ ist jetzt ein Einstieg von „${story.title}“.${staysWithHints || ' Den losen Faden gibt es nicht mehr.'}`,
             threadToEntry(db, thread.id, story.id),
           )
         }

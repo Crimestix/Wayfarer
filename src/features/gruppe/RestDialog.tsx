@@ -5,7 +5,7 @@
 import { useMemo, useState } from 'react';
 import { Moon, Tent } from 'lucide-react';
 import { useData, useDb } from '../../data/hooks';
-import { entitiesOfKind, entityName } from '../../domain/derive';
+import { entityName } from '../../domain/derive';
 import {
   LONG_REST_MINUTES,
   SHORT_REST_MINUTES,
@@ -50,7 +50,7 @@ export function RestDialog({
   const data = useData();
   const cal = data.campaign.calendar;
   const now = data.state.now;
-  const party = useMemo(() => restingParty(entitiesOfKind(data, 'character')), [data]);
+  const party = useMemo(() => restingParty(data), [data]);
   const rests = useMemo(() => Object.values(data.rests), [data.rests]);
   const open = useMemo(() => resumableRest(rests, now), [rests, now]);
 

@@ -39,6 +39,11 @@ export interface Surroundings {
   lightFrom: string;
   /** Von Hand festgelegt statt errechnet. */
   manual: boolean;
+  /**
+   * Wo die Helligkeit festgelegt ist: der Ort selbst oder einer darüber (dort lässt sie sich
+   * wieder lösen). null = errechnet.
+   */
+  setAt: Place | null;
   /** Wie die Luft ist. Bleibt am selben Ort gleich. */
   air: string;
   /** Was man hört. Wechselt mit dem Tag. */
@@ -121,6 +126,7 @@ export function surroundingsAt(
       light,
       lightFrom: light === 'dark' ? 'Kein Licht' : 'So festgelegt',
       manual: true,
+      setAt: chosen,
       air,
       sound,
       place,
@@ -131,6 +137,7 @@ export function surroundingsAt(
       light: 'dim',
       lightFrom: 'Lichter der Bewohner',
       manual: false,
+      setAt: null,
       air,
       sound,
       place,
@@ -139,6 +146,7 @@ export function surroundingsAt(
     light: glows ? 'dim' : 'dark',
     lightFrom: glows ? glow : 'Kein Licht',
     manual: false,
+    setAt: null,
     air,
     sound,
     place,

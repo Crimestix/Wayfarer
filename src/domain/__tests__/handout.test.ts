@@ -4,10 +4,11 @@ import { CampaignDb } from '../../data/db';
 import { elarisCampaign } from '../../data/seed';
 import { MemoryStore } from '../../data/store';
 import { patchPrep } from '../../features/abend/actions';
+import { deleteRecorded } from '../../features/chronik/actions';
 import { giveHandout, saveHandout } from '../../features/handouts/actions';
 import { handoutSources, paragraphs, prepHintCards, sealMark } from '../handout';
 import { secretOfText } from '../prep';
-import { newId } from '../schema';
+import { ArticleSchema, newId } from '../schema';
 
 describe('Handouts', () => {
   it('teilt den Wortlaut in Absätze und kürzt das Siegel', () => {
@@ -49,6 +50,36 @@ describe('Handouts', () => {
     ]);
   });
 
+  it('übernimmt aus Artikeln nur, was die Spieler lesen dürfen', async () => {
+    const db = await CampaignDb.create(new MemoryStore(), elarisCampaign());
+    db.put('articles', ArticleSchema.parse({ id: 'ordner', title: 'Schriftstücke' }));
+    db.put(
+      'articles',
+      ArticleSchema.parse({
+        id: 'brief',
+        title: 'Brief des Kämmerers',
+        parentId: 'ordner',
+        docs: [
+          {
+            id: 'seite',
+            text: [
+              '> [!steckbrief]',
+              '> Verfasser: Kämmerer',
+              '',
+              'Kommt zur [[Mühle]], wenn es dunkel wird.',
+              '',
+              '> [!geheim] Gefälscht',
+              '> Geschrieben von Vaela.',
+            ].join('\n'),
+          },
+          { id: 'verborgen', hidden: true, text: 'Nur für die Spielleitung.' },
+        ],
+      }),
+    );
+    const source = handoutSources(db.getSnapshot()).find((entry) => entry.id === 'article:brief');
+    expect(source?.text).toBe('Kommt zur Mühle, wenn es dunkel wird.');
+  });
+
   it('übergibt ein Handout mit Zeile in der Mitschrift – und nimmt es zurück', async () => {
     const db = await CampaignDb.create(new MemoryStore(), elarisCampaign());
     const handout = saveHandout(db, {
@@ -66,5 +97,20 @@ describe('Handouts', () => {
     undo();
     expect(db.getSnapshot().handouts[handout.id]!.givenAt).toBeNull();
     expect(db.getSnapshot().chronicle[given.chronicleId!]).toBeUndefined();
+  });
+
+  it('gilt nicht mehr als übergeben, wenn seine Zeile gelöscht wird – Rückgängig holt beides', async () => {
+    const db = await CampaignDb.create(new MemoryStore(), elarisCampaign());
+    const handout = saveHandout(db, { kind: 'letter', title: 'Falscher Brief', text: 'Kommt.' });
+    giveHandout(db, handout.id);
+    const lineId = db.getSnapshot().handouts[handout.id]!.chronicleId!;
+    const undo = deleteRecorded(db, lineId)!;
+    expect(db.getSnapshot().handouts[handout.id]).toMatchObject({
+      givenAt: null,
+      chronicleId: null,
+    });
+    undo();
+    expect(db.getSnapshot().handouts[handout.id]!.chronicleId).toBe(lineId);
+    expect(db.getSnapshot().chronicle[lineId]).toBeDefined();
   });
 });

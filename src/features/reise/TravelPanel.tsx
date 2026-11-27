@@ -11,7 +11,13 @@ import { useData, useDb } from '../../data/hooks';
 import { activeParty } from '../../domain/derive';
 import { partyCompanions } from '../../domain/history';
 import { HALT_LABEL, bountyOf, journeyView, type JourneyView } from '../../domain/journey';
-import { animalFeedText, bodyCheckOf, forageText, marchDc } from '../../domain/travelRules';
+import {
+  animalFeedText,
+  bodyCheckOf,
+  forageText,
+  marchDc,
+  thirstToo,
+} from '../../domain/travelRules';
 import { BodyCheck } from './BodyCheck';
 import { afarFrom, sightingLine } from '../../domain/afar';
 import { sameHex } from '../../domain/hex';
@@ -194,7 +200,7 @@ export function TravelPanel({ journey }: { journey: Journey }) {
               key={`${halt.kind}-${halt.at}`}
               check={bodyCheckOf(halt.kind, halt.text)!}
               members={party}
-              allToo={halt.kind === 'hunger' && halt.text.includes('Durst')}
+              allToo={thirstToo(halt.kind, halt.text)}
             />
           )}
           <div className="wf-reise__haltacts">

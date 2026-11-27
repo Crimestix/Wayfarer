@@ -5,6 +5,7 @@
 import type { CampaignDb } from '../../data/db';
 import { lineOfSign, markerNear, simplify } from '../../domain/mapDraw';
 import {
+  type CampaignData,
   createMap,
   createPath,
   newId,
@@ -14,6 +15,7 @@ import {
   type MapSign,
   type MapStroke,
 } from '../../domain/schema';
+import { lineMadePath } from './model';
 
 /** Breite einer neuen Karte in Karteneinheiten; die Höhe folgt dem Seitenverhältnis 10 : 7. */
 export const SHEET = { width: 1000, height: 700 } as const;
@@ -222,12 +224,15 @@ export function drawLine(
       };
     });
   }
+  // Ein neuer Weg trägt die Kennung seiner Linie – so weiß das Entfernen, dass er mit ihr geht.
+  const lineId = newId();
   return db.batch(() => {
     const pathId =
       walkable && fromId && toId && fromId !== toId
         ? db.put(
             'paths',
             createPath({
+              id: lineId,
               fromId,
               toId,
               mapId,
@@ -237,7 +242,7 @@ export function drawLine(
             }),
           ).id
         : null;
-    const line: MapLine = { id: newId(), kind, name: '', points, pathId, secret: hidden };
+    const line: MapLine = { id: lineId, kind, name: '', points, pathId, secret: hidden };
     const undoMap = change(
       db,
       mapId,
@@ -279,12 +284,32 @@ export function placeMarker(
   );
 }
 
-/** Entfernt eine Linie – und den Weg, der aus ihr entstanden ist. */
+/**
+ * Löst den Weg einer Linie, die entfernt wird: Ist er aus ihr entstanden, geht er mit; hat sie
+ * einen vorhandenen Weg übernommen, bleibt der – nur Karte und Verlauf fallen weg.
+ */
+function releasePath(db: CampaignDb, map: GameMap, line: MapLine): Undo {
+  const path = line.pathId ? db.getSnapshot().paths[line.pathId] : undefined;
+  if (!path) return () => {};
+  if (lineMadePath(line, path)) {
+    db.remove('paths', path.id);
+    return () => {
+      if (!db.getSnapshot().paths[path.id]) db.put('paths', path);
+    };
+  }
+  if (path.mapId !== map.id) return () => {};
+  db.patch('paths', path.id, { mapId: null, points: [] });
+  return () => {
+    if (db.getSnapshot().paths[path.id])
+      db.patch('paths', path.id, { mapId: path.mapId, points: path.points });
+  };
+}
+
+/** Entfernt eine Linie – und den Weg, der aus ihr entstanden ist; ein übernommener bleibt. */
 export function removeLine(db: CampaignDb, mapId: string, lineId: string): Undo {
   const map = db.getSnapshot().maps[mapId];
   const line = map?.lines.find((entry) => entry.id === lineId);
   if (!map || !line) return () => {};
-  const path = line.pathId ? db.getSnapshot().paths[line.pathId] : undefined;
   return db.batch(() => {
     const undoMap = change(
       db,
@@ -292,10 +317,10 @@ export function removeLine(db: CampaignDb, mapId: string, lineId: string): Undo 
       (current) => ({ lines: without(current.lines, lineId) }),
       (current) => ({ lines: [...without(current.lines, lineId), line] }),
     );
-    if (path) db.remove('paths', path.id);
+    const undoPath = releasePath(db, map, line);
     return () => {
       undoMap();
-      if (path && !db.getSnapshot().paths[path.id]) db.put('paths', path);
+      undoPath();
     };
   });
 }
@@ -411,13 +436,23 @@ export function removeSign(db: CampaignDb, mapId: string, signId: string): Undo 
   );
 }
 
-/** Löscht eine gezeichnete Karte samt den Wegen, die aus ihren Linien entstanden sind. */
+/**
+ * Löscht eine gezeichnete Karte samt den Wegen, die aus ihren Linien entstanden sind. Wege, die
+ * eine Linie nur übernommen hat, bleiben im Wegenetz.
+ */
 export function removeDrawnMap(db: CampaignDb, mapId: string): void {
   const map = db.getSnapshot().maps[mapId];
   if (!map) return;
   db.batch(() => {
-    for (const line of map.lines)
-      if (line.pathId && db.getSnapshot().paths[line.pathId]) db.remove('paths', line.pathId);
+    for (const line of map.lines) releasePath(db, map, line);
     db.remove('maps', mapId);
   });
+}
+
+/** Wie viele Wege mit der Karte gingen – für die Rückfrage vor dem Löschen. */
+export function waysMadeByMap(data: CampaignData, map: GameMap): number {
+  return map.lines.filter((line) => {
+    const path = line.pathId ? data.paths[line.pathId] : undefined;
+    return path ? lineMadePath(line, path) : false;
+  }).length;
 }

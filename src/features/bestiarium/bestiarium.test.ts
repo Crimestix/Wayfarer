@@ -276,6 +276,24 @@ describe('Begegnungen', () => {
     expect(view.foes.every((entry) => entry.hp === 9 && !entry.down)).toBe(true);
   });
 
+  it('ein ruhender Körperpartner zählt nicht zum EP-Budget', async () => {
+    const { db, data } = await setup();
+    const first = db.put(
+      'entities',
+      createEntity({ kind: 'character', name: 'Ilo', character: { active: true, level: 5 } }),
+    );
+    const before = partyLevels(data());
+    db.put(
+      'entities',
+      createEntity({
+        kind: 'character',
+        name: 'Ila',
+        character: { active: true, level: 5, bodyWith: first.id, resting: true },
+      }),
+    );
+    expect(partyLevels(data())).toEqual(before);
+  });
+
   it('ordnet die Begegnung nach dem EP-Budget der Gruppe ein', async () => {
     const { db, data, base, eel } = await setup();
     const fight = newEncounter(db);
@@ -336,6 +354,30 @@ describe('Bestände', () => {
     expect(foes()).toHaveLength(5);
     expect(foes().every((foe) => foe.stockId === den.id)).toBe(true);
     expect(fielded(data().encounters[fight.id]!, den.id, base.id)).toBe(5);
+  });
+
+  it('Bewohner stehen nie in zwei Begegnungen zugleich; Rückgängig nimmt nur die eigenen Verluste', async () => {
+    const { db, data, base } = await setup();
+    const den = newStock(db, 'Brutkammer');
+    addGroup(db, den.id, base.id, 5);
+    const a = newEncounter(db);
+    const b = newEncounter(db);
+    expect(fieldFromStock(db, a.id, den.id, base.id, 5)).toBe(5);
+    expect(fieldFromStock(db, b.id, den.id, base.id, 5)).toBe(0);
+    // Ein älterer Stand, in dem dieselben fünf auch in B stehen.
+    db.patch('encounters', b.id, {
+      foes: data().encounters[a.id]!.foes.map((foe) => ({ ...foe, id: `${foe.id}-b` })),
+    });
+    for (const fight of [a, b])
+      for (const foe of data().encounters[fight.id]!.foes) setFoeHp(db, fight.id, foe.id, 0);
+    const alive = () => stockView(data(), data().stocks[den.id]!).alive;
+    bookLosses(db, a.id);
+    expect(alive()).toBe(0);
+    const second = bookLosses(db, b.id)!;
+    expect(alive()).toBe(0);
+    second.undo();
+    // Die Verluste aus A bleiben.
+    expect(alive()).toBe(0);
   });
 
   it('wer besiegt ist, fehlt danach im Bestand – einmal verbucht, nicht doppelt', async () => {

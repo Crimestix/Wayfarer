@@ -32,6 +32,7 @@ import {
   trapFoundKey,
   trapState,
   turnOrder,
+  levelLit,
   unsyncedMinutes,
 } from '../../domain/dungeonPlay';
 import {
@@ -130,6 +131,8 @@ function PickBox({
   const { pick, play } = player;
   if (!pick || !play) return null;
   const now = playLevel(level, play);
+  // In den Runden trägt „Zug beenden“ das Messing – die Knöpfe hier sind dann gewöhnliche.
+  const lead = play.rounds ? undefined : 'primary';
 
   if (pick.type === 'edge') {
     const edge = now.edges[pick.key];
@@ -186,7 +189,7 @@ function PickBox({
             {moves && known && !edge.locked && !edge.opened && edge.stuck && (
               <Button
                 size="sm"
-                variant="primary"
+                variant={lead}
                 title="Sie steht offen – und wer in der Nähe ist, hört es."
                 onClick={() => player.forceDoor(pick.key)}
               >
@@ -196,7 +199,7 @@ function PickBox({
             {moves && known && !edge.locked && !(edge.stuck && !edge.opened) && (
               <Button
                 size="sm"
-                variant="primary"
+                variant={lead}
                 onClick={() => player.door(pick.key, { opened: !edge.opened })}
               >
                 {edge.opened ? 'Schließen' : 'Öffnen'}
@@ -259,7 +262,7 @@ function PickBox({
               </Button>
             )}
             {state !== 'disarmed' && state !== 'sprung' ? (
-              <Button size="sm" variant="primary" onClick={() => player.disarm(trap.id, true)}>
+              <Button size="sm" variant={lead} onClick={() => player.disarm(trap.id, true)}>
                 Entschärft
               </Button>
             ) : (
@@ -308,7 +311,7 @@ function PickBox({
             )}
             <Button
               size="sm"
-              variant="primary"
+              variant={lead}
               disabled={player.movers.length === 0}
               onClick={() => player.stairs(stair.id)}
             >
@@ -339,7 +342,7 @@ function PickBox({
           ))}
           {zone.note.trim() && <p className="wf-dungeon-gmnote">{zone.note}</p>}
           <div className="wf-dungeon-actions">
-            <Button size="sm" variant="primary" onClick={() => player.trigger(zone.id)}>
+            <Button size="sm" variant={lead} onClick={() => player.trigger(zone.id)}>
               {done ? 'Noch einmal auslösen' : 'Jetzt auslösen'}
             </Button>
           </div>
@@ -412,7 +415,7 @@ function PickBox({
             {marker.links.length > 0 && (
               <Button
                 size="sm"
-                variant="primary"
+                variant={lead}
                 disabled={on && !stays}
                 onClick={() => player.useThing(marker.id)}
               >
@@ -566,7 +569,15 @@ function TokenBox({ player, token }: { player: DungeonPlayer; token: DungeonToke
   );
 }
 
-function GroupPanel({ player, editor }: { player: DungeonPlayer; editor: DungeonEditor }) {
+function GroupPanel({
+  player,
+  editor,
+  trial,
+}: {
+  player: DungeonPlayer;
+  editor: DungeonEditor;
+  trial: boolean;
+}) {
   const play = player.play!;
   const rounds = play.rounds;
   const list = rounds ? turnOrder(play) : play.tokens;
@@ -719,7 +730,13 @@ function GroupPanel({ player, editor }: { player: DungeonPlayer; editor: Dungeon
             </Button>
           </div>
         )}
-        {unsyncedMinutes(play) >= 1 && (
+        {unsyncedMinutes(play) >= 1 && trial && (
+          <p className="wf-dungeon-hint">
+            Probelauf: Die {clockWords(unsyncedMinutes(play) * 60)} im Dungeon zählen nicht für die
+            Weltzeit.
+          </p>
+        )}
+        {unsyncedMinutes(play) >= 1 && !trial && (
           <div className="wf-dungeon-pickrow">
             <span>Die Weltzeit steht noch {clockWords(unsyncedMinutes(play) * 60)} zurück.</span>
             <Button
@@ -833,7 +850,16 @@ function SearchBox({ player }: { player: DungeonPlayer }) {
 
 // ── Die ganze Tafel ────────────────────────────────────────────────────────
 
-export function PlayPanel({ player, editor }: { player: DungeonPlayer; editor: DungeonEditor }) {
+export function PlayPanel({
+  player,
+  editor,
+  trial = false,
+}: {
+  player: DungeonPlayer;
+  editor: DungeonEditor;
+  /** Im Probelauf rührt nichts die Weltzeit an. */
+  trial?: boolean;
+}) {
   const play = player.play;
   const level = editor.level;
   if (!level) return null;
@@ -871,7 +897,7 @@ export function PlayPanel({ player, editor }: { player: DungeonPlayer; editor: D
   return (
     <>
       <HaltCard player={player} />
-      <GroupPanel player={player} editor={editor} />
+      <GroupPanel player={player} editor={editor} trial={trial} />
       <SearchBox player={player} />
       <PickBox player={player} level={level} editor={editor} />
       {one && <TokenBox key={one.id} player={player} token={one} />}
@@ -882,8 +908,8 @@ export function PlayPanel({ player, editor }: { player: DungeonPlayer; editor: D
             Gruppe kennt
           </Checkbox>
           <Checkbox
-            checked={level.lit}
-            onChange={(lit) => editor.applyLevel((lv) => ({ ...lv, lit }))}
+            checked={levelLit(level, play)}
+            onChange={player.setLit}
           >
             <Flame aria-hidden className="wf-dungeon-inline" /> Auf dieser Ebene ist es hell
           </Checkbox>

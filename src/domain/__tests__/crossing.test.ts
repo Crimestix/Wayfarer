@@ -5,6 +5,7 @@ import { MemoryStore } from '../../data/store';
 import { saveRun } from '../../features/geschehen/actions';
 import { bookCrossing, saveWay } from '../../features/wege/actions';
 import { crossingsHere, departureText, passagePrices, tripDays } from '../crossing';
+import { marchedMinutes } from '../march';
 import { createEntity, type Place } from '../schema';
 import { MINUTES_PER_DAY } from '../time/calendar';
 
@@ -132,6 +133,8 @@ describe('Überfahrten', () => {
     expect(data().state.now).toBe(trip.arrives);
     expect(data().state.placeId).toBe(grotto.id);
     expect(data().chronicle[result.walk!.entry!.id]!.text).toBe('mit Aalfähre · 3 Std.');
+    // Warten am Anleger und die Fahrt sind kein Gewaltmarsch.
+    expect(marchedMinutes(data(), data().state.now)).toBe(0);
     result.undo();
     expect(data().state.now).toBe(now);
     expect(data().chronicle[result.entry!.id]).toBeUndefined();

@@ -5,8 +5,8 @@
  * dieselbe wie „Texte ohne Eintrag“ (`textsWithoutEntry`); gelöscht wird in den Papierkorb.
  */
 import type { CampaignDb } from '../../data/db';
-import type { Article, CampaignData, EntityKind } from '../../domain/schema';
-import { adoptArticle, deleteArticle } from '../wiki/actions';
+import type { Article, CampaignData, Entity, EntityKind } from '../../domain/schema';
+import { deleteArticle, takeArticle } from '../wiki/actions';
 import { articleFacts, kindFromFolder, statedKind } from '../wiki/facts';
 import { articleWords } from '../wiki/gaps';
 import { textsWithoutEntry } from './model';
@@ -77,7 +77,8 @@ export function filterUnsorted(
 
 /**
  * Gibt Artikeln eine Kategorie: Zu jedem entsteht der Eintrag der Welt, dem er gehört
- * (`adoptArticle`) – der Text bleibt, wie er ist. Was inzwischen einen Eintrag hat, bleibt.
+ * (`takeArticle`) – der Text bleibt, wie er ist. Was inzwischen einen Eintrag hat, bleibt; gibt es
+ * den Namen schon, wird der Eintrag verbunden oder es entsteht nichts.
  * `kindOf` sagt je Artikel die Kategorie (null = auslassen). Gibt `undo` zurück.
  */
 export function sortArticles(
@@ -86,6 +87,7 @@ export function sortArticles(
   kindOf: EntityKind | ((articleId: string) => EntityKind | null),
 ): { count: number; undo: () => void } {
   const created: string[] = [];
+  const linked: Entity[] = [];
   db.batch(() => {
     const owned = new Set(
       Object.values(db.getSnapshot().entities).flatMap((entity) =>
@@ -96,14 +98,22 @@ export function sortArticles(
       const article = db.getSnapshot().articles[id];
       const kind = typeof kindOf === 'function' ? kindOf(id) : kindOf;
       if (!article || !kind || owned.has(id)) continue;
-      created.push(adoptArticle(db, article, kind).id);
+      // Gibt es den Namen schon, wird der Eintrag verbunden – nie ein zweiter angelegt.
+      const before = db.getSnapshot().entities;
+      const taken = takeArticle(db, article, kind);
+      if (taken?.created) created.push(taken.entity.id);
+      else if (taken?.linked) linked.push(before[taken.entity.id]!);
     }
   });
   return {
-    count: created.length,
+    count: created.length + linked.length,
     undo: () =>
       db.batch(() => {
         for (const id of created) if (db.getSnapshot().entities[id]) db.remove('entities', id);
+        for (const old of linked) {
+          const now = db.getSnapshot().entities[old.id];
+          if (now) db.put('entities', { ...now, lk: old.lk });
+        }
       }),
   };
 }

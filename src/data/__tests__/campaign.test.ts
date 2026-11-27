@@ -328,4 +328,65 @@ describe('Ladeprobleme', () => {
     await tick();
     expect(db.problems).toHaveLength(0);
   });
+
+  it('eine Datei mit fester Kennung, die beim Laden unlesbar war, überschreibt auch put nicht', async () => {
+    const { store } = await demoDb();
+    store.files.set('entities/fest.json', '{ halb geschrieben');
+    const db = await CampaignDb.open(store);
+    const hafen = place(db, 'Dornhafen');
+    expect(() => db.put('entities', { ...hafen, id: 'fest' })).toThrow(/unlesbare Datei/);
+    expect(db.getSnapshot().entities['fest']).toBeUndefined();
+    await db.flush();
+    expect(store.files.get('entities/fest.json')).toBe('{ halb geschrieben');
+  });
+
+  it('eine Datei, die die Ablage nicht lesen kann (zu groß, kein UTF-8), wird gemeldet und nie überschrieben', async () => {
+    const { store, db: first } = await demoDb();
+    const hafen = place(first, 'Dornhafen');
+    const path = `entities/${hafen.id}.json`;
+    // Die echte Ablage liefert solche Dateien leer und mit Grund, statt sie still zu übergehen
+    // oder mit Ersatzzeichen zu laden.
+    store.files.delete(path);
+    store.unreadable.set(path, 'Die Datei ist nicht als UTF-8 gespeichert.');
+    store.unreadable.set('atlas/planet.json', 'Die Datei ist größer als 16 MB.');
+    const db = await CampaignDb.open(store);
+    expect(db.problems.map((p) => p.path).sort()).toEqual(['atlas/planet.json', path].sort());
+    expect(db.getSnapshot().entities[hafen.id]).toBeUndefined();
+    expect(() => db.put('entities', hafen)).toThrow(/unlesbare Datei/);
+    await db.flush();
+    expect(store.unreadable.has(path)).toBe(true);
+    expect(store.files.has(path)).toBe(false);
+  });
+
+  it('wird eine Datei von außen unlesbar (kein UTF-8), wird sie gemeldet statt verlustbehaftet geladen', async () => {
+    const { store, db } = await demoDb();
+    const hafen = place(db, 'Dornhafen');
+    const path = `entities/${hafen.id}.json`;
+    store.externalUnreadable(path, 'Die Datei ist nicht als UTF-8 gespeichert.');
+    await tick();
+    expect(db.problems.map((p) => p.path)).toEqual([path]);
+    expect(() => db.patch('entities', hafen.id, { name: 'Neu' })).toThrow(/unlesbare Datei/);
+  });
+
+  it('öffnet eine Kampagne nicht, deren Spielstand die Ablage nicht lesen kann', async () => {
+    const { store } = await demoDb();
+    store.files.delete('state.json');
+    store.unreadable.set('state.json', 'Die Datei ist nicht als UTF-8 gespeichert.');
+    await expect(CampaignDb.open(store)).rejects.toThrow(/state\.json.*UTF-8/);
+  });
+
+  it('wird eine Datei nach dem Laden unlesbar, löscht der Austausch des Stands sie nicht', async () => {
+    const { store, db } = await demoDb();
+    const hafen = place(db, 'Dornhafen');
+    const path = `entities/${hafen.id}.json`;
+    store.externalWrite(path, '{ kaputt');
+    await tick();
+    expect(db.problems.map((p) => p.path)).toEqual([path]);
+    expect(() => db.patch('entities', hafen.id, { name: 'Neu' })).toThrow(/unlesbare Datei/);
+    const next = db.getSnapshot();
+    const { [hafen.id]: _dropped, ...entities } = next.entities;
+    db.replaceAll({ ...next, entities });
+    await db.flush();
+    expect(store.files.get(path)).toBe('{ kaputt');
+  });
 });

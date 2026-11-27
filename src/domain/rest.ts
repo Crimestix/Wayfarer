@@ -7,7 +7,9 @@
  * frühestens 16 Stunden nach dem Ende der letzten. Wird die Rast unterbrochen und fortgesetzt,
  * verlängert sie sich je Unterbrechung um eine Stunde.
  */
-import type { Character, Rest } from './schema';
+import { entitiesOfKind } from './derive';
+import { ledMembers } from './party';
+import type { CampaignData, Character, Rest } from './schema';
 import type { WorldTime } from './time/calendar';
 
 export const SHORT_REST_MINUTES = 60;
@@ -21,10 +23,15 @@ export const INTERRUPTION_PENALTY_MINUTES = 60;
 
 export type Watch = Rest['watches'][number];
 
-/** Gefährten, die rasten können: aktiv und bei der Gruppe. */
-export function restingParty(characters: Character[]): Character[] {
-  return characters
-    .filter((c) => c.character.active && c.character.placeId === null)
+/**
+ * Gefährten, die rasten können: die geleiteten (bei getrennten Wegen nur die Teilgruppe, die
+ * gerade geleitet wird – `ledMembers`; wer in einem geteilten Körper ruht, fehlt) und nicht für
+ * sich abseits.
+ */
+export function restingParty(data: CampaignData): Character[] {
+  const led = new Set(ledMembers(data));
+  return entitiesOfKind(data, 'character')
+    .filter((c) => led.has(c.id) && c.character.placeId === null)
     .sort((a, b) => a.name.localeCompare(b.name, 'de'));
 }
 

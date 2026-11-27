@@ -56,7 +56,9 @@ function seal(hexes: Hex[], at: HexCoord): Hex[] {
   let next = hexes;
   for (const exit of hex.exits ?? []) next = setPassage(next, hex, exit.dir, null);
   return next.map((entry) => {
-    if (hexKey(entry) === key) return { ...entry, exits: [], kind: SOLID_ROCK, landscapeId: null };
+    // Für Fels schlägt Wayfarer nichts vor: Ein alter Vorschlag geht mit der Höhle.
+    if (hexKey(entry) === key)
+      return { ...entry, exits: [], kind: SOLID_ROCK, landscapeId: null, proposal: null };
     // Wer nur einseitig hierher führte (Abbruch), verliert den Ausgang auch.
     const back = entry.exits?.filter((exit) => {
       const d = HEX_DIRECTIONS[exit.dir];

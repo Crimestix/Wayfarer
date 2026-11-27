@@ -14,12 +14,15 @@ import { removeGuess, saveGuess, setGuessTruth } from './actions';
 export function GuessDialog({
   guess,
   preset,
+  onSaved,
   onClose,
 }: {
   /** Die Vermutung, die geändert wird; sonst eine neue. */
   guess?: Guess;
   /** Was eine neue Vermutung schon mitbringt – aus „Festhalten“ oder von einer Seite. */
   preset?: { text?: string; refs?: string[]; at?: number };
+  /** Nach dem Festhalten einer neuen Vermutung – nie beim Abbrechen. */
+  onSaved?: () => void;
   onClose: () => void;
 }) {
   const db = useDb();
@@ -39,6 +42,7 @@ export function GuessDialog({
     }
     const made = saveGuess(db, { text, refs, note, at: preset?.at });
     onClose();
+    if (made) onSaved?.();
     if (made)
       toast({
         title: 'Vermutung festgehalten',

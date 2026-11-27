@@ -64,14 +64,14 @@ export function statusView(input: StatusInput): StatusView {
     return {
       tone: 'off',
       title: 'Noch nicht eingerichtet',
-      text: 'Es ist kein API-Key hinterlegt. Ohne ihn kann Wayfarer keine Artikel nachschlagen.',
+      text: 'Es ist kein Zugangsschlüssel hinterlegt. Ohne ihn kann Wayfarer keine Artikel nachschlagen.',
     };
   }
   if (error.kind === 'preview') {
     return {
       tone: 'off',
       title: 'In der Vorschau nicht verbunden',
-      text: 'Die Vorschau im Browser hat keinen Zugang zu LegendKeeper. Eingerichtet wird die Verbindung in der installierten App – nur dort liegt der API-Key sicher im Schlüsselbund des Systems.',
+      text: 'Die Vorschau im Browser hat keinen Zugang zu LegendKeeper. Eingerichtet wird die Verbindung in der installierten App – nur dort liegt der Zugangsschlüssel sicher im Schlüsselbund des Systems.',
     };
   }
   const view = describeError(error, 'connection');

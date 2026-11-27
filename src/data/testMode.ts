@@ -26,10 +26,13 @@ export interface TestModeInfo {
 }
 
 let active: TestModeInfo | null = null;
+/** Der Ordner, in dem das Zeichen liegt, solange der Testmodus läuft. */
+let activeStore: CampaignStore | null = null;
 const listeners = new Set<() => void>();
 
-function set(next: TestModeInfo | null) {
+function set(next: TestModeInfo | null, store: CampaignStore | null = null) {
   active = next;
+  activeStore = next ? store : null;
   for (const listener of listeners) listener();
 }
 
@@ -57,8 +60,39 @@ export async function detectTestMode(store: CampaignStore): Promise<boolean> {
     // Lässt sich nicht nachsehen, gilt die vorsichtige Antwort: Er läuft, der Abgleich ruht.
     text = '';
   }
-  set(text === null ? null : { startedAt: readManifest(text)?.startedAt ?? '' });
+  set(text === null ? null : { startedAt: readManifest(text)?.startedAt ?? '' }, store);
   return text !== null;
+}
+
+/**
+ * Im Testmodus wurde der ganze Stand ausgetauscht (Sicherung, alte Version, neu beginnen): Der
+ * Abgleich ruht, deshalb merkt es sich das Zeichen. Behält der Spielleiter beim Ausschalten, was
+ * im Testmodus entstand, gilt der gemeinsame Stand dann nicht mehr (`endTestMode`).
+ */
+export async function noteRestoreInTestMode(): Promise<void> {
+  if (!active || !activeStore) return;
+  const text = await activeStore.read(TEST_MANIFEST);
+  const manifest = readManifest(text);
+  if (!manifest) return;
+  if (manifest.restored) return;
+  await activeStore.write(TEST_MANIFEST, JSON.stringify({ ...manifest, restored: true }));
+}
+
+/** Der beiseitegelegte Stand, wie er beim Einschalten war – aus Zeichen und Teilen im Ordner. */
+async function setAside(store: CampaignStore) {
+  const manifestText = await store.read(TEST_MANIFEST);
+  const count = readManifest(manifestText)?.parts ?? 0;
+  const parts: (string | null)[] = [];
+  for (let index = 0; index < count; index++) parts.push(await store.read(testPartPath(index)));
+  return joinSnapshot(manifestText, parts);
+}
+
+/**
+ * Der echte Stand für eine Sicherung: Läuft der Testmodus, der beiseitegelegte – sonst würde die
+ * Sicherung nur die Testwelt enthalten. Ohne Testmodus der geladene Stand.
+ */
+export async function realSnapshot(db: CampaignDb) {
+  return active ? setAside(db.store) : db.getSnapshot();
 }
 
 /** Entfernt Teile, bis keiner mehr da ist (auch Reste eines abgebrochenen Einschaltens). */
@@ -92,22 +126,26 @@ export async function startTestMode(db: CampaignDb): Promise<void> {
       `Der Stand ließ sich nicht beiseitelegen, der Testmodus bleibt aus. ${error instanceof Error ? error.message : String(error)}`,
     );
   }
-  set({ startedAt });
+  set({ startedAt }, store);
 }
 
 /**
  * Schaltet den Testmodus aus. Ohne `keep` wird alles seit dem Einschalten verworfen: Der
  * beiseitegelegte Stand gilt wieder. Mit `keep` bleibt, was im Testmodus entstand (für den Fall,
- * dass darin versehentlich echt gespielt wurde).
+ * dass darin versehentlich echt gespielt wurde). Wurde dabei der ganze Stand ausgetauscht, ruft es
+ * vorher `dropBase` (der gemeinsame Stand des Abgleichs gilt dann nicht mehr) – scheitert das,
+ * bleibt der Testmodus an.
  */
-export async function endTestMode(db: CampaignDb, keep = false): Promise<void> {
+export async function endTestMode(
+  db: CampaignDb,
+  keep = false,
+  dropBase?: () => Promise<void>,
+): Promise<void> {
   const store = db.store;
-  if (!keep) {
-    const manifestText = await store.read(TEST_MANIFEST);
-    const count = readManifest(manifestText)?.parts ?? 0;
-    const parts: (string | null)[] = [];
-    for (let index = 0; index < count; index++) parts.push(await store.read(testPartPath(index)));
-    db.replaceAll(joinSnapshot(manifestText, parts));
+  if (keep) {
+    if (readManifest(await store.read(TEST_MANIFEST))?.restored) await dropBase?.();
+  } else {
+    db.replaceAll(await setAside(store));
     await db.flush();
     if (db.hasUnsavedChanges())
       throw new Error(

@@ -460,9 +460,20 @@ function AreaView({
       confirmLabel: 'Neu würfeln',
     });
     if (!ok) return;
-    const undo = rerollArea(db, area.id);
+    const done = rerollArea(db, area.id);
     setSelected(null);
-    if (undo) toast({ title: 'Neu gewürfelt', action: { label: 'Rückgängig', run: undo } });
+    if (!done) return;
+    // Ein Schritt im Verlauf: Strg+Z nimmt das ganze Neu würfeln zurück (auch die Baue).
+    editor.recordAction(done.undo);
+    toast({
+      title: 'Neu gewürfelt',
+      body: done.stranded
+        ? done.stranded === 1
+          ? 'Ein Bau liegt jetzt im Fels – grab einen Gang zu ihm oder nimm ihn am Feld weg. Strg+Z nimmt es zurück.'
+          : `${done.stranded} Baue liegen jetzt im Fels – grab Gänge zu ihnen oder nimm sie am Feld weg. Strg+Z nimmt es zurück.`
+        : 'Strg+Z nimmt es zurück.',
+      action: { label: 'Rückgängig', run: done.undo },
+    });
   };
   const remove = async () => {
     const ok = await confirmDialog({

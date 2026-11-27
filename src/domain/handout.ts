@@ -3,6 +3,7 @@
  * kann (Schriftstücke der Chronik, Artikel) und Hinweiskarten aus dem Blatt des Abends. Reine
  * Funktionen; geschrieben wird über `features/handouts/actions.ts`.
  */
+import { articleParts, plainMarkdown, withoutSecrets } from './articleText';
 import { openSecrets, prepView } from './prep';
 import type { CampaignData, Handout, HandoutKind } from './schema';
 
@@ -43,7 +44,7 @@ export interface HandoutSource {
 
 /**
  * Woher ein Wortlaut kommen kann: die Schriftstücke der Chronik (die neuesten zuerst) und die
- * Artikel im Ordner „Schriftstücke“.
+ * Artikel im Ordner „Schriftstücke“ (ohne Geheimes und Steckbrief, als reiner Text).
  */
 export function handoutSources(data: CampaignData): HandoutSource[] {
   const out: HandoutSource[] = [];
@@ -62,8 +63,12 @@ export function handoutSources(data: CampaignData): HandoutSource[] {
   if (folder)
     for (const article of Object.values(data.articles)) {
       if (article.parentId !== folder.id) continue;
+      // Für die Spieler: ohne Kästen der Spielleitung und verborgene Seiten, ohne Steckbrief,
+      // als reiner Text (Verweise als ihr Name).
       const text = article.docs
-        .map((doc) => doc.text)
+        .filter((doc) => !doc.hidden)
+        .map((doc) => plainMarkdown(articleParts(withoutSecrets(doc.text)).body))
+        .filter(Boolean)
         .join('\n\n')
         .trim();
       if (text)

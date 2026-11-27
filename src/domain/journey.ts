@@ -16,10 +16,10 @@ import { parseEvents } from './bastion';
 import { dueSteps } from './clock';
 import { occurrencesBetween, placeAncestors } from './derive';
 import { distanceKm } from './geo';
-import { TRAVEL_HOURS, marchedMinutes } from './march';
-import { partyTravel } from './mounts';
+import { TRAVEL_HOURS, marchedMinutes, travelMinutesOf } from './march';
+import { carries, ignoresGround, meansKmh, meansOnWay, partyTravel } from './mounts';
 import { newSightings, sightingLine } from './afar';
-import { sameHex } from './hex';
+import { hexKey, sameHex } from './hex';
 import { DIR_DOWN, dirTo, exitsOf, isJunction } from './passages';
 import { placeGeo, planetOf } from './planet';
 import type {
@@ -38,7 +38,7 @@ import type {
 } from './schema';
 import { DAY_KM } from './terrain';
 import { MINUTES_PER_DAY, dayIndexOf, type WorldTime } from './time/calendar';
-import { routeBetween } from './ways';
+import { groundCounted, routeBetween } from './ways';
 import { isUnderground } from './underground';
 import { isNightAt, meetingLine, meetingOf, pickRow, type Meeting } from './roaming';
 import { isEveryday } from './weight';
@@ -210,18 +210,24 @@ export function planJourney(
   pace: Pace = 'normal',
 ): JourneyPlan | null {
   if (!fromId || !toId || fromId === toId) return null;
-  const route = routeBetween(data, fromId, toId, partyTravel(data));
+  const how = partyTravel(data);
+  const route = routeBetween(data, fromId, toId, how);
   if (route && !route.barred) {
-    const legs = route.legs.map((way) =>
+    const legs = route.legs.map((way, index) =>
       legOf(
         data,
         way.fromId,
-        way.toId,
-        // Eine feste Dauer gilt immer; sonst bestimmt das Tempo die Tagesstrecke.
-        way.path.minutes !== null || way.minutes === null
-          ? way.minutes
-          : way.minutes * (DAY_KM.normal / DAY_KM[pace]),
-        way.path.minutes !== null,
+        // Der letzte Abschnitt kann beim Ort über dem Ziel enden – angekommen ist die Gruppe am Ziel.
+        index === route.legs.length - 1 ? route.toId : way.toId,
+        // Eine feste Dauer gilt immer – ganze Tage als Reisetage (`travelMinutesOf`), das Wetter
+        // bremst wie am Tisch; sonst bestimmt das Tempo die Tagesstrecke.
+        way.path.minutes !== null
+          ? Math.round(travelMinutesOf(way.path.minutes) * (way.weather?.factor ?? 1))
+          : way.minutes === null
+            ? null
+            : way.minutes * (DAY_KM.normal / DAY_KM[pace]),
+        // Schwieriges Gelände zählt nur einmal: nicht noch einmal, wenn der Weg es schon zählt.
+        groundCounted(data, way.path, how),
         {
           pathId: way.path.id,
           reverse: way.reverse,
@@ -237,9 +243,20 @@ export function planJourney(
     };
   }
   const km = straightKm(data, fromId, toId);
-  const leg = legOf(data, fromId, toId, km === null ? null : km * minutesPerKm(pace), false, {
-    distanceKm: km === null ? null : Math.round(km),
-  });
+  // Frei über Land: mit dem Mittel der Gruppe, wenn es dort trägt (kein Schiff), sonst zu Fuß.
+  const by = how.by && carries(how.by, { terrain: 'grassland' }) ? how.by : null;
+  const kmh = by ? meansKmh(by, pace) : null;
+  const perKm = kmh ? 60 / kmh : minutesPerKm(pace);
+  const leg = legOf(
+    data,
+    fromId,
+    toId,
+    km === null ? null : km * perKm,
+    !!by && ignoresGround(by),
+    {
+      distanceKm: km === null ? null : Math.round(km),
+    },
+  );
   return { legs: [leg], minutes: leg.minutes, unknown: km === null, free: true };
 }
 
@@ -293,6 +310,23 @@ export function journeyUnderway(data: Pick<CampaignData, 'journeys' | 'state'>):
 /** Wie viele Kalendertage seit dem Aufbruch vergangen sind (der Tag des Aufbruchs zählt als 0). */
 const daysSince = (from: WorldTime | null, now: WorldTime) =>
   from === null ? 0 : Math.max(0, dayIndexOf(now) - dayIndexOf(from));
+
+/**
+ * Die Vorräte nach einem Fund (Tage Proviant und Wasser). Gespeichert ist der Bestand beim
+ * Aufbruch, gerechnet wird der Rest; ist er schon aufgebraucht, zählt der Fund ab heute – er
+ * tilgt keine Tage, an denen schon gehungert wurde.
+ */
+export function suppliesWithFound(
+  journey: Pick<Journey, 'supplies' | 'departAt'>,
+  now: WorldTime,
+  food: number,
+  water: number,
+): Journey['supplies'] {
+  const days = daysSince(journey.departAt, now);
+  const add = (start: number | null, found: number) =>
+    found > 0 ? Math.max(start ?? 0, days) + found : start;
+  return { food: add(journey.supplies.food, food), water: add(journey.supplies.water, water) };
+}
 
 export function journeyView(data: CampaignData, journey: Journey): JourneyView {
   const legs = journey.legs;
@@ -482,9 +516,10 @@ export function nextHalt(
       quietChecks: 0,
       arrives: false,
     };
-  // Eine Gefahr auf dem Weg (Abhang, Kletterei): zu Beginn des Abschnitts – einmal.
+  // Eine Gefahr auf dem Weg (Abhang, Kletterei): zu Beginn des Abschnitts – einmal, auch gleich
+  // nach dem Vorbereiteten (`legSeen` verhindert ein zweites Halten).
   const hazardShown = journey.halt?.kind === 'hazard' && journey.halt.at === now;
-  if (journey.progress.minutes === 0 && path?.hazard && !hazardShown && !shown && !seen('hazard'))
+  if (journey.progress.minutes === 0 && path?.hazard && !hazardShown && !seen('hazard'))
     return {
       kind: 'hazard',
       minutes: 0,
@@ -500,12 +535,9 @@ export function nextHalt(
   };
   const last = journey.progress.leg === journey.legs.length - 1;
   const target = leg.toId ? (data.entities[leg.toId]?.name ?? '') : '';
-  if (left > 0 || journey.progress.minutes === 0)
-    candidates.push({
-      at: Math.max(left, 0),
-      kind: last ? 'arrived' : 'place',
-      text: target,
-    });
+  // Die Ankunft – auch, wenn die Zeit des Abschnitts schon um ist (ein Halt fiel auf ihre Minute).
+  const arrival: HaltKind = last ? 'arrived' : 'place';
+  candidates.push({ at: Math.max(left, 0), kind: arrival, text: target });
   if (limit !== null) add(limit, 'hour', '');
   // Auf der Hexkarte des Weges: Felder mit Vorbereitetem, einem Ort oder einer Besonderheit, die
   // die Gruppe noch nicht kennt – beim Betreten.
@@ -513,6 +545,10 @@ export function nextHalt(
   let prevKind: PassageKind | undefined;
   const navDays = new Set<number>();
   const shownFar = new Set<unknown>();
+  // Eine Besonderheit zeigt sich beim Betreten: Sie hält, solange die Gruppe das Feld nicht betreten
+  // hat (ihre Spur) – gesehen haben (`discovered`) genügt nicht.
+  const entered = new Set((area?.party?.trail ?? []).map((hex) => hexKey(hex)));
+  const unmet = (hex: Hex) => !!hex.feature.trim() && !entered.has(hexKey(hex));
   if (area)
     leg.hexes.slice(1, -1).forEach((step, index) => {
       if (step.at <= journey.progress.minutes) return;
@@ -532,7 +568,7 @@ export function nextHalt(
         !passage &&
         !(hex.placeId && hex.placeId !== leg.fromId && hex.placeId !== leg.toId) &&
         !(hex.river && !prev?.river && hex.road === 'none') &&
-        !(hex.feature.trim() && !hex.discovered);
+        !unmet(hex);
       // Orientierung: an der ersten Kreuzung eines neuen Tages, an der sonst nichts hält.
       if (quiet && hex.exits !== null && isJunction(hex)) {
         const day = dayIndexOf(now + at);
@@ -550,17 +586,19 @@ export function nextHalt(
       // Ein Fluss ohne Straße oder Brücke: Furt, schwimmen oder Boot – entscheidet der Spielleiter.
       else if (hex.river && !prev?.river && hex.road === 'none')
         add(at, 'river', `${hex.river}: eine Furt suchen, schwimmen oder ein Boot`);
-      else if (hex.feature.trim() && !hex.discovered) add(at, 'feature', hex.feature.trim());
+      else if (unmet(hex)) add(at, 'feature', hex.feature.trim());
       // Was von hier aus zum ersten Mal in der Ferne auftaucht – die Gruppe kann hingehen.
       const sights = newSightings(area, [hex]).filter((sight) => !shownFar.has(sight.hex));
       for (const sight of sights) shownFar.add(sight.hex);
       if (sights.length) add(at, 'sighted', sights.map(sightingLine).join(' · '));
     });
-  // Acht Stunden seit der Rast: nur, wenn die Grenze unterwegs erreicht wird.
+  // Acht Stunden seit der Rast: nur, wenn die Grenze unterwegs erreicht wird – an Bord eines
+  // Schiffes marschiert niemand.
   const since = marchedMinutes(data, now);
-  if (since < TRAVEL_HOURS * 60) add(TRAVEL_HOURS * 60 - since, 'rest', '');
+  const aboard = legAboard(data, leg);
+  if (!aboard && since < TRAVEL_HOURS * 60) add(TRAVEL_HOURS * 60 - since, 'rest', '');
   // Gewaltmarsch: am Ende jeder Stunde nach der achten ein Rettungswurf (Regelwerk).
-  else {
+  else if (!aboard) {
     const next = (Math.floor(since / 60) + 1) * 60;
     add(next - since, 'march', marchText(next / 60 - TRAVEL_HOURS));
   }
@@ -571,7 +609,11 @@ export function nextHalt(
       add(timer.end - now, 'light', timer.label);
   // Termine (ohne Alltag) und Schritte von Uhren.
   for (const occurrence of occurrencesBetween(data, now + 1, now + horizon))
-    if (!isEveryday(data, occurrence.event))
+    if (
+      !isEveryday(data, occurrence.event) &&
+      // Ein einmaliger Termin, der schon erledigt ist, hält nicht mehr.
+      !(occurrence.event.done && !occurrence.event.repeat)
+    )
       add(occurrence.at - now, 'event', occurrence.event.title);
   for (const clock of Object.values(data.clocks))
     for (const step of dueSteps(clock, now, now + horizon))
@@ -619,7 +661,12 @@ export function nextHalt(
           : null,
     };
   }
-  const first = candidates.sort((a, b) => a.at - b.at)[0];
+  // Fällt ein Halt auf die Minute der Ankunft (Gewaltmarsch, ein Licht, eine Uhr), kommt er zuerst –
+  // danach ist seine Minute vorbei. Nur die Grenze „1 Stunde“ lässt der Ankunft den Vortritt.
+  const isArrival = (c: { at: number; kind: HaltKind }) => c.at >= left && c.kind === arrival;
+  const rank = (c: { at: number; kind: HaltKind }) =>
+    isArrival(c) ? 1 : c.kind === 'hour' && c.at >= left ? 2 : 0;
+  const first = candidates.sort((a, b) => a.at - b.at || rank(a) - rank(b))[0];
   if (!first) return null;
   return {
     kind: first.kind,
@@ -627,7 +674,7 @@ export function nextHalt(
     text: first.text,
     roll: '',
     quietChecks,
-    arrives: first.at >= left,
+    arrives: isArrival(first),
     sinceCheck: lastCheck === null ? journey.sinceCheck + first.at : first.at - lastCheck,
   };
 }
@@ -694,6 +741,18 @@ export function bodyHalts(
     }
   }
   return out;
+}
+
+/**
+ * Fährt die Gruppe diesen Abschnitt an Bord eines Schiffes (das Mittel der Gruppe trägt sie auf
+ * dem Wasserweg)? Dann ist die Zeit Fahrt, kein Marsch (`domain/march.ts`).
+ */
+export function legAboard(
+  data: Pick<CampaignData, 'paths' | 'state' | 'mounts'>,
+  leg: Pick<JourneyLeg, 'pathId'> | undefined,
+): boolean {
+  const path = leg?.pathId ? data.paths[leg.pathId] : undefined;
+  return !!path && meansOnWay(partyTravel(data), path)?.kind === 'ship';
 }
 
 /** Der Schlüssel in `journey.legSeen`: Abschnitt und Art des Halts an seinem Beginn. */

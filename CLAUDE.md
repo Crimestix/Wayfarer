@@ -1819,6 +1819,63 @@ nicht übernommen.
   „Schwester von X“ zu Vorschlägen für Beziehungen (`wiki/sentences.ts`). Das sind Sichten auf
   den Text – der Text bleibt, wie er geschrieben wurde, und Vorschläge trägt nur der Spielleiter
   ein.
+- **Regeln aus der Prüfung vom 27. 11. 2026** (`docs/PRUEFUNG-27-11.md`, alle behoben):
+  - Daten und Abgleich: Wer den ganzen Stand austauscht, nimmt `replaceAllForSync(db, data)`
+    (erst `db.checkReplace`, dann `syncBeforeRestore`, dann `replaceAll`) – nie getrennt. Der
+    Testmodus wird nur über `pauseSyncFor` eingeschaltet (exklusiv); nach `engine.stop()` startet
+    kein weiterer Versuch. Im Testmodus merkt sich das Zeichen einen Austausch (`restored`);
+    „Behalten“ verwirft dann den gemeinsamen Stand (`dropSyncBase`). Die vollständige Kopie nimmt
+    den beiseitegelegten Stand mit, die JSON-Sicherung sichert im Testmodus den echten
+    (`realSnapshot`). Was die Ablage nicht lesen kann (über 16 MB, kein UTF-8), kommt als
+    `StoredFile.problem` an und steht in `db.problems`; `put`/`patch`/`remove` auf einen gemeldeten
+    Pfad werfen (`assertWritable`), `replaceAll` löscht ihn nicht.
+  - Zeit: Wetter von Hand gilt je Gegend (`zoneWeatherId`, gelesen nur über `zoneWeather`). Ein
+    Termin ohne Uhrzeit, der erst nach Beginn seines Tages entsteht, tritt beim nächsten Sprung
+    ein. `setTime` zurück öffnet wieder, was bis zur alten vordersten Uhr eingetreten war;
+    `settleStep` macht den letzten Sprung unumkehrbar. „Währenddessen“ ordnet nach `eventWeight`.
+  - Reisen: Eine feste Dauer in Tagen meint Reisetage (`travelMinutesOf`, acht Stunden je Tag);
+    für den Gewaltmarsch zählt nur der letzte Tag (`marchOfWay`), Überfahrten und Abschnitte an
+    Bord nie (`walk(…, { march: 0 })`, `legAboard`). Schwieriges Gelände zählt einmal
+    (`groundCounted`). Eine freie Strecke reist mit dem Mittel der Gruppe, wenn es über Land trägt.
+    Ein Halt auf der Minute der Ankunft kommt vor ihr. Die Dauer eines einzelnen Weges zeigt
+    `wayMinutesNow` (mit Wetter und Mittel).
+  - Hexkarten: Neu würfeln behält eine eigene Art nur, wo die Gestalt bleibt, behält Gefahr und
+    Landschaft, schlägt nur vor, wo „Karte füllen“ es täte, und steht als ein Schritt im Verlauf.
+    Ein Rückgängig, das in Meldung und Verlauf steht, wirkt nur einmal (`once`) und nimmt nur die
+    Felder des Schritts zurück (`revertStep`). Zuschütten nimmt den Vorschlag mit; Vorschläge auf
+    Fels zählen nie. Hineinzoomen unter der Erde ergibt eine Karte mit Gängen. Das letzte Feld bleibt.
+  - Dungeons: Der Stand am Tisch liegt während eines Probelaufs gespeichert in `dungeon.aside`
+    (`beginTrial`/`finishTrial`), mit eigenem Verlauf (`dungeons/pasts.ts`), nie an der Weltzeit.
+    „Zurück“ nur über `backTo`. Helligkeit am Tisch in `play.lit`, gelesen über `levelLit`.
+    Räume verschieben nur über `moveRoomIn`, einfügen nur über `pasteStampIn` (nach Ausschneiden
+    verlegt das erste Einfügen, jedes weitere kopiert). In Runden zieht, wen `turnTakers` nennt;
+    die Sicht der Spieler zeigt Wege nur über `playerRoute`.
+  - Welt und Wiki: Ein Artikel wird nur über `takeArticle` zum Eintrag (fragt `entryForTitle`;
+    `adoptArticle` nur, wo der Name schon geprüft ist). Verweise ziehen auch in
+    `campaign.tableRules` mit (`relinkedText`). Beim Zusammenlegen werden Titel und Zweitnamen des
+    alten Artikels Zweitnamen des bleibenden. `removePage` legt die Seite als Fassung ab.
+    `scaleOfWord`: die längste passende Endung gewinnt.
+  - Fadenbrett: `mergeThreads` zieht Hinweise auf Abend-Blättern, Aufgedecktes und alles am
+    Schlüssel `thread:` auf dem Brett mit (`rekeyBoard`). „Was dahintersteckt“ kommt nie in den
+    Text eines Hinweises (`threadKeepsAsHint`). `boardFacts` überspringt Schnüre an Gelöschtem.
+    Die Sicht der Gruppe zeigt nur Namen, die sie kennen kann (`pinForParty`), ohne Notizen und Text.
+  - Spieltisch und Chronik: Ein nachgetragener Eintrag ohne früheren seiner Sorte übernimmt das
+    „vorher“ des späteren. „Für die Spieler“ einer Session filtert über `isKnownLine`. Schritte
+    einer Leiste, die nicht der Gruppe oder einem Gefährten gehört, sind nur für die Spielleitung
+    (`trackForPlayers`). Wird die Übergabezeile gelöscht, gilt das Handout nicht mehr als
+    übergeben. Rast, freie Zeit und Handel lassen die getippte Zeile stehen
+    (`lineAfterHandgrip`); „Als andere Art …“ behält Geheimnis, Geschichte, Genauigkeit.
+  - Gefährten und Bestiarium: Wer rastet, sagt `restingParty` (geleitete Teilgruppe, ohne ruhenden
+    Körperpartner). Frei in einem Bestand ist, wer in keiner Begegnung unverbucht steht
+    (`fieldedAnywhere`). Handouts aus Artikeln immer ohne Geheimes und Steckbrief
+    (`withoutSecrets`, `articleParts`, `plainMarkdown`). Ein Laden, der auf der Seite eines
+    Händlers entsteht, hat keinen festen Ort (`newShopOf`); wo er steht, sagt `shopPlaceId` über
+    `personPlace`.
+  - Weltkarte, Karten, KI-Leser: Ein Weg, den eine gezeichnete Linie anlegt, trägt ihre Kennung
+    (`lineMadePath`) und nur er geht mit ihr. Der KI-Leser legt Beziehungen nur über `relate` an;
+    ein genannter Tag nach heute zählt wie ohne Tag. `weatherZone` fragt die Lage über `placeGeo`.
+  - Gerüst: Tastenkürzel öffnen ein Fenster nur über `shortcutMayOpen()`. `Written` gilt als
+    geschrieben, sobald es übergeben hat (`isUnwritten`).
 
 ## Regeln für Code
 
@@ -1832,6 +1889,8 @@ nicht übernommen.
 - Keine weiteren Abhängigkeiten ohne guten Grund. (Der Editor nutzt CodeMirror 6; er wird erst
   geladen, wenn geschrieben wird.)
 - Kein Zustand im Browser-Speicher außer über `BrowserStore` (Vorschau).
+- Platzhalter und Hinweise nennen nie Namen – weder aus Elaris noch aus den Testwelten
+  (`features/visibleTexts.test.ts` prüft es). Sichtbar heißt es „Schlüssel“, nie „Key“.
 
 ## Gestaltung
 

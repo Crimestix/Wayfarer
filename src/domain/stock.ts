@@ -90,6 +90,21 @@ export function fielded(encounter: Encounter, stockId: string, creatureId: strin
   ).length;
 }
 
+/**
+ * Wie viele eines Wesens aus einem Bestand in irgendeiner Begegnung stehen (noch nicht verbucht) –
+ * so tritt niemand in zwei Begegnungen zugleich an.
+ */
+export function fieldedAnywhere(
+  encounters: Readonly<Record<string, Encounter>>,
+  stockId: string,
+  creatureId: string,
+): number {
+  return Object.values(encounters).reduce(
+    (sum, encounter) => sum + fielded(encounter, stockId, creatureId),
+    0,
+  );
+}
+
 export interface LossPlan {
   /** Besiegte Exemplare, die aus einem Bestand stammen und noch nicht verbucht sind. */
   foeIds: string[];

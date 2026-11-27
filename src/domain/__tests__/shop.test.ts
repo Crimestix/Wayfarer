@@ -8,6 +8,7 @@ import { onTheRoad } from '../../features/gruppe/march';
 import {
   acceptShopSuggestions,
   newShop,
+  newShopOf,
   takePriceList,
   tradeAt,
 } from '../../features/laden/actions';
@@ -15,7 +16,7 @@ import { recordHeadline } from '../chronicleKinds';
 import { holdersOf, itemHistory } from '../itemHistory';
 import { lootBook } from '../loot';
 import { parsePriceLines, planPriceLines } from '../priceList';
-import { createEntity, createRelation, type Item } from '../schema';
+import { PARTY_ID, createEntity, createRelation, type Item } from '../schema';
 import {
   buysThing,
   filterRows,
@@ -26,6 +27,7 @@ import {
   readFactor,
   sellPrice,
   sellables,
+  shopPlaceId,
   shopSuggestions,
   shopTitle,
   shopTrades,
@@ -288,6 +290,23 @@ describe('Handel', () => {
     ).toEqual({ problem: 'Kompass der Tiefe gehört schon der Gruppe.' });
     result.undo();
     expect(row()).toMatchObject({ qty: 1, soldOut: false });
+  });
+
+  it('lässt den Laden eines Händlers mit ihm gehen – auch, wenn er die Gruppe begleitet', async () => {
+    const { db, data, odo, market, grotto, town } = await setup();
+    // Auf der Seite des Händlers angelegt: kein fester Ort, er steht dort, wo Odo ist.
+    const own = newShopOf(db, data().entities[odo.id]!);
+    expect(own.placeId).toBeNull();
+    expect(shopPlaceId(data(), own)).toBe(market.id);
+    // Odo zieht in die Salzgrotte – sein Laden zieht mit.
+    db.patch('entities', odo.id, { person: { ...odo.person, placeId: grotto.id } });
+    expect(shopPlaceId(data(), own)).toBe(grotto.id);
+    // Begleitet er die Gruppe, steht sein Laden dort, wo sie ist – nie an seinem alten Ort.
+    db.put('relations', createRelation({ from: odo.id, to: PARTY_ID, type: 'companion' }));
+    expect(shopPlaceId(data(), own)).toBe(town.id);
+    db.setState({ placeId: market.id });
+    expect(shopPlaceId(data(), own)).toBe(market.id);
+    expect(shopsHere(data()).map((s) => s.id)).toContain(own.id);
   });
 
   it('kennt keinen Ort für den fahrenden Laden eines toten Händlers', async () => {

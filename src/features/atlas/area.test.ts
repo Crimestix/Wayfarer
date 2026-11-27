@@ -7,6 +7,7 @@ import { CampaignDb } from '../../data/db';
 import { elarisCampaign } from '../../data/seed';
 import { MemoryStore } from '../../data/store';
 import { AtlasSchema, createEntity } from '../../domain/schema';
+import { weatherZone } from '../../domain/weatherZone';
 import { applyAtlas, setLandHidden, setLandPlace, setPlaceGeo } from './actions';
 import { landOwners, landsCenter, placeGeo, placeLands, planetOf } from './model';
 
@@ -123,5 +124,22 @@ describe('Orte als Fläche', () => {
     expect(placeLands(db.getSnapshot(), west.id)).toEqual([]);
     expect(placeLands(db.getSnapshot(), world.id)).toEqual(['buchtland']);
     expect(placeGeo(db.getSnapshot(), west.id)?.from.id).toBe(world.id);
+  });
+});
+
+describe('Klima aus der Fläche', () => {
+  it('ein Ort ohne eigene Lage auf einem Kontinent im Süden bekommt dessen Klima', async () => {
+    const { db, isle } = await setup();
+    setLandPlace(db, 'insel', isle.id);
+    const harbour = db.put(
+      'entities',
+      createEntity({ kind: 'place', name: 'Lindhof', place: { parentId: isle.id } }),
+    );
+    const data = db.getSnapshot();
+    expect(placeGeo(data, harbour.id)).toMatchObject({ exact: false, from: { id: isle.id } });
+    const zone = weatherZone(data, harbour.id);
+    // Wie Jahreszeit und Tageslicht: aus der Mitte der Landmasse, weit im Süden.
+    expect(zone).toMatchObject({ source: 'position', from: { id: isle.id } });
+    expect(zone.site!.lat).toBeLessThan(-50);
   });
 });
