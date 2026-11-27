@@ -836,6 +836,24 @@
   color: var(--ink-soft);
   font-size: var(--text-sm);
 }
+/* Die Feldzahl leise am Knopf der Größe. */
+.wf-erk-size {
+  margin-left: var(--s-2);
+  color: var(--ink-mute);
+  font-size: var(--text-xs);
+}
+/* „Mehr einstellen“ im Fenster „Neue Hexkarte“: zu, bis man es braucht. */
+.wf-erk-more > summary {
+  cursor: pointer;
+  color: var(--ink-mute);
+  font-size: var(--text-sm);
+}
+.wf-erk-more > summary:hover {
+  color: var(--ink-soft);
+}
+.wf-erk-more[open] > summary {
+  margin-bottom: var(--s-3);
+}
 
 /* ── Vorbereiten: der Editor ── */
 /* Werkzeugleiste links, Karte daneben. */

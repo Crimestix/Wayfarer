@@ -77,6 +77,7 @@ import {
 import { addFromWriting } from '../welt/writing';
 import { KEEP_FIELDS, rememberBeforeCreated, withoutMissingRefs } from './created';
 import { digCave, joinTunnelEnd } from './dig';
+import { isBlankMap } from './freeMap';
 import { caveState, placeOnHex } from './inspect';
 import { CAVE_GROUND } from './HexLayers';
 import { LAND_GROUND } from './HexGround';
@@ -211,7 +212,8 @@ export function useHexEditor(area: Area) {
   const db = useDb();
   const caves = area.hexes.some((hex) => hex.exits !== null);
   const levels = levelCount(area.hexes);
-  const [tool, setToolState] = useState<HexTool>('select');
+  // Eine Karte, auf der noch nichts gemalt ist, beginnt gleich mit dem Gelände-Pinsel.
+  const [tool, setToolState] = useState<HexTool>(() => (isBlankMap(area) ? 'terrain' : 'select'));
   /** Rückgängig und Wiederholen über viele Schritte (`prep.ts`). */
   const [history, setHistory] = useState<HexHistory>(EMPTY_HISTORY);
   const current = () => db.getSnapshot().areas[area.id]?.hexes ?? area.hexes;

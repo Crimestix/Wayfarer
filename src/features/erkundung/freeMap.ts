@@ -78,6 +78,32 @@ export function startsFree(entities: Record<string, { kind: string }>): boolean 
   return true;
 }
 
+/** Größen einer freien Karte zur schnellen Wahl; genaue Feldzahlen gehen unter „Mehr einstellen“. */
+export const MAP_SIZES: readonly { label: string; cols: number; rows: number }[] = [
+  { label: 'Klein', cols: 8, rows: 6 },
+  { label: 'Mittel', cols: 14, rows: 10 },
+  { label: 'Groß', cols: 24, rows: 16 },
+];
+
+/**
+ * Ob eine Karte noch unbemalt ist – alle Felder wie angelegt: gleiches Gelände, nichts von Hand,
+ * kein Ort, kein Gang, keine Gruppe darauf. Dann beginnt der Editor gleich mit dem Gelände-Pinsel.
+ */
+export function isBlankMap(area: Pick<Area, 'hexes'> & { party?: Area['party'] }): boolean {
+  const first = area.hexes[0];
+  if (!first || area.party) return false;
+  return area.hexes.every(
+    (hex) =>
+      !hex.manual &&
+      !hex.dug &&
+      !hex.placeId &&
+      hex.terrain === first.terrain &&
+      (hex.kind ?? null) === (first.kind ?? null) &&
+      (hex.landscapeId ?? null) === (first.landscapeId ?? null) &&
+      (hex.exits === null || hex.exits.length === 0),
+  );
+}
+
 export interface BlankInput {
   name: string;
   cols: number;

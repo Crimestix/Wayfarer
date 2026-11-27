@@ -356,6 +356,12 @@ heißt: in der Browservorschau geprüft, nicht in der installierten App.
           Befunde der Codeprüfung und die Befunde zweier Gegenprüfungen. 2905 Tests grün. Paket
           0.2.0-alpha.4 für Windows lokal gebaut (Stand `5f0b9d8`).
 
+- 22. 11. 2026: Rückmeldung „Hexkarten sind fast schon zu kompliziert anzulegen“: Das Fenster
+          „Neue Hexkarte“ fragt nur noch Oben/Unter der Erde, Name und Größe (Klein, Mittel,
+          Groß); Felder, Maßstab und Grund stehen unter „Mehr einstellen“, die Eingabetaste legt
+          an, „Zwischen zwei Orten“ ist der zweite Weg (ab zwei Orten). Eine unbemalte Karte
+          beginnt mit dem Gelände-Pinsel. Nativ geprüft (Prüffassung). 2908 Tests grün.
+
 ## Nächster Schritt
 
 Am Windows-PC: Kampagnenordner samt `media/` kopieren, Paket 0.2.0-alpha.4 installieren, die

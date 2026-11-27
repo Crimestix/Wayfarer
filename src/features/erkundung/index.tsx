@@ -189,10 +189,7 @@ export default function ErkundungPage() {
               </Button>
             }
           >
-            Zwei Wege zu einer Karte: Wähle zwei Orte – Wayfarer erkennt Entfernung und Landschaft
-            aus deiner Welt und baut das Gelände dazwischen, jedes Mal dasselbe, wenn die Gruppe
-            zurückkehrt. Oder leg eine freie Karte mit eigenem Maßstab an und male sie selbst – auch
-            ganz ohne Orte, auch unter der Erde.
+            Name, Größe, fertig – dann malst du sie mit dem Pinsel. Oben oder unter der Erde.
           </EmptyState>
         </div>
       )}
@@ -730,6 +727,8 @@ function AreaView({
                     icon={<Pencil />}
                     onClick={() => {
                       setPicked([hex]);
+                      // Das Feld steht danach rechts im Inspektor – also mit „Auswählen“.
+                      editor.setTool('select');
                       setMode('prep');
                     }}
                     title="Dieses Feld in der Ansicht „Vorbereiten“ bearbeiten"

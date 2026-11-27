@@ -1,5 +1,36 @@
 import { describe, expect, it } from 'vitest';
-import { MILE_KM, extentWords, scaleWords, startsFree } from './freeMap';
+import { MAP_SIZES, MILE_KM, blankArea, extentWords, isBlankMap, scaleWords, startsFree } from './freeMap';
+
+describe('Schnelle Größen einer freien Karte', () => {
+  it('wachsen von Klein über Mittel zu Groß und passen in eine Karte', () => {
+    expect(MAP_SIZES.map((size) => size.label)).toEqual(['Klein', 'Mittel', 'Groß']);
+    for (let i = 1; i < MAP_SIZES.length; i++)
+      expect(MAP_SIZES[i]!.cols * MAP_SIZES[i]!.rows).toBeGreaterThan(
+        MAP_SIZES[i - 1]!.cols * MAP_SIZES[i - 1]!.rows,
+      );
+  });
+});
+
+describe('Unbemalte Karte', () => {
+  const fresh = (terrain: 'grassland' | 'underdark') =>
+    blankArea({ name: 'Probe', cols: 3, rows: 2, hexKm: 9.66, terrain });
+  it('erkennt eine frisch angelegte Karte, oben wie unten', () => {
+    expect(isBlankMap(fresh('grassland'))).toBe(true);
+    expect(isBlankMap(fresh('underdark'))).toBe(true);
+  });
+  it('gilt nicht mehr, sobald etwas gemalt, gegraben oder gesetzt ist', () => {
+    const area = fresh('grassland');
+    const painted = { hexes: area.hexes.map((hex, i) => (i ? hex : { ...hex, terrain: 'forest' as const })) };
+    expect(isBlankMap(painted)).toBe(false);
+    const placed = { hexes: area.hexes.map((hex, i) => (i ? hex : { ...hex, placeId: 'ort' })) };
+    expect(isBlankMap(placed)).toBe(false);
+    const below = fresh('underdark');
+    const dug = { hexes: below.hexes.map((hex, i) => (i ? hex : { ...hex, dug: true })) };
+    expect(isBlankMap(dug)).toBe(false);
+    expect(isBlankMap({ hexes: [] })).toBe(false);
+    expect(isBlankMap({ ...area, party: { q: 0, r: 0, level: 0 } as never })).toBe(false);
+  });
+});
 
 describe('Womit „Neue Hexkarte“ beginnt', () => {
   it('beginnt frei, solange es keine zwei Orte gibt', () => {

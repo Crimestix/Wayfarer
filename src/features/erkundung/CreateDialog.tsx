@@ -1,7 +1,7 @@
 /**
- * „Neue Hexkarte“: zwei Orte wählen – den Rest erkennt Wayfarer aus der Welt und schlägt ihn vor.
- * Entfernung, Landschaft und Feldgröße lassen sich überschreiben, bevor die Karte entsteht. Oder
- * eine freie Karte mit eigenem Maßstab – damit beginnt das Fenster, solange die Welt keine Orte hat.
+ * „Neue Hexkarte“: zuerst die freie Karte – oben oder unter der Erde, Name, Größe, fertig. Gibt es
+ * zwei Orte, führt ein zweiter Weg zur Karte dazwischen: Den Rest erkennt Wayfarer aus der Welt,
+ * Entfernung, Landschaft und Feldgröße lassen sich überschreiben.
  */
 import { useMemo, useState } from 'react';
 import { Hexagon } from 'lucide-react';
@@ -11,11 +11,22 @@ import { TERRAINS, type Terrain } from '../../domain/schema';
 import { TERRAIN_LABEL, formatDays, travelDays } from '../../domain/terrain';
 import { Button, Dialog, EntityPicker, Field, Input, Select, toast } from '../../ui';
 import { generateArea, groundOf, hexSizeOptions, recognize, suggestHexKm } from './generate';
-import { MAX_SIDE, MILE_KM, SCALE_PRESETS, blankArea, extentWords, scaleWords, startsFree } from './freeMap';
+import {
+  MAP_SIZES,
+  MAX_SIDE,
+  MILE_KM,
+  SCALE_PRESETS,
+  blankArea,
+  extentWords,
+  scaleWords,
+  startsFree,
+} from './freeMap';
 import { landscapesOf } from '../../domain/landscape';
 
 /** Landschaften, die als Grundlage einer Karte taugen (eine Siedlung ist keine). */
 const BIOMES = TERRAINS.filter((t) => t !== 'urban');
+/** Gründe einer Karte oben – unter der Erde wählt man oben im Fenster. */
+const SURFACE = TERRAINS.filter((t) => t !== 'underdark');
 
 const parseKm = (text: string): number | null => {
   const n = Number(text.trim().replace(',', '.'));
@@ -29,24 +40,28 @@ export function CreateDialog({
   onClose: () => void;
   onCreated: (areaId: string) => void;
 }) {
-  // Zwei Wege zu einer Karte: zwischen zwei Orten erkannt – oder frei, mit eigenem Maßstab. Mit
-  // weniger als zwei Orten beginnt das Fenster bei der freien Karte: Zwischen zwei Orten ginge noch nichts.
+  // Es beginnt immer bei der freien Karte – sie ist der einfache Weg (Rückmeldung 22. 11.:
+  // „Hexkarten sind fast schon zu kompliziert anzulegen“). Zwischen zwei Orten ist der zweite,
+  // sobald es zwei Orte gibt.
   const data = useData();
-  const [mode, setMode] = useState<'between' | 'free'>(() => (startsFree(data.entities) ? 'free' : 'between'));
+  const [mode, setMode] = useState<'between' | 'free'>('free');
   if (mode === 'free')
-    return <FreeDialog onClose={onClose} onCreated={onCreated} onMode={() => setMode('between')} />;
+    return (
+      <FreeDialog
+        onClose={onClose}
+        onCreated={onCreated}
+        onBetween={startsFree(data.entities) ? null : () => setMode('between')}
+      />
+    );
   return <BetweenDialog onClose={onClose} onCreated={onCreated} onMode={() => setMode('free')} />;
 }
 
-/** Umschalter oben in beiden Fenstern. */
-function ModeSwitch({ free, onMode }: { free: boolean; onMode: () => void }) {
+/** Zurück zur freien Karte – oben im Fenster „Zwischen zwei Orten“. */
+function BackToFree({ onMode }: { onMode: () => void }) {
   return (
-    <div className="wf-btn-group" role="group" aria-label="Art der Karte">
-      <Button aria-pressed={!free} onClick={free ? onMode : undefined}>
-        Zwischen zwei Orten
-      </Button>
-      <Button aria-pressed={free} onClick={free ? undefined : onMode}>
-        Freie Karte
+    <div>
+      <Button size="sm" variant="ghost" onClick={onMode}>
+        ← Freie Karte
       </Button>
     </div>
   );
@@ -125,7 +140,7 @@ function BetweenDialog({
     <Dialog
       open
       onClose={onClose}
-      title="Neue Hexkarte"
+      title="Hexkarte zwischen zwei Orten"
       width={620}
       footer={
         <>
@@ -142,7 +157,7 @@ function BetweenDialog({
       }
     >
       <div className="wf-col" style={{ gap: 'var(--s-4)' }}>
-        <ModeSwitch free={false} onMode={onMode} />
+        <BackToFree onMode={onMode} />
         <div className="wf-form-grid">
           <Field label="Von">
             <EntityPicker
@@ -249,24 +264,26 @@ function BetweenDialog({
 }
 
 /**
- * Eine freie Hexkarte: Name, Größe in Feldern, Maßstab (Vorschlag oder eigener Wert in Meilen,
- * km oder m) und der Grund – ein Gelände oder eine Landschaft deiner Welt. Gemalt wird danach.
+ * Eine freie Hexkarte – so schlicht wie möglich: oben oder unter der Erde, ein Name, eine Größe.
+ * Feldzahlen, Maßstab und Grund stehen unter „Mehr einstellen“; die Eingabetaste legt an.
  */
 function FreeDialog({
   onClose,
   onCreated,
-  onMode,
+  onBetween,
 }: {
   onClose: () => void;
   onCreated: (areaId: string) => void;
-  onMode: () => void;
+  /** Zum Weg zwischen zwei Orten – nur, wenn es zwei Orte gibt. */
+  onBetween: (() => void) | null;
 }) {
   const db = useDb();
   const data = useData();
   const lands = landscapesOf(data);
+  const [below, setBelow] = useState(false);
   const [name, setName] = useState('');
-  const [cols, setCols] = useState('12');
-  const [rows, setRows] = useState('10');
+  const [cols, setCols] = useState(String(MAP_SIZES[1]!.cols));
+  const [rows, setRows] = useState(String(MAP_SIZES[1]!.rows));
   const [scale, setScale] = useState('0');
   const [own, setOwn] = useState('');
   const [unit, setUnit] = useState<'mi' | 'km' | 'm'>('mi');
@@ -283,6 +300,7 @@ function FreeDialog({
   const hexKm = scale === 'own' ? ownKm : SCALE_PRESETS[Number(scale)]!.km;
   const c = Number(cols);
   const r = Number(rows);
+  const sized = MAP_SIZES.find((size) => size.cols === c && size.rows === r);
   const problem =
     !Number.isInteger(c) || !Number.isInteger(r) || c < 1 || r < 1
       ? 'Breite und Höhe sind ganze Zahlen ab 1.'
@@ -293,16 +311,17 @@ function FreeDialog({
           : '';
   const create = () => {
     if (problem || hexKm === null) return;
-    const picked = ground.startsWith('landscape:') ? data.entities[ground.slice(10)] : undefined;
+    const picked =
+      !below && ground.startsWith('landscape:') ? data.entities[ground.slice(10)] : undefined;
     const land = picked?.kind === 'landscape' ? picked : null;
     const area = db.put(
       'areas',
       blankArea({
-        name,
+        name: name.trim() || (below ? 'Unter der Erde' : ''),
         cols: c,
         rows: r,
         hexKm,
-        terrain: land ? land.landscape.base : (ground as Terrain),
+        terrain: below ? 'underdark' : land ? land.landscape.base : (ground as Terrain),
         landscape: land,
       }),
     );
@@ -310,16 +329,19 @@ function FreeDialog({
     onCreated(area.id);
   };
   const size = hexKm === null ? '' : ` · etwa ${extentWords(c * hexKm, r * hexKm * 0.866)}`;
+  const groundName = ground.startsWith('landscape:')
+    ? (data.entities[ground.slice(10)]?.name ?? 'Landschaft')
+    : TERRAIN_LABEL[ground as Terrain];
   return (
     <Dialog
       open
       onClose={onClose}
       title="Neue Hexkarte"
-      width={620}
+      width={560}
       footer={
         <>
           <span className="wf-grow wf-erk-form__status" role="status">
-            {problem || `${c * r} Felder · ${scaleWords(hexKm!)}${size}`}
+            {problem || `${c} × ${r} Felder · ${scaleWords(hexKm!)}${size}`}
           </span>
           <Button onClick={onClose}>Abbrechen</Button>
           <Button variant="primary" icon={<Hexagon />} onClick={create} disabled={!!problem}>
@@ -328,90 +350,131 @@ function FreeDialog({
         </>
       }
     >
-      <div className="wf-col" style={{ gap: 'var(--s-4)' }}>
-        <ModeSwitch free onMode={onMode} />
-        <div className="wf-form-grid">
-          <Field label="Name der Karte" className="wf-span-2">
-            {/* `data-autofocus`: Das Fenster setzt den Fokus beim Öffnen hierher – nicht auf den
-                Umschalter darüber (`autoFocus` greift im noch geschlossenen Fenster nicht). */}
-            <Input
-              data-autofocus
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="z. B. Der Nebelforst"
-            />
-          </Field>
-          <Field label="Breite (Felder)">
-            <Input inputMode="numeric" value={cols} onChange={(e) => setCols(e.target.value)} />
-          </Field>
-          <Field label="Höhe (Felder)">
-            <Input inputMode="numeric" value={rows} onChange={(e) => setRows(e.target.value)} />
-          </Field>
-          <Field label="Maßstab" className={scale === 'own' ? undefined : 'wf-span-2'}>
-            <Select value={scale} onChange={(e) => setScale(e.target.value)}>
-              {SCALE_PRESETS.map((preset, index) => (
-                <option key={preset.label} value={index}>
-                  {preset.label}
-                </option>
-              ))}
-              <option value="own">Eigener Maßstab …</option>
-            </Select>
-          </Field>
-          {scale === 'own' && (
-            <Field label="Ein Feld misst">
-              <span className="wf-row" style={{ gap: 'var(--s-2)' }}>
-                <Input
-                  inputMode="decimal"
-                  value={own}
-                  placeholder="z. B. 3"
-                  onChange={(e) => setOwn(e.target.value)}
-                />
-                <Select
-                  value={unit}
-                  aria-label="Einheit"
-                  onChange={(e) => setUnit(e.target.value as 'mi' | 'km' | 'm')}
-                >
-                  <option value="mi">Meilen</option>
-                  <option value="km">km</option>
-                  <option value="m">m</option>
-                </Select>
-              </span>
+      <form
+        className="wf-col"
+        style={{ gap: 'var(--s-4)' }}
+        onSubmit={(event) => {
+          event.preventDefault();
+          create();
+        }}
+      >
+        <div className="wf-btn-group" role="group" aria-label="Wo die Karte liegt">
+          <Button aria-pressed={!below} onClick={() => setBelow(false)}>
+            Oben
+          </Button>
+          <Button aria-pressed={below} onClick={() => setBelow(true)}>
+            Unter der Erde
+          </Button>
+        </div>
+        <Field label="Name der Karte">
+          {/* `data-autofocus`: Das Fenster setzt den Fokus beim Öffnen hierher. */}
+          <Input
+            data-autofocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={below ? 'Unter der Erde' : 'Neue Hexkarte'}
+          />
+        </Field>
+        <Field label="Größe">
+          <div className="wf-btn-group" role="group" aria-label="Größe der Karte">
+            {MAP_SIZES.map((option) => (
+              <Button
+                key={option.label}
+                aria-pressed={sized === option}
+                onClick={() => {
+                  setCols(String(option.cols));
+                  setRows(String(option.rows));
+                }}
+              >
+                {option.label}
+                <span className="wf-erk-size">
+                  {option.cols} × {option.rows}
+                </span>
+              </Button>
+            ))}
+          </div>
+        </Field>
+        <p className="wf-erk-form__known">
+          {below
+            ? 'Die Karte beginnt als Fels – danach gräbst du mit dem Pinsel Gänge und Höhlen hinein.'
+            : `Die Karte beginnt als ${groundName} – danach malst du mit dem Pinsel Wälder, Berge und Wasser darauf.`}
+        </p>
+        <details className="wf-erk-more">
+          <summary>Mehr einstellen – Felder, Maßstab{below ? '' : ', Grund'}</summary>
+          <div className="wf-form-grid">
+            <Field label="Breite (Felder)">
+              <Input inputMode="numeric" value={cols} onChange={(e) => setCols(e.target.value)} />
             </Field>
-          )}
-          <Field
-            label="Grund"
-            className="wf-span-2"
-            hint={
-              ground === 'underdark'
-                ? 'Unter der Erde beginnt die Karte als Fels – Gänge und Höhlen gräbst du danach mit dem Gelände-Pinsel hinein („Ganggeflecht“ für Gänge, „Offener Höhlenboden“ oder „Große Kaverne“ für Höhlen).'
-                : 'Womit die Karte beginnt – gemalt wird danach mit dem Gelände-Pinsel.'
-            }
-          >
-            <Select value={ground} onChange={(e) => setGround(e.target.value)}>
-              {lands.length > 0 && (
-                <optgroup label="Landschaften deiner Welt">
-                  {lands.map((land) => (
-                    <option key={land.id} value={`landscape:${land.id}`}>
-                      {land.name}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-              <optgroup label="Gelände">
-                {TERRAINS.map((terrain) => (
-                  <option key={terrain} value={terrain}>
-                    {TERRAIN_LABEL[terrain]}
+            <Field label="Höhe (Felder)">
+              <Input inputMode="numeric" value={rows} onChange={(e) => setRows(e.target.value)} />
+            </Field>
+            <Field label="Maßstab" className={scale === 'own' ? undefined : 'wf-span-2'}>
+              <Select value={scale} onChange={(e) => setScale(e.target.value)}>
+                {SCALE_PRESETS.map((preset, index) => (
+                  <option key={preset.label} value={index}>
+                    {preset.label}
                   </option>
                 ))}
-              </optgroup>
-            </Select>
-          </Field>
-        </div>
-        <p className="wf-erk-form__known">
-          Eine freie Karte gehört keinem Weg: Du malst Landschaften, setzt Orte, belebst sie – und
-          zoomst in ein Feld hinein, wenn die Gruppe dort genauer unterwegs ist.
-        </p>
-      </div>
+                <option value="own">Eigener Maßstab …</option>
+              </Select>
+            </Field>
+            {scale === 'own' && (
+              <Field label="Ein Feld misst">
+                <span className="wf-row" style={{ gap: 'var(--s-2)' }}>
+                  <Input
+                    inputMode="decimal"
+                    value={own}
+                    placeholder="z. B. 3"
+                    onChange={(e) => setOwn(e.target.value)}
+                  />
+                  <Select
+                    value={unit}
+                    aria-label="Einheit"
+                    onChange={(e) => setUnit(e.target.value as 'mi' | 'km' | 'm')}
+                  >
+                    <option value="mi">Meilen</option>
+                    <option value="km">km</option>
+                    <option value="m">m</option>
+                  </Select>
+                </span>
+              </Field>
+            )}
+            {!below && (
+              <Field label="Grund" className="wf-span-2" hint="Womit die Karte beginnt.">
+                <Select value={ground} onChange={(e) => setGround(e.target.value)}>
+                  {lands.length > 0 && (
+                    <optgroup label="Landschaften deiner Welt">
+                      {lands.map((land) => (
+                        <option key={land.id} value={`landscape:${land.id}`}>
+                          {land.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  <optgroup label="Gelände">
+                    {SURFACE.map((terrain) => (
+                      <option key={terrain} value={terrain}>
+                        {TERRAIN_LABEL[terrain]}
+                      </option>
+                    ))}
+                  </optgroup>
+                </Select>
+              </Field>
+            )}
+          </div>
+        </details>
+        {/* Die Eingabetaste in einem Feld legt an. */}
+        <button type="submit" hidden aria-hidden tabIndex={-1} />
+        {onBetween && (
+          <p className="wf-erk-form__known">
+            Oder für den Weg zwischen zwei Orten: Wayfarer baut das Gelände dazwischen aus deiner
+            Welt.{' '}
+            <Button size="sm" variant="ghost" onClick={onBetween}>
+              Zwischen zwei Orten …
+            </Button>
+          </p>
+        )}
+      </form>
     </Dialog>
   );
 }
