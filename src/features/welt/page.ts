@@ -5,6 +5,7 @@
  * „Hinzufügen“ erreichbar. Reine Funktionen; geschrieben wird über `pageActions.ts`.
  */
 import { facilityInRoom } from '../../domain/bastion';
+import { dungeonsOfPlace, hexSpotsOf } from '../../domain/hexSpots';
 import { isWideScale } from '../../domain/placeScale';
 import {
   attitudeToParty,
@@ -235,6 +236,8 @@ export type MainBlock =
 /** Rechte, schmale Spalte: was jetzt gilt, womit es verbunden ist, was zuletzt geschah. */
 export type SideBlock =
   | 'party'
+  /** „Auf der Hexkarte“: Felder und Gebiete des Ortes, seine Dungeons – mit Sprung dorthin. */
+  | 'hexmaps'
   | 'changes'
   | 'cast'
   | 'whereabouts'
@@ -335,7 +338,11 @@ export function pagePlan(
         () => main.push('travel'),
       );
       main.push('items');
-      side.push('party', 'changes', 'cast', 'nature');
+      side.push('party');
+      // Wo er auf den Hexkarten steht und welcher Dungeon er ist – nur, wenn es das gibt.
+      if (hexSpotsOf(data, entity.id).length || dungeonsOfPlace(data, entity.id).length)
+        side.push('hexmaps');
+      side.push('changes', 'cast', 'nature');
       break;
     }
     case 'faction':

@@ -362,6 +362,19 @@ heißt: in der Browservorschau geprüft, nicht in der installierten App.
           an, „Zwischen zwei Orten“ ist der zweite Weg (ab zwei Orten). Eine unbemalte Karte
           beginnt mit dem Gelände-Pinsel. Nativ geprüft (Prüffassung). 2908 Tests grün.
 
+- 27. 11. 2026: Unterreich-Hexkarte „erst erzeugen, dann ändern“: Anlegen „Mit Gangnetz“ oder
+          „Leer (nur Fels)“ mit Dichte (leer, spärlich, belebt); Inhalt (Besonderheit, Fundstelle,
+          Verborgenes, Bewohner) steht als Vorschlag da (`hex.proposal`, `stock.proposed`), bis er
+          angenommen ist; ein Klick aufs Feld zeigt Art als Kacheln, Vorschläge mit Annehmen/×/
+          anderer Vorschlag, Bewohner, Ort hierher, Dungeon hierher, Notiz; „Karte füllen“ und
+          „Alle annehmen/verwerfen“ mit Strg+Z. Verbunden: Ort ⇄ Feld („Auf der Hexkarte“),
+          Dungeon ⇄ Ort ⇄ Feld („Liegt auf“), Bewohner aus Begegnungstabelle der Gegend oder
+          Lebensraum im Bestiarium, Hexkarten in der Suche. Datenversion 44. Nativ durchgespielt
+          (Prüffassung, Testkampagne): Anlegen belebt/leer/Fels, Feld annehmen, Bau vorschlagen →
+          annehmen → als Ort, Ortsseite ⇄ Karte, Dungeon auflegen und öffnen, Alle annehmen +
+          Strg+Z, Gruppe aufstellen und einen Schritt reisen, Neustart, selbst gegrabene Karte
+          füllen, Suche. 2962 Tests grün.
+
 ## Nächster Schritt
 
 Am Windows-PC: Kampagnenordner samt `media/` kopieren, Paket 0.2.0-alpha.4 installieren, die

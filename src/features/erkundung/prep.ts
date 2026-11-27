@@ -7,6 +7,7 @@
 import { hexKey, type HexCoord } from '../../domain/hex';
 import { isRock } from '../../domain/passages';
 import type { Area, Hex } from '../../domain/schema';
+import { partLabel } from './proposals';
 
 /** Was sich an mehreren Feldern zugleich ändern lässt. */
 export type ManyChange = Partial<
@@ -98,6 +99,27 @@ export function hexesUnchanged(a: readonly Hex[], b: readonly Hex[]): boolean {
 }
 
 /**
+ * Nimmt einen Schritt zurück, ohne spätere Arbeit zu überschreiben: Ein Feld, das der Schritt
+ * geändert hat (`before` → `after`) und das seitdem so geblieben ist, bekommt seinen Stand davor;
+ * jedes andere Feld bleibt, wie es jetzt ist (`current`) – auch eines, das später angenommen,
+ * gegraben oder beschrieben wurde.
+ */
+export function revertStep(
+  before: readonly Hex[],
+  after: readonly Hex[],
+  current: readonly Hex[],
+): Hex[] {
+  const was = new Map(before.map((hex) => [hexKey(hex), hex]));
+  const made = new Map(after.map((hex) => [hexKey(hex), hex]));
+  return current.map((hex) => {
+    const old = was.get(hexKey(hex));
+    const done = made.get(hexKey(hex));
+    if (!old || !done || hexUnchanged(old, done)) return hex;
+    return hexUnchanged(done, hex) ? old : hex;
+  });
+}
+
+/**
  * Der leere Rand während eines Strichs: der vom Beginn des Strichs, ohne die Plätze, die der Strich
  * schon zu Feldern gemacht hat. Zusammen mit den Feldern ergibt er immer dieselbe Fläche – so
  * bleibt der Rahmen der Karte stehen, bis die Maus losgelassen wird.
@@ -136,9 +158,23 @@ export function toggleSelection(
 
 // ── Rückgängig und Wiederholen ─────────────────────────────────────────────
 
-/** Die Stände der Felder vor jedem Schritt (`past`) und nach jedem Zurücknehmen (`future`). */
+/**
+ * Ein Schritt, der mehr ändert als die Felder – Baue im Bestiarium („Karte füllen“, Vorschläge
+ * annehmen oder verwerfen, Bewohner vorschlagen): Er nimmt sich über sein eigenes `undo` zurück,
+ * Felder und Bestände zusammen. Wiederholen lässt er sich nicht.
+ */
+export interface HexAction {
+  undo: () => void;
+}
+
+/** Ein Schritt im Verlauf: der Stand der Felder davor oder ein Schritt mit eigenem Rückgängig. */
+export type HexStep = Hex[] | HexAction;
+
+export const isHexAction = (step: HexStep): step is HexAction => !Array.isArray(step);
+
+/** Die Schritte vor jedem Zurücknehmen (`past`) und die Stände nach jedem Zurücknehmen (`future`). */
 export interface HexHistory {
-  past: Hex[][];
+  past: HexStep[];
   future: Hex[][];
 }
 
@@ -146,22 +182,25 @@ export const EMPTY_HISTORY: HexHistory = { past: [], future: [] };
 /** So viele Schritte lassen sich zurücknehmen. */
 export const HISTORY_STEPS = 60;
 
-/** Ein neuer Schritt: der Stand davor kommt auf den Stapel, Wiederholen verfällt. */
-export function recordStep(history: HexHistory, before: Hex[]): HexHistory {
+/** Ein neuer Schritt: der Stand davor (oder ein eigener Schritt) kommt auf den Stapel, Wiederholen verfällt. */
+export function recordStep(history: HexHistory, before: HexStep): HexHistory {
   return { past: [...history.past, before].slice(-HISTORY_STEPS), future: [] };
 }
 
-/** Zurücknehmen: liefert den Stand, der wieder gilt – und merkt den jetzigen zum Wiederholen. */
+/**
+ * Zurücknehmen: liefert den Stand, der wieder gilt (`restore`) – und merkt den jetzigen zum
+ * Wiederholen. Ist der Schritt einer mit eigenem Rückgängig, kommt er als `action` zurück; danach
+ * verfällt Wiederholen (die späteren Stände kennen seine Bestände nicht).
+ */
 export function undoHistory(
   history: HexHistory,
   current: Hex[],
-): { history: HexHistory; restore: Hex[] } | null {
-  const restore = history.past[history.past.length - 1];
-  if (!restore) return null;
-  return {
-    restore,
-    history: { past: history.past.slice(0, -1), future: [...history.future, current] },
-  };
+): { history: HexHistory; restore: Hex[] | null; action: HexAction | null } | null {
+  const step = history.past[history.past.length - 1];
+  if (!step) return null;
+  const past = history.past.slice(0, -1);
+  if (isHexAction(step)) return { restore: null, action: step, history: { past, future: [] } };
+  return { restore: step, action: null, history: { past, future: [...history.future, current] } };
 }
 
 /** Wiederholen: das Gegenstück zu `undoHistory`. */
@@ -197,7 +236,17 @@ export function prepOverview(area: Pick<Area, 'hexes'>): PrepRow[] {
     { key: 'place', label: 'Orte', test: (hex) => !!hex.placeId },
     { key: 'afar', label: 'Von fern zu sehen', test: (hex) => !!hex.afar.trim() },
     { key: 'sign', label: 'Von nebenan zu merken', test: (hex) => !!hex.sign.trim() },
-    { key: 'feature', label: 'Besonderheiten', test: (hex) => !!hex.feature.trim() },
+    // Dasselbe Wort wie am Feld (`partLabel`): unter der Erde in Gängen und Kreuzungen Fundstellen.
+    {
+      key: 'feature',
+      label: 'Besonderheiten',
+      test: (hex) => !!hex.feature.trim() && partLabel(hex, 'site') === 'Besonderheit',
+    },
+    {
+      key: 'site',
+      label: 'Fundstellen',
+      test: (hex) => !!hex.feature.trim() && partLabel(hex, 'site') === 'Fundstelle',
+    },
     { key: 'prepared', label: 'Was dort wartet', test: (hex) => !!hex.prepared.trim() },
     { key: 'hidden', label: 'Verborgenes', test: (hex) => !!hex.hidden.trim() },
     { key: 'note', label: 'Notizen', test: (hex) => !!hex.note.trim() },

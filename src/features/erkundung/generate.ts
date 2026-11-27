@@ -43,7 +43,7 @@ import {
   type Terrain,
 } from '../../domain/schema';
 import { TERRAIN_LABEL } from '../../domain/terrain';
-import { generateCaves, type CaveQuality } from '../../domain/caves';
+import { generateCaves, type CaveQuality, type CaveResult } from '../../domain/caves';
 import { entryParts, pickFrom } from '../../domain/rollTable';
 import { DEFAULT_GENERATOR_TABLES, generatorTables, type GeneratorTables } from './tables';
 import { assignSurfaceKinds, caveKind, warmthOf, type Field } from './kinds';
@@ -552,7 +552,7 @@ const FEATURE_SHARE = 0.16;
  * Fundstellen liegen mindestens drei Felder auseinander, Verborgenes nie nebeneinander.
  */
 const SITE_SHARE = 0.09;
-const SITE_SPACING = 3;
+export const SITE_SPACING = 3;
 const HIDDEN_SHARE = 0.07;
 
 export interface GeneratedMap {
@@ -710,45 +710,91 @@ export function generateHexes(input: GenerateInput): GeneratedMap {
   return { hexes, line, radius };
 }
 
+/** Anteile der Ausstattung: Besonderheiten der Höhlen und Sackgassen, Fundstellen, Verborgenes. */
+export interface FindingShares {
+  feature: number;
+  site: number;
+  hidden: number;
+}
+
+/** Die Ausstattung, wie sie für die Reise gilt: jede Höhle und Sackgasse mit Gepräge. */
+export const TRAVEL_SHARES: FindingShares = { feature: 1, site: SITE_SHARE, hidden: HIDDEN_SHARE };
+
+export interface FindingOptions {
+  shares?: { site: number; hidden: number };
+  /** Als Vorschlag (`hex.proposal`) statt in die gültigen Felder. */
+  propose?: boolean;
+  /** Teile, die hier nicht vorgeschlagen werden (weggeklickt). */
+  skip?: (hex: Hex, part: 'site' | 'hidden') => boolean;
+}
+
+/** Was an einem Feld schon steht – gültig oder als Vorschlag. */
+function hasFinding(hex: Hex): boolean {
+  const p = hex.proposal;
+  return !!(
+    hex.placeId ||
+    hex.feature ||
+    hex.afar ||
+    hex.hidden ||
+    hex.sign ||
+    (p && (p.feature || p.afar || p.hidden || p.sign))
+  );
+}
+
+/** Der Vorschlag eines Feldes zum Ändern – leer angelegt, wenn es noch keinen gibt. */
+function proposalOf(hex: Hex): NonNullable<Hex['proposal']> {
+  if (!hex.proposal) hex.proposal = { feature: '', sign: '', afar: '', hidden: '' };
+  return hex.proposal;
+}
+
 /**
  * Fundstellen und Verborgenes aus den Tabellen, selten und verstreut. Eine Fundstelle schreibt,
  * was die Gruppe vorfindet (Besonderheit), was man von fern sieht (unter der Erde: von nebenan,
- * die Witterung) und was verborgen liegt.
+ * die Witterung) und was verborgen liegt. Mit `propose` steht alles nur als Vorschlag da.
+ * Fundstellen liegen mindestens `SITE_SPACING` Felder auseinander – gültige wie vorgeschlagene.
  */
-function placeFindings(
+export function placeFindings(
   hexes: Hex[],
   seed: number,
   tables: GeneratorTables,
   slotOf: (hex: Hex) => string | null,
+  opts: FindingOptions = {},
 ): void {
-  const sites: Hex[] = [];
-  const taken = (hex: Hex) => !!(hex.placeId || hex.feature || hex.afar || hex.hidden || hex.sign);
+  const shares = opts.shares ?? { site: SITE_SHARE, hidden: HIDDEN_SHARE };
+  const propose = !!opts.propose;
+  const isSite = (hex: Hex) => !!(hex.afar || hex.sign || hex.proposal?.afar || hex.proposal?.sign);
+  const sites: Hex[] = hexes.filter(isSite);
   for (const hex of hexes) {
     const slot = slotOf(hex);
-    if (!slot || taken(hex)) continue;
+    if (!slot || hasFinding(hex) || opts.skip?.(hex, 'site')) continue;
     const rng = rngOf(seedOf(seed, 'fundstelle', hex.q, hex.r, hex.level));
-    if (!rng.chance(SITE_SHARE)) continue;
+    if (!rng.chance(shares.site)) continue;
     if (sites.some((site) => site.level === hex.level && hexDistance(site, hex) < SITE_SPACING))
       continue;
     const table = tables.slot(slot);
     if (!table?.rows.length) continue;
     const parts = entryParts(pickFrom(table, rng.int));
     if (!parts.here && !parts.afar && !parts.hidden) continue;
-    hex.feature = parts.here;
-    if (hex.exits === null) hex.afar = parts.afar;
-    else hex.sign = parts.afar;
-    hex.hidden = parts.hidden;
+    const into = propose ? proposalOf(hex) : hex;
+    into.feature = parts.here;
+    if (hex.exits === null) into.afar = parts.afar;
+    else into.sign = parts.afar;
+    into.hidden = parts.hidden;
     sites.push(hex);
   }
   const byKey = new Map(hexes.map((hex) => [hexKey(hex), hex]));
+  const hiddenAt = (hex: Hex | undefined) => !!(hex?.hidden || hex?.proposal?.hidden);
   for (const hex of hexes) {
-    if (!slotOf(hex) || taken(hex)) continue;
+    if (!slotOf(hex) || hasFinding(hex) || opts.skip?.(hex, 'hidden')) continue;
     const rng = rngOf(seedOf(seed, 'verborgen', hex.q, hex.r, hex.level));
-    if (!rng.chance(HIDDEN_SHARE)) continue;
-    if (hexNeighbors(hex).some((n) => byKey.get(hexKey(n))?.hidden)) continue;
+    if (!rng.chance(shares.hidden)) continue;
+    if (hexNeighbors(hex).some((n) => hiddenAt(byKey.get(hexKey({ ...n, level: hex.level })))))
+      continue;
     const table = tables.slot('hidden');
     if (!table?.rows.length) continue;
-    hex.hidden = entryParts(pickFrom(table, rng.int)).here;
+    const text = entryParts(pickFrom(table, rng.int)).here;
+    if (propose) proposalOf(hex).hidden = text;
+    else hex.hidden = text;
   }
 }
 
@@ -794,16 +840,54 @@ function generateUnderdark(input: GenerateInput): GeneratedMap {
   const fixed = [...places.keys()].map((key) => cells.find((c) => hexKey(c) === key)!);
 
   const caves = generateCaves({ cells, start, goal: end, levels, seed: input.seed, fixed });
-  const tables = input.tables ?? DEFAULT_GENERATOR_TABLES;
+  const hexes = furnishCaves(caves, {
+    seed: input.seed,
+    tables: input.tables ?? DEFAULT_GENERATOR_TABLES,
+    levels,
+    places,
+    start,
+  });
+  return { hexes, line, radius, caves: caves.quality };
+}
+
+export interface FurnishOptions {
+  seed: number;
+  tables: GeneratorTables;
+  /** Wie viele Ebenen das Netz hat (für die Arten der tiefsten). */
+  levels: number;
+  /** Orte auf Feldern der obersten Ebene (Schlüssel `hexKey`). */
+  places?: ReadonlyMap<string, string>;
+  /** Das Feld, auf dem die Gruppe beginnt (entdeckt); null = nichts entdeckt. */
+  start?: HexCoord | null;
+  /** Wie viel ausgestattet wird; Vorgabe wie auf der Reise (`TRAVEL_SHARES`). */
+  shares?: FindingShares;
+  /** Besonderheiten und Fundstellen nur als Vorschlag (`hex.proposal`). */
+  propose?: boolean;
+}
+
+/**
+ * Ein Höhlennetz als Felder: Besonderheiten der Höhlen und Sackgassen (`feature:cave`,
+ * `feature:deadend`), Fundstellen in Gängen und Kreuzungen, Verborgenes – alles aus den
+ * Würfeltabellen – und die Geländearten aus Höhlen, Tiefe und Wasser. Die Gestalt (Ausgänge,
+ * Arten) gilt immer; mit `propose` stehen die Texte nur als Vorschlag da.
+ */
+export function furnishCaves(caves: CaveResult, opts: FurnishOptions): Hex[] {
+  const { seed, tables, levels } = opts;
+  const shares = opts.shares ?? TRAVEL_SHARES;
+  const start = opts.start ?? null;
   const featureOf = (slot: string, rng: ReturnType<typeof rngOf>) => {
     const table = tables.slot(slot);
     return table?.rows.length ? entryParts(pickFrom(table, rng.int)).here : '';
   };
   const hexes: Hex[] = caves.cells.map((cell) => {
-    const rng = rngOf(seedOf(input.seed, 'hoehle', cell.q, cell.r, cell.level));
+    const rng = rngOf(seedOf(seed, 'hoehle', cell.q, cell.r, cell.level));
     const top = cell.level === 0;
-    const feature =
-      cell.role === 'cave'
+    const wanted =
+      shares.feature >= 1 ||
+      rngOf(seedOf(seed, 'gepraege', cell.q, cell.r, cell.level)).chance(shares.feature);
+    const feature = !wanted
+      ? ''
+      : cell.role === 'cave'
         ? featureOf('feature:cave', rng)
         : cell.role === 'deadend'
           ? featureOf('feature:deadend', rng)
@@ -813,11 +897,12 @@ function generateUnderdark(input: GenerateInput): GeneratedMap {
       r: cell.r,
       level: cell.level,
       terrain: 'underdark',
-      placeId: top ? (places.get(hexKey(cell)) ?? null) : null,
+      placeId: top ? (opts.places?.get(hexKey(cell)) ?? null) : null,
       note: '',
-      discovered: top && cell.q === start.q && cell.r === start.r,
+      discovered: !!start && top && cell.q === start.q && cell.r === start.r,
       prepared: '',
-      feature,
+      feature: opts.propose ? '' : feature,
+      ...(opts.propose && feature ? { proposal: { feature, sign: '', afar: '', hidden: '' } } : {}),
       river: cell.river ? 'Unterirdischer Fluss' : '',
       tableIds: [],
       regionId: null,
@@ -839,19 +924,33 @@ function generateUnderdark(input: GenerateInput): GeneratedMap {
   });
   // Fundstellen in Gängen und Kreuzungen – Höhlen und Sackgassen haben schon ihr Gepräge.
   const roles = new Map(caves.cells.map((cell) => [hexKey(cell), cell.role]));
-  placeFindings(hexes, input.seed, tables, (hex) => {
-    const role = roles.get(hexKey(hex));
-    return role === 'tunnel' || role === 'junction' ? 'site:underdark' : null;
-  });
-  // Geländearten unter der Erde: aus Höhlen, Tiefe und Wasser – nie aus Klima oder Licht.
+  placeFindings(
+    hexes,
+    seed,
+    tables,
+    (hex) => {
+      const role = roles.get(hexKey(hex));
+      return role === 'tunnel' || role === 'junction' ? 'site:underdark' : null;
+    },
+    { shares: { site: shares.site, hidden: shares.hidden }, propose: opts.propose },
+  );
+  // Geländearten unter der Erde: aus Höhlen, Tiefe und Wasser – nie aus Klima oder Licht. Die Art
+  // ist Gestalt und bleibt, auch wenn der vorgeschlagene Text später weggeklickt wird.
   const cellAt = new Map(hexes.map((hex) => [hexKey(hex), hex]));
   for (const hex of hexes) {
     const role = roles.get(hexKey(hex)) ?? 'rock';
     const nearWater = !!hex.river || hexNeighbors(hex).some((n) => !!cellAt.get(hexKey(n))?.river);
-    const patch = smoothNoise(seedOf(input.seed, 'art', hex.level), hex.q / 3, hex.r / 3);
-    hex.kind = caveKind(hex, role, caves.cells.length ? levels : 1, nearWater, patch);
+    const patch = smoothNoise(seedOf(seed, 'art', hex.level), hex.q / 3, hex.r / 3);
+    hex.kind = caveKind(
+      { ...hex, feature: hex.proposal?.feature || hex.feature },
+      role,
+      caves.cells.length ? levels : 1,
+      nearWater,
+      patch,
+      hex.exits?.filter((exit) => exit.dir < 6).length ?? 0,
+    );
   }
-  return { hexes, line, radius, caves: caves.quality };
+  return hexes;
 }
 
 /** Die fertige Karte als Erkundungsgebiet. */

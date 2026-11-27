@@ -82,7 +82,7 @@ const SOURCE_TEXT: Record<WeatherZone['source'], (zone: WeatherZone) => string> 
   position: (zone) =>
     `von Wayfarer aus der Lage von „${zone.from?.name ?? 'diesem Ort'}“ gerechnet${zone.site ? ` (${describeSite(zone.site)})` : ''}`,
   map: (zone) =>
-    `von Wayfarer abgelesen: „${zone.from?.name ?? 'Dieser Ort'}“ steht auf der Unterreich-Karte „${zone.onMap?.name ?? ''}“`,
+    `von Wayfarer abgelesen: „${zone.from?.name ?? 'Dieser Ort'}“ steht ${zone.onHexMap ? 'auf einem Feld unter der Erde der Hexkarte' : 'auf der Unterreich-Karte'} „${zone.onMap?.name ?? zone.onHexMap?.name ?? ''}“`,
   recognized: (zone) => `von Wayfarer erkannt an „${zone.from?.name ?? 'diesem Ort'}“`,
   default: () => 'von Wayfarer angenommen, weil nichts anderes bekannt ist',
 };

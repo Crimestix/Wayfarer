@@ -94,6 +94,7 @@ import {
 import type { CampaignDb } from '../../data/db';
 import {
   addHex,
+  clearStrandedLairs,
   digBetween,
   fillRim,
   fillRock,
@@ -220,6 +221,15 @@ export function useHexEditor(area: Area) {
   /** Merkt den Stand der Felder vor einem Schritt. */
   const record = useCallback((before: Hex[]) => setHistory((h) => recordStep(h, before)), []);
   /**
+   * Merkt einen Schritt, der auch Baue ändert („Karte füllen“, Vorschläge annehmen oder verwerfen,
+   * Bewohner vorschlagen): Strg+Z nimmt ihn über sein eigenes `undo` zurück – Felder und Bestände
+   * zusammen, nie nur die Hälfte.
+   */
+  const recordAction = useCallback(
+    (undo: () => void) => setHistory((h) => recordStep(h, { undo })),
+    [],
+  );
+  /**
    * Vergisst den Verlauf – beim Wechsel nach „Spielen“: Dort schreiben Aufstellen, Reisen und
    * Durchsuchen in dieselben Felder, ohne dass der Verlauf davon weiß. Ein späteres Strg+Z beim
    * Vorbereiten setzte sonst Entdecktes und das Feld der Gruppe auf einen alten Stand.
@@ -231,7 +241,21 @@ export function useHexEditor(area: Area) {
    */
   const commit = (before: Hex[]): boolean => {
     if (hexesUnchanged(before, current())) return false;
-    record(before);
+    // Liegt danach ein vorgeschlagener Bau im Fels oder auf einem Feld, das es nicht mehr gibt,
+    // räumt Wayfarer ihn weg – Strg+Z holt beides zusammen zurück. Angenommene meldet es nur.
+    const cleared = clearStrandedLairs(db, area.id, before);
+    if (cleared?.removed) {
+      recordAction(() => {
+        cleared.undo();
+        restoreHexes(db, area.id, living(before));
+      });
+    } else record(before);
+    if (cleared?.stranded)
+      toast({
+        slot: 'hexkarte-bau',
+        title: cleared.stranded === 1 ? 'Ein Bau liegt jetzt im Fels' : `${cleared.stranded} Baue liegen jetzt im Fels`,
+        body: 'Grab einen Gang zu ihm oder nimm ihn am Feld weg. Strg+Z nimmt den Schritt zurück.',
+      });
     return true;
   };
   /** Schreibt die Felder nur, wenn sich etwas geändert hat. */
@@ -249,7 +273,8 @@ export function useHexEditor(area: Area) {
   const undo = () => {
     const step = undoHistory(history, current());
     if (!step) return false;
-    restoreHexes(db, area.id, living(step.restore));
+    if (step.action) step.action.undo();
+    else if (step.restore) restoreHexes(db, area.id, living(step.restore));
     setHistory(step.history);
     return true;
   };
@@ -690,6 +715,8 @@ export function useHexEditor(area: Area) {
     growRim,
     marks,
     record,
+    recordAction,
+    commit,
     undo,
     redo,
     canUndo: history.past.length > 0,

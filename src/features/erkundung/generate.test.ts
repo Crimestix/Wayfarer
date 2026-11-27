@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { generateCaves } from '../../domain/caves';
 import { describe, expect, it } from 'vitest';
 import { elarisCampaign } from '../../data/seed';
 import {
@@ -28,6 +30,7 @@ import {
   MAX_HEXES,
   SIX_MILES_KM,
   areaLine,
+  furnishCaves,
   generateArea,
   generateHexes,
   recognize,
@@ -38,7 +41,7 @@ import {
   terrainShares,
   type GenerateInput,
 } from './generate';
-import { generatorTables } from './tables';
+import { DEFAULT_GENERATOR_TABLES, generatorTables } from './tables';
 
 const place = (name: string, details: Record<string, unknown> = {}, extra: object = {}) =>
   createEntity({ kind: 'place', name, place: details, ...extra });
@@ -370,5 +373,51 @@ describe('F09: Feldgröße im Fenster „Neue Hexkarte“', () => {
   it('die üblichen Größen bleiben wählbar, nichts doppelt', () => {
     expect(hexSizeOptions(10)).toEqual([2, 10, 50]);
     expect(hexSizeOptions(SIX_MILES_KM)).toEqual([2, SIX_MILES_KM, 10, 50]);
+  });
+});
+
+describe('Ausstattung des Unterreichs', () => {
+  const textHash = (seed: number, km: number) => {
+    const { hexes } = generateHexes({
+      fromId: 'a',
+      toId: 'b',
+      distanceKm: km,
+      biome: 'underdark',
+      hexKm: SIX_MILES_KM,
+      seed,
+    });
+    const text = hexes
+      .map((h) => [h.q, h.r, h.level, h.feature, h.sign, h.afar, h.hidden].join('|'))
+      .join('\n');
+    return createHash('sha256').update(text).digest('hex').slice(0, 16);
+  };
+
+  it('erzeugt auf der Reise dieselben Texte wie vor dem Herauslösen (furnishCaves)', () => {
+    // Festgehalten vor der Änderung vom 27. 11. 2026: Die Reise findet dieselbe Welt vor.
+    expect(textHash(1, 40)).toBe('048d70ed0d540bf6');
+    expect(textHash(7, 120)).toBe('50d310834c7ee44c');
+    expect(textHash(42, 300)).toBe('27648e7c878fb359');
+    expect(textHash(99, 120)).toBe('74c02f82542166b9');
+  });
+
+  it('ist bei gleichem Ausgangswert gleich und schlägt auf Wunsch nur vor', () => {
+    const cells = hexBand(hexLine({ q: 0, r: 0 }, { q: 10, r: 0 }), 3);
+    const caves = generateCaves({
+      cells,
+      start: { q: 0, r: 0 },
+      goal: { q: 10, r: 0 },
+      levels: 1,
+      seed: 3,
+    });
+    const opts = { seed: 3, tables: DEFAULT_GENERATOR_TABLES, levels: 1 };
+    expect(furnishCaves(caves, opts)).toEqual(furnishCaves(caves, opts));
+    const proposed = furnishCaves(caves, { ...opts, propose: true, start: null });
+    expect(proposed.every((h) => !h.feature && !h.sign && !h.hidden && !h.afar)).toBe(true);
+    expect(proposed.some((h) => h.proposal?.feature)).toBe(true);
+    expect(proposed.some((h) => h.discovered)).toBe(false);
+    // Die Gestalt (Ausgänge, Arten) ist dieselbe wie ohne Vorschlag.
+    expect(proposed.map((h) => [h.exits, h.kind])).toEqual(
+      furnishCaves(caves, opts).map((h) => [h.exits, h.kind]),
+    );
   });
 });

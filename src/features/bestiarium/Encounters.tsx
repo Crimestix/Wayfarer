@@ -9,7 +9,7 @@ import { BookCheck, Footprints, Minus, Plus, RotateCcw, Swords, Trash2, X } from
 import { useData, useDb } from '../../data/hooks';
 import { DIFFICULTY_LABEL, encounterView, type FoeView } from '../../domain/creature';
 import { journeyUnderway } from '../../domain/journey';
-import { fielded, lossPlan, stockView } from '../../domain/stock';
+import { fielded, isLairProposal, lossPlan, stockView } from '../../domain/stock';
 import {
   Button,
   EmptyState,
@@ -57,10 +57,14 @@ export default function EncountersPage() {
   const [selected, setSelected] = useState<string | null>(null);
   const current = view?.foes.find((entry) => entry.foe.id === selected) ?? view?.foes[0] ?? null;
   const open = (id: string | null) => navigate(id ? `/begegnungen/${id}` : '/begegnungen');
-  /** Bestände, aus denen sich Bewohner in die Begegnung stellen lassen – die am Ort zuerst. */
+  /**
+   * Bestände, aus denen sich Bewohner in die Begegnung stellen lassen – die am Ort zuerst. Ein
+   * vorgeschlagener Bau fehlt: Er gilt erst, wenn er auf der Hexkarte angenommen ist.
+   */
   const stocks = useMemo(
     () =>
       Object.values(data.stocks)
+        .filter((stock) => !isLairProposal(stock))
         .map((stock) => stockView(data, stock))
         .filter((entry) => entry.alive > 0)
         .sort(

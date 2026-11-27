@@ -1,10 +1,14 @@
 /**
  * Befehle der Dungeons: anlegen, umbenennen, löschen, die Ebenen schreiben. Was sich an einer
- * Ebene ändert, rechnet `domain/dungeon.ts`; hier wird nur gespeichert.
+ * Ebene ändert, rechnet `domain/dungeon.ts`; hier wird nur gespeichert. Mit der Welt verbunden ist
+ * ein Dungeon über seinen Ort (`dungeon.placeId`) – und über den Ort mit einem Feld der Hexkarte.
  */
 import type { CampaignDb } from '../../data/db';
 import { addLevel, healStairs } from '../../domain/dungeon';
+import { sameHex, type HexCoord } from '../../domain/hex';
 import { createDungeon, type Dungeon, type DungeonLevel } from '../../domain/schema';
+import { placeOnHex } from '../erkundung/inspect';
+import { addFromWriting } from '../welt/writing';
 
 /** Ein neuer Dungeon mit einer ersten, leeren Ebene. Ohne Namen entsteht nichts. */
 export function newDungeon(db: CampaignDb, name: string): Dungeon | null {
@@ -40,4 +44,87 @@ export function removeDungeon(db: CampaignDb, id: string): (() => void) | null {
   return () => {
     if (!db.getSnapshot().dungeons[id]) db.put('dungeons', dungeon);
   };
+}
+
+/**
+ * „Gehört zu“: der Ort der Welt, der dieser Dungeon ist (null: keiner). Gibt `undo` zurück – null,
+ * wenn es den Dungeon nicht gibt.
+ */
+export function setDungeonPlace(
+  db: CampaignDb,
+  dungeonId: string,
+  placeId: string | null,
+): (() => void) | null {
+  const dungeon = db.getSnapshot().dungeons[dungeonId];
+  if (!dungeon) return null;
+  const before = dungeon.placeId ?? null;
+  if (before === placeId) return () => {};
+  db.patch('dungeons', dungeonId, { placeId });
+  return () => {
+    if (db.getSnapshot().dungeons[dungeonId]) db.patch('dungeons', dungeonId, { placeId: before });
+  };
+}
+
+export type DungeonOnHex =
+  | {
+      placeId: string;
+      /** Der Ort entstand dabei als Platzhalter (sonst war er schon da). */
+      created: boolean;
+      placeName: string;
+      undo: () => void;
+    }
+  | { problem: string };
+
+/**
+ * Legt einen Dungeon auf ein Feld der Hexkarte: Hat er schon einen Ort, kommt der aufs Feld; sonst
+ * wird der Ort seines Namens genommen oder als Platzhalter angelegt (`addFromWriting` – nie ein
+ * zweiter). Der Dungeon gehört danach zu diesem Ort, das Feld trägt ihn (`placeOnHex`: steht er
+ * woanders auf dieser Karte, zieht er um). Mit Rückgängig für Dungeon, Feld und Ort. null, wenn
+ * Karte, Feld oder Dungeon fehlen.
+ */
+export function dungeonOnHex(
+  db: CampaignDb,
+  areaId: string,
+  at: HexCoord,
+  dungeonId: string,
+): DungeonOnHex | null {
+  const data = db.getSnapshot();
+  const area = data.areas[areaId];
+  const dungeon = data.dungeons[dungeonId];
+  if (!area || !dungeon || !area.hexes.some((hex) => sameHex(hex, at))) return null;
+  const own = dungeon.placeId ? data.entities[dungeon.placeId] : undefined;
+  const beforeHexes = area.hexes;
+  const beforePlace = dungeon.placeId ?? null;
+  return db.batch((): DungeonOnHex => {
+    let place = own?.kind === 'place' ? own : null;
+    let undoPlace: (() => void) | null = null;
+    let created = false;
+    if (!place) {
+      const made = addFromWriting(db, { name: dungeon.name, kind: 'place' });
+      if (!made || made.entity.kind !== 'place')
+        return {
+          problem: made
+            ? `„${dungeon.name}“ gibt es schon als Eintrag einer anderen Kategorie. Wähl unter „Gehört zu“ den Ort des Dungeons.`
+            : 'Der Dungeon braucht einen Namen.',
+        };
+      place = made.entity;
+      created = made.created;
+      undoPlace = made.created ? made.undo : null;
+    }
+    const placeId = place.id;
+    db.patch('dungeons', dungeonId, { placeId });
+    db.patch('areas', areaId, { hexes: placeOnHex(beforeHexes, at, placeId) });
+    return {
+      placeId,
+      created,
+      placeName: place.name,
+      undo: () =>
+        db.batch(() => {
+          if (db.getSnapshot().dungeons[dungeonId])
+            db.patch('dungeons', dungeonId, { placeId: beforePlace });
+          if (db.getSnapshot().areas[areaId]) db.patch('areas', areaId, { hexes: beforeHexes });
+          undoPlace?.();
+        }),
+    };
+  });
 }

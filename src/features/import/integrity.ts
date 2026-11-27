@@ -204,10 +204,30 @@ export function repairReferences(input: CampaignData): RepairResult {
       const fromId = keep(a.fromId, isPlace);
       const toId = keep(a.toId, isPlace);
       const hexes = a.hexes.map((hex) => {
+        const at = repaired;
         const placeId = keep(hex.placeId, isPlace);
-        return placeId === hex.placeId ? hex : { ...hex, placeId };
+        const regionId = keep(hex.regionId, isPlace);
+        const roadId = keep(hex.roadId);
+        const riverId = keep(hex.riverId);
+        return repaired === at ? hex : { ...hex, placeId, regionId, roadId, riverId };
       });
       return [id, repaired === before ? a : { ...a, fromId, toId, hexes }];
+    }),
+  );
+  // Dungeons und Bestände: Der Ort muss es geben, die Hexkarte eines Baus auch – sonst bleiben sie
+  // mit ihrem Namen, nur ohne den Verweis.
+  const dungeons = Object.fromEntries(
+    Object.entries(input.dungeons ?? {}).map(([id, d]) => {
+      const placeId = keep(d.placeId ?? null, isPlace);
+      return [id, placeId === (d.placeId ?? null) ? d : { ...d, placeId }];
+    }),
+  );
+  const stocks = Object.fromEntries(
+    Object.entries(input.stocks ?? {}).map(([id, s]) => {
+      const before = repaired;
+      const placeId = keep(s.placeId, isPlace);
+      const at = s.at && !(s.at.areaId in input.areas) ? (repaired++, null) : s.at;
+      return [id, repaired === before ? s : { ...s, placeId, at }];
     }),
   );
   const rests = Object.fromEntries(
@@ -274,6 +294,8 @@ export function repairReferences(input: CampaignData): RepairResult {
       maps,
       journeys,
       areas,
+      dungeons,
+      stocks,
       rests,
       tracks,
     },

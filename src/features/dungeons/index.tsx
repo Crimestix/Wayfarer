@@ -1,7 +1,8 @@
 /**
  * Dungeons: Orte mit Räumen und Ebenen, gebaut auf einem Raster von fünf Fuß. Links die Liste,
  * in der Mitte die Karte mit Werkzeugleiste, rechts Werkzeug und Gewähltes. Der Bereich steht
- * vorerst für sich (Wunsch des Spielleiters, 18. 11. 2026) – die Verbindung zur Welt folgt.
+ * für sich (Wunsch des Spielleiters, 18. 11. 2026); mit der Welt verbunden ist er nur über seinen
+ * Ort („Gehört zu“, `dungeon.placeId`) – und über den Ort mit einem Feld der Hexkarte.
  */
 import { MaterialBack } from '../welt/MaterialBox';
 import { currentSession } from '../../domain/derive';
@@ -11,6 +12,7 @@ import {
   DoorClosed,
   DoorOpen,
   Eraser,
+  Hexagon,
   Layers,
   LayersPlus,
   MapPin,
@@ -51,6 +53,8 @@ import {
   Button,
   Dialog,
   EmptyState,
+  EntityLink,
+  EntityPicker,
   Field,
   IconButton,
   Input,
@@ -58,7 +62,9 @@ import {
   confirmDialog,
   toast,
 } from '../../ui';
-import { newDungeon, patchDungeon, removeDungeon } from './actions';
+import { hexSpotsOf } from '../../domain/hexSpots';
+import { focusOn } from '../../shell/focus';
+import { newDungeon, patchDungeon, removeDungeon, setDungeonPlace } from './actions';
 import { DungeonCanvas } from './DungeonCanvas';
 import {
   TOOL_GROUPS,
@@ -97,6 +103,52 @@ const TOOL_ICON: Record<Tool, ReactNode> = {
 };
 
 const byName = (a: Dungeon, b: Dungeon) => a.name.localeCompare(b.name, 'de');
+
+/**
+ * „Gehört zu“: der Ort der Welt, der dieser Dungeon ist – gesucht oder an Ort und Stelle angelegt.
+ * Steht der Ort auf einer Hexkarte, führt „Liegt auf“ zu seinem Feld (`hexSpotsOf`).
+ */
+function DungeonPlace({ dungeon }: { dungeon: Dungeon }) {
+  const db = useDb();
+  const data = useData();
+  const [, navigate] = useLocation();
+  const placeId = dungeon.placeId ?? null;
+  const spot = placeId ? hexSpotsOf(data, placeId).find((entry) => entry.as === 'place') : undefined;
+  return (
+    <div className="wf-dungeon-head__place">
+      <span className="wf-caps">Gehört zu</span>
+      <EntityPicker
+        value={placeId}
+        onChange={(id) => {
+          const undo = setDungeonPlace(db, dungeon.id, id);
+          if (undo && id !== placeId)
+            toast({
+              title: id ? `Gehört jetzt zu ${data.entities[id]?.name ?? 'diesem Ort'}` : 'Gehört zu keinem Ort mehr',
+              action: { label: 'Rückgängig', run: undo },
+            });
+        }}
+        kinds={['place']}
+        create={{ onlyKinds: true }}
+        placeholder="Ort wählen oder anlegen"
+      />
+      {placeId && <EntityLink id={placeId} />}
+      {spot && (
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={<Hexagon aria-hidden />}
+          title="Öffnet die Hexkarte – das Feld des Ortes ist gewählt"
+          onClick={() => {
+            focusOn({ type: 'hex', areaId: spot.areaId, ...spot.at });
+            navigate(`/erkundung/${spot.areaId}`);
+          }}
+        >
+          Liegt auf: {spot.areaName}
+        </Button>
+      )}
+    </div>
+  );
+}
 
 export default function DungeonsPage() {
   const data = useData();
@@ -441,6 +493,7 @@ function DungeonView({ dungeon: stored }: { dungeon: Dungeon }) {
               {level ? `${level.name || 'Ebene'} · ${levelLine(level)}` : ''} · ein Feld ={' '}
               {dungeon.cellFeet} Fuß
             </p>
+            <DungeonPlace dungeon={dungeon} />
             <MaterialBack refTo={{ type: 'dungeon', id: dungeon.id }} />
           </div>
           <div className="wf-dungeon-head__tools">

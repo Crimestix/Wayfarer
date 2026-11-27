@@ -9,6 +9,7 @@
  */
 import { placeAncestors } from './derive';
 import type {
+  Area,
   CampaignData,
   GameMap,
   MapGround,
@@ -385,6 +386,33 @@ export function placesBelow(maps: CampaignData['maps']): ReadonlyMap<string, Gam
   }
   for (const id of above) below.delete(id);
   belowCache.set(maps, below);
+  return below;
+}
+
+const hexBelowCache = new WeakMap<CampaignData['areas'], ReadonlyMap<string, Area>>();
+
+/**
+ * Was auf einer Hexkarte auf einem Feld unter der Erde steht (ein Feld mit Gängen oder mit dem
+ * Grundgelände Unterreich), liegt unter der Erde – je Ort die Hexkarte, die das sagt. So sagen Karte
+ * und Welt über denselben Ort dasselbe (kein Wetter, kein Himmel). Wer zugleich auf einem Feld der
+ * Oberwelt einer Hexkarte steht, zählt nicht – wie bei `placesBelow`. Start und Ziel einer Karte
+ * zwischen zwei Orten zählen auch nicht: Das sind oft die Eingänge oben (eine Stadt, von der der
+ * Weg hinabführt).
+ */
+export function placesBelowOnHexes(areas: CampaignData['areas']): ReadonlyMap<string, Area> {
+  const known = hexBelowCache.get(areas);
+  if (known) return known;
+  const below = new Map<string, Area>();
+  const above = new Set<string>();
+  for (const area of Object.values(areas))
+    for (const hex of area.hexes) {
+      if (!hex.placeId || hex.placeId === area.fromId || hex.placeId === area.toId) continue;
+      if (hex.exits !== null || hex.terrain === 'underdark') {
+        if (!below.has(hex.placeId)) below.set(hex.placeId, area);
+      } else above.add(hex.placeId);
+    }
+  for (const id of above) below.delete(id);
+  hexBelowCache.set(areas, below);
   return below;
 }
 

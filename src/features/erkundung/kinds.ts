@@ -173,8 +173,11 @@ function innerWaters(hexes: readonly Hex[], byKey: ReadonlyMap<string, Hex>): Se
 
 /**
  * Unten: die Art eines Feldes aus dem Höhlennetz. Eine Höhle trägt ihr Gepräge (der Name ihrer
- * Besonderheit), Gänge bleiben Höhlengang – nur nahe am Wasser wachsen Pilze, und tief unten
- * glüht es in Spalten. null = Höhlengang.
+ * Besonderheit), sonst eine Art nach festem Rauschen (`patch`) – eine Höhle mit sechs Ausgängen
+ * ist eine Große Kaverne, eine ohne Treffer Offener Höhlenboden; nie null, damit sie als weite
+ * Höhle gilt (`isWideCave`). Gänge bleiben Ganggeflecht – nur nahe am Wasser wachsen Pilze, und
+ * tief unten glüht es in Spalten. Ruinen und Bergwerke sind Werke von Leuten: Die erzeugt
+ * Wayfarer nie, sie malt der Spielleiter. null = Ganggeflecht.
  */
 export function caveKind(
   hex: Pick<Hex, 'feature' | 'river' | 'level'>,
@@ -182,6 +185,7 @@ export function caveKind(
   levels: number,
   nearWater: boolean,
   patch: number,
+  exits = 0,
 ): string | null {
   if (role === 'rock') return null;
   const feature = hex.feature.toLowerCase();
@@ -189,12 +193,23 @@ export function caveKind(
   if (/kristall/.test(feature)) return 'crystal';
   if (/see\b|see$|wasser|senkloch/.test(feature)) return 'deep-lake';
   if (/quell|schlot|warm/.test(feature)) return 'magma';
+  if (role === 'cave') {
+    if (/abgrund|schlucht|spalt/.test(feature)) return 'chasm';
+    if (/(^|[^a-zäöüß])eis|frost/.test(feature)) return 'ice-cave';
+    if (/tropfstein/.test(feature)) return 'stalagmites';
+    if (/geröll|einsturz/.test(feature)) return 'rubble';
+  }
   const deepest = levels > 1 && hex.level === levels - 1;
   if (role === 'cave') {
+    if (exits >= 6) return 'cavern';
     if (deepest && patch > 0.55) return 'magma';
     if (nearWater && patch > 0.4) return 'fungus';
     if (hex.level > 0 && patch < 0.25) return 'crystal';
-    return null;
+    if (patch < 0.08) return 'chasm';
+    if (patch > 0.93) return 'ice-cave';
+    if (patch >= 0.6 && patch < 0.75) return 'stalagmites';
+    if (patch >= 0.25 && patch < 0.32) return 'rubble';
+    return 'cave-floor';
   }
   if (nearWater && !hex.river && patch > 0.7) return 'fungus';
   if (deepest && patch > 0.85) return 'magma';

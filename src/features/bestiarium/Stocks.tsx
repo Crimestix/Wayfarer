@@ -4,9 +4,10 @@
  */
 import { useMemo, useState } from 'react';
 import { useLocation, useParams } from 'wouter';
-import { Minus, Plus, Swords, Tent, Trash2, Undo2, X } from 'lucide-react';
+import { Hexagon, Minus, Plus, Swords, Tent, Trash2, Undo2, X } from 'lucide-react';
 import { useData, useDb } from '../../data/hooks';
-import { stockSummary, stockView } from '../../domain/stock';
+import { isLairProposal, stockSummary, stockView } from '../../domain/stock';
+import { focusOn } from '../../shell/focus';
 import {
   Button,
   EmptyState,
@@ -43,6 +44,7 @@ export default function StocksPage() {
   );
   const stock = params.id ? data.stocks[params.id] : undefined;
   const view = useMemo(() => (stock ? stockView(data, stock) : null), [data, stock]);
+  const proposed = !!stock && isLairProposal(stock);
   const creatures = useMemo(() => creatureRows(data), [data]);
   const [pick, setPick] = useState('');
   const [count, setCount] = useState('10');
@@ -105,6 +107,8 @@ export default function StocksPage() {
                 <span className="wf-best-row__line">
                   {[
                     entry.placeId ? data.entities[entry.placeId]?.name : '',
+                    !entry.placeId && entry.at ? data.areas[entry.at.areaId]?.name : '',
+                    isLairProposal(entry) ? 'Vorschlag' : '',
                     summary.count ? `${summary.alive} von ${summary.count}` : 'noch leer',
                   ]
                     .filter(Boolean)
@@ -157,12 +161,39 @@ export default function StocksPage() {
                   placeholder="An welchem Ort?"
                 />
               </div>
+              {stock.at && data.areas[stock.at.areaId] && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon={<Hexagon aria-hidden />}
+                  title="Öffnet die Hexkarte – das Feld des Baus ist gewählt"
+                  onClick={() => {
+                    const at = stock.at!;
+                    focusOn({ type: 'hex', areaId: at.areaId, q: at.q, r: at.r, level: at.level });
+                    navigate(`/erkundung/${at.areaId}`);
+                  }}
+                >
+                  {data.areas[stock.at.areaId]!.name}
+                </Button>
+              )}
+              {proposed && (
+                <span
+                  className="wf-best-row__line"
+                  title="Wayfarer hat diesen Bau vorgeschlagen. Am Tisch zählt er erst, wenn du ihn auf der Hexkarte annimmst."
+                >
+                  Vorschlag
+                </span>
+              )}
               <span className="wf-grow" />
               <Button
                 size="sm"
                 icon={<Swords aria-hidden />}
-                disabled={view.alive === 0}
-                title="Legt eine Begegnung an, in der die Bewohner antreten – höchstens zwölf je Art"
+                disabled={view.alive === 0 || proposed}
+                title={
+                  proposed
+                    ? 'Ein Vorschlag stellt niemanden – nimm ihn zuerst auf der Hexkarte an.'
+                    : 'Legt eine Begegnung an, in der die Bewohner antreten – höchstens zwölf je Art'
+                }
                 onClick={fight}
               >
                 Begegnung daraus

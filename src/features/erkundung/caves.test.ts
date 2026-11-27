@@ -5,7 +5,18 @@ import { MemoryStore } from '../../data/store';
 import { hexNeighbors } from '../../domain/hex';
 import { exitsOf, isRock } from '../../domain/passages';
 import { createEntity } from '../../domain/schema';
-import { digBetween, fillRock, placeParty, rerollArea, toggleShaft, travelTo } from './actions';
+import {
+  canReroll,
+  digBetween,
+  fillRock,
+  isFreeCaveMap,
+  placeParty,
+  rerollArea,
+  toggleShaft,
+  travelTo,
+} from './actions';
+import { MILE_KM, blankArea, caveArea } from './freeMap';
+import { DEFAULT_GENERATOR_TABLES } from './tables';
 import { SIX_MILES_KM, generateArea } from './generate';
 import { routeTo } from './travel';
 
@@ -102,5 +113,57 @@ describe('Hexkarten unter der Erde', () => {
     expect(new Set(places).size).toBe(places.length);
     undo();
     expect(get().seed).toBe(area.seed);
+  });
+});
+
+describe('Freie Karte mit Gangnetz neu würfeln', () => {
+  it('baut das Netz neu und behält Gegrabenes, Angenommenes und Weggeklicktes', async () => {
+    const base = elarisCampaign();
+    const area = caveArea({
+      name: 'Grube',
+      cols: 14,
+      rows: 10,
+      hexKm: 6 * MILE_KM,
+      density: 'busy',
+      seed: 21,
+      tables: DEFAULT_GENERATOR_TABLES,
+    });
+    expect(isFreeCaveMap(area)).toBe(true);
+    expect(canReroll(area)).toBe(true);
+    const rockMap = blankArea({ name: 'Fels', cols: 3, rows: 3, hexKm: 9, terrain: 'underdark' });
+    expect(canReroll(rockMap)).toBe(false);
+    const db = await CampaignDb.create(new MemoryStore(), { ...base, areas: { [area.id]: area } });
+    const get = () => db.getSnapshot().areas[area.id]!;
+    // Ein Vorschlag, den der Spielleiter angenommen hat (Text in den Feldern, manual).
+    const taken = get().hexes.find((h) => h.proposal?.feature && !isRock(h))!;
+    const other = get().hexes.find((h) => h !== taken && !isRock(h))!;
+    db.patch('areas', area.id, {
+      hexes: get().hexes.map((h) =>
+        h === taken
+          ? { ...h, feature: h.proposal!.feature, proposal: null, manual: true }
+          : h === other
+            ? { ...h, declined: ['site' as const] }
+            : h,
+      ),
+    });
+    const rock = get().hexes.find(
+      (h) => isRock(h) && get().hexes.some((n) => n.q === h.q + 1 && n.r === h.r),
+    )!;
+    const next = get().hexes.find((h) => h.q === rock.q + 1 && h.r === rock.r)!;
+    digBetween(db, area.id, rock, next, 'narrow');
+    const before = get().hexes;
+    const undo = rerollArea(db, area.id)!;
+    expect(undo).toBeTypeOf('function');
+    const after = get();
+    expect(after.seed).not.toBe(area.seed);
+    expect(after.hexes).toHaveLength(before.length);
+    const at = (c: { q: number; r: number }) =>
+      after.hexes.find((h) => h.q === c.q && h.r === c.r)!;
+    expect(at(taken).feature).toBe(taken.proposal!.feature);
+    expect(at(taken).proposal ?? null).toBeNull();
+    expect(at(other).declined).toEqual(['site']);
+    expect(exitsOf(at(rock))).toContainEqual({ dir: 1, kind: 'narrow', found: false });
+    undo();
+    expect(get().hexes).toEqual(before);
   });
 });

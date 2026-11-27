@@ -1,5 +1,6 @@
 /** Die gezeichnete Hexkarte: Gelände, Besonderheiten, Orte und der direkte Weg. */
-import { lairsOnArea } from '../../domain/landscape';
+import { liveLairsOnArea } from '../../domain/landscape';
+import { isLairProposal } from '../../domain/stock';
 import { kindKeyOf, kindLabelOf } from '../../domain/hexKinds';
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
@@ -19,6 +20,7 @@ import { GroundDefs, GroundLayer, landGroundOf } from './HexGround';
 import { SymbolLayer } from './HexSymbols';
 import { partyMeans } from '../../domain/mounts';
 import { hexMinutes } from './travel';
+import { hasAnyProposal } from './proposals';
 
 /** Zeichen im Feld, je Gelände; gezeichnet in einem Feld der Größe 1 um den Ursprung. */
 export const GLYPH: Record<Terrain, ReactNode> = {
@@ -337,6 +339,17 @@ function BrushGhost({ cells, radius }: { cells: readonly Cell[]; radius: number 
   );
 }
 
+/** Die Ecken eines Feldes zur Mitte hin gezogen (`share` = Anteil des Abstands, der bleibt). */
+function inset(points: string, x: number, y: number, share: number): string {
+  return points
+    .split(' ')
+    .map((pair) => {
+      const [px, py] = pair.split(',').map(Number);
+      return `${(x + (px! - x) * share).toFixed(1)},${(y + (py! - y) * share).toFixed(1)}`;
+    })
+    .join(' ');
+}
+
 /** Eine Karte kann über tausend Felder haben; neu gezeichnet wird nur, wenn sich wirklich etwas ändert. */
 const Cells = memo(function Cells({
   cells,
@@ -366,6 +379,7 @@ const Cells = memo(function Cells({
           data-terrain={hex.terrain ?? 'none'}
           data-kind={kindKeyOf(hex) ?? undefined}
           data-hidden={(fog && !painting && !hex.discovered) || undefined}
+          data-proposed={(!fog && hasAnyProposal(hex)) || undefined}
           onClick={
             painting
               ? undefined
@@ -396,16 +410,15 @@ const Cells = memo(function Cells({
             data-land={!!landGroundOf(hex) || undefined}
           />
           {hex.exits !== null && !isRock(hex) && <Passages hex={hex} x={x} y={y} size={size} />}
+          {!fog && hasAnyProposal(hex) && (
+            // Beim Vorbereiten: ein leiser gestrichelter Rand – hier liegt ein Vorschlag von
+            // Wayfarer, der noch nicht gilt. Beim Spielen nie.
+            <polygon className="wf-erk-proposed" points={inset(points, x, y, 0.72)} />
+          )}
           {hex.regionId && (
             <polygon
               className="wf-hex__region"
-              points={points
-                .split(' ')
-                .map((pair) => {
-                  const [px, py] = pair.split(',').map(Number);
-                  return `${(x + (px! - x) * 0.8).toFixed(1)},${(y + (py! - y) * 0.8).toFixed(1)}`;
-                })
-                .join(' ')}
+              points={inset(points, x, y, 0.8)}
             />
           )}
           {hex.terrain &&
@@ -551,19 +564,18 @@ export function HexMap({
     [area, orientation, size],
   );
   const places = layout.cells.filter((c) => c.hex.placeId && data.entities[c.hex.placeId]);
-  /** Baue auf der Karte (`Beleben`): beim Vorbereiten alle, beim Spielen nur auf entdeckten Feldern. */
+  /**
+   * Baue auf der Karte (`Beleben`, Vorschläge unter der Erde): beim Vorbereiten alle – ein
+   * Vorschlag gestrichelt –, beim Spielen nur angenommene auf entdeckten Feldern. Ein Vorschlag
+   * zählt am Tisch nicht.
+   */
   const lairCells = useMemo(() => {
-    const lairs = lairsOnArea(data, area.id);
+    const lairs = liveLairsOnArea(data, area.id).filter((stock) => !fog || !isLairProposal(stock));
     return layout.cells
-      .map((cell) => ({
-        cell,
-        lairs: lairs.filter(
-          (stock) =>
-            stock.at!.q === cell.hex.q &&
-            stock.at!.r === cell.hex.r &&
-            (stock.at!.level ?? 0) === (cell.hex.level ?? 0),
-        ),
-      }))
+      .map((cell) => {
+        const here = lairs.filter((stock) => sameHex(stock.at!, cell.hex));
+        return { cell, lairs: here, proposed: here.every(isLairProposal) };
+      })
       .filter((entry) => entry.lairs.length && (!fog || entry.cell.hex.discovered));
   }, [data, area.id, layout.cells, fog]);
 
@@ -751,8 +763,12 @@ export function HexMap({
           </g>
         );
       })}
-      {lairCells.map(({ cell, lairs }) => (
-        <g key={`bau${hexKey(cell.hex)}`} className="wf-hexmap__lair">
+      {lairCells.map(({ cell, lairs, proposed }) => (
+        <g
+          key={`bau${hexKey(cell.hex)}`}
+          className="wf-hexmap__lair"
+          data-proposed={proposed || undefined}
+        >
           <polygon
             points={[
               [cell.x + size * 0.22, cell.y + size * 0.12],
@@ -766,7 +782,7 @@ export function HexMap({
             {lairs
               .map(
                 (stock) =>
-                  `${stock.name}: ${stock.groups.map((group) => `${data.creatures[group.creatureId]?.name ?? 'Wesen'} (${group.count - group.lost})`).join(', ')}`,
+                  `${isLairProposal(stock) ? 'Vorschlag – ' : ''}${stock.name}: ${stock.groups.map((group) => `${data.creatures[group.creatureId]?.name ?? 'Wesen'} (${group.count - group.lost})`).join(', ')}`,
               )
               .join(' · ')}
           </title>

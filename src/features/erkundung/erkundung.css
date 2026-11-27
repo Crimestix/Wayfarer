@@ -1187,6 +1187,55 @@
   border-bottom: 1px solid var(--line-faint);
   font-size: var(--text-sm);
 }
+/* Vorschläge von Wayfarer: gedämpft, mit Marke – sie gelten erst nach „Annehmen“. */
+.wf-erk-proposal {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--s-2);
+  border: 1px dashed color-mix(in srgb, var(--gold) 55%, transparent);
+  border-radius: var(--radius);
+  background: var(--bg-inset);
+}
+.wf-erk-proposal__mark {
+  align-self: flex-start;
+  font-size: var(--text-2xs);
+  color: var(--gold);
+}
+.wf-erk-proposal__text {
+  margin: 0;
+  color: var(--ink-mute);
+  font-style: italic;
+}
+.wf-erk-proposal__more {
+  color: var(--ink-faint);
+}
+.wf-erk-proposal__acts,
+.wf-erk-proposal__write,
+.wf-erk-placehere,
+.wf-erk-placehere__free {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.wf-erk-proposal__write > :first-child {
+  flex: 1 1 12em;
+  min-width: 0;
+}
+.wf-erk-placehere {
+  justify-content: space-between;
+}
+/* Auf der Karte beim Vorbereiten: ein Feld mit Vorschlag trägt einen leisen gestrichelten Rand. */
+/* Genauer als `.wf-hex[data-terrain=…] polygon`, sonst füllt die Farbe des Geländes den Rand. */
+.wf-hex[data-proposed] polygon.wf-erk-proposed,
+.wf-erk-proposed {
+  fill: none;
+  stroke: color-mix(in srgb, var(--gold) 70%, transparent);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+  pointer-events: none;
+}
 /* Beim Spielen: was am Feld steht, nur zum Ansehen */
 .wf-erk-facts {
   margin: 0;
@@ -1538,6 +1587,13 @@
   stroke: var(--bg-0);
   stroke-width: 1;
 }
+/* Ein vorgeschlagener Bau: nur als Umriss, gestrichelt – er gilt erst, wenn er angenommen ist. */
+.wf-hexmap__lair[data-proposed] polygon {
+  fill: none;
+  stroke: var(--ember);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 2;
+}
 .wf-erk-lairs {
   display: flex;
   flex-direction: column;
@@ -1550,6 +1606,16 @@
   padding: var(--s-2);
   border: 1px solid var(--line-faint);
   border-left: 2px solid var(--ember);
+}
+/* Ein vorgeschlagener Bau: gestrichelt wie ein Feld mit Vorschlag, bis er angenommen ist. */
+.wf-erk-lair[data-proposed] {
+  border-style: dashed;
+  border-left-style: dashed;
+}
+.wf-erk-lairs__title {
+  margin: 0;
+  font-size: var(--text-2xs);
+  color: var(--ink-mute);
 }
 
 /* Auf einer hineingezoomten Karte: zurück zur gröberen. */

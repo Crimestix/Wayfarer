@@ -12,15 +12,21 @@ import { TERRAIN_LABEL, formatDays, travelDays } from '../../domain/terrain';
 import { Button, Dialog, EntityPicker, Field, Input, Select, toast } from '../../ui';
 import { generateArea, groundOf, hexSizeOptions, recognize, suggestHexKm } from './generate';
 import {
+  DENSITIES,
+  DENSITY_LABEL,
   MAP_SIZES,
   MAX_SIDE,
   MILE_KM,
   SCALE_PRESETS,
   blankArea,
+  caveArea,
   extentWords,
   scaleWords,
   startsFree,
+  type Density,
 } from './freeMap';
+import { generatorTables } from './tables';
+import { proposeDwellers } from './actions';
 import { landscapesOf } from '../../domain/landscape';
 
 /** Landschaften, die als Grundlage einer Karte taugen (eine Siedlung ist keine). */
@@ -281,6 +287,9 @@ function FreeDialog({
   const data = useData();
   const lands = landscapesOf(data);
   const [below, setBelow] = useState(false);
+  // Unter der Erde: gleich mit Gangnetz (Vorgabe) oder nur Fels zum Selbergraben.
+  const [network, setNetwork] = useState(true);
+  const [density, setDensity] = useState<Density>('sparse');
   const [name, setName] = useState('');
   const [cols, setCols] = useState(String(MAP_SIZES[1]!.cols));
   const [rows, setRows] = useState(String(MAP_SIZES[1]!.rows));
@@ -314,18 +323,35 @@ function FreeDialog({
     const picked =
       !below && ground.startsWith('landscape:') ? data.entities[ground.slice(10)] : undefined;
     const land = picked?.kind === 'landscape' ? picked : null;
+    const mapName = name.trim() || (below ? 'Unter der Erde' : '');
     const area = db.put(
       'areas',
-      blankArea({
-        name: name.trim() || (below ? 'Unter der Erde' : ''),
-        cols: c,
-        rows: r,
-        hexKm,
-        terrain: below ? 'underdark' : land ? land.landscape.base : (ground as Terrain),
-        landscape: land,
-      }),
+      below && network
+        ? caveArea({
+            name: mapName,
+            cols: c,
+            rows: r,
+            hexKm,
+            density,
+            seed: freshSeed(),
+            tables: generatorTables(data),
+          })
+        : blankArea({
+            name: mapName,
+            cols: c,
+            rows: r,
+            hexKm,
+            terrain: below ? 'underdark' : land ? land.landscape.base : (ground as Terrain),
+            landscape: land,
+          }),
     );
-    toast({ title: 'Hexkarte angelegt', body: `${area.name} · ${area.hexes.length} Felder` });
+    // Bewohner aus dem eigenen Bestiarium – als Vorschlag, wie alles, was im Gangnetz liegt.
+    const dwellers = below && network ? proposeDwellers(db, area.id, density) : null;
+    const lairs = dwellers?.added ?? 0;
+    toast({
+      title: 'Hexkarte angelegt',
+      body: `${area.name} · ${area.hexes.length} Felder${lairs ? ` · ${lairs} ${lairs === 1 ? 'Bau' : 'Baue'} als Vorschlag` : ''}`,
+    });
     onCreated(area.id);
   };
   const size = hexKm === null ? '' : ` · etwa ${extentWords(c * hexKm, r * hexKm * 0.866)}`;
@@ -394,10 +420,39 @@ function FreeDialog({
             ))}
           </div>
         </Field>
+        {below && (
+          <Field label="Womit sie beginnt">
+            <div className="wf-btn-group" role="group" aria-label="Womit die Karte beginnt">
+              <Button aria-pressed={network} onClick={() => setNetwork(true)}>
+                Mit Gangnetz
+              </Button>
+              <Button aria-pressed={!network} onClick={() => setNetwork(false)}>
+                Leer (nur Fels)
+              </Button>
+            </div>
+          </Field>
+        )}
+        {below && network && (
+          <Field label="Was darin liegt">
+            <div className="wf-btn-group" role="group" aria-label="Wie viel darin liegt">
+              {DENSITIES.map((option) => (
+                <Button
+                  key={option}
+                  aria-pressed={density === option}
+                  onClick={() => setDensity(option)}
+                >
+                  {DENSITY_LABEL[option]}
+                </Button>
+              ))}
+            </div>
+          </Field>
+        )}
         <p className="wf-erk-form__known">
-          {below
-            ? 'Die Karte beginnt als Fels – danach gräbst du mit dem Pinsel Gänge und Höhlen hinein.'
-            : `Die Karte beginnt als ${groundName} – danach malst du mit dem Pinsel Wälder, Berge und Wasser darauf.`}
+          {below && network
+            ? 'Wayfarer würfelt Gänge und Höhlen. Was in ihnen liegt, steht als Vorschlag da, bis du es annimmst.'
+            : below
+              ? 'Die Karte beginnt als Fels – danach gräbst du mit dem Pinsel Gänge und Höhlen hinein.'
+              : `Die Karte beginnt als ${groundName} – danach malst du mit dem Pinsel Wälder, Berge und Wasser darauf.`}
         </p>
         <details className="wf-erk-more">
           <summary>Mehr einstellen – Felder, Maßstab{below ? '' : ', Grund'}</summary>

@@ -8,7 +8,9 @@
  * - **Was ein Feld unter der Erde ist** (`caveState`): Fels, eine geschlossene Höhle, zu der noch
  *   kein Gang führt, oder offen.
  */
+import { entitiesOfKind, placeSubtreeIds } from '../../domain/derive';
 import { hexKey, type HexCoord } from '../../domain/hex';
+import { isUnderground as isPlaceUnderground } from '../../domain/underground';
 import {
   SOLID_ROCK,
   WIDE_CAVE_KINDS,
@@ -17,7 +19,7 @@ import {
   paintOfKind,
 } from '../../domain/hexKinds';
 import { isRock } from '../../domain/passages';
-import type { Hex } from '../../domain/schema';
+import type { Area, CampaignData, EntityOf, Hex } from '../../domain/schema';
 import { digCave, isWideCave, joinTunnelEnd } from './dig';
 import { patchMany } from './prep';
 
@@ -85,6 +87,29 @@ export function caveState(hex: Pick<Hex, 'exits' | 'kind' | 'terrain'>): CaveSta
   if (kindKeyOf(hex) === SOLID_ROCK) return 'rock';
   if (!isRock(hex)) return 'open';
   return isWideCave(hex) ? 'closed' : 'rock';
+}
+
+/** Wie viele Orte „Ort hierher“ zum schnellen Wählen zeigt. */
+export const FREE_PLACES_SHOWN = 12;
+
+/**
+ * Orte unter der Erde, die noch auf keinem Feld dieser Karte stehen – für „Ort hierher“. Nur
+ * geordnet, nie gefiltert: Die Auswahl daneben findet jeden Ort. Erst die Orte in den Gegenden der
+ * Karte (ohne die Gegenden selbst), dann nach Namen; keine Räume, höchstens `FREE_PLACES_SHOWN`.
+ */
+export function freeUndergroundPlaces(data: CampaignData, area: Pick<Area, 'hexes'>): EntityOf<'place'>[] {
+  const onMap = new Set(area.hexes.map((hex) => hex.placeId).filter(Boolean));
+  const regions = new Set(area.hexes.map((hex) => hex.regionId).filter((id): id is string => !!id));
+  const inRegion = new Set<string>();
+  for (const region of regions)
+    for (const id of placeSubtreeIds(data, region)) if (!regions.has(id)) inRegion.add(id);
+  const free = entitiesOfKind(data, 'place').filter(
+    (place) =>
+      !place.place.room && !onMap.has(place.id) && isPlaceUnderground(data, place.id),
+  );
+  const first = free.filter((place) => inRegion.has(place.id));
+  const rest = free.filter((place) => !inRegion.has(place.id));
+  return [...first, ...rest].slice(0, FREE_PLACES_SHOWN);
 }
 
 /** Wie ein Feld heißt, durch das (noch) nichts führt. */

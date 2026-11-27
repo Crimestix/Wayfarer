@@ -7,7 +7,9 @@ import {
   RestSchema,
   RollTableSchema,
   createChronicleEntry,
+  createCreature,
   createEntity,
+  createStock,
   type Area,
   type CampaignData,
   type Terrain,
@@ -18,6 +20,7 @@ import { generateArea } from './generate';
 import {
   TERRAIN_MAX_PACE,
   effectivePace,
+  fieldTables,
   forcedMarch,
   hexMinutes,
   hexOfPlace,
@@ -278,6 +281,50 @@ describe('Begegnungen aus Tabellen', () => {
     ).reduce((a, b) => a + b, 0);
     expect(hits).toBeGreaterThan(150);
     expect(hits).toBeLessThan(250);
+  });
+
+  it('nimmt die Tabelle der Gegend, wenn Feld und Karte keine haben – und nennt nur angenommene Baue', () => {
+    const { data, area } = world();
+    const marsh = createEntity({ kind: 'place', name: 'Fahlmoor' });
+    const creature = createCreature({ name: 'Moorschleicher' });
+    const regional = RollTableSchema.parse({
+      id: 'moor',
+      created: '',
+      updated: '',
+      name: 'Im Moor',
+      placeId: marsh.id,
+      entries: [{ id: 'm1', min: 1, max: 1, text: '', creatureId: creature.id }],
+    });
+    const mapped: Area = {
+      ...area,
+      tableIds: [],
+      hexes: area.hexes.map((hex) => ({ ...hex, regionId: marsh.id })),
+    };
+    const hex = mapped.hexes[1]!;
+    const lair = (proposed: boolean) =>
+      createStock({
+        name: 'Bau: Moorschleicher',
+        at: { areaId: area.id, q: hex.q, r: hex.r, level: 0 },
+        proposed,
+        groups: [{ id: 'g', creatureId: creature.id, count: 5, lost: 0 }],
+      });
+    const base: CampaignData = {
+      ...data,
+      entities: { ...data.entities, [marsh.id]: marsh },
+      creatures: { [creature.id]: creature },
+      tables: { moor: regional },
+    };
+    const proposedOnly = { ...base, stocks: { a: { ...lair(true), id: 'a' } } };
+    const found = rollEncounters(proposedOnly, mapped, hex, 1000);
+    expect(found).toHaveLength(1);
+    expect(found[0]!.table.id).toBe('moor');
+    expect(found[0]!.text).toBe('Moorschleicher');
+    expect(fieldTables(base, mapped, hex)?.from).toBe('region');
+    // Angenommen, steht der Bau in der Zeile.
+    const accepted = { ...base, stocks: { b: { ...lair(false), id: 'b' } } };
+    expect(rollEncounters(accepted, mapped, hex, 1000)[0]!.text).toContain('aus: Bau: Moorschleicher');
+    // Ohne Gegend würfelt nichts.
+    expect(rollEncounters(base, area, area.hexes[1]!, 1000)).toEqual([]);
   });
 });
 

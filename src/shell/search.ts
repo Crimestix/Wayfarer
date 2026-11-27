@@ -36,6 +36,7 @@ export type SearchSort =
   | 'map'
   | 'net'
   | 'dungeon'
+  | 'hexmap'
   | 'track'
   | 'handout'
   | 'bastion'
@@ -222,6 +223,16 @@ export function searchWorld(data: CampaignData, query: string): SearchHit[] {
       href: `/dungeons/${dungeon.id}`,
     });
   }
+
+  // Hexkarten – ein Ort auf einem Feld findet man über den Ort und von seiner Seite aus.
+  for (const area of Object.values(data.areas))
+    add(score(q, area.name), {
+      key: `hexmap:${area.id}`,
+      sort: 'hexmap',
+      label: area.name,
+      sub: sub('Hexkarte', `${area.hexes.length} Felder`),
+      href: `/erkundung/${area.id}`,
+    });
 
   for (const net of Object.values(data.nets))
     add(score(q, net.name, net.note), {

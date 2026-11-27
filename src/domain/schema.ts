@@ -13,8 +13,8 @@ export const PARTY_ID = 'party';
  * Felder wegspeichert, die er nicht kennt. `DATA_SHAPE` ist der Fingerabdruck der Gestalt – der
  * Test `dataVersion.test.ts` sagt, wann beides neu zu setzen ist.
  */
-export const DATA_VERSION = 43;
-export const DATA_SHAPE = 'cf1eab198b193c32';
+export const DATA_VERSION = 44;
+export const DATA_SHAPE = 'a87808c6d2f91a0b';
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 
@@ -2196,6 +2196,8 @@ export const StockSchema = z.object({
     .default(null),
   /** Von „Beleben“ gesetzt – nicht von Hand. Neu beleben nimmt nur solche weg, die keiner angefasst hat. */
   generated: z.boolean().default(false),
+  /** Nur ein Vorschlag von Wayfarer (immer auch `generated`): zählt am Tisch nicht, bis er angenommen ist. */
+  proposed: z.boolean().optional(),
   groups: z.array(StockGroupSchema).default([]),
   stores: z.string().default(''),
   loot: z.string().default(''),
@@ -2820,8 +2822,25 @@ export const HexSchema = z.object({
   hidden: z.string().default(''),
   /** Die Gruppe hat das Feld durchsucht. */
   searched: z.boolean().default(false),
+  /**
+   * Was Wayfarer für dieses Feld vorschlägt und der Spielleiter noch nicht angenommen hat
+   * (`erkundung/proposals.ts`): Besonderheit, Witterung, von fern, verborgen. Kein Leser am Tisch
+   * sieht es – erst Annehmen schreibt es in `feature`, `sign`, `afar`, `hidden`. null = keiner.
+   */
+  proposal: z
+    .object({
+      feature: z.string().default(''),
+      sign: z.string().default(''),
+      afar: z.string().default(''),
+      hidden: z.string().default(''),
+    })
+    .nullable()
+    .optional(),
+  /** Was der Spielleiter an diesem Feld weggeklickt hat: „Karte füllen“ schlägt es nicht wieder vor. */
+  declined: z.array(z.enum(['site', 'hidden', 'dweller'])).optional(),
 });
 export type Hex = z.infer<typeof HexSchema>;
+export type HexProposal = NonNullable<Hex['proposal']>;
 
 /** Erkundungsgebiet: Hexraster über einer Karte. */
 export const AreaSchema = z.object({
@@ -2843,6 +2862,11 @@ export const AreaSchema = z.object({
   toId: id.nullable().default(null),
   biome: z.enum(TERRAINS).nullable().default(null),
   seed: z.number().int().nonnegative().nullable().default(null),
+  /**
+   * Wie dicht Wayfarer eine Karte unter der Erde füllt (beim Anlegen mit Gangnetz oder zuletzt bei
+   * „Karte füllen“ gewählt): „Neu würfeln“ nimmt dieselbe. Fehlt sie, wird sie geschätzt.
+   */
+  density: z.enum(['empty', 'sparse', 'busy']).optional(),
   /**
    * Hineingezoomt: Diese Karte zeigt ein Feld einer gröberen Karte im Kleinen (`domain/zoom.ts`).
    * null = eine Karte für sich.
@@ -3839,6 +3863,8 @@ export const DungeonSchema = z.object({
   levels: z.array(DungeonLevelSchema).default([]),
   /** Der Stand am Tisch; null = noch nicht bespielt. */
   play: DungeonPlaySchema.nullable().default(null),
+  /** Der Ort der Welt, der dieser Dungeon ist; über ihn hängt er an einem Feld der Hexkarte. */
+  placeId: id.nullable().optional(),
 });
 export type Dungeon = z.infer<typeof DungeonSchema>;
 

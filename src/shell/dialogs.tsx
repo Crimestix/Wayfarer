@@ -27,6 +27,7 @@ import {
   Tent,
   Waypoints,
   DoorOpen,
+  Hexagon,
 } from 'lucide-react';
 import { advanceTime, moveParty, setAttitude, setTime, undoTimeAdvance } from '../data/actions';
 import type { TimeAdvanceResult } from '../data/actions';
@@ -1388,6 +1389,7 @@ const SORT_ICON: Record<Exclude<SearchSort, 'entity'>, ReactNode> = {
   map: <MapIcon />,
   net: <RouteIcon />,
   dungeon: <DoorOpen />,
+  hexmap: <Hexagon />,
   track: <Gauge />,
   handout: <FileText />,
   bastion: <Castle />,

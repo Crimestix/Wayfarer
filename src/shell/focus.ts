@@ -27,6 +27,8 @@ export type Focus =
   | { type: 'prep'; which: 'now' | 'next' }
   /** Das Blatt eines früheren Abends – es öffnet sich in der Chronik zum Nachlesen. */
   | { type: 'sheet'; sessionId: string }
+  /** Ein Feld einer Hexkarte – die Karte öffnet sich auf seiner Ebene, das Feld ist gewählt. */
+  | { type: 'hex'; areaId: string; q: number; r: number; level: number }
   /** Ein Abschnitt der Einstellungen (`einstellungen/sections.ts`). */
   | { type: 'settings'; section: SettingsSectionId };
 

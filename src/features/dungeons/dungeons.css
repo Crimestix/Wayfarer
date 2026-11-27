@@ -104,6 +104,24 @@
   font-weight: 600;
   color: var(--ink);
 }
+/* „Gehört zu“: der Ort der Welt, der dieser Dungeon ist – eine Zeile unter den Angaben. */
+.wf-dungeon-head__place {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+  font-size: var(--text-sm);
+  color: var(--ink-mute);
+}
+.wf-dungeon-head__place > .wf-caps {
+  font-size: var(--text-2xs);
+  flex: none;
+}
+.wf-dungeon-head__place > :nth-child(2) {
+  flex: 0 1 14rem;
+  min-width: 10rem;
+}
+
 .wf-dungeon-head__facts {
   margin: 0;
   /* Eine Zeile, immer: Sonst springt die Karte, wenn der Satz länger wird. */

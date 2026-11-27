@@ -60,6 +60,21 @@ describe('Hexkarten vorbereiten', () => {
     expect(recordStep(forward.history, two).future).toEqual([]);
   });
 
+  it('ein Schritt mit eigenem Rückgängig kommt als Handlung zurück, Wiederholen verfällt', () => {
+    const one = [cell(0, 0)];
+    const two = [cell(0, 0, { terrain: 'forest' })];
+    let undone = 0;
+    let history = recordStep(EMPTY_HISTORY, one);
+    history = recordStep(history, { undo: () => undone++ });
+    const back = undoHistory(history, two)!;
+    expect(back.restore).toBeNull();
+    back.action!.undo();
+    expect(undone).toBe(1);
+    expect(back.history.future).toEqual([]);
+    // Der Schritt davor bleibt zurücknehmbar.
+    expect(undoHistory(back.history, two)!.restore).toBe(one);
+  });
+
   it('zählt Orte und Notizen auch auf Fels – nur „Ganz leer“ lässt Fels aus', () => {
     const rows = prepOverview({
       hexes: [

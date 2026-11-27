@@ -6,6 +6,7 @@
  */
 import { MaterialBack } from '../welt/MaterialBox';
 import { currentWorkView, localWorkView } from '../../shell/workView';
+import { useFocus } from '../../shell/focus';
 import { kindLabelOf } from '../../domain/hexKinds';
 import { natureOnHex } from '../../domain/nature';
 import { NatureFold } from '../welt/NatureList';
@@ -56,6 +57,8 @@ import {
 import {
   placeParty,
   removeArea,
+  canReroll,
+  isFreeCaveMap,
   rerollArea,
   setAllDiscovered,
   travelTo,
@@ -63,6 +66,7 @@ import {
   type TravelResult,
 } from './actions';
 import { CreateDialog } from './CreateDialog';
+import { FillMap } from './FillMap';
 import { ZoomBack, ZoomButton } from './ZoomButton';
 import { scaleWords } from './freeMap';
 import { areaLine, terrainShares } from './generate';
@@ -115,6 +119,14 @@ const km = (n: number) => `${Math.round(n).toLocaleString('de-DE')} km`;
 /** Vorbereiten (Editor) oder Spielen (Reise mit Nebel). */
 type View = 'prep' | 'play';
 
+/** Ein angesprungenes Feld (`focusOn({ type: 'hex', … })`). */
+interface HexTarget {
+  areaId: string;
+  q: number;
+  r: number;
+  level: number;
+}
+
 export default function ErkundungPage() {
   const data = useData();
   const { id } = useParams<{ id?: string }>();
@@ -133,6 +145,16 @@ export default function ErkundungPage() {
    * Liste. Ohne eigene Wahl beginnt eine Karte in der passenden Ansicht (`localWorkView`).
    */
   const [view, setView] = useState<View | null>(null);
+  /**
+   * Ein Feld, das von anderswo angesprungen wurde (Seite eines Ortes, Bestand, Dungeon): Die Karte
+   * öffnet sich auf seiner Ebene, das Feld ist gewählt.
+   */
+  const [target, setTarget] = useState<HexTarget | null>(null);
+  useFocus(['hex'], (focus) => {
+    if (!data.areas[focus.areaId]) return;
+    setTarget({ areaId: focus.areaId, q: focus.q, r: focus.r, level: focus.level });
+    if (focus.areaId !== id) navigate(`/erkundung/${focus.areaId}`);
+  });
 
   return (
     <div className="wf-erk">
@@ -177,6 +199,8 @@ export default function ErkundungPage() {
           view={view}
           onView={setView}
           onNew={() => setCreating(true)}
+          target={target?.areaId === area.id ? target : null}
+          onTargetShown={() => setTarget(null)}
         />
       ) : (
         <div className="wf-erk-empty">
@@ -215,6 +239,8 @@ function AreaView({
   view,
   onView,
   onNew,
+  target,
+  onTargetShown,
 }: {
   area: Area;
   /** Alle Karten – beim Vorbereiten ist die Liste weggeklappt, dann wählt man oben. */
@@ -223,6 +249,9 @@ function AreaView({
   view: View | null;
   onView: (view: View) => void;
   onNew: () => void;
+  /** Ein angesprungenes Feld dieser Karte – es wird gewählt, dann gilt es als gezeigt. */
+  target: HexTarget | null;
+  onTargetShown: () => void;
 }) {
   const db = useDb();
   const data = useData();
@@ -296,6 +325,22 @@ function AreaView({
   /** Die gewählten Felder beim Vorbereiten – eins oder mehrere. */
   const [picked, setPicked] = useState<HexCoord[]>([]);
   const editor = useHexEditor(area);
+  // Angesprungen: auf die Ebene des Feldes und das Feld wählen – beim Vorbereiten im Inspektor,
+  // beim Spielen in der Feldansicht. Das Werkzeug wird „Auswählen“, damit der Inspektor dasteht.
+  useEffect(() => {
+    if (!target) return;
+    const coord = { q: target.q, r: target.r, level: target.level };
+    if (area.hexes.some((h) => sameHex(h, coord))) {
+      setLevel(target.level);
+      if (editing) {
+        setPicked([coord]);
+        editor.setTool('select');
+      } else setSelected(coord);
+    }
+    onTargetShown();
+    // Nur, wenn ein neues Feld angesprungen wird.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target]);
   // Tastenkürzel beim Vorbereiten: Strg+Z, Strg+Y (Strg+Umschalt+Z), Escape hebt die Auswahl auf.
   useEffect(() => {
     if (!editing) return;
@@ -407,8 +452,10 @@ function AreaView({
 
   const reroll = async () => {
     const ok = await confirmDialog({
-      title: 'Gelände neu würfeln?',
-      body: 'Die Landschaft entsteht neu. Was du von Hand gemalt, gezogen, angefügt oder an Feldern eingetragen hast, bleibt.',
+      title: isFreeCaveMap(area) ? 'Gangnetz neu würfeln?' : 'Gelände neu würfeln?',
+      body: isFreeCaveMap(area)
+        ? 'Gänge und Höhlen entstehen neu, Vorschläge ebenso. Was du gegraben, angenommen oder an Feldern eingetragen hast, bleibt – auch die Orte.'
+        : 'Die Landschaft entsteht neu. Was du von Hand gemalt, gezogen, angefügt oder an Feldern eingetragen hast, bleibt.',
       confirmLabel: 'Neu würfeln',
     });
     if (!ok) return;
@@ -564,12 +611,19 @@ function AreaView({
               </button>
             </span>
             {/* Neu würfeln und Löschen gehören zum Bearbeiten, nicht an den Tisch (F13). */}
-            {editing && area.seed !== null && (
+            {editing && area.hexes.some((h) => h.exits !== null) && (
+              <FillMap area={area} editor={editor} />
+            )}
+            {editing && canReroll(area) && (
               <Button
                 size="sm"
                 icon={<Dices />}
                 onClick={reroll}
-                title="Die Landschaft neu entstehen lassen"
+                title={
+                  isFreeCaveMap(area)
+                    ? 'Das Gangnetz neu entstehen lassen'
+                    : 'Die Landschaft neu entstehen lassen'
+                }
               >
                 Neu würfeln
               </Button>
@@ -624,10 +678,15 @@ function AreaView({
       </section>
 
       <aside className="wf-erk-detail">
-        {editing && editor.tool !== 'select' ? (
+        {/* Ein gewähltes Feld bleibt rechts stehen, auch wenn danach ein Pinsel gewählt wird – das
+            Werkzeug steht dann darunter. „Zur Übersicht“ oder Escape hebt die Auswahl auf. */}
+        {editing && editor.tool !== 'select' && picked.length === 0 ? (
           <HexToolPanel editor={editor} />
         ) : editing ? (
-          <HexInspector area={area} selection={picked} editor={editor} onSelect={setPicked} />
+          <>
+            <HexInspector area={area} selection={picked} editor={editor} onSelect={setPicked} />
+            {editor.tool !== 'select' && <HexToolPanel editor={editor} />}
+          </>
         ) : (
           <>
             <TravelPanel area={area} route={route} last={last} onMove={move} onUndo={undoLast} />

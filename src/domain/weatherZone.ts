@@ -4,10 +4,17 @@
  * Funktionen über dem Spielstand.
  */
 import { siteAt, siteClimate, southern, warmestMonthAt, type Site } from './geoClimate';
-import { placesBelow } from './mapDraw';
+import { placesBelow, placesBelowOnHexes } from './mapDraw';
 import { exactGeo, placeChain, planetOf, reliefOf } from './planet';
 import { seedOf } from './random';
-import { weatherId, type CampaignData, type Climate, type GameMap, type Place } from './schema';
+import {
+  weatherId,
+  type Area,
+  type CampaignData,
+  type Climate,
+  type GameMap,
+  type Place,
+} from './schema';
 import { ELARIS_WARMEST_MONTH } from './time/elaris';
 import { dayIndexOf, MINUTES_PER_DAY } from './time/calendar';
 import {
@@ -49,6 +56,8 @@ export interface WeatherZone {
   source: 'chosen' | 'map' | 'position' | 'recognized' | 'default';
   /** Bei „map“: die Karte des Unterreichs, auf der der Ort steht. */
   onMap?: GameMap;
+  /** Bei „map“: die Hexkarte, auf der der Ort auf einem Feld unter der Erde steht. */
+  onHexMap?: Area;
   /** Bei „position“: Breite, Höhe und Küstennähe, aus denen das Klima gerechnet wurde. */
   site?: Site;
   /** Die Vorgabe hinter der Zone, wenn es eine ist. */
@@ -88,16 +97,20 @@ export function weatherZone(data: CampaignData, placeId: string | null): Weather
   }
   // Karten: Wer auf einer Karte des Unterreichs steht – er selbst oder ein Ort über ihm –, ist
   // unten. Dort gibt es kein Wetter.
+  // Ebenso Hexkarten: Wer auf einem Feld unter der Erde steht, ist unten.
   const below = placesBelow(data.maps);
-  if (below.size)
+  const belowOnHexes = placesBelowOnHexes(data.areas ?? {});
+  if (below.size || belowOnHexes.size)
     for (const place of chain) {
       const onMap = below.get(place.id);
-      if (!onMap) continue;
+      const onHexMap = onMap ? undefined : belowOnHexes.get(place.id);
+      if (!onMap && !onHexMap) continue;
       const climate = presetClimate('underground', months, warmest);
       return {
         climate,
         source: 'map',
-        onMap,
+        ...(onMap ? { onMap } : {}),
+        ...(onHexMap ? { onHexMap } : {}),
         preset: 'underground',
         from: place,
         seed: seedFor(climate.id, place),

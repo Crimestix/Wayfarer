@@ -1086,18 +1086,40 @@ export function deleteEntity(db: CampaignDb, entityId: string): void {
           placeId: event.placeId === entityId ? null : event.placeId,
           refs: event.refs.filter((ref) => ref !== entityId),
         });
-    // Hexkarten: Der Ort verschwindet von seinem Feld; Start und Ziel einer Karte werden offen.
+    // Hexkarten: Der Ort verschwindet von seinem Feld, die Gegend von ihren Feldern, ein Weg oder
+    // Fluss verliert seinen Eintrag; Start und Ziel einer Karte werden offen.
+    const hexNames = (hex: (typeof data.areas)[string]['hexes'][number]) =>
+      hex.placeId === entityId ||
+      hex.regionId === entityId ||
+      hex.roadId === entityId ||
+      hex.riverId === entityId;
     for (const area of Object.values(data.areas)) {
-      const onMap = area.hexes.some((hex) => hex.placeId === entityId);
+      const onMap = area.hexes.some(hexNames);
       if (!onMap && area.fromId !== entityId && area.toId !== entityId) continue;
       db.patch('areas', area.id, {
         fromId: area.fromId === entityId ? null : area.fromId,
         toId: area.toId === entityId ? null : area.toId,
         hexes: onMap
-          ? area.hexes.map((hex) => (hex.placeId === entityId ? { ...hex, placeId: null } : hex))
+          ? area.hexes.map((hex) =>
+              hexNames(hex)
+                ? {
+                    ...hex,
+                    placeId: hex.placeId === entityId ? null : hex.placeId,
+                    regionId: hex.regionId === entityId ? null : hex.regionId,
+                    roadId: hex.roadId === entityId ? null : hex.roadId,
+                    riverId: hex.riverId === entityId ? null : hex.riverId,
+                  }
+                : hex,
+            )
           : area.hexes,
       });
     }
+    // Ein Dungeon, der dieser Ort war, bleibt – nur ohne Ort. Ein Bestand verliert seinen Ort; ein
+    // Bau mit Lage auf einer Hexkarte zählt danach wieder dort (`stock.at`).
+    for (const dungeon of Object.values(data.dungeons))
+      if (dungeon.placeId === entityId) db.patch('dungeons', dungeon.id, { placeId: null });
+    for (const stock of Object.values(data.stocks))
+      if (stock.placeId === entityId) db.patch('stocks', stock.id, { placeId: null });
     // Beute-Buch: Ein Gegenstand bleibt mit seinem Namen stehen; was für einen Gefährten
     // bereitlag, ist jetzt für die Gruppe. Ausgegebenes behält, wem es gegeben wurde.
     for (const loot of Object.values(data.loot)) {

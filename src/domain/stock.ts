@@ -67,12 +67,18 @@ export function stockSummary(view: StockView): string {
   return parts.length ? `${head} – ${parts.join(', ')}` : head;
 }
 
+/**
+ * Ein Bau, den Wayfarer unter der Erde vorgeschlagen hat und den der Spielleiter noch nicht
+ * angenommen hat. Am Tisch zählt er nicht: keine Begegnung „aus“ ihm, niemand tritt aus ihm an.
+ */
+export const isLairProposal = (stock: Pick<Stock, 'proposed'>): boolean => stock.proposed === true;
+
 /** Die Bestände dort, wo die Gruppe ist – am Ort, darüber oder darin. */
 export function stocksHere(
   data: Pick<CampaignData, 'stocks' | 'entities' | 'state' | 'creatures'>,
 ): StockView[] {
   return Object.values(data.stocks)
-    .filter((stock) => isNear(data, stock.placeId))
+    .filter((stock) => !isLairProposal(stock) && isNear(data, stock.placeId))
     .map((stock) => stockView(data, stock))
     .sort((a, b) => a.stock.name.localeCompare(b.stock.name, 'de'));
 }

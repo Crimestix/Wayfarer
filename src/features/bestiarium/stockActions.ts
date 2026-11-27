@@ -4,7 +4,7 @@
  */
 import type { CampaignDb } from '../../data/db';
 import { nextFoeName } from '../../domain/creature';
-import { fielded, lossPlan } from '../../domain/stock';
+import { fielded, isLairProposal, lossPlan } from '../../domain/stock';
 import {
   createStock,
   newId,
@@ -86,7 +86,8 @@ export function fieldFromStock(
   const stock = data.stocks[stockId];
   const creature = data.creatures[creatureId];
   const group = stock?.groups.find((entry) => entry.creatureId === creatureId);
-  if (!encounter || !stock || !creature || !group) return 0;
+  // Ein vorgeschlagener Bau (noch nicht angenommen) stellt niemanden.
+  if (!encounter || !stock || !creature || !group || isLairProposal(stock)) return 0;
   const free = group.count - group.lost - fielded(encounter, stockId, creatureId);
   const take = Math.max(0, Math.min(free, Math.round(count)));
   const foes: EncounterFoe[] = [...encounter.foes];

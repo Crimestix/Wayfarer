@@ -12,8 +12,9 @@
  *
  * Reine Rechnung, fest und wiederholbar.
  */
+import { generateCaves } from '../../domain/caves';
 import { SOLID_ROCK } from '../../domain/hexKinds';
-import { hexAt, hexCenter, hexDistance, sameHex, type HexCoord } from '../../domain/hex';
+import { hexAt, hexCenter, hexDistance, hexKey, sameHex, type HexCoord } from '../../domain/hex';
 import { seedOf } from '../../domain/random';
 import {
   AreaSchema,
@@ -25,7 +26,9 @@ import {
   type Landscape,
   type Terrain,
 } from '../../domain/schema';
-import { paintOfLandscape } from '../../domain/landscape';
+import { LAIR_FACTOR, paintOfLandscape, type LairDensity } from '../../domain/landscape';
+import { furnishCaves, type FindingShares } from './generate';
+import type { GeneratorTables } from './tables';
 
 /** Eine Meile in km – D&D rechnet Reisen in Meilen. */
 export const MILE_KM = 1.609344;
@@ -74,7 +77,8 @@ export function extentWords(widthKm: number, heightKm: number): string {
  */
 export function startsFree(entities: Record<string, { kind: string }>): boolean {
   let places = 0;
-  for (const entity of Object.values(entities)) if (entity.kind === 'place' && ++places >= 2) return false;
+  for (const entity of Object.values(entities))
+    if (entity.kind === 'place' && ++places >= 2) return false;
   return true;
 }
 
@@ -150,6 +154,116 @@ export function blankArea(input: BlankInput): Area {
     orientation: 'pointy',
     hexes,
     biome: ground.terrain,
+  });
+}
+
+// ── Unter der Erde mit Gangnetz ────────────────────────────────────────────
+
+/** Wie viel Wayfarer in ein erzeugtes Gangnetz legt – als Vorschlag. */
+export type Density = LairDensity;
+
+export const DENSITIES: readonly Density[] = ['empty', 'sparse', 'busy'];
+
+export const DENSITY_LABEL: Record<Density, string> = {
+  empty: 'leer',
+  sparse: 'spärlich',
+  busy: 'belebt',
+};
+
+/**
+ * Anteile je Dichte: Besonderheiten der Höhlen und Sackgassen, Fundstellen, Verborgenes – und wie
+ * viele Baue je Revier eines Bewohners (`LAIR_FACTOR`, gerechnet in `cavePlan`). Nie jedes Feld
+ * voll: Leere Felder sind gewollt.
+ */
+export const DENSITY_SHARES: Record<Density, FindingShares & { lairs: number }> = {
+  empty: { feature: 0, site: 0, hidden: 0, lairs: LAIR_FACTOR.empty },
+  sparse: { feature: 0.5, site: 0.09, hidden: 0.07, lairs: LAIR_FACTOR.sparse },
+  busy: { feature: 1, site: 0.18, hidden: 0.14, lairs: LAIR_FACTOR.busy },
+};
+
+/** Ein Feld aus massivem Fels ohne Ausgang, wie es eine leere Karte unter der Erde hat. */
+function rockHex(cell: HexCoord): Hex {
+  return HexSchema.parse({
+    q: cell.q,
+    r: cell.r,
+    terrain: 'underdark',
+    kind: SOLID_ROCK,
+    exits: [],
+    discovered: false,
+  });
+}
+
+/**
+ * Start und Ziel des Erzeugers auf einer freien Fläche: die beiden Felder am Rand, die am
+ * weitesten auseinander liegen – die Enden der mittleren Reihe, bei hohen Karten die Ecken.
+ */
+function farEnds(cells: readonly HexCoord[]): [HexCoord, HexCoord] {
+  const rows = [...new Set(cells.map((c) => c.r))].sort((a, b) => a - b);
+  const rowOf = (r: number) => cells.filter((c) => c.r === r).sort((a, b) => a.q - b.q);
+  const mid = rowOf(rows[Math.floor(rows.length / 2)]!);
+  const pairs: [HexCoord, HexCoord][] = [[mid[0]!, mid[mid.length - 1]!]];
+  const top = rowOf(rows[0]!);
+  const bottom = rowOf(rows[rows.length - 1]!);
+  pairs.push([top[0]!, bottom[bottom.length - 1]!], [top[top.length - 1]!, bottom[0]!]);
+  let best = pairs[0]!;
+  for (const pair of pairs)
+    if (hexDistance(pair[0], pair[1]) > hexDistance(best[0], best[1])) best = pair;
+  return best;
+}
+
+/**
+ * Ein Gangnetz auf einer freien Fläche (eine Ebene): Gänge, Kreuzungen, Sackgassen, ein Fluss,
+ * Höhlen verschiedener Art (`generateCaves`, `furnishCaves`). Die Gestalt gilt sofort; was in den
+ * Höhlen und Gängen liegt, steht je nach Dichte nur als Vorschlag da (`hex.proposal`), nichts ist
+ * entdeckt. Felder, die der Erzeuger nicht liefert, sind Fels. Orte (`pinned`) werden Knoten des
+ * Netzes, damit Gänge zu ihnen führen. Gleicher Ausgangswert → dieselbe Karte.
+ */
+export function caveHexes(
+  cells: readonly HexCoord[],
+  seed: number,
+  tables: GeneratorTables,
+  density: Density,
+  pinned: readonly { q: number; r: number; placeId: string }[] = [],
+): Hex[] {
+  const flat = cells.map((c) => ({ q: c.q, r: c.r }));
+  if (flat.length < 2) return flat.map(rockHex);
+  const [start, goal] = farEnds(flat);
+  const inside = new Set(flat.map(hexKey));
+  const places = new Map<string, string>();
+  for (const pin of pinned) {
+    const key = hexKey({ q: pin.q, r: pin.r });
+    if (inside.has(key) && !places.has(key)) places.set(key, pin.placeId);
+  }
+  const fixed = [...places.keys()].map((key) => flat.find((c) => hexKey(c) === key)!);
+  const caves = generateCaves({ cells: flat, start, goal, levels: 1, seed, fixed });
+  const furnished = furnishCaves(caves, {
+    seed,
+    tables,
+    levels: 1,
+    places,
+    start: null,
+    shares: DENSITY_SHARES[density],
+    propose: true,
+  });
+  const byKey = new Map(furnished.map((hex) => [hexKey(hex), hex]));
+  return flat.map((cell) => byKey.get(hexKey(cell)) ?? rockHex(cell));
+}
+
+/** Eine freie Karte unter der Erde mit Gangnetz (`caveHexes`) – Fläche wie `blankArea`. */
+export function caveArea(
+  input: Omit<BlankInput, 'terrain' | 'landscape'> & {
+    density: Density;
+    seed: number;
+    tables: GeneratorTables;
+  },
+): Area {
+  const shape = blankArea({ ...input, terrain: 'underdark' });
+  return AreaSchema.parse({
+    ...shape,
+    hexes: caveHexes(shape.hexes, input.seed, input.tables, input.density),
+    biome: 'underdark',
+    seed: input.seed,
+    density: input.density,
   });
 }
 

@@ -7,7 +7,7 @@
  * wie schnell es höchstens vorangeht.
  */
 import { HEX_DIRECTIONS } from '../../domain/hex';
-import { veerHeading } from '../../domain/journey';
+import { tablesAt, veerHeading } from '../../domain/journey';
 import { landscapeOfHex } from '../../domain/landscape';
 import { groundOf as journeyGround } from '../../domain/journey';
 import { lightStatus } from '../../domain/underground';
@@ -236,26 +236,51 @@ export interface Encounter {
   refs: string[];
 }
 
+export interface FieldTables {
+  tables: RollTable[];
+  /** Woher sie kommen: vom Feld, von der Karte oder von der Gegend des Feldes (und darüber). */
+  from: 'hex' | 'area' | 'region';
+}
+
 /**
- * Wählt auf den Tabellen, die für ein Feld gelten (die des Feldes, sonst die des Gebiets), eine
+ * Die Begegnungstabellen, die auf einem Feld gelten: die des Feldes, sonst die der Karte, sonst
+ * die der Gegend des Feldes (`tablesAt` – wie Unterwegs). null, wenn keine gilt.
+ */
+export function fieldTables(data: CampaignData, area: Area, hex: Hex): FieldTables | null {
+  const byId = (ids: readonly string[]) =>
+    ids
+      .map((id) => data.tables[id])
+      .filter((table): table is RollTable => !!table && table.entries.length > 0);
+  const own = byId(hex.tableIds);
+  if (own.length) return { tables: own, from: 'hex' };
+  const map = byId(area.tableIds);
+  if (map.length) return { tables: map, from: 'area' };
+  const region = tablesAt(data, hex.regionId ?? null, 'encounter');
+  return region.length ? { tables: region, from: 'region' } : null;
+}
+
+/**
+ * Wählt auf den Tabellen, die für ein Feld gelten (`fieldTables`: Feld, Karte, Gegend), eine
  * Zeile nach Häufigkeit – oben nach Tageszeit, unter der Erde nicht. Wiederholbar: Derselbe
  * Schritt zur selben Weltzeit ergibt dasselbe. Verlangt eine Tabelle eine Prüfung, kommt es nur
- * bei einem W20-Wurf ab ihrer Schwierigkeit zu einem Ergebnis.
+ * bei einem W20-Wurf ab ihrer Schwierigkeit zu einem Ergebnis. Baue nennt die Zeile nur, wenn
+ * sie angenommen sind (`lairOf`).
  */
 export function rollEncounters(data: CampaignData, area: Area, hex: Hex, at: number): Encounter[] {
-  const ids = hex.tableIds.length ? hex.tableIds : area.tableIds;
+  const tables = fieldTables(data, area, hex)?.tables ?? [];
   const night = hex.exits !== null || hex.terrain === 'underdark' ? null : isNightAt(at);
   const out: Encounter[] = [];
-  for (const id of ids) {
-    const table = data.tables[id];
-    if (!table || !table.entries.length) continue;
-    const rng = rngOf(seedOf(area.seed ?? 0, area.id, table.id, hex.q, hex.r, at));
+  for (const table of tables) {
+    // Mit der Ebene: Zwei Felder übereinander würfeln verschieden. Auf der obersten bleibt der Wurf,
+    // wie er war (kein Teil für Ebene 0).
+    const level = hex.level ? [`ebene${hex.level}`] : [];
+    const rng = rngOf(seedOf(area.seed ?? 0, area.id, table.id, hex.q, hex.r, ...level, at));
     const roll = (sides: number) => rng.int(1, sides);
     const check = table.dc === null ? null : rng.int(1, 20);
     if (check !== null && check < table.dc!) continue;
     const picked = pickRow(data, table, roll, night);
     if (!picked) continue;
-    const meeting = meetingOf(data, picked.row, hex.regionId ?? table.placeId, roll);
+    const meeting = meetingOf(data, picked.row, hex.regionId ?? table.placeId, roll, area);
     out.push({
       table,
       check,

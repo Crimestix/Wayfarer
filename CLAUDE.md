@@ -676,14 +676,83 @@ nicht übernommen.
   Diese Werkzeuge setzen `hex.dug`: Neu würfeln erzeugt das Netz neu, behält die Ausgänge solcher
   Felder (auf beiden Seiten) und alles, was an Feldern eingetragen ist; Orte auf der Karte gehen
   als feste Knoten in den Erzeuger (`GenerateInput.pinned`), damit Gänge zu ihnen führen.
+  **Freie Karte mit Gangnetz** (Wunsch 27. 11.: „sehr simpel Hexkarten machen … erstmal nur die
+  Unterreich-Karte“): „Neue Hexkarte → Unter der Erde“ wählt „Mit Gangnetz“ (Vorgabe) oder „Leer
+  (nur Fels)“ (`blankArea`), dazu die Dichte leer, spärlich, belebt (`Density`,
+  `DENSITY_SHARES` in `freeMap.ts`). `caveArea`/`caveHexes` legen das Netz auf die Fläche
+  (`generateCaves` mit zwei fernen Randfeldern als Start und Ziel, eine Ebene, `area.seed`, ohne
+  `fromId`/`toId`) und statten es über `furnishCaves` (`generate.ts`) aus – dieselbe Ausstattung
+  wie auf der Reise, die dort unverändert bleibt. Jede Höhle hat eine weite Art (`caveKind`:
+  Gepräge aus dem Text, sonst Kaverne bei sechs Ausgängen und Rauschen – Pilzwald, Kristalle,
+  Abgrund, Eis, Tropfsteine, Geröll, Offener Höhlenboden); **Ruinen und Bergwerk erzeugt Wayfarer
+  nie** – sie sind Werke von Leuten und kommen vom Spielleiter. **Vorschläge liegen getrennt**:
+  Was eine freie Karte an Besonderheiten, Fundstellen und Verborgenem bekommt, steht nur in
+  `hex.proposal` (`placeFindings(…, { propose })`); kein Leser am Tisch (Witterung, von fern,
+  Durchsuchen, Halte, `HexFacts`) sieht es, erst Annehmen schreibt es in `feature`, `sign`,
+  `afar`, `hidden` und setzt `manual`. Weggeklicktes merkt `hex.declined` (am Feld, nicht in
+  `state.dismissed` – es gehört zur Karte). Ein Bau als Vorschlag ist `stock.proposed` (zählt am
+  Tisch nicht); ein Dungeon hängt über `dungeon.placeId` an seinem Ort. Neu würfeln geht auf
+  freien Karten mit Gangnetz auch (`isFreeCaveMap`, Knopf nur bei `canReroll`): neues Netz auf
+  derselben Fläche, Gegrabenes, Angenommenes, Orte, Notizen und `declined` bleiben, alte
+  Vorschläge fallen weg.
+  **Feld anklicken = alles da** (unter der Erde, `HexInspector` → `CaveOne`): Ein Klick mit
+  „Auswählen“ zeigt rechts das ganze Feld – was es ist (`roleOfHex`/`roleWords`: Fels, Gang,
+  Sackgasse, Kreuzung, Höhle), Gelände als Kacheln (`CaveKindTiles`; ein Klick gräbt über
+  `paintCells`, auch Ruinen und Bergwerk von Hand), „Was hier ist“ mit Fundstelle und
+  Verborgenem (`ProposalRow`: leer = Feld zum Schreiben und „Vorschlag“; Vorschlag = gedämpft mit
+  „Annehmen“, „Anderer“, „ד; gültig = Feld und „Neu würfeln“), Baue, „Ort hierher“
+  (`freeUndergroundPlaces` in `inspect.ts`: Orte unter der Erde ohne Feld, die der Gegenden
+  zuerst – nur geordnet, die Auswahl daneben findet jeden Ort), Notiz; Gegend, Witterung von
+  Hand, Gefahr, Vorbereitetes unter „Mehr“. Alles Rechnen in `erkundung/proposals.ts`
+  (`acceptPart`, `declinePart`, `acceptAll`, `declineAll`, `writeField` – wer selbst schreibt,
+  dessen Text gilt –, `proposeFor` aus `generatorTables` mit `seedOf(area.seed, 'vorschlag', …,
+  nonce)`, der Anlass aus `freshSeed()`; Tafeln: Höhle `feature:cave`, Sackgasse
+  `feature:deadend`, sonst `site:underdark`, Verborgenes `hidden`). Nie Vorschläge an diesen
+  Funktionen vorbei schreiben oder am Tisch lesen. Mehrere Felder: „Vorschläge annehmen /
+  verwerfen“. Ein gewähltes Feld bleibt rechts stehen, auch mit Pinsel (das Werkzeug steht
+  darunter). Beim Vorbereiten trägt ein Feld mit Vorschlag einen gestrichelten Rand
+  (`data-proposed`, `.wf-erk-proposed`), beim Spielen nie.
+  **Bewohner unter der Erde** (`domain/landscape.ts`): Wer hausen kann, sagt `caveDwellers` – die
+  Wesen der Begegnungstabellen von Feld, sonst Karte, sonst Gegend (`tablesAt`), sonst Wesen mit
+  einem Lebensraum unter der Erde (`habitatsOf`, `livesBelow`/`UNDERGROUND_HABITATS`; nie Einzelne,
+  nur Wesen des Bestiariums). Wo, rechnet `cavePlan` (Dichte `LAIR_FACTOR`, Revier `territoryOf`,
+  höchstens jedes vierte offene Feld, `caveLairSpot`, nie auf Weggeklicktem); `lairPlan` (Beleben)
+  und `cavePlan` teilen sich `planLairs` – Felder immer mit Ebene vergleichen. Angelegt als
+  Vorschlag über `proposeDwellers` (`stock.proposed` + `generated`; beim Anlegen mit Gangnetz und
+  am Feld „Vorschlag“), angenommen über `acceptLair`, „ד über `declineLair` (`hex.declined`
+  'dweller' – bewusst am Feld, nicht in `state.dismissed`), `lairToPlace` nimmt den Vorschlag
+  mit an. **Ein Vorschlag zählt am Tisch nie** (`isLairProposal` in `domain/stock.ts`: `lairOf`,
+  `stocksHere`, `fieldFromStock`). Der Weg von Hand („Von Hand eintragen“) bleibt immer offen.
+  **Verbindungen** (Auftrag 27. 11.: „die ganzen Stellen miteinander vernünftig verbinden“) –
+  jede genau einmal gespeichert: Ort ⇄ Feld nur über `hex.placeId`/`hex.regionId`, gelesen über
+  `hexSpotsOf` (`domain/hexSpots.ts`; Seite des Ortes „Auf der Hexkarte“, `welt/OnHexMaps`,
+  Block `hexmaps` in `pagePlan`); angesprungen über `focusOn({ type: 'hex', areaId, q, r, level })`
+  – die Hexkarte öffnet die Ebene und wählt das Feld (auch von Beständen mit `stock.at` und vom
+  Dungeon aus). Begegnungen auf der Hexkarte: `fieldTables` (Feld, Karte, Gegend) für
+  `rollEncounters` und die Zeile „Begegnungen hier“; `lairOf(…, area)` nennt angenommene Baue auf
+  Feldern der Gegend. Dungeon ⇄ Ort ⇄ Feld: nur `dungeon.placeId` (`setDungeonPlace`, „Gehört zu“
+  im Kopf des Dungeons) und am Feld `hex.placeId`; `dungeonOnHex` (`dungeons/actions.ts`) legt
+  ihn über seinen Ort aufs Feld (fehlt er, Platzhalter über `addFromWriting`), gelesen über
+  `dungeonsOfPlace`. Hexkarten stehen in der Suche (`hexmap`).
+  **Karte füllen** (Knopf im Kopf beim Vorbereiten, nur auf Karten mit Gängen, `FillMap`; Menü
+  spärlich/belebt, danach eine Meldung mit Rückgängig, kein Dialog): `fillPlan` (`proposals.ts`)
+  bringt die Karte bis zur gewählten Dichte – je Sorte (Gepräge der Höhlen und Sackgassen,
+  Fundstellen in Gängen und Kreuzungen mit `SITE_SPACING`, Verborgenes nie nebeneinander) zählt,
+  was schon dasteht, gültig oder vorgeschlagen; gewürfelt wird nur der Rest über `proposeFor`, nie
+  auf Feldern mit Ort, eigenem Text, Notiz, Vorbereitetem, `manual` oder `declined`. Gestalt und
+  Arten bleiben. `fillArea` (`actions.ts`) macht daraus einen Schritt mit den fehlenden Bewohnern
+  (`proposeDwellers`) und räumt vorgeschlagene Baue auf Fels weg. Ohne Auswahl stehen im
+  Inspektor „N Vorschläge auf der Karte“ mit „Alle annehmen“, „Alle verwerfen“ (`settleProposals`,
+  Baue über `hex.declined` 'dweller') und „Zeigen“ (`mapProposals`).
 - **Dungeons** (`dungeons/`, `domain/dungeon.ts`, `features/dungeons`, eigener Eintrag „Dungeons“
   in der Navigation; Wunsch des Spielleiters, 18. 11. 2026): Ein Dungeon ist jeder Ort mit Räumen
   und Ebenen (Haus › Erster Stock › Schlafzimmer, Bucht › Ebene 1 › Lagerhalle), gebaut auf einem
   Raster von fünf Fuß (`dungeon.cellFeet`). Vorbilder: Karten- und Event-Editor von RPG Maker,
   Aussehen wie Dungeonscrawl, später ein Brett wie in den Shadowrun-Spielen (Gruppe ziehen,
   fließend in Runden wechseln). **Schritt 1 ist nur der Editor – er steht für sich:** nichts
-  verweist auf Artikel, Orte oder das Bestiarium („die Verbindungen ziehen wir nachher“;
-  „eventuell brauchen wir keine Artikel für Dungeonräume mehr“). Die Reihenfolge danach:
+  verweist auf Artikel oder das Bestiarium („eventuell brauchen wir keine Artikel für Dungeonräume
+  mehr“); mit der Welt verbunden ist ein Dungeon nur über seinen Ort (`dungeon.placeId`, siehe
+  „Verbindungen“ bei den Hexkarten). Die Reihenfolge danach:
   Erkunden (Figuren, Sicht, Licht, Zeit), Dinge (Auslöser, Schalter), Bewohner, Runden,
   Spieleransicht. **Das Raster ist nicht nur ein Bild:** Ein Feld ist Boden (`level.tiles`:
   Boden, Geheimgang, Geröll, Wasser, Abgrund) oder Fels (kein Eintrag); ein Raum ist eine Fläche

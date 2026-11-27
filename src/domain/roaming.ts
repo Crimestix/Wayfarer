@@ -10,7 +10,9 @@
  */
 import { creatureChain } from './creature';
 import { placeSubtreeIds } from './derive';
-import type { CampaignData, Creature, RollTable, Stock } from './schema';
+import { sameHex } from './hex';
+import type { Area, CampaignData, Creature, RollTable, Stock } from './schema';
+import { isLairProposal } from './stock';
 import { MINUTES_PER_DAY } from './time/calendar';
 
 export type Frequency = 'often' | 'sometimes' | 'rare';
@@ -123,20 +125,33 @@ export interface Lair {
   left: number;
 }
 
-/** Der Bau eines Wesens in einer Gegend (oder darin): ein Bestand mit Bewohnern dieser Art. */
+/**
+ * Der Bau eines Wesens in einer Gegend (oder darin): ein Bestand mit Bewohnern dieser Art. Mit
+ * `area` (eine Hexkarte) zählen auch Baue ohne Ort, die auf einem Feld dieser Karte in der Gegend
+ * liegen (`stock.at`, Vergleich mit Ebene). Vorgeschlagene Baue zählen nie (`isLairProposal`).
+ */
 export function lairOf(
   data: CampaignData,
   creatureId: string | null,
   regionId: string | null,
+  area?: Pick<Area, 'id' | 'hexes'>,
 ): Lair | null {
   if (!creatureId || !regionId) return null;
   const inside = placeSubtreeIds(data, regionId);
   const kin = (id: string) =>
     id === creatureId ||
     creatureChain(data.creatures, id).some((link: Creature) => link.id === creatureId);
+  const onMap = (stock: Stock) => {
+    const at = stock.at;
+    if (!area || !at || at.areaId !== area.id) return false;
+    const hex = area.hexes.find((entry) => sameHex(entry, at));
+    return !!hex?.regionId && inside.has(hex.regionId);
+  };
   let best: Lair | null = null;
   for (const stock of Object.values(data.stocks)) {
-    if (!stock.placeId || !inside.has(stock.placeId)) continue;
+    if (isLairProposal(stock)) continue;
+    const here = stock.placeId ? inside.has(stock.placeId) : onMap(stock);
+    if (!here) continue;
     const left = stock.groups
       .filter((group) => kin(group.creatureId))
       .reduce((sum, group) => sum + Math.max(0, group.count - group.lost), 0);
@@ -160,6 +175,8 @@ export function meetingOf(
   row: Row,
   regionId: string | null,
   roll: Roll,
+  /** Die Hexkarte, auf der die Begegnung ist – dann zählen auch Baue auf ihren Feldern. */
+  area?: Pick<Area, 'id' | 'hexes'>,
 ): Meeting {
   const creature = row.creatureId ? data.creatures[row.creatureId] : undefined;
   const roaming = roamingOf(data, row.creatureId);
@@ -167,7 +184,7 @@ export function meetingOf(
     what: row.text.trim() || creature?.name || '',
     count: roaming.appearing ? rollAppearing(roaming.appearing, roll) : null,
     signs: roaming.signs,
-    lair: lairOf(data, row.creatureId, regionId),
+    lair: lairOf(data, row.creatureId, regionId, area),
   };
 }
 

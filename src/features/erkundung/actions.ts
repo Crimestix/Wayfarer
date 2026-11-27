@@ -19,11 +19,29 @@ import {
 } from '../../domain/schema';
 import { placeAncestors, placeSubtreeIds } from '../../domain/derive';
 import { dayIndexOf } from '../../domain/time/calendar';
-import { lairPlan } from '../../domain/landscape';
+import {
+  cavePlan,
+  lairPlan,
+  lairsOnArea,
+  strandedLairs,
+  type LairDensity,
+} from '../../domain/landscape';
+import { isLairProposal } from '../../domain/stock';
 import { addFromWriting } from '../welt/writing';
 import { SIX_MILES_KM, generateHexes, groundOf, recognize, type GenerateInput } from './generate';
 import { generatorTables } from './tables';
-import { patchMany, withChange, type ManyChange } from './prep';
+import { caveHexes } from './freeMap';
+import {
+  acceptAll,
+  declineAll,
+  densityOfArea,
+  fillPlan,
+  hasAnyProposal,
+  hasValid,
+  mapProposals,
+  withoutDeclinedParts,
+} from './proposals';
+import { patchMany, revertStep, withChange, type ManyChange } from './prep';
 import {
   planSearch,
   planStep,
@@ -88,6 +106,26 @@ export function rerollInput(
   };
 }
 
+/**
+ * Eine freie Karte mit erzeugtem Gangnetz (ohne Start und Ziel, mit Ausgangswert, unter der Erde
+ * mit Ausgängen): Neu würfeln baut ihr Netz auf derselben Fläche neu (`caveHexes`).
+ */
+export function isFreeCaveMap(area: Pick<Area, 'fromId' | 'toId' | 'seed' | 'hexes'>): boolean {
+  return (
+    !area.fromId &&
+    !area.toId &&
+    area.seed !== null &&
+    area.hexes.some((hex) => hex.exits !== null && hex.terrain === 'underdark')
+  );
+}
+
+/** Ob „Neu würfeln“ auf dieser Karte etwas tut: eine Karte zwischen zwei Orten oder ein Gangnetz. */
+export function canReroll(
+  area: Pick<Area, 'fromId' | 'toId' | 'seed' | 'hexes' | 'biome' | 'distanceKm'>,
+): boolean {
+  return isFreeCaveMap(area) || !!(area.fromId && area.toId && area.biome && area.distanceKm);
+}
+
 /** Hat der Spielleiter an diesem Feld etwas eingetragen, das Neu würfeln nicht anfassen darf? */
 const handMade = (hex: Hex): boolean =>
   hex.manual ||
@@ -106,16 +144,31 @@ const handMade = (hex: Hex): boolean =>
  */
 export function rerollArea(db: CampaignDb, areaId: string): (() => void) | null {
   const area = db.getSnapshot().areas[areaId];
-  const base = area ? rerollInput(db, area) : null;
-  if (!area || !base) return null;
+  if (!area) return null;
   // Orte, die schon auf der Karte stehen, bleiben dort – unter der Erde mit Gängen dorthin.
-  const input = {
-    ...base,
-    pinned: area.hexes.flatMap((hex) =>
-      hex.placeId && hex.level === 0 ? [{ q: hex.q, r: hex.r, placeId: hex.placeId }] : [],
-    ),
-  };
-  const fresh = generateHexes(input).hexes;
+  const pinned = area.hexes.flatMap((hex) =>
+    hex.placeId && hex.level === 0 ? [{ q: hex.q, r: hex.r, placeId: hex.placeId }] : [],
+  );
+  let input: { seed: number; hexKm: number };
+  let fresh: Hex[];
+  if (isFreeCaveMap(area)) {
+    // Eine freie Karte mit Gangnetz: dieselbe Fläche, ein neues Netz.
+    const seed = freshSeed();
+    input = { seed, hexKm: area.hexKm };
+    fresh = caveHexes(
+      area.hexes.filter((hex) => hex.level === 0),
+      seed,
+      generatorTables(db.getSnapshot()),
+      // Mit der Dichte, mit der die Karte angelegt (oder zuletzt gefüllt) wurde.
+      densityOfArea(area),
+      pinned,
+    );
+  } else {
+    const base = rerollInput(db, area);
+    if (!base) return null;
+    input = base;
+    fresh = generateHexes({ ...base, pinned }).hexes;
+  }
   // Unter der Erde entsteht das Gangnetz neu; was an Feldern eingetragen ist, bleibt am selben Feld,
   // und Gänge, Fels und Schächte, die der Spielleiter selbst gesetzt hat, bleiben auch.
   if (fresh.some((hex) => hex.exits !== null)) {
@@ -140,10 +193,30 @@ export function rerollArea(db: CampaignDb, areaId: string): (() => void) | null 
         regionId: before.regionId,
         feature: before.manual ? before.feature : hex.feature,
         kind: before.manual ? before.kind : hex.kind,
+        // Ein alter Vorschlag fällt weg (er war nicht angenommen); für einen Teil mit eigenem Text
+        // schlägt Wayfarer nichts Neues vor. Was weggeklickt wurde, bleibt weggeklickt.
+        proposal: withoutDeclinedParts(hex.proposal, [
+          ...(before.declined ?? []),
+          ...(before.manual
+            ? (['site', 'hidden'] as const).filter((part) => hasValid(before, part))
+            : []),
+        ]),
+        ...(before.declined?.length ? { declined: before.declined } : {}),
         manual: before.manual,
         dug: before.dug,
       };
     });
+    // Ebenen, die der Wurf nicht neu baut (eine freie Karte würfelt nur die oberste), bleiben, wie
+    // sie sind – mit ihren Orten und Einträgen; ihre Schächte führen weiter nach oben und unten.
+    const freshLevels = new Set(fresh.map((hex) => hex.level));
+    const otherLevels = area.hexes.filter((hex) => !freshLevels.has(hex.level));
+    if (otherLevels.length) {
+      hexes = [...hexes, ...otherLevels];
+      for (const kept of otherLevels)
+        for (const exit of kept.exits ?? [])
+          if (exit.dir >= 6 && hexes.some((hex) => sameHex(hex, across(kept, exit.dir))))
+            hexes = setPassage(hexes, kept, exit.dir, exit.kind);
+    }
     // Von Hand Gegrabenes und Zugemauertes setzen, auf beiden Seiten.
     for (const before of area.hexes.filter(dug)) {
       if (!hexes.some((hex) => sameHex(hex, before))) continue;
@@ -152,16 +225,22 @@ export function rerollArea(db: CampaignDb, areaId: string): (() => void) | null 
         if (!own.has(dir)) hexes = setPassage(hexes, before, dir, null);
       for (const exit of before.exits!) hexes = setPassage(hexes, before, exit.dir, exit.kind);
     }
-    db.patch('areas', areaId, { hexes, seed: input.seed, hexKm: input.hexKm, party: null });
-    return () => {
-      if (db.getSnapshot().areas[areaId])
-        db.patch('areas', areaId, {
-          hexes: area.hexes,
-          seed: area.seed,
-          hexKm: area.hexKm,
-          party: area.party,
-        });
-    };
+    const cleared = db.batch(() => {
+      db.patch('areas', areaId, { hexes, seed: input.seed, hexKm: input.hexKm, party: null });
+      // Vorgeschlagene Baue, die jetzt im Fels lägen, verschwinden mit dem alten Netz.
+      return clearStrandedLairs(db, areaId);
+    });
+    return () =>
+      db.batch(() => {
+        cleared?.undo();
+        if (db.getSnapshot().areas[areaId])
+          db.patch('areas', areaId, {
+            hexes: area.hexes,
+            seed: area.seed,
+            hexKm: area.hexKm,
+            party: area.party,
+          });
+      });
   }
   const kept = new Map(area.hexes.filter(handMade).map((hex) => [hexKey(hex), hex]));
   const present = new Set(area.hexes.map(hexKey));
@@ -180,14 +259,60 @@ export function rerollArea(db: CampaignDb, areaId: string): (() => void) | null 
   };
 }
 
-/** Löscht eine Karte; `undo` holt sie zurück. */
-export function removeArea(db: CampaignDb, areaId: string): (() => void) | null {
-  const area = db.getSnapshot().areas[areaId];
+/**
+ * Räumt vorgeschlagene Baue weg, die nicht mehr passen (`strandedLairs`: Feld fehlt oder ist Fels,
+ * oder das Wesen gibt es nicht mehr) – nach Neu würfeln, Fels malen, Feld wegnehmen. Angenommene
+ * Baue bleiben; `stranded` zählt die, die erst durch den Schritt seit `before` im Fels liegen (zum
+ * Melden). null ohne Karte.
+ */
+export function clearStrandedLairs(
+  db: CampaignDb,
+  areaId: string,
+  before?: readonly Hex[],
+): { removed: number; stranded: number; undo: () => void } | null {
+  const data = db.getSnapshot();
+  const area = data.areas[areaId];
   if (!area) return null;
-  db.remove('areas', areaId);
-  return () => {
-    if (!db.getSnapshot().areas[areaId]) db.put('areas', { ...area, rev: 0 });
+  const { stale, stranded } = strandedLairs(data, area);
+  const known = before
+    ? new Set(strandedLairs(data, { id: areaId, hexes: [...before] }).stranded.map((s) => s.id))
+    : new Set<string>();
+  if (stale.length) db.batch(() => stale.forEach((stock) => db.remove('stocks', stock.id)));
+  return {
+    removed: stale.length,
+    stranded: stranded.filter((stock) => !known.has(stock.id)).length,
+    undo: () =>
+      db.batch(() => {
+        for (const stock of stale) if (!db.getSnapshot().stocks[stock.id]) db.put('stocks', stock);
+      }),
   };
+}
+
+/**
+ * Löscht eine Karte. Was an ihr hing, zieht mit: Vorgeschlagene Baue verschwinden (annehmen ließe
+ * sich nur auf der Karte), angenommene bleiben Bestände, nur ohne Lage (`at: null`) – mit Ort
+ * zählen sie dort weiter. `undo` holt Karte und Baue zurück.
+ */
+export function removeArea(db: CampaignDb, areaId: string): (() => void) | null {
+  const data = db.getSnapshot();
+  const area = data.areas[areaId];
+  if (!area) return null;
+  const lairs = lairsOnArea(data, areaId);
+  db.batch(() => {
+    db.remove('areas', areaId);
+    for (const stock of lairs)
+      if (isLairProposal(stock)) db.remove('stocks', stock.id);
+      else db.patch('stocks', stock.id, { at: null });
+  });
+  return () =>
+    db.batch(() => {
+      if (!db.getSnapshot().areas[areaId]) db.put('areas', { ...area, rev: 0 });
+      for (const stock of lairs) {
+        const now = db.getSnapshot().stocks[stock.id];
+        if (!now) db.put('stocks', { ...stock, rev: 0 });
+        else if (!now.at) db.patch('stocks', stock.id, { at: stock.at });
+      }
+    });
 }
 
 // ── Reisen ─────────────────────────────────────────────────────────────────
@@ -742,6 +867,154 @@ export function populateArea(
 }
 
 /**
+ * Bewohner unter der Erde als Vorschlag (Auftrag 27. 11.: „Bewohner – alles als Vorschlag, bis er
+ * es annimmt“): legt die Baue aus `cavePlan` als Bestände an – mit Lage auf der Hexkarte, von
+ * Wayfarer (`generated`) und als Vorschlag (`proposed`), der am Tisch nicht zählt. Mit `at` genau
+ * einer auf diesem Feld (auch wenn dort Bewohner weggeklickt waren – dann gilt das nicht mehr).
+ * Wer dort hausen kann, kommt nur aus dem Bestiarium des Spielleiters (`caveDwellers`).
+ * Mit Rückgängig; null, wenn es die Karte nicht gibt.
+ */
+export function proposeDwellers(
+  db: CampaignDb,
+  areaId: string,
+  density: LairDensity,
+  opts: { at?: HexCoord; nonce?: number } = {},
+): { added: number; undo: () => void } | null {
+  const data = db.getSnapshot();
+  const area = data.areas[areaId];
+  if (!area) return null;
+  const plans = cavePlan(data, area, density, opts);
+  const at = opts.at;
+  const before = area.hexes;
+  const ids = db.batch(() => {
+    const made = plans.map(
+      (plan) =>
+        db.put(
+          'stocks',
+          createStock({
+            name: plan.name,
+            at: { areaId, ...plan.at },
+            generated: true,
+            proposed: true,
+            groups: [{ id: newId(), creatureId: plan.creatureId, count: plan.count, lost: 0 }],
+          }),
+        ).id,
+    );
+    // Ausdrücklich gefragt: Was hier weggeklickt war, gilt nicht mehr.
+    if (at && made.length)
+      db.patch('areas', areaId, {
+        hexes: before.map((hex) =>
+          sameHex(hex, at) && hex.declined?.includes('dweller')
+            ? { ...hex, declined: hex.declined.filter((part) => part !== 'dweller') }
+            : hex,
+        ),
+      });
+    return made;
+  });
+  return {
+    added: ids.length,
+    undo: () =>
+      db.batch(() => {
+        for (const id of ids) if (db.getSnapshot().stocks[id]) db.remove('stocks', id);
+        if (at && ids.length && db.getSnapshot().areas[areaId])
+          db.patch('areas', areaId, { hexes: before });
+      }),
+  };
+}
+
+/**
+ * Ein Bau von Hand, an Ort und Stelle (der Spielleiter wählt das Wesen aus seinem Bestiarium und
+ * wie viele dort hausen): ein Bestand auf diesem Feld, gleich gültig, kein Vorschlag. Was an diesem
+ * Feld an Bewohnern weggeklickt war, gilt nicht mehr. Mit Rückgängig; null ohne Karte, Feld oder
+ * Wesen.
+ */
+export function addLairByHand(
+  db: CampaignDb,
+  areaId: string,
+  at: HexCoord,
+  creatureId: string,
+  count: number,
+): { stockId: string; undo: () => void } | null {
+  const data = db.getSnapshot();
+  const area = data.areas[areaId];
+  const creature = data.creatures[creatureId];
+  const hex = area?.hexes.find((entry) => sameHex(entry, at));
+  if (!area || !hex || !creature) return null;
+  const before = area.hexes;
+  const stock = db.batch(() => {
+    const made = db.put(
+      'stocks',
+      createStock({
+        name: `Bau: ${creature.name}`,
+        at: { areaId, q: hex.q, r: hex.r, level: hex.level },
+        groups: [
+          { id: newId(), creatureId, count: Math.max(1, Math.round(count)), lost: 0 },
+        ],
+      }),
+    );
+    if (hex.declined?.includes('dweller'))
+      db.patch('areas', areaId, {
+        hexes: before.map((entry) =>
+          sameHex(entry, hex)
+            ? { ...entry, declined: entry.declined!.filter((part) => part !== 'dweller') }
+            : entry,
+        ),
+      });
+    return made;
+  });
+  return {
+    stockId: stock.id,
+    undo: () =>
+      db.batch(() => {
+        if (db.getSnapshot().stocks[stock.id]) db.remove('stocks', stock.id);
+        if (hex.declined?.includes('dweller') && db.getSnapshot().areas[areaId])
+          restoreHexes(db, areaId, before);
+      }),
+  };
+}
+
+/** Nimmt einen vorgeschlagenen Bau an: Er gilt danach wie jeder Bestand. Gibt `undo` zurück. */
+export function acceptLair(db: CampaignDb, stockId: string): (() => void) | null {
+  const stock = db.getSnapshot().stocks[stockId];
+  if (!stock || !isLairProposal(stock)) return null;
+  db.patch('stocks', stockId, { proposed: false });
+  return () => {
+    if (db.getSnapshot().stocks[stockId]) db.patch('stocks', stockId, { proposed: true });
+  };
+}
+
+/**
+ * „ד an einem vorgeschlagenen Bau: Er verschwindet, und „Karte füllen“ schlägt auf diesem Feld
+ * keine Bewohner mehr vor (`hex.declined`). Ein angenommener Bau wird so nie entfernt. Mit
+ * Rückgängig.
+ */
+export function declineLair(db: CampaignDb, stockId: string): (() => void) | null {
+  const data = db.getSnapshot();
+  const stock = data.stocks[stockId];
+  if (!stock || !isLairProposal(stock)) return null;
+  const at = stock.at;
+  const area = at ? data.areas[at.areaId] : undefined;
+  const before = area?.hexes;
+  db.batch(() => {
+    db.remove('stocks', stockId);
+    if (area && at)
+      db.patch('areas', area.id, {
+        hexes: area.hexes.map((hex) =>
+          sameHex(hex, at) && !hex.declined?.includes('dweller')
+            ? { ...hex, declined: [...(hex.declined ?? []), 'dweller' as const] }
+            : hex,
+        ),
+      });
+  });
+  return () =>
+    db.batch(() => {
+      if (!db.getSnapshot().stocks[stockId]) db.put('stocks', stock);
+      if (area && before && db.getSnapshot().areas[area.id])
+        db.patch('areas', area.id, { hexes: before });
+    });
+}
+
+/**
  * Macht aus einem Bau auf der Hexkarte einen Ort der Welt (Entscheidung 17. 11.: „Baue nur auf der
  * Hexkarte, bis man sie per Klick zum Ort macht“): ein Platzhalter mit dem Namen des Baus, der auf
  * seinem Feld steht. Steht dort schon ein Ort, gehört der Bau zu ihm. Mit Rückgängig.
@@ -772,7 +1045,7 @@ export function lairToPlace(db: CampaignDb, stockId: string): { undo: () => void
         ),
       });
     }
-    db.patch('stocks', stock.id, { placeId, generated: false });
+    db.patch('stocks', stock.id, { placeId, generated: false, proposed: false });
     return {
       undo: () =>
         db.batch(() => {
@@ -782,4 +1055,98 @@ export function lairToPlace(db: CampaignDb, stockId: string): { undo: () => void
         }),
     };
   });
+}
+
+// ── Karte füllen, alle Vorschläge annehmen oder verwerfen ─────────────────
+
+/**
+ * „Karte füllen“: Vorschläge für leere Felder (`fillPlan`) und Bewohner für die fehlenden Reviere
+ * (`proposeDwellers`, nur der Rest – was schon liegt, zählt mit) in einem Schritt. Vorgeschlagene
+ * Baue, deren Feld inzwischen Fels ist oder fehlt, räumt es dabei weg. Gemaltes, Angenommenes,
+ * Geschriebenes und Weggeklicktes bleibt. Mit Rückgängig, das Felder und Bestände wiederherstellt;
+ * null ohne Karte.
+ */
+export function fillArea(
+  db: CampaignDb,
+  areaId: string,
+  density: LairDensity,
+  nonce: number = freshSeed(),
+): { fields: number; lairs: number; cleared: number; undo: () => void } | null {
+  const data = db.getSnapshot();
+  const area = data.areas[areaId];
+  if (!area) return null;
+  const hexes = fillPlan(data, area, density, nonce);
+  const fields = hexes.filter((hex, index) => hex !== area.hexes[index]).length;
+  // Vorschläge auf Fels oder ohne Feld und solche, deren Wesen es nicht mehr gibt.
+  const { stale } = strandedLairs(data, area);
+  const dwellers = db.batch(() => {
+    // Die Karte merkt sich die Dichte – „Neu würfeln“ nimmt dieselbe.
+    db.patch('areas', areaId, { ...(fields ? { hexes } : {}), density });
+    for (const stock of stale) db.remove('stocks', stock.id);
+    return proposeDwellers(db, areaId, density, { nonce });
+  });
+  return {
+    fields,
+    lairs: dwellers?.added ?? 0,
+    cleared: stale.length,
+    undo: () =>
+      db.batch(() => {
+        dwellers?.undo();
+        for (const stock of stale) if (!db.getSnapshot().stocks[stock.id]) db.put('stocks', stock);
+        const now = db.getSnapshot().areas[areaId];
+        if (!now) return;
+        // Nur, was das Füllen geändert hat und seitdem so geblieben ist – spätere Arbeit bleibt.
+        db.patch('areas', areaId, {
+          ...(fields ? { hexes: revertStep(area.hexes, hexes, now.hexes) } : {}),
+          density: area.density,
+        });
+      }),
+  };
+}
+
+/**
+ * Alle Vorschläge einer Karte auf einmal: annehmen (Felder über `acceptAll`, Baue gelten danach)
+ * oder verwerfen (Felder über `declineAll`, Baue verschwinden und ihr Feld merkt es sich in
+ * `declined`). Ein Schritt mit Rückgängig; null, wenn es nichts zu tun gibt.
+ */
+export function settleProposals(
+  db: CampaignDb,
+  areaId: string,
+  how: 'accept' | 'decline',
+): { fields: number; lairs: number; undo: () => void } | null {
+  const data = db.getSnapshot();
+  const area = data.areas[areaId];
+  if (!area) return null;
+  const { fields, lairs } = mapProposals(data, area);
+  if (!fields.length && !lairs.length) return null;
+  const lairAt = (hex: Hex) => lairs.some((stock) => sameHex(stock.at!, hex));
+  const hexes = area.hexes.map((hex) => {
+    let next = hasAnyProposal(hex) ? (how === 'accept' ? acceptAll(hex) : declineAll(hex)) : hex;
+    if (how === 'decline' && lairAt(hex) && !next.declined?.includes('dweller'))
+      next = { ...next, declined: [...(next.declined ?? []), 'dweller' as const] };
+    return next;
+  });
+  db.batch(() => {
+    db.patch('areas', areaId, { hexes });
+    for (const stock of lairs)
+      if (how === 'accept') db.patch('stocks', stock.id, { proposed: false });
+      else db.remove('stocks', stock.id);
+  });
+  return {
+    fields: fields.length,
+    lairs: lairs.length,
+    undo: () =>
+      db.batch(() => {
+        for (const stock of lairs) {
+          const now = db.getSnapshot().stocks[stock.id];
+          // Verworfene kommen zurück; angenommene werden wieder Vorschlag – sonst bleibt alles,
+          // was seither an ihnen geändert wurde.
+          if (!now) db.put('stocks', stock);
+          else if (!now.proposed) db.patch('stocks', stock.id, { proposed: true });
+        }
+        const now = db.getSnapshot().areas[areaId];
+        if (now)
+          db.patch('areas', areaId, { hexes: revertStep(area.hexes, hexes, now.hexes) });
+      }),
+  };
 }

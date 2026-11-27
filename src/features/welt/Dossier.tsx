@@ -62,6 +62,7 @@ import { LandscapeSection } from './LandscapeSection';
 import { HouseTwinNote } from './HouseTwinNote';
 import { GroupKnows } from './GroupKnows';
 import { InStories } from './InStories';
+import { OnHexMaps } from './OnHexMaps';
 import { ItemLife } from './ItemLife';
 import { MagicSection } from './MagicSection';
 import {
@@ -260,6 +261,7 @@ export function Dossier({
   };
   const side: Record<string, () => ReactNode> = {
     party: () => entity.kind === 'place' && <PartyAtPlace place={entity} onShowTab={setTab} />,
+    hexmaps: () => entity.kind === 'place' && <OnHexMaps place={entity} />,
     changes: () => entity.kind === 'place' && <ChangesSince place={entity} />,
     cast: () => entity.kind === 'place' && <CastSection place={entity} />,
     nature: () =>

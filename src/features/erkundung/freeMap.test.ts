@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { MAP_SIZES, MILE_KM, blankArea, extentWords, isBlankMap, scaleWords, startsFree } from './freeMap';
+import { WIDE_CAVE_KINDS } from '../../domain/hexKinds';
+import {
+  MAP_SIZES,
+  MILE_KM,
+  blankArea,
+  caveArea,
+  extentWords,
+  isBlankMap,
+  scaleWords,
+  startsFree,
+  type Density,
+} from './freeMap';
+import { DEFAULT_GENERATOR_TABLES } from './tables';
 
 describe('Schnelle Größen einer freien Karte', () => {
   it('wachsen von Klein über Mittel zu Groß und passen in eine Karte', () => {
@@ -20,7 +32,9 @@ describe('Unbemalte Karte', () => {
   });
   it('gilt nicht mehr, sobald etwas gemalt, gegraben oder gesetzt ist', () => {
     const area = fresh('grassland');
-    const painted = { hexes: area.hexes.map((hex, i) => (i ? hex : { ...hex, terrain: 'forest' as const })) };
+    const painted = {
+      hexes: area.hexes.map((hex, i) => (i ? hex : { ...hex, terrain: 'forest' as const })),
+    };
     expect(isBlankMap(painted)).toBe(false);
     const placed = { hexes: area.hexes.map((hex, i) => (i ? hex : { ...hex, placeId: 'ort' })) };
     expect(isBlankMap(placed)).toBe(false);
@@ -35,7 +49,9 @@ describe('Unbemalte Karte', () => {
 describe('Womit „Neue Hexkarte“ beginnt', () => {
   it('beginnt frei, solange es keine zwei Orte gibt', () => {
     expect(startsFree({})).toBe(true);
-    expect(startsFree({ a: { kind: 'place' }, b: { kind: 'person' }, c: { kind: 'item' } })).toBe(true);
+    expect(startsFree({ a: { kind: 'place' }, b: { kind: 'person' }, c: { kind: 'item' } })).toBe(
+      true,
+    );
     expect(startsFree({ a: { kind: 'place' }, b: { kind: 'place' } })).toBe(false);
   });
 });
@@ -65,5 +81,70 @@ describe('Größe einer Karte in Worten', () => {
     expect(extentWords(0.1, 0.0866)).toBe('100 × 87 m');
     expect(extentWords(1.2, 0.866)).toBe('1,2 × 0,9 km');
     expect(extentWords(115.9, 83.6)).toBe('116 × 84 km');
+  });
+});
+
+describe('Freie Karte unter der Erde mit Gangnetz', () => {
+  const make = (cols: number, rows: number, density: Density, seed = 11) =>
+    caveArea({
+      name: 'Probe',
+      cols,
+      rows,
+      hexKm: 6 * MILE_KM,
+      density,
+      seed,
+      tables: DEFAULT_GENERATOR_TABLES,
+    });
+  const proposals = (area: ReturnType<typeof make>) =>
+    area.hexes.filter(
+      (hex) =>
+        hex.proposal &&
+        (hex.proposal.feature || hex.proposal.sign || hex.proposal.afar || hex.proposal.hidden),
+    );
+
+  it('füllt jede Größe mit einem Netz, alle Felder mit Ausgängen oder Fels', () => {
+    for (const size of MAP_SIZES)
+      for (const seed of [1, 2, 3]) {
+        const area = make(size.cols, size.rows, 'sparse', seed);
+        expect(area.hexes).toHaveLength(size.cols * size.rows);
+        expect(area.hexes.every((hex) => hex.exits !== null)).toBe(true);
+        expect(area.hexes.filter((hex) => hex.exits!.length > 0).length).toBeGreaterThan(3);
+        expect(area.seed).toBe(seed);
+        expect(area.fromId).toBeNull();
+        expect(area.biome).toBe('underdark');
+      }
+  });
+
+  it('hat Höhlen weiter Art und nichts entdeckt', () => {
+    const area = make(14, 10, 'sparse');
+    expect(area.hexes.some((hex) => hex.kind && WIDE_CAVE_KINDS.has(hex.kind))).toBe(true);
+    expect(area.hexes.some((hex) => hex.discovered)).toBe(false);
+    expect(isBlankMap(area)).toBe(false);
+  });
+
+  it('legt Inhalte nur als Vorschlag hin – gültig ist nichts', () => {
+    for (const density of ['sparse', 'busy'] as const) {
+      const area = make(24, 16, density);
+      for (const hex of area.hexes) {
+        expect([hex.feature, hex.sign, hex.afar, hex.hidden]).toEqual(['', '', '', '']);
+        expect(hex.manual).toBe(false);
+      }
+      expect(proposals(area).length).toBeGreaterThan(0);
+      // Leere Felder sind gewollt.
+      expect(proposals(area).length).toBeLessThan(area.hexes.length / 3);
+    }
+  });
+
+  it('„leer“ schlägt nichts vor, „belebt“ mehr als „spärlich“', () => {
+    expect(proposals(make(24, 16, 'empty'))).toHaveLength(0);
+    const sites = (density: Density) =>
+      make(24, 16, density).hexes.filter((hex) => hex.proposal?.sign || hex.proposal?.hidden)
+        .length;
+    expect(sites('busy')).toBeGreaterThan(sites('sparse'));
+  });
+
+  it('ist bei gleichem Ausgangswert dieselbe Karte', () => {
+    const strip = (area: ReturnType<typeof make>) => area.hexes;
+    expect(strip(make(14, 10, 'busy', 5))).toEqual(strip(make(14, 10, 'busy', 5)));
   });
 });
