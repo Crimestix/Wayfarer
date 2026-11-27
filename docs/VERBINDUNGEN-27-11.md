@@ -1,0 +1,337 @@
+# Verbindungen zwischen den Bereichen – Prüfung 27. 11. 2026
+
+14 Bereiche aufgenommen (was sie lesen, schreiben, wohin sie führen), nebeneinandergelegt, jede Lücke im Code gegengeprüft: 75 Lücken, 74 bestätigt, 1 verworfen.
+
+„Bekannt“ heißt: CLAUDE.md oder ein Entwurf nennt es als später geplant (etwa Dungeons Schritt 1, getrennte Wege Schritt 2) – oder als Regel, die hier verletzt wird.
+
+Stand: nur gefunden, nichts geändert. ☐ = offen. Fehler im Einzelnen stehen in .
+
+## Groß – stört am Tisch und beim Vorbereiten (7)
+
+- ☐ **Gruppe auf der Hexkarte, Reise am Tisch und Ort der Gruppe sind drei Wahrheiten** — doppelt geführt · Hexkarten, Spieltisch, Reisen
+  - Am Tisch: Während am Spieltisch eine Reise läuft, zieht der Spielleiter auf der Hexkarte zwei Felder weiter über ein Dorf: Zeit vergeht, aber die Reise weiß nichts davon und setzt die Figur beim nächsten „Weiter“ zurück. Versetzt er die Gruppe danach am Spieltisch in die Stadt, steht die Figur auf der Hexkarte noch im Wald. Welche Stellung gilt, sieht er nirgends.
+  - Im Code: travelTo/placeParty schreiben nur area.party und advanceTime, nie state.placeId (erkundung/actions.ts:325-352, 393-403); moveParty/openMoveParty setzen area.party nicht (data/actions.ts fasst areas nur beim Löschen an); die Reise am Tisch hält journey.progress und zieht die Karte nur per syncArea nach (reise/actions.ts:156, 421); die Hexkarten-Seite prüft keine laufende Reise (erkundung/index.tsx:751-754, erkundung/TravelPanel.tsx ohne journeyUnderway); journey.ts:890-905 verwirft alte area.party-Stände nur per Zeitvergleich. Abgleich nur über den Knopf „Ankunft: Gruppe nach … versetzen“ (TravelPanel.tsx:149-156).
+  - Bekannt: CLAUDE.md: „die Hexkarte zieht mit (`syncArea`: Stellung, Spur, entdeckt)“ – nur in eine Richtung beschrieben.
+  - Verbinden: Eine Stelle führt die Stellung der Gruppe: Schritte auf der Hexkarte gehen bei laufender Reise über die Reise (oder sperren sich mit Hinweis), und das Betreten eines Feldes mit Ort setzt über moveParty/walk auch state.placeId; moveParty stellt die Figur auf das Feld des neuen Ortes, wenn er auf der Karte liegt.
+- ☐ **„Gruppe hierher“ auf der Seite geht an Wegen, Reise und Zeit vorbei** — doppelt geführt · Welt, Reisen, Spieltisch
+  - Am Tisch: Der Spielleiter klickt auf der Seite von „Hafenstadt“ „Gruppe hierher“, obwohl ein Weg von drei Tagen bekannt ist: Die Gruppe steht sofort dort, keine Zeit vergeht, kein Termin tritt ein, und eine laufende Reise links am Spieltisch läuft weiter, als wäre nichts.
+  - Im Code: PageParts.tsx:348-356 und 400-403 rufen movePartyTo; welt/actions.ts:31-45 ruft direkt moveParty (data/actions.ts:433) statt openMoveParty/walk – keine Prüfung auf routeBetween, laufende Reise oder Gewaltmarsch; Rückgängig setzt nur state.placeId zurück.
+  - Bekannt: CLAUDE.md: „nie den Ort wechseln und die Zeit getrennt stellen, wenn ein Weg bekannt ist“ und „der Ortswechsel geht über openMoveParty, nie an der Zeit des Weges vorbei“ – hier verletzt.
+  - Verbinden: „Gruppe hierher“ öffnet openMoveParty mit dem Ziel vorgewählt; dort entscheidet sich wie überall, ob ein Weg gegangen, eine Reise angetreten oder ohne Zeit versetzt wird.
+- ☐ **Laufende Reise gehört keiner Teilgruppe** — doppelt geführt · Reisen, Spieltisch, Getrennte Wege
+  - Am Tisch: Teilgruppe A bricht zur Mine auf, B bleibt in der Stadt. Schaltet der Spielleiter auf B um, steht links trotzdem „Unterwegs“ mit As Reise, und „Bis zur nächsten Entscheidung“ stellt Bs Zeit vor und lässt B ankommen.
+  - Im Code: journeyUnderway nimmt die jüngste Reise mit status 'underway' ohne state.leadId/state.groups (domain/journey.ts:267-274); JourneySchema hat kein Feld für die Teilgruppe, journey.participants wird nie gesetzt (reise/actions.ts:79-92); travelOn ruft walk(db, leg.toId, …) ohne `who` (reise/actions.ts:142); tisch/index.tsx:24-32 zeigt die Reise für jede geleitete Teilgruppe.
+  - Bekannt: CLAUDE.md: „Leser über alle Teilgruppen … sind Schritt 2“ – hier wird aber falsch geschrieben, nicht nur gelesen.
+  - Verbinden: startJourney merkt die Teilgruppe (participants/who), journeyUnderway filtert nach der geleiteten, travelOn gibt `who` an walk/advanceTime weiter.
+- ☐ **Am Spieltisch kein Weg zu Hexkarte oder Dungeon des Ortes** — Sackgasse · Spieltisch, Hexkarten, Dungeons, Reisen
+  - Am Tisch: Die Gruppe steht an der Ruine Kalkfels, die als Dungeon gebaut und auf der Hexkarte eingetragen ist. Am Spieltisch gibt es nur „Karte“, „Artikel“, „Seite“; unterwegs steht „Gelände: Tannenwald (Hexkarte)“ ohne Sprung. Der Spielleiter muss über die Navigation suchen.
+  - Im Code: PlacePanel.tsx:498-501 holt nur placeMaps und netsOfPlace; die Ortsseite nutzt hexSpotsOf/dungeonsOfPlace (domain/hexSpots.ts:14,38; welt/OnHexMaps.tsx:11-44); kein Treffer für „dungeon“ in features/tisch und domain/play.ts. Unterwegs liest reise/TravelPanel.tsx:57-62 das Feld der Hexkarte, bietet aber keinen focusOn({type:'hex'}) – die einzige Navigation geht zu Begegnungen (Zeile 237).
+  - Bekannt: Dungeons Schritt 1: „die Verbindungen ziehen wir nachher“ – dungeon.placeId wird von der Ortsseite aber schon genutzt.
+  - Verbinden: Im Kopf des Ortes am Spieltisch „Hexkarte“ und „Dungeon betreten“ aus hexSpotsOf/dungeonsOfPlace anbieten; im TravelPanel ein Knopf, der über focusOn auf das Feld der Gruppe springt.
+- ☐ **Geheimnis und Szene am Tisch abgehakt: Chronik, Spielerbuch und Rückblick wissen nichts** — doppelt geführt · Abend vorbereiten, Spieltisch, Chronik, Spielerbuch
+  - Am Tisch: Der Spielleiter hakt am Tisch unter „Dieser Abend“ ein Geheimnis als aufgedeckt ab. Im Spielerbuch fehlt es, in der Chronik steht nichts, „Letztes Mal“ erwähnt es nicht – nur wer „Festhalten → Aufgedeckt“ nimmt, bekommt alles.
+  - Im Code: setSecretRevealed setzt nur prep.secrets[].revealed (abend/actions.ts:180-201), aufgerufen vom Haken in tisch/EveningBlock.tsx:101-108; „Festhalten → Aufgedeckt“ schreibt dagegen kind 'reveal' (data/record.ts:381-405). Spielerbuch (playerBook.ts:147) und recap.ts lesen nur die Chronik. setSceneDone hinterlässt ebenfalls keine Zeile.
+  - Verbinden: Der Haken geht über recordEntry mit kind 'reveal' (prepSecretId), sodass beide Wege dieselbe Zeile erzeugen und Rückgängig über removeRecorded läuft.
+- ☐ **Hexkarte zwischen zwei Orten wird kein Weg, und die Karte kennt ihren Weg nicht** — doppelt geführt · Hexkarten, Reisen, Wegenetz
+  - Am Tisch: Der Spielleiter erzeugt eine Hexkarte von Eichenfurt nach Dornwacht mit 90 km. Am Spieltisch gibt es keinen Weg dorthin, „Reise …“ plant eine Luftlinie ohne diese Karte. Auf der Hexkarte sieht er nicht, zu welchem Weg sie gehört; löscht er sie, zeigt der Weg weiter auf sie.
+  - Im Code: CreateDialog legt nur ein Area mit fromId/toId/distanceKm an, keinen Path und kein path.areaId (erkundung/CreateDialog.tsx:115-133); planJourney/routeBetween kennen Hexkarten nur über path.areaId (journey.ts:213-243, hexway.ts:86); die Hexkarten-Seite liest data.paths nicht; removeArea löscht path.areaId nicht (erkundung/actions.ts:296-305).
+  - Verbinden: Eine Hexkarte mit Start und Ziel legt den Weg dazu an (wie wayWithHexMap) bzw. hängt sich an einen vorhandenen; die Karte zeigt ihren Weg mit Sprung ins Wegenetz, und removeArea löst path.areaId.
+- ☐ **Suche liest weder Chronik und Sessions noch Artikeltext und Notizen** — nicht auffindbar · Gerüst, Chronik, Welt, Wiki
+  - Am Tisch: Am Tisch fällt dem Spielleiter nur „Silberschlüssel“ ein – gesagt in der Mitschrift, notiert bei einem Händler oder im Text eines Artikels. Strg+K findet nichts; er muss wissen, ob er in der Chronik-Filtersuche oder in der Welt suchen muss.
+  - Im Code: shell/search.ts:81-402 liest weder data.chronicle noch data.sessions; nur die Chronik-Seite hat eine eigene Textsuche (chronik/model.ts:198-246). searchEntities (domain/derive.ts:211-220) prüft nur Name, Beinamen, Schlagworte, Satz – nie notes, secret, category; Artikel nur nach title/aliases (search.ts:106-114), der Text nur in der Suche der Welt-Seite.
+  - Bekannt: CLAUDE.md: „features/welt zeigt die Seite (… eine Suche auch im Text)“ – der Text ist bewusst dort durchsuchbar, die überall erreichbare Suche nicht.
+  - Verbinden: searchWorld bekommt Treffer aus Chronik (über buildSearchIndex der Chronik, Sprung mit Fokus auf den Eintrag/die Session), Notizen/Geheimnis der Einträge und Artikeltext – nachrangig gewichtet nach Namenstreffern.
+
+## Mittel (36)
+
+- ☐ **Schritte auf der Hexkarte hinterlassen keine Chronik und keine Besuche** — fehlt · Hexkarten, Chronik, Welt
+  - Am Tisch: Die Gruppe reist auf der Hexkarte an einem Gehöft und einer Ruine vorbei. Auf der Seite der Ruine steht danach nicht, dass die Gruppe dort war, und in der Chronik fehlt die ganze Reise bis auf einen Fund beim Durchsuchen.
+  - Im Code: travelTo erzeugt keinen Eintrag (erkundung/actions.ts:398-403); nur searchHex schreibt eine Zeile (actions.ts:459-464). Besuche und „seitdem verändert“ leiten sich aus Ortswechseln der Chronik ab; Orte auf durchquerten Feldern (hex.placeId) werden nie als besucht erfasst.
+  - Verbinden: Betritt die Gruppe auf der Hexkarte ein Feld mit Ort, entsteht über walk/recordEntry ein Ortswechsel; für reine Wildnisschritte reicht eine zusammengefasste Zeile je Etappe wie bei der Reise am Tisch.
+- ☐ **Rast, freie Zeit und Dungeon nehmen alle Gefährten statt der Teilgruppe** — doppelt geführt · Gefährten, Dungeons, Getrennte Wege
+  - Am Tisch: Zwei Gefährten sind am Hafen, drei rasten im Gasthaus – alle fünf werden geheilt. Steigen nur drei in die Gruft, stehen im Dungeon trotzdem alle fünf; „Übernehmen“ stellt die Zeit der geleiteten Teilgruppe vor, egal wer unten war.
+  - Im Code: restingParty filtert nur active und placeId === null, nicht presentGroups und nicht character.resting (domain/rest.ts:25-29, RestDialog.tsx:53); DowntimeDialog.tsx:44 nutzt activeParty; dungeons/usePlay.ts:67-72 heroesOf nimmt activeParty; syncTime stellt state.now der geleiteten Teilgruppe vor (usePlay.ts:541).
+  - Bekannt: CLAUDE.md: „Leser über alle Teilgruppen … sind Schritt 2 (`docs/getrennte-wege-entwurf.md`).“
+  - Verbinden: Rast, freie Zeit und das Aufstellen im Dungeon nehmen die Mitglieder der geleiteten Teilgruppe (presentGroups) und lassen Ruhende im geteilten Körper weg.
+- ☐ **Suche kennt viele angelegte Sammlungen nicht** — nicht auffindbar · Gerüst, Reisen, Zeit, Läden, Weltkarte, Fadenbrett
+  - Am Tisch: Der Spielleiter tippt „Königsstraße“, „Moorwald nachts“, seine Ladenvorlage „Schmied“, den Zauber „Segen“, das Zeitalter „Zeit der Drachen“, eine benannte Insel oder die Brett-Notiz „Hier Verrat einbauen“ – nichts. Ladenvorlagen sind außerdem nur aus einem geöffneten Laden erreichbar.
+  - Im Code: search.ts hat keine Schleife über data.paths (path.name, schema.ts:2422), data.tables (Begegnungstabellen), data.journeys, data.assortments (Ladenvorlagen), data.timers (Wirkungen), campaign.ages (Zeitalter), planet.lands (Landmassen), state.boardNotes und state.boardAreas (Notizen und Rahmen des Bretts). CLAUDE.md: „eine neue Sammlung, die man finden soll, dort eintragen“.
+  - Verbinden: Je Sammlung eine Treffersorte in searchWorld mit passendem focusOn (Weg → Wegenetz/WayDialog, Tabelle → „Unterwegs hier“ der Gegend, Vorlage → TemplatesDialog, Wirkung → Zeitdialog, Landmasse → Weltkarte, Brett → focus card/area).
+- ☐ **Suche liest den Inhalt von Fäden, Szenen, freier Vorbereitung, Hexfeldern und Dungeons nicht** — nicht auffindbar · Gerüst, Fadenbrett, Abend vorbereiten, Hexkarten, Dungeons
+  - Am Tisch: Der Spielleiter sucht die Szene „Hinterhalt an der Furt“, den Hinweis „Siegelring im Kamin“, einen Namen aus seiner freien Vorbereitung oder das Feld mit „Köhlerlager“ – kein Treffer. Der Rat meldet zudem einen Gefährten als „nicht bedacht“, obwohl er im freien Text steht.
+  - Im Code: Fäden nur nach title/truth (search.ts:126), nicht thread.text, hints[].text; Geschichten nicht nach scenes, entries, ending, reward (search.ts:117); prepTexts ohne prep.text (prep.ts:946-956, auch partyUncovered prep.ts:964); Hexkarten nur nach area.name (search.ts:228-234), obwohl focus.ts:31 'hex' kennt; Dungeons: Bewohner, Fallen, Notizen an Dingen fehlen.
+  - Bekannt: search.ts:227: Orte auf Feldern findet man bewusst über den Ort.
+  - Verbinden: Die Texte dieser Fächer in die vorhandenen Treffer einrechnen; Hexfeld-Inhalte als eigener Treffer mit focusOn({type:'hex'}); prepTexts um prep.text ergänzen.
+- ☐ **Ortsseite zeigt keine Wege, Wegenetze und Überfahrten** — nur in eine Richtung · Welt, Reisen, Wegenetz
+  - Am Tisch: Beim Vorbereiten öffnet der Spielleiter „Grauhafen“ und will wissen, wohin man von hier kommt, wie lange das dauert, in welchem Wegenetz der Ort liegt und welche Fähre fährt. Nichts davon steht da; um einen Weg zu ändern, muss er die Gruppe gedanklich dorthin stellen.
+  - Im Code: pagePlan für 'place' (welt/page.ts:311-346) kennt keinen Block für waysFrom, netsOfPlace/hangingAt oder crossingsHere; WayDialog öffnet nur tisch/WayRow.tsx:216, Wegenetze nur /wegenetze.
+  - Verbinden: Block „Wege von hier“ in pagePlan mit waysFrom (Dauer, Zustand, WayDialog), den Wegenetzen des Ortes (Sprung mit Punkt gewählt) und crossingsHere.
+- ☐ **Ortsseite zeigt keine Bestände, Begegnungen und Einzelwesen** — nur in eine Richtung · Welt, Bestiarium
+  - Am Tisch: Der Spielleiter hat „Brutkammer (noch 7 Sporenläufer)“ und eine Begegnung an „Die Fäulnisgrotte“ gelegt. Auf der Seite der Grotte steht nichts – er erfährt es erst am Spieltisch, wenn die Gruppe schon drin steht.
+  - Im Code: encounter.placeId, stock.placeId, creature.placeId zeigen auf den Ort (schema.ts:2161, 2183, 2117); pagePlan hat keinen Block, features/welt liest data.encounters/data.stocks nie; stocksHere nur in tisch/StocksHere.tsx und prepOffers.ts.
+  - Verbinden: Block „Wer hier haust“ mit stocksHere und den Begegnungen des Ortes, beides mit Sprung ins Bestiarium.
+- ☐ **Chronik-Einträge bekommen ihre Geschichte nicht: Abmachung, Schritt einer Uhr, Termin** — nur in eine Richtung · Chronik, Fadenbrett, Zeit, Spieltisch
+  - Am Tisch: Die Gruppe verspricht Mira, das Amulett zurückzubringen; beim Zeitvorstellen tritt ein Schritt der Uhr „Die Schmuggler …“ ein. Auf dem Blatt der Geschichte und bei ihr am Spieltisch steht beides nicht, und in der Chronik fehlt die Marke der Geschichte.
+  - Im Code: stepEntry setzt clockId/stepId, kein storyId (data/actions.ts:302-319), storyOfClock gäbe es (story.ts:549); eingetretene Termine ohne storyId, event.threadId geht verloren (data/actions.ts:166-177); RecordFields.tsx hat kein Feld für die Geschichte, recordEntry setzt storyId nur aus input bzw. bei Hinweis/Aufdecken (record.ts:131, 375, 385). storyHangs (storySheet.ts:365) und playView (play.ts:213-218) sammeln nur über entry.storyId.
+  - Bekannt: CLAUDE.md: „Uhren gehören zu Geschichten (Entscheidung des Spielleiters, 13. 11. 2026)“.
+  - Verbinden: stepEntry und der Termin-Eintrag setzen storyId über storyOfClock bzw. den Faden des Termins; im Festhalten eine Wahl der Geschichte (vorgewählt: die im Spiel, zu der die genannten Dinge gehören).
+- ☐ **Chronikzeilen nennen Geschichte, Laden, Faden, Termin, Bastion, Begegnung – ohne Sprung** — Sackgasse · Chronik, Fadenbrett, Läden, Bestiarium, Bastion, Kalender
+  - Am Tisch: In der Chronik steht „Kampf gegen die Sporenläufer“ (Begegnung gewählt), „Handel bei Die Goldwaage“ oder „Hinweis gefunden zu: Wer verriet den Hafen?“ mit der Marke „Die Aalfischer“ – nichts davon lässt sich anklicken; die Auswahl der Begegnung war umsonst.
+  - Im Code: Geschichte im Eintrag nur <span> (ui/chronicle.tsx:537-541); clue-Überschrift nennt den Faden nur als Text (chronicleKinds.ts:463-468); Handel nur Text (514-515); eventId ungenutzt (chronicle.tsx:216-217); bastionId/clockId in ChronicleItem nicht gelesen; fight.encounterId wird geschrieben (record.ts:210-213, RecordFields.tsx:236), aber nur zurück in den Entwurf gelesen (recordDraft.ts:430).
+  - Verbinden: ChronicleItem macht aus storyId, shopId, threadId, eventId, bastionId, clockId und fight.encounterId Verweise (über focusOn bzw. die Adressen der Seiten).
+- ☐ **Am Spieltisch vieles nur als Text: Fäden, Termine, Reisestationen, Läden, Feld der Hexkarte** — Sackgasse · Spieltisch, Reisen, Läden, Hexkarten
+  - Am Tisch: Am Tisch will der Spielleiter den Nachbarfaden, das Ziel der Reise, die Händlerin des Ladens oder den Ort auf dem Feld der Gruppe kurz nachsehen – nichts ist anklickbar, er muss suchen.
+  - Im Code: PlayPanel.tsx:428-450 (Faden, „→ nächster Faden“), 486-499 (Termin), 382-385 („weiß davon“) als Text; reise/TravelPanel.tsx:336-352 Stationen als <span>; laden/ShopsHere.tsx:55-63 Ladenname ohne Link, Händler nicht genannt; Spielansicht der Hexkarte zeigt Ort und Gegend nur als Name (erkundung/index.tsx:695, 922, 934).
+  - Verbinden: Diese Stellen bekommen EntityLink/Kurzblick bzw. focusOn card; in ShopsHere den Händler mit Kurzblick nennen.
+- ☐ **Uhr- und Bastionszeilen unter „Sonst noch“ führen nirgends hin** — Sackgasse · Spieltisch, Bastion, Fadenbrett
+  - Am Tisch: Rechts steht „Bastionszug fällig: Burg Rabenstein“ oder „Uhr: Die Kultisten …“. Der Spielleiter kann weder den Zug ausführen noch zur Geschichte springen – er muss über Gefährten → Bastion oder das Fadenbrett gehen.
+  - Im Code: tisch/model.ts:608-628 (Uhr) und 631-655 (Bastion) setzen checkable:false und refs: []; Agenda.tsx:44-112 rendert nur EntityLinks; focus.ts:12,15 kennt 'clock' und 'bastion'.
+  - Bekannt: CLAUDE.md: Bastionszug „steht am Spieltisch unter „Sonst noch“, ausgeführt wird er nur über `runTurn` … – nie von selbst“ (ein Sprung ist nicht ausgeschlossen).
+  - Verbinden: Die Zeile öffnet über focusOn die Bastion (bzw. gleich den Zug-Dialog) und die Geschichte der Uhr.
+- ☐ **Bastion: Sichtbarkeit nur am Spieltisch, Links öffnen die erste Bastion** — nur in eine Richtung · Bastion, Zeit, Abend vorbereiten, Welt, Gefährten
+  - Am Tisch: Zwei Wochen vergehen; „Währenddessen“ nennt nicht, dass zwei Züge fällig sind, und beim Vorbereiten steht es nicht. Auf der Seite der Burg steht nicht, dass sie die Bastion ist. Mit zwei Bastionen öffnet der Link am Raum die falsche.
+  - Im Code: turnsDue nur in tisch/model.ts:633 und bastion/index.tsx:115; meanwhile.ts:41-92 und TimeAdvanceResult kennen keine Bastion, Kalender/Zeitleiste/prep lesen data.bastions nie; die Ortsseite zeigt nur facilityInRoom (page.ts:313), nicht bastion.placeId; RoomFacility.tsx:25 und Backstory.tsx:122 verlinken nur /bastion, die Seite nimmt ohne Fokus bastions[0] (bastion/index.tsx:45-46).
+  - Verbinden: meanwhile und das Abend-Blatt melden fällige Züge; die Ortsseite bekommt einen Block „Bastion“; alle Links nutzen focusOn({type:'bastion', id}).
+- ☐ **Was am Ort hängt, steht nur am Spieltisch, nicht auf der Seite: lose Fäden, Brett, Szenen, offene Punkte** — nur in eine Richtung · Welt, Fadenbrett, Abend vorbereiten, Noch offen
+  - Am Tisch: Auf der Seite von „Mira Weidenbach“ sieht der Spielleiter nicht, dass sie in zwei losen Fäden vorkommt, mit Notiz auf dem Brett liegt, „Brief liegt in Rabenturm“ an ihr hängt und sie für den nächsten Abend vorgemerkt ist; auf der Seite der Ruine fehlt, dass die Gruppe sie entdeckt und nie besucht hat.
+  - Im Code: InStories.tsx:18 liest nur storiesOf; thread.refs, hint.placeId, node:-Karten mit state.boardNotes, foundAt/knownBy (boardFacts.ts:83,95 – nur tisch/BoardHere.tsx), prep.personIds/placeIds, scenesHere und looseEndsHere werden in features/welt nur beim Löschen bereinigt (writing.ts:76-92), nie gezeigt; Dossier zeigt nur openPromises und ContinuityNote. Kein Weg von der Seite zur Karte auf dem Brett (focusOn card nur in tisch, gruppe, faeden).
+  - Verbinden: Ein Block „Hängt hier“ auf der Seite, gespeist aus denselben Rechnungen wie der Spieltisch (threadsOf/looseThreads, boardFacts, scenesHere, looseEnds je Eintrag), dazu „Auf dem Brett zeigen“ / „aufs Brett legen“.
+- ☐ **Vorbereitete Personen und Orte, „Im Blick“ und Notfall-Namen leben getrennt** — doppelt geführt · Abend vorbereiten, Spieltisch
+  - Am Tisch: Der Spielleiter legt drei Personen für den Abend bereit – am Tisch stehen sie nirgends, und „Im Blick“ kann er Hauptmann Varek nur nehmen, wenn er am Ort der Gruppe steht. Fragen die Spieler den Wirt nach seinem Namen, stehen die Notfall-Namen nur beim Vorbereiten.
+  - Im Code: prep.placeIds/personIds stehen auf dem Blatt und im Druck (prepOffers.ts:539, 609; PrepPaper.tsx:39-40), am Tisch liest sie niemand; state.inView setzt nur tisch/PeekPanel.tsx:157 über toggleInView; spareNames nur in abend/index.tsx:266 und PrepWorld.tsx:116.
+  - Verbinden: Die Personen des laufenden Abends gelten als „Im Blick“ (oder werden beim Beginn übernommen); „Im Blick“ ist auch von jeder Seite setzbar; „Dieser Abend“ am Tisch zeigt die Notfall-Namen.
+- ☐ **Drei Einstiege: Fadenbrett, Geschichte und Abend-Blatt** — doppelt geführt · Abend vorbereiten, Fadenbrett
+  - Am Tisch: Der Spielleiter markiert auf dem Brett eine Karte als Einstieg und setzt „Hier steht die Gruppe“. Unter „Starker Einstieg“ und „Wo wir stehen“ taucht davon nichts auf.
+  - Im Code: storyStartOffers liest nur story.entries (prepOffers.ts:306-324); state.boardStarts, state.boardNow, boardFacts und Rahmen (area.storyId) werden in prep.ts, prepOffers.ts und features/abend nie gelesen; prep.start ist ein drittes Feld.
+  - Verbinden: prepOffers bietet Einstiegs-Karten des Bretts und die Karten „Hier steht die Gruppe“ mit ihren Pfeilen als Zeilen zum Übernehmen an.
+- ☐ **Beim Vorbereiten fehlen Weltgeschehen und laufende Reise** — fehlt · Abend vorbereiten, Zeit, Reisen
+  - Am Tisch: Zwischen den Abenden hat eine Fraktion ihr Vorhaben vorangetrieben, und der letzte Abend endete mitten auf der Gebirgsreise. „Letztes Mal“ sagt, die Gruppe stehe im Ausgangsort; vom Weltgeschehen steht nichts auf dem Blatt.
+  - Im Code: prep.ts, prepOffers.ts, recap.ts lesen weder worldTurn/factionTurn noch journeyUnderway; recap() setzt placeId: data.state.placeId (recap.ts:194), PrepWhere.tsx:83-93 ebenso.
+  - Verbinden: „Wo wir stehen“ nennt eine laufende Reise (Abschnitt, Vorräte) und zeigt die gewichtigsten Punkte aus factionTurn seit dem letzten Abend.
+- ☐ **Handouts sind vom Spieltisch und vom Abend-Blatt getrennt** — fehlt · Handouts, Spieltisch, Abend vorbereiten, Fadenbrett
+  - Am Tisch: Die Geschichte ist im Spiel, die Gruppe findet den vorbereiteten Brief – am Tisch steht er nicht, „Übergeben“ geht nur auf der Seite Handouts. Hinweiskarten des Abends lassen sich nicht übergeben und decken das Geheimnis nicht auf.
+  - Im Code: storyHangs sammelt handouts (storySheet.ts:335, 362), playCard/PlayCard haben kein handouts-Feld (play.ts:58-89, 158-226); EveningBlock zeigt keine Handouts; quick.ts hat keine Art „Handout“; PrepSchema hat kein Fach dafür (schema.ts:1832-1866); printCards druckt prepHintCards ohne Handout-Dokument (handouts/index.tsx:58-76).
+  - Verbinden: playView und „Dieser Abend“ zeigen bereitliegende Handouts mit „Übergeben“ (wie Beute); eine gedruckte Hinweiskarte wird beim Übergeben ein Handout und deckt das Geheimnis über recordEntry auf.
+- ☐ **Übergabe eines Handouts: Chronikzeile und Handout laufen auseinander** — doppelt geführt · Handouts, Chronik, Spielerbuch, Welt
+  - Am Tisch: Der Spielleiter löscht die Zeile „Brief übergeben: …“ – das Handout bleibt „übergeben“, im Spielerbuch steht es weiter, „Übergeben“ lässt sich nicht mehr klicken. Die Zeile nennt den Fürsten nicht, also fehlt sie bei ihm unter „Zuletzt“, und ein Klick darauf öffnet nichts.
+  - Im Code: giveHandout schreibt eine Notiz ohne refs und merkt handout.chronicleId (handouts/actions.ts:31-37); removeRecorded prüft nur loot.chronicleId (record.ts:1050-1051); ui/chronicle.tsx kennt keine Handouts; HandoutSchema hat nur storyId (schema.ts:3285-3301).
+  - Verbinden: removeRecorded setzt das Handout mit dieser chronicleId zurück; die Zeile trägt Absender/Quelle als refs und verlinkt das Handout.
+- ☐ **Zu Ende erzählte Geschichte: ihre Uhr läuft weiter** — doppelt geführt · Fadenbrett, Zeit
+  - Am Tisch: Der Spielleiter hakt „Zu Ende erzählt“ an. Beim nächsten Zeitsprung meldet Wayfarer trotzdem neue Schritte dieser Uhr.
+  - Im Code: Der Haken setzt nur story.closed (StoryPage.tsx:398, patchStory ohne Uhr); dueSteps prüft nur clock.pausedAt (clock.ts:87).
+  - Verbinden: dueSteps übergeht Uhren abgeschlossener Geschichten (oder der Haken hält die Uhr an, mit Rückgängig).
+- ☐ **Uhr einer Geschichte kennt deren Ort und Beteiligte nicht** — doppelt geführt · Zeit, Fadenbrett
+  - Am Tisch: Die Geschichte spielt im Hafen, in dem die Gruppe steht. Tritt ein Schritt ein, steht er im Weltgeschehen unter „Weit weg“, weil die Uhr nur den Antreiber kennt.
+  - Im Code: faeden/actions.ts:376-383 legt die Uhr ohne placeId und refs an; stepEntry schreibt placeId/refs der Uhr in die Chronik (data/actions.ts:314-315), worldTurn wiegt danach (worldTurn.ts:243-255); story.refs und storyPlaces() bleiben ungenutzt, ClockDialog führt einen eigenen Ort.
+  - Verbinden: Ort und Beteiligte der Uhr werden aus der Geschichte gelesen (storyPlaces, castOf), statt eigene Felder zu führen.
+- ☐ **Dungeons und Hexkarten nicht an Geschichte, Abend und Weltkarte** — fehlt · Fadenbrett, Abend vorbereiten, Dungeons, Hexkarten, Weltkarte
+  - Am Tisch: Die Geschichte spielt in der „Gruft unter der Abtei“ und auf der Hexkarte „Moorweg“. Weder unter „Schauplätze“ noch auf dem Abend-Blatt noch auf der Weltkarte steht das; vom Spieltisch führt kein Weg dorthin.
+  - Im Code: storyPlaces kennt nur Orte und Wegenetze (storySheet.ts:200-211); data.dungeons/data.areas in story.ts, storySheet.ts, play.ts, prep*.ts, features/atlas nicht gelesen; DungeonSchema ohne storyId; AreaSchema speichert keine Lage (schema.ts:2853), obwohl generate.ts:215-340 sie aus dem Planeten rechnet.
+  - Bekannt: Dungeons Schritt 1: „die Verbindungen ziehen wir nachher“.
+  - Verbinden: storyPlaces nimmt Dungeons und Hexkarten der Schauplätze (über dungeon.placeId, hex.placeId) und die der Mappe dazu; der Abend zeigt sie bei den Orten; die Weltkarte zeichnet Hexkarten mit Lage.
+- ☐ **Ein Bösewicht, zwei Einträge: Person der Welt und Einzelner im Bestiarium** — doppelt geführt · Welt, Bestiarium, Dungeons
+  - Am Tisch: Für „Varn der Graue“ legt der Spielleiter eine Person mit Haltung und einen Einzelnen mit Werten an. Auf Varns Seite fehlen die Kampfwerte, im Bestiarium seine Haltung; stirbt er in der Begegnung, bleibt die Person lebendig; im Dungeon ist er nur ein Name.
+  - Im Code: Nur Tiere haben creatureId (schema.ts:834, page.ts:370-371); CreatureSchema hat keine entityId (2098-2135); creature.placeId wird nur in draft.ts:109 durchgereicht, nie gesetzt oder gelesen; dweller.name im Dungeon ist ein freies Wort ohne entityId (schema.ts:3704-3720).
+  - Verbinden: Personen (wie Tiere) bekommen einen Verweis auf ihre Kampfwerte; der Einzelne nimmt Aufenthalt und Schicksal von der Person (personPlace) statt eines eigenen placeId.
+- ☐ **Trefferpunkte an drei Stellen: Gefährte, Dungeon-Figur, Wesen und Begegnung** — doppelt geführt · Gefährten, Dungeons, Spieltisch, Bestiarium
+  - Am Tisch: Tomlins Figur nimmt im Dungeon 12 Schaden, auf der Gefährten-Seite hat er volle Trefferpunkte; nach der Langen Rast ist die Figur weiter angeschlagen. Der Oger „Grimm“ flieht mit 30 TP weniger und kommt in der nächsten Begegnung unverletzt.
+  - Im Code: heroesOf übernimmt speed, darkvision, passive – nicht hp (dungeons/usePlay.ts:67-80); token.hp (schema.ts:3782-3783) schreibt nie zurück, Rast heilt nur character.hp (gruppe/rest.ts:158-166); addFoes kopiert creature.hpNow einmal (encounterActions.ts:44), setFoeHp ändert nur foe.hp. Die Gefährtenleiste am Tisch zeigt keine Trefferpunkte.
+  - Bekannt: Dungeons: „Werte aus dem Bestiarium folgen.“
+  - Verbinden: Figuren von Gefährten lesen und schreiben character.hp; ein Exemplar eines Einzelnen schreibt seine Trefferpunkte beim Ende der Begegnung in creature.hpNow.
+- ☐ **Dungeon am Tisch erreicht Welt, Chronik und Spieltisch nicht** — nur in eine Richtung · Dungeons, Chronik, Spieltisch, Spielerbuch
+  - Am Tisch: Die Gruppe steht laut Spieltisch in der Stadt, während sie im Dungeon eine Falle auslöst und den Wächter besiegt. Danach steht nichts in Chronik und Rückblick, der Besuch der Gruft zählt nie, „Neu beginnen“ löscht alles endgültig – und zurück am Tisch erinnert nichts daran, dass die Dungeon-Minuten noch nicht übernommen sind.
+  - Im Code: In features/dungeons kein recordEntry/db.put('chronicle'); Ereignisse nur in dungeon.play.log (dungeonPlay.ts:540); startPlay/usePlay lesen und schreiben state.placeId nie; der Spieltisch liest dungeon.play nirgends (unsyncedMinutes nur in dungeons/PlayPanel.tsx:722-724).
+  - Bekannt: Dungeons Schritt 1: „die Verbindungen ziehen wir nachher“; „Die Zeit des Dungeons ist eine eigene Uhr … nur auf Klick“.
+  - Verbinden: Aufstellen setzt den Ort der Gruppe auf dungeon.placeId (über walk/openMoveParty); „Übernehmen“ schreibt eine zusammengefasste Zeile über recordEntry; der Spieltisch zeigt einen ruhigen Hinweis auf nicht übernommene Minuten.
+- ☐ **Bewohner, Truhen und Schlüssel im Dungeon ohne Bestiarium, Bestand und Beute** — fehlt · Dungeons, Bestiarium, Läden/Beute
+  - Am Tisch: Der Spielleiter tippt die Werte der „Sporenläufer“ noch einmal ab; besiegt die Gruppe sechs, steht der Bestand weiter auf 12; die Truhe weiß nicht, welche vorbereitete Beute darin liegt; ob die Gruppe den „Eisernen Schlüssel“ hat, prüft er selbst.
+  - Im Code: DungeonDwellerSchema ohne creatureId (schema.ts:3700-3721); startPlay übernimmt nur name/speed/hp (dungeonPlay.ts:1893-1906); kein fieldFromStock/bookLosses in features/dungeons; Truhe hat nur label/note/keyName (schema.ts:3649-3694), kein Bezug zu loot; keyName ist ein freies Wort.
+  - Bekannt: CLAUDE.md: „Werte aus dem Bestiarium folgen“ und „die Verbindungen ziehen wir nachher“.
+  - Verbinden: Bewohner verweisen auf ein Wesen (resolveCreature) und optional einen Bestand; Truhen auf bereitliegende Beute (ausgegeben über giveLoot); Schlüssellöcher auf einen Gegenstand mit partyHolder-Prüfung.
+- ☐ **Räume der Welt und Räume des Dungeons sind zwei Welten** — doppelt geführt · Welt, Dungeons, Bastion, Gerüst, Weltkarte
+  - Am Tisch: Der „Keller der Abtei“ steht als Ort mit Etagen und Räumen und noch einmal als Dungeon. Ändert der Spielleiter Name oder Notiz an einer Stelle, bleibt die andere alt; die Bastion bietet die Dungeonräume nicht an; die Suche zeigt beides, ohne zu sagen, dass es dasselbe Haus ist.
+  - Im Code: place.room/floor über roomsOf/houseOf (rooms.ts:50, 89); DungeonRoomSchema ohne placeId (schema.ts:3520-3534), Ebenen ohne Bezug zu Etagen; Suche zeigt beide getrennt (search.ts:214); facilityCandidates nimmt nur place-Räume (bastion.ts:234); gezeichnete Unterreich-Karten bestimmen weiter isUnderground (weatherZone.ts:101).
+  - Bekannt: CLAUDE.md: „eventuell brauchen wir keine Artikel für Dungeonräume mehr“, „Dungeons steht vorerst als eigener Eintrag … bis die Verbindungen gezogen sind“; Karten „vorerst verworfen“.
+  - Verbinden: Entscheiden, was führt: Dungeonräume und Ebenen verweisen optional auf Raum/Etage der Welt (Name und Notiz von dort), oder „Aus Räumen anlegen“ erzeugt sie daraus.
+- ☐ **Licht und Helligkeit unter der Erde an drei Stellen** — doppelt geführt · Zeit/Unterreich, Dungeons, Hexkarten
+  - Am Tisch: In der Weltleiste brennt Thorins Fackel noch 20 Minuten, im Dungeon trägt niemand Licht. Der Ort liegt auf einem „Leuchtpilzwald“-Feld, die Weltleiste sagt trotzdem „Dunkelheit“. Die Kristallgrotte kann er vorab gar nicht auf „dämmrig“ stellen.
+  - Im Code: Licht-Timer der Gruppe (underground.ts:172) gehen nicht an die Figuren (heroesOf, usePlay.ts:67-80), Fackeln im Dungeon brennen in Dungeon-Sekunden (dungeonPlay.ts:1956-1962); level.lit ist ein eigener Schalter (schema.ts:3728-3729); underground.ts:106-145 würfelt Leuchten je Ort oder nimmt place.light, liest aber nicht die leuchtende Art des Hexfeldes (CAVE_GLOW) und nicht level.lit; setPlaceLight nur aus UndergroundPanel am Ort der Gruppe.
+  - Bekannt: CLAUDE.md: „Die Zeit des Dungeons ist eine eigene Uhr“.
+  - Verbinden: lightStatus fragt das Feld der Hexkarte (CAVE_GLOW) vor dem Würfeln; die Dungeon-Ebene übernimmt die Helligkeit des Ortes als Vorgabe; Figuren übernehmen brennende Lichter; place.light ist auf der Ortsseite einstellbar.
+- ☐ **Hexkarte fragt Wetter und Sicht nicht am Feld der Gruppe** — fehlt · Hexkarten, Zeit/Wetter, Gefährten
+  - Am Tisch: Auf einer Karte vom Tiefland ins Hochgebirge herrscht überall dasselbe Wetter, auch auf der Gegend „Eisgipfel“. Zwerge mit Dunkelsicht im Ganggeflecht sehen nur ihr eigenes Feld; war der letzte Ort an der Oberfläche, gilt immer Licht.
+  - Im Code: weatherAt(data, area.fromId ?? area.toId, now) (erkundung/TravelPanel.tsx:186-188), nie hex.regionId/placeId; freie Karte ohne Start/Ziel bekommt null; sightRadius nutzt lightStatus(data) über state.placeId (erkundung/travel.ts:141, underground.ts:231), Dunkelsicht zählt nie.
+  - Verbinden: Wetter und Licht der Hexkarte über die Gegend bzw. den Ort des Feldes der Gruppe fragen; die Sicht unter der Erde nach partySight (Dunkelsicht) bemessen.
+- ☐ **Entfernung und Gelände rechnen an drei Stellen verschieden** — doppelt geführt · Reisen, Weltkarte, Welt
+  - Am Tisch: Am Spieltisch steht für den Sumpfpfad 8 Stunden, die Reise dauert 16. Die Weltkarte sagt „310 km · zu Fuß etwa 8 Tage“, obwohl ein Weg von 2 Tagen eingetragen ist und die Gruppe reitet. Ein neuer Weg zwischen zwei Orten mit Lage steht auf „Dauer offen“. Die Weltkarte sagt „Gebirge“, die Reise rechnet offenes Land.
+  - Im Code: wayKm nur aus distanceKm oder Kartenlinie (ways.ts:46-49), sonst wayMinutes null (69-70), die freie Reise rechnet aus placeGeo (journey.ts:150-156); die Weltkarte rechnet Luftlinie und travelDays ohne routeBetween/partyTravel (atlas/model.ts:28-52); wayMinutes verdoppelt nach path.terrain (ways.ts:71), legOf noch einmal nach groundSlow (journey.ts:180-182); die Weltkarte zeigt terrainAt, Reisen lesen nur place.ground.
+  - Bekannt: CLAUDE.md: „Gelände bringt Wayfarer nicht mit: Es steht an den Gegenden der Welt“.
+  - Verbinden: Eine Rechnung für Strecken: wayKm fällt auf die Luftlinie zurück, die Weltkarte zeigt die Route nach routeBetween und partyTravel, und die Verlangsamung wird nur einmal gezählt; „Unterwegs hier“ schlägt das Gelände der Weltkarte vor.
+- ☐ **Freie Reise ohne Reittier, Schiff und Überfahrt** — fehlt · Reisen, Fortbewegung, Zeit/Abläufe
+  - Am Tisch: Die Gruppe reist mit dem Greifen – die Reise plant trotzdem Fußmarsch-Tage. Zur Insel fährt jeden dritten Tag eine Fähre; „Reise … nach Möwenfels“ plant eine Luftlinie zu Fuß übers Meer.
+  - Im Code: Die freie Strecke rechnet km * minutesPerKm(pace) nur nach Fußtempo (journey.ts:147, 240); partyTravel nur in routeBetween; crossingsHere nur in fortbewegung/CrossingRow.tsx:19, routeBetween/planJourney kennen keine runs.
+  - Verbinden: planJourney nimmt für freie Strecken partyMeans (Tempo, Gelände egal bei Fliegendem) und bietet passende Überfahrten als Abschnitt an.
+- ☐ **Spielerbuch kennt nur Aufenthalte: Wege, Gesichtetes, Funde und Dungeonräume fehlen** — fehlt · Spielerbuch, Reisen, Hexkarten, Dungeons
+  - Am Tisch: Die Gruppe sieht den Turm von Kaldrin von den Hügeln und geht den Schmugglerpfad – im Spielerbuch fehlt der Turm, der Pfad steht weiter als „unbekannt“, und gesehene Dungeonräume tauchen nirgends auf.
+  - Im Code: knownPlaceIds zählt nur Aufenthalte, discovery-Einträge und den Ort der Gruppe (playerBook.ts:76-86); hex.sighted wird nie gelesen; Hexkarte/Reise schreiben „In Sicht: …“ und „Beim Durchsuchen gefunden: …“ nur als Notiz (reise/actions.ts:165, erkundung/actions.ts:460-463); path.secret wird nie zurückgesetzt, playerBook liest keine paths.
+  - Verbinden: Gesichtetes mit Ort als discovery festhalten (oder hex.sighted lesen), path.secret nach dem Gehen lösen, und das Spielerbuch um bekannte Wege erweitern.
+- ☐ **Begegnungen aus Hexkarte und Reise landen nicht als Begegnung in der Chronik** — fehlt · Hexkarten, Reisen, Bestiarium, Chronik
+  - Am Tisch: Auf der Hexkarte meldet Wayfarer „Sporenläufer (4)“ – die Begegnung muss von Hand angelegt werden. Unterwegs steht eine Notiz, die zum Zielort zählt, obwohl die Gruppe dort nie war; nach dem Kampf steht nichts in Chronik und Rückblick.
+  - Im Code: rollEncounters liefert nur Text (erkundung/travel.ts:269-290); unterwegs macht reise/actions.ts:172-177 daraus newEncounter, schreibt aber eine Notiz mit refs=[leg.toId] (158-169) ohne encounterId; Encounters.tsx/encounterActions rufen nie recordEntry, bookLosses patcht nur stocks.
+  - Verbinden: Hexkarte und Reise legen Begegnungen gleich an (wie reise/actions.ts); die Zeile ist ein Kampf-/Begegnungseintrag mit encounterId und der Strecke statt des Ziels; das Ende einer Begegnung bietet „Kampf festhalten“ an.
+- ☐ **„Was hier wartet“ auf dem Feld ist freier Text, das Feld kennt den Ort nicht** — fehlt · Hexkarten, Fadenbrett, Abend vorbereiten, Spieltisch
+  - Am Tisch: Der Spielleiter heftet am Abend eine Szene an das Dorf; betritt die Gruppe auf der Hexkarte das Dorffeld, sagt die Karte nichts. Einen Hinterhalt auf einem Feld kann er nur als Satz hinschreiben, ohne Begegnung oder Szene.
+  - Im Code: hex.prepared ist z.string(), nur als Text gelesen (journey.ts:528, senses.ts:119, TravelPanel.tsx:76); kein Aufruf von placeCast, scenesHere, storiesHere, looseEndsHere, shopsHere in features/erkundung; ein Weg hat dagegen path.encounterId.
+  - Verbinden: Ein Feld mit Ort zeigt beim Spielen, was der Spieltisch für den Ort zeigt; „Was hier wartet“ kann eine Begegnung oder Szene wählen wie ein Weg.
+- ☐ **Beute als Freitext neben dem Beute-Buch: Hort, Schatz, Begegnung, Belohnung, Gedanken zur Beute** — doppelt geführt · Bestiarium, Beute, Fadenbrett, Abend vorbereiten
+  - Am Tisch: Beim Spinnenbau steht „Silberkelch, 40 GM“, bei der Geschichte „500 Gold und das Schwert Morgenrot“, auf dem Blatt „Trank für Ilsa“ – nach dem Kampf liegt nichts davon am Tisch zum Ausgeben bereit, bis der Spielleiter es im Beute-Buch noch einmal einträgt.
+  - Im Code: stock.loot z.string() (schema.ts:2203), nur in Stocks.tsx:307-313; block.treasure nur im Statblock (StatBlock.tsx:267); EncounterSchema ohne Beute, LootSchema ohne encounterId/stockId (schema.ts:1757-1781); story.reward freier Text neben LootList (StoryPage.tsx:321); prep.treasure wandert als Übriges (prep.ts:400-416).
+  - Verbinden: Bereitliegende Beute kann an Bestand und Begegnung hängen (wie loot.storyId); die Freitexte bieten „als Beute bereitlegen“ an, statt eine zweite Liste zu sein.
+- ☐ **Bereitgelegte Beute kann an keinem Ort liegen** — fehlt · Beute, Spieltisch, Welt
+  - Am Tisch: „Siegelring im Brunnen von Morvel“ liegt bereit; in Morvel zeigt der Spieltisch nichts davon. Auf der Seite des Amuletts steht nicht, dass es schon bereitliegt – der Spielleiter legt es ein zweites Mal ins Beute-Buch.
+  - Im Code: loot.placeId wird erst beim Ausgeben gesetzt (schema.ts:1774, beute/actions.ts:161); LootDialog hat kein Feld Ort; Szenen können dagegen an einen Ort (scene.placeId); „Liegt im Beute-Buch bereit“ steht nur bei eingeschaltetem Lebenslauf (ItemLife.tsx:86-89, page.ts:363).
+  - Bekannt: CLAUDE.md: Lebenslauf „aus als Vorgabe“.
+  - Verbinden: Beute bekommt einen optionalen Ort (gezeigt unter „Was hier passieren kann“); die Gegenstandsseite zeigt „liegt bereit“ unabhängig vom Lebenslauf.
+- ☐ **Löschen eines Eintrags räumt Läden und Landschaften nicht auf** — doppelt geführt · Welt, Läden, Hexkarten
+  - Am Tisch: Der Spielleiter löscht die Händlerin Mara – ihr Laden mit 30 Waren ist auf keiner Seite mehr zu sehen, die Suche führt nach /welt. Er löscht die Landschaft „Moorheide“ – die Felder malen sich weiter nach ihr und zeigen einen Verweis ins Leere.
+  - Im Code: deleteEntity räumt Beute, Bestände, Dungeons auf, aber keine Läden (data/actions.ts:1062-1135) und leert auf Hexfeldern placeId, regionId, roadId, riverId, nicht landscapeId (1091-1111).
+  - Verbinden: deleteEntity löst shop.placeId/Händler (Laden bleibt, mit Hinweis) und hex.landscapeId; der Lösch-Dialog nennt, was betroffen ist.
+- ☐ **KI-Leser schreibt an relate und recordEntry vorbei, Abgelehntes kommt nicht zurück** — doppelt geführt · KI-Leser, Welt, Chronik, Einstellungen
+  - Am Tisch: „Mara ist die Schwester von Joren“ wird angenommen, obwohl „kennt“ schon besteht – zwei Beziehungen in derselben Richtung. Eine angenommene Abmachung kennt keinen Auftraggeber. Ein versehentlich weggeklickter Vorschlag steht nicht unter „Ausgeblendete Vorschläge“.
+  - Im Code: acceptAiHint: db.put('relations', createRelation(…)) (ki/actions.ts:164-168) statt relate; Abmachung über db.put('chronicle', …) (222-233) statt recordEntry; dismissAiHint setzt nur aiHints[].state (246-248), nicht state.dismissed.
+  - Bekannt: CLAUDE.md: „nie Beziehungen an ihm vorbei anlegen“; „Festhalten … immer über recordEntry“; „Zurückgeholt wird in den Einstellungen“.
+  - Verbinden: acceptAiHint ruft relate und recordEntry; Wegklicken über dismissSuggestion mit eigenem SUGGESTION-Schlüssel.
+
+## Klein (31)
+
+- ☐ **Getrennte Wege sind in Weltleiste und Weltkarte unsichtbar** — fehlt · Gerüst, Weltkarte, Getrennte Wege
+  - Am Tisch: Die Gruppe ist geteilt. Oben stehen Zeit und Ort der geleiteten Teilgruppe ohne Hinweis, dass die anderen woanders zu anderer Zeit stehen; auf der Weltkarte ist nur eine Teilgruppe zu sehen.
+  - Im Code: AppShell.tsx:216-224 zeigt state.now/state.placeId, liest weder state.groups noch leadId noch groupStanding; atlas/index.tsx:160 und wiki/MapView.tsx:50 nur state.placeId.
+  - Bekannt: CLAUDE.md: „Leser über alle Teilgruppen (… Karten …) sind Schritt 2“.
+  - Verbinden: Die Weltleiste zeigt bei Teilgruppen ein ruhiges Zeichen „getrennt“ mit partyOverview; die Weltkarte setzt je Teilgruppe ein Zeichen.
+- ☐ **Suchtreffer ohne Ziel: Beute, Fortschritt, Dungeonraum, gezeichnete Karte** — Sackgasse · Gerüst, Läden, Gefährten, Dungeons, Weltkarte
+  - Am Tisch: Der Spielleiter sucht „Rubinring“, „Schuld bei der Gilde“ oder „Grabkammer“ und landet oben auf der ganzen Seite bzw. auf Ebene 1 des Dungeons; eine Bildkarte öffnet eine Seite ohne Reiter und ohne Rückweg.
+  - Im Code: Beute (search.ts:292-301) und Fortschritt (246-252) nur mit href ohne focus, focus.ts kennt 'loot'/'track' nicht, beute/fortschritt rufen useFocus nicht; Dungeon-Treffer über Raumnamen nur /dungeons/<id> (search.ts:213-224), dungeons hat kein useFocus; Kartentreffer und „Karte: …“ der Weltkarte führen nach /karten/<id> (search.ts:210, atlas/index.tsx:724), das in keiner Navigation steht, statt zum Kartenartikel im Wiki.
+  - Bekannt: Karten: „vorerst verworfen … Adresse und Daten bleiben, kein Eintrag in der Navigation“.
+  - Verbinden: Fokus-Typen 'loot', 'track' und 'dungeon' (mit Ebene/Raum) einführen und auf den Seiten mit useFocus lesen; Bildkarten mit Artikel führen nach /wiki/<id>.
+- ☐ **Begegnung am Ort und Szene am Ort sind zwei getrennte Orte** — doppelt geführt · Spieltisch, Bestiarium, Abend vorbereiten, Fadenbrett
+  - Am Tisch: Der Spielleiter legt „Brückentrolle“ mit Ort „Steinbrücke“ an. Steht die Gruppe dort, taucht sie am Tisch nicht auf – nur, wenn er sie zusätzlich als Szene an denselben Ort heftet; heftet er die Szene woanders hin, stehen zwei Orte für dieselbe Begegnung da.
+  - Im Code: encounter.placeId (beim Anlegen = Ort der Gruppe, encounterActions.ts:15) wird am Tisch nie gelesen; der Spieltisch zeigt Begegnungen nur über scene.encounterId mit scene.placeId (scenesHere.ts:47-71) und den Abend (EveningBlock.tsx:54); gelesen wird encounter.placeId nur in Encounters.tsx:72, net.ts:85, prepOffers.ts:649.
+  - Verbinden: „Was hier passieren kann“ nimmt auch Begegnungen mit encounter.placeId am Ort der Gruppe (ohne Doppel zur Szene); die Szene übernimmt beim Verknüpfen den Ort der Begegnung als Vorschlag.
+- ☐ **Baue und Natur auf dem Feld fehlen unterwegs** — fehlt · Spieltisch, Reisen, Hexkarten, Bestiarium
+  - Am Tisch: Die Gruppe betritt unterwegs das Feld mit einem Wolfsbau – am Tisch steht nichts davon. Sucht sie im Sumpf Nahrung, steht der SG da, aber nicht, welche eingetragenen Pflanzen hier vorkommen.
+  - Im Code: stocksHere filtert nur nach stock.placeId (domain/stock.ts:80-81), Baue aus „Beleben“ liegen nur über stock.at (landscape.ts:145); reise/TravelPanel.tsx liest keine stocks; natureOnHex nur in erkundung/HexInspector.tsx und index.tsx, TravelPanel zeigt bei „Nahrung suchen“ nur forageText (Zeile 78, 300-306).
+  - Bekannt: CLAUDE.md: Bau „noch ohne Ort; „Als Ort anlegen“ … macht einen zum Platzhalter-Ort“.
+  - Verbinden: TravelPanel zeigt für das Feld der Gruppe die Baue mit stock.at und natureOnHex, wie es die Hexkarte im Inspektor schon tut.
+- ☐ **Vorbereitete Begegnung am Weg lässt sich nicht öffnen** — Sackgasse · Spieltisch, Reisen, Bestiarium
+  - Am Tisch: Am Weg zur Mühle liegt „Hinterhalt am Pass“ bereit. Beim kurzen Weg kommt die Gruppe einfach an, bei der Reise sagt der Halt nur, dass eine Begegnung bereitliegt – einen Knopf dahin gibt es in beiden Fällen nicht.
+  - Im Code: WayRow.tsx:33 erkennt path.encounterId nur als Warnzeichen im Tooltip (132-137), ein Klick geht unter einem Reisetag direkt über walk (WayRow.tsx:76) ohne Halt; die Reise hält zwar (journey.ts:455-466), travelOn setzt halt.encounterId aber nur bei Tabellen-Wesen (reise/actions.ts:171-180), „Begegnung öffnen“ nur bei halt.kind 'encounter' (TravelPanel.tsx:233).
+  - Verbinden: Der Halt an Vorbereitetem setzt halt.encounterId = path.encounterId; auch der kurze Weg hält vor der Ankunft mit „Begegnung öffnen“ oder „trotzdem weiter“.
+- ☐ **Sprünge vom Blatt der Geschichte, aus dem Weltgeschehen und dem Kalender ohne Ziel** — Sackgasse · Fadenbrett, Zeit, Kalender, Noch offen, Chronik, Spielerbuch
+  - Am Tisch: Unter „Was sonst daran hängt“ klickt der Spielleiter einen Termin und landet beim heutigen Tag; im Weltgeschehen kann er „Drei Wege verschlammt“ nicht öffnen; im Kalender ist „Lord Veylan“ kein Verweis.
+  - Im Code: StoryPage.tsx:483/494/505 navigieren nach /kalender, /offen, /chronik ohne Fokus (focus.ts kennt 'day'); geschehen/index.tsx:396 nimmt bei Wegen alle Verweise weg, Schritte verlinken nicht die Geschichte, Termine nicht den Tag; DayPanel.tsx:180-181/261 und panels.tsx:120 setzen Ort und Beteiligte als bloßen Text; Spielerbuch-Handouts ohne focusOn (spielerbuch/index.tsx:159-175), PrepWriting.tsx:428 nur /spielerbuch.
+  - Verbinden: Überall den passenden focusOn mitgeben (Tag, Abmachung, Session, Handout, Vermutung) und Namen als EntityLink setzen; ein Fokus-Typ für Chronikeinträge fehlt noch.
+- ☐ **Quelle eines Handouts wird gemerkt, aber nie gelesen** — gespeichert, nie gelesen · Handouts, Wiki, Welt
+  - Am Tisch: Der Spielleiter bessert den Artikel „Brief des Abtes“ aus – das Handout behält den alten Wortlaut, und weder am Artikel noch am Handout sieht er, dass beides zusammengehört. Ein Brief unter dem Artikel einer Person wird gar nicht als Quelle angeboten.
+  - Im Code: handout.sourceId wird in handouts/index.tsx:177-181 und book.ts:433 geschrieben, gelesen nur in book.test.ts:359; weder Wiki noch Welt lesen data.handouts. handoutSources nimmt nur Kinder eines Artikels namens „Schriftstücke“ (handout.ts:59-71).
+  - Verbinden: Am Artikel „Als Handout: …“ mit Stand (übergeben?) zeigen, am Handout die Quelle verlinken mit „Wortlaut neu übernehmen“; als Quelle jeden Artikel anbieten, Ordner „Schriftstücke“ zuerst.
+- ☐ **Mappe, Beteiligte und Artikel einer Geschichte sind drei Listen** — doppelt geführt · Fadenbrett, Welt, Wiki, Spieltisch
+  - Am Tisch: Der Spielleiter heftet eine Person und eine Hexkarte in die Mappe. Auf der Seite der Person steht die Geschichte nicht unter „Kommt vor in“, bei den Schauplätzen fehlt die Hexkarte, am Spieltisch wird sie nicht angeboten, und der zugeordnete Artikel zeigt keine Geschichte.
+  - Im Code: story.material (welt/material.ts:71-72), story.articleIds (faeden/actions.ts:1361-1365) und story.refs getrennt; storyNodes/storyPlaces/storiesOf lesen weder material noch articleIds; playView kennt material nicht; wiki/index.tsx liest data.stories/threads nicht.
+  - Verbinden: storiesOf, storyPlaces und playView lesen die Mappe und articleIds mit; Wiki-Artikel bekommen „Kommt vor in“.
+- ☐ **Begegnung weiß nicht, wer sie benutzt** — nur in eine Richtung · Bestiarium, Fadenbrett, Abend vorbereiten, Wegenetz
+  - Am Tisch: Der Spielleiter öffnet „Hinterhalt am Pass“: dass sie an einer Szene, auf dem Abend-Blatt oder an einem Weg hängt, steht dort nicht, und zurück zur Geschichte kommt er nicht.
+  - Im Code: encounterId steht an Szenen der Geschichte (schema.ts:1880), des Abends (1795), prep.encounterIds (1840), path.encounterId (2443); Encounters.tsx liest nur journey.halt (198); features/bestiarium liest weder stories noch preps.
+  - Verbinden: Die Begegnung zeigt „Hängt an“ mit Sprüngen zu Szene, Abend und Weg.
+- ☐ **Reise nur vom Spieltisch antretbar** — Sackgasse · Reisen, Wegenetz, Weltkarte
+  - Am Tisch: Im Wegenetz der Grenzmark oder auf der Weltkarte will der Spielleiter genau diese Strecke als Reise spielen oder eine Hexkarte dafür erzeugen – er muss zum Spieltisch zurück und Start und Ziel neu wählen.
+  - Im Code: Der Punkt im Wegenetz hat nur openMoveParty (wegenetz/panels.tsx:261-270), kein openJourney; atlas/index.tsx importiert nichts aus commands/reise/erkundung (Aktionen 702-727).
+  - Verbinden: „Reise …“ (openJourney mit Ziel) und „Gelände dazwischen“ auch im Wegenetz und an einem Ort der Weltkarte anbieten.
+- ☐ **Fund beim Durchsuchen: weder Feld noch Beute** — Sackgasse · Hexkarten, Chronik, Beute
+  - Am Tisch: In der Chronik steht „Beim Durchsuchen gefunden: ein Beutel mit Silberstücken“ – wo das war, weiß der Spielleiter nicht mehr, und im Beute-Buch fehlt es.
+  - Im Code: searchHex schreibt logEntry mit refs nur hex.placeId (erkundung/actions.ts:459-464), kein Bezug zu Karte und Feld, ChronicleEntrySchema hat kein Feld dafür; keine Verbindung zu saveLoot/giveLoot, obwohl die Vorgaben Beute enthalten (erkundung/tables.ts:166, 210).
+  - Verbinden: Die Zeile trägt Karte und Feld (Sprung über focusOn hex), und der Fund bietet „als Beute ausgeben“ an.
+- ☐ **Gezeichnete Karte löschen nimmt Wege samt Vorbereitetem still mit** — nur in eine Richtung · Karten, Wegenetz, Reisen, Hexkarten
+  - Am Tisch: Der Spielleiter löscht eine alte gezeichnete Karte – im Wegenetz fehlen plötzlich Verbindungen mitsamt dem vorbereiteten Hinterhalt und der Hexkarte „Gelände dazwischen“.
+  - Im Code: removeDrawnMap entfernt alle paths mit line.pathId ohne Rückgängig und ohne Prüfung auf path.onTheWay, encounterId, areaId, hazard (karten/actions.ts:415-424).
+  - Bekannt: Karten „vorerst verworfen … Adresse und Daten bleiben“.
+  - Verbinden: Wege mit Vorbereitetem bleiben beim Löschen (nur mapId lösen), die übrigen werden mit Rückgängig entfernt.
+- ☐ **Ortsseite führt nicht zur Weltkarte und zu Karten, auf denen er steht** — nur in eine Richtung · Welt, Weltkarte, Wiki
+  - Am Tisch: Auf der Seite von „Drakonia“ oder „Eichenfurt“ gibt es kein „Auf der Weltkarte zeigen“ und keinen Hinweis „Auf der Karte Grenzlande“; der Spielleiter sucht in der Weltkarte den Namen erneut.
+  - Im Code: Atlas verlinkt die Seite (atlas/index.tsx:716), features/welt kennt weder /atlas noch placeGeo noch mapsShowing; map.markers[].entityId und map.placeId werden nur in wiki/MapView.tsx:61-71 und LocalArticle.tsx:245 gelesen; Focus kennt keinen Atlas-Typ.
+  - Verbinden: Block „Lage“ mit placeGeo (gerundet), Sprung /atlas/<id> und den Karten aus mapsShowing.
+- ☐ **Fortbewegungsmittel: Seite, Besitzer, Kampfwerte und Ablauf unverbunden** — doppelt geführt · Fortbewegung, Welt, Läden, Bestiarium, Zeit/Abläufe
+  - Am Tisch: Auf der Seite der „Seewind“ stehen weder Tempo noch Zustand. Die Gruppe verkauft ihr Pferd – unter „Reittiere“ steht es weiter bei der Gruppe. Die beschädigte Seewind fährt als Träger der Linie weiter nach Fahrplan.
+  - Im Code: features/welt liest data.mounts nicht (page.ts:357-373); mount.ownerId unabhängig von item.holderId, tradeAt fasst mounts nicht an; mount.creatureId neben animal.creatureId, MeansPanel verlinkt Kampfwerte nicht; mount.speed wird nie gelesen; run.carrierId und mount.entityId können derselbe Eintrag sein, mount.condition 'damaged' hält keinen Ablauf an.
+  - Verbinden: Die Seite des Eintrags zeigt das Mittel; Besitz kommt aus item.holderId; Kampfwerte aus dem Eintrag; ein beschädigtes Mittel macht den Ablauf, den es trägt, fraglich.
+- ☐ **Ausgebliebene Abläufe nur im Weltgeschehen** — nur in eine Richtung · Zeit/Abläufe, Welt, Spieltisch
+  - Am Tisch: Der Salzkahn bleibt wegen Hochwasser aus, die Gruppe steht in Graufels – am Spieltisch und auf der Seite von Graufels steht nichts davon.
+  - Im Code: missedTrips/openTrips nur in worldTurn.ts:260, 287; features/welt liest data.runs nicht; meanwhile.ts meldet fragliche Fahrten nicht.
+  - Verbinden: Abläufe von, nach und über den Ort auf der Ortsseite und am Spieltisch (CrossingRow) mit ihrem Stand zeigen.
+- ☐ **Kurzblick am Tisch kennt keine Geschichten und keinen Laden** — fehlt · Spieltisch, Fadenbrett, Läden
+  - Am Tisch: Der Spielleiter klickt die Händlerin Mira an: Haltung und Beziehungen stehen da, aber nicht, dass sie in zwei Geschichten vorkommt, und kein „Handeln“.
+  - Im Code: peekView (tisch/peek.ts:51-83) liefert memory, promises, facts, ties, notes, secret, recent – nicht storiesOf und nicht den Laden eines Händlers.
+  - Verbinden: peekView nimmt storiesOf und pageShops auf, mit openShop als Knopf.
+- ☐ **Händler ohne Haltung, Gegenstand ohne Läden, Fraktionsladen ohne Sitz** — nur in eine Richtung · Läden, Welt
+  - Am Tisch: Der feindliche Schmied zeigt im Handelsfenster keine Haltung; die Seite „Blutmoos“ sagt nicht, wo es zu haben ist; der Gildenladen steht am Tisch im Gildenhaus, auf dessen Seite aber nicht.
+  - Im Code: laden liest keine Haltung (TradeDialog/ShopSection/ShopsHere); kein Leser sucht Läden je Eintrag über stock.entityId (schema.ts:3336); shopPlaceId nimmt für Fraktion den Sitz (shop.ts:197-199), pageShops nur shop.placeId === entity.id (page.ts:171-174).
+  - Verbinden: Haltung neben dem Händlernamen zeigen; auf Seiten von Waren „Zu haben bei“; pageShops über shopPlaceId rechnen.
+- ☐ **Gerücht, Vermutung und „Erledigt“: drei Stände für „stimmt es“** — doppelt geführt · Chronik, Spielerbuch, Noch offen, Abend vorbereiten, Fadenbrett
+  - Am Tisch: Ein Gerücht wird zur Vermutung der Gruppe – zweimal führen, zweimal „stimmt“ setzen; unter „Noch offen“ erledigt, steht es im Spielerbuch weiter als ungeprüft. Auf dem Blatt der Geschichte sieht der Spielleiter die Vermutungen der Spieler nicht, und in Session 11 der Chronik fehlen sie.
+  - Im Code: rumor.truth (schema.ts:1255-1261) und guesses.truth (3315-3327) ohne Bezug; „Erledigt“ setzt nur entry.loose = 'settled' (offen/index.tsx:85), rumor.truth bleibt 'unchecked'; Vermutungen hängen nur an entities/stories, nie an Faden oder Geheimnis, und werden auf dem Blatt der Geschichte nicht gezeigt; guess.sessionId wird nie gelesen.
+  - Verbinden: „Erledigt“ bei einem Gerücht fragt „stimmt / stimmt nicht“; eine Vermutung kann aus einem Gerücht entstehen und an Faden/Geheimnis hängen; Blatt der Geschichte und Session zeigen ihre Vermutungen.
+- ☐ **Fortschrittsleisten: keine Geschichte, kein Bezug zur Chronik, Reparatur doppelt** — gespeichert, nie gelesen · Fortschritt, Fadenbrett, Bastion, Chronik
+  - Am Tisch: „Ritual der Kultisten“ lässt sich keiner Geschichte geben und steht am Tisch nicht bei ihr. Der gelöschte Chronik-Eintrag „Ruf: Stufe 3“ lässt die Leiste auf 3. Eine vollendete Reparatur lässt die Einrichtung auf „wird repariert“.
+  - Im Code: track.storyId (schema.ts:3194) wird nur weitergereicht (fortschritt/actions.ts:63), TrackInput/TrackDialog setzen es nie, storyHangs/playView lesen tracks nicht; moveTrack schreibt 'change' ohne Kennung der Leiste, worldAt rechnet tracks nicht zurück; Reparatur-Leiste kann auf /fortschritt voll gemacht oder gelöscht werden, ohne dass facility.state nachzieht (bastion/actions.ts:79-91).
+  - Bekannt: CLAUDE.md: Leisten „gehören einem Eintrag oder der Gruppe“.
+  - Verbinden: Im TrackDialog eine Geschichte wählbar machen und in playView zeigen; der Schritt-Eintrag trägt trackId, removeRecorded nimmt ihn zurück; eine volle Reparatur-Leiste setzt die Einrichtung auf bereit.
+- ☐ **Rast und freie Zeit: zwei Wege, Chronikzeile ohne Bezug** — doppelt geführt · Gefährten, Getrennte Wege, Chronik
+  - Am Tisch: Über „Wer macht was?“ schmiedet Aron drei Tage – sein Vorhaben wächst nicht. Wer sich erholt, hat danach dieselbe Erschöpfung. Die gelöschte Notiz „Lange Rast“ lässt Gewaltmarsch und Auffrischen weiter ab dieser Rast zählen.
+  - Im Code: splitParty schreibt 'downtime' mit freiem Text ohne Leisten (data/actions.ts:592-610), spendDowntime bewegt Leisten, aber stellt nur die geleitete Zeit vor; Tätigkeit 'recover' wirkt nicht, craftPlan.cost wird nicht gelesen (downtime.ts:53-54); Rast als Notiz ohne restId (gruppe/rest.ts:166-167), march.ts und magicItem.ts lesen rests.
+  - Verbinden: „Wer macht was?“ bietet Vorhaben an und nutzt spendDowntime; die Rast wird ein Eintrag mit restId, den removeRecorded mitsamt Rast zurücknimmt.
+- ☐ **Zeit: Kalender kennt Abende, Ort von damals und „Welt an einem Tag“ nicht** — fehlt · Kalender, Zeitleiste, Chronik
+  - Am Tisch: Im Kalender zeigt letzte Woche das Wetter des heutigen Unterreich-Ortes statt des Regens in der Hafenstadt; Spielabende sind nicht zu sehen; für „wie stand die Welt damals“ muss er in die Zeitleiste wechseln.
+  - Im Code: MonthGrid.tsx:69/DayPanel.tsx:112 rechnen weatherZone(data, state.placeId) für jeden Tag statt partyPlaceAt; features/kalender kennt keine sessions; /damals nur aus der Zeitleiste (zeitleiste/index.tsx:402, 702).
+  - Verbinden: Vergangenes Wetter über partyPlaceAt; Abende im Monatsraster; am Kalendertag „Welt an diesem Tag“.
+- ☐ **Beobachten und Zeitleiste nicht von der Seite eines Eintrags** — nur in eine Richtung · Welt, Zeit
+  - Am Tisch: Auf der Seite der „Grauen Hand“ kann der Spielleiter sie weder beobachten noch ihre Bahn auf der Zeitleiste öffnen.
+  - Im Code: setWatch/state.watch nur in features/geschehen; state.timelineLanes nur in zeitleiste/actions.ts; HistoryView.tsx:67 nur allgemeiner Link.
+  - Verbinden: Auf Seiten von Personen, Orten und Fraktionen „Beobachten“ und „Auf der Zeitleiste zeigen“ (Bahn hinzufügen und hinspringen).
+- ☐ **Wesen und Spezies zeigen nicht, wo sie vorkommen** — nur in eine Richtung · Bestiarium, Welt
+  - Am Tisch: Auf „Goblin“ fehlen die Vorlagen „Goblin-Späher“ und „Goblin-Schamane“; ob „Sporenläufer“ in Tabellen und Bauen steckt, erfährt der Spielleiter erst beim Löschen; die neu angelegte „Tiefensprache“ kennt das Wesen nicht.
+  - Im Code: creatureUses (creature.ts:302-327) nur im Lösch-Dialog (bestiarium/index.tsx:46-51); die Spezies-Seite liest nur speciesMembers (PageParts.tsx:1128-1132); block.languages bleibt String, die Sprachseite liest nur 'speaks'.
+  - Verbinden: creatureUses als Liste mit Sprüngen auf der Seite des Wesens; die Spezies-Seite zeigt ihre Wesen; Sprachen des Werteblocks werden zu Verweisen.
+- ☐ **Begegnung geräumt, Bau leer: Ort und Chronik bleiben unverändert** — fehlt · Bestiarium, Chronik, Welt, Hexkarten
+  - Am Tisch: Die Goblins der Höhle sind tot – „Seit eurem letzten Besuch“ sagt Wochen später nichts. Verlegt der Spielleiter den Bau im Bestiarium, liegt er auf der Hexkarte weiter auf dem alten Feld.
+  - Im Code: loseFromGroup/bookLosses ändern nur stock.groups.lost (stockActions.ts:61, 113-140); stock.placeId frei wählbar, stock.at bleibt (Stocks.tsx:157-160), lairOf zählt dann nur den Ort (roaming.ts:144-153).
+  - Verbinden: Ein leerer Bau bietet „als Veränderung am Ort festhalten“ an; ändert sich stock.placeId, wird stock.at an das Feld des Ortes angepasst oder gelöst.
+- ☐ **Hexkarten: Felddaten werden gespeichert, aber nie gezeigt** — gespeichert, nie gelesen · Hexkarten, Welt
+  - Am Tisch: Für die Brücke will der Spielleiter eine eigene Zöllner-Tabelle – geht nur über eine Gegend. Übernommene Notizen der Hexkarten sind unsichtbar. Die Seite von „Silberlauf“ oder „Königsstraße“ kennt weder ihre Hexkarte noch den Weg am Spieltisch.
+  - Im Code: fieldTables liest hex.tableIds/area.tableIds zuerst (erkundung/travel.ts:254-257), geschrieben nur in import/v157.ts; area.notes und area.mapId ohne Leser; hexSpotsOf prüft hex.roadId/riverId nicht (hexSpots.ts:39-55); path.name ist unabhängig vom Eintrag der Straße (schema.ts:2422).
+  - Verbinden: Tabellen am Feld im Inspektor wählbar machen, area.notes anzeigen, hexSpotsOf um roadId/riverId erweitern und einen Weg optional mit dem Eintrag der Straße verbinden.
+- ☐ **Laufende und vergangene Reisen fehlen auf Weltkarte und im Rückblick** — gespeichert, nie gelesen · Reisen, Weltkarte, Chronik
+  - Am Tisch: Die Gruppe ist seit drei Tagen unterwegs – auf der Weltkarte steht sie am Ausgangsort, ohne Strecke. Nach der Ankunft findet der Spielleiter nirgends, wie lange die Reise dauerte und welche Halte es gab.
+  - Im Code: atlas liest data.journeys und chronicle nicht (atlas/index.tsx:160, 640-727); status 'arrived'/'aborted' werden geschrieben, gelesen nur 'underway' (journey.ts:268-273); journey.log, notes, mountIds, vehicleId, participants werden nirgends geschrieben oder gelesen.
+  - Verbinden: Die Weltkarte zeigt die laufende Reise (Strecke, Stand) und auf Wunsch die Ortswechsel der Chronik; beendete Reisen sind von der Session in der Chronik aus lesbar.
+- ☐ **Erkennen in der Mitschrift kennt Wesen, Begegnungen und Fäden nicht** — fehlt · Chronik, Spieltisch, Bestiarium, Fadenbrett
+  - Am Tisch: „Kampf gegen die Sporenläufer“ oder „Hinweis zu ‚Wer verriet den Hafen?‘“ wird als Art vorgeschlagen, aber ohne die Begegnung im Spiel und ohne den Faden; der Spielleiter wählt beides nach.
+  - Im Code: recognize.ts liest nur data.entities (Zeilen 179, 189, 219, 425, 1373); clue mit threadId: null (943-945, 1531-1532), fight ohne encounterId (1521-1522).
+  - Bekannt: CLAUDE.md: recognizeEntry „nur Art und Dinge, nie Text, und nie geraten“.
+  - Verbinden: Bei genauem Namen einer Begegnung des Abends bzw. eines Fadens im Spiel diese vorbelegen (kein Raten bei Ähnlichkeit).
+- ☐ **Gleiche Namen zweimal gemeldet, zweimal weggeklickt** — doppelt geführt · Noch offen, Welt
+  - Am Tisch: „Sind verschieden“ für zweimal „Elaris“ auf der Übersicht – unter „Noch offen“ steht der Hinweis weiter, und zusammenlegen kann er dort nicht.
+  - Im Code: continuity.ts sameNames (422-448, Schlüssel in state.continuityOk) und welt/merge.ts nameTwins (279-297, SUGGESTION.sameName in state.dismissed) prüfen dasselbe mit verschiedenen Regeln; ContinuityItem bietet kein „Zusammenlegen“.
+  - Verbinden: Eine Rechnung und ein Schlüssel für doppelte Namen; die Meldung unter „Noch offen“ öffnet MergeDialog.
+- ☐ **Gerüst: Weltleiste und Zurück-Verweis führen nicht dorthin, wo man hin will** — Sackgasse · Gerüst, Welt, Abend vorbereiten, Chronik, Hexkarten, Dungeons, Bestiarium
+  - Am Tisch: Ein Klick auf den Ortsnamen oben öffnet „Ort wechseln“ statt der Seite; „Session 14“ führt nicht zum Blatt; von einer Hexkarte zur Person gesprungen, sagt „Zurück“ „Fadenbrett“; „12 ältere Einträge“ öffnet den ganzen Verlauf statt der heutigen Session.
+  - Im Code: Der Ort in der Weltleiste ruft nur openMoveParty (AppShell.tsx:317-340); das Session-Menü bietet nur Beenden/Neu (374-416); trail.ts:43-66/85-102 kennt /erkundung/<id>, /dungeons, Bestiarium, /damals nicht und fällt auf /faeden zurück; showInChronicle (chronik/link.ts) wird außer im Test nie aufgerufen, Journal.tsx:742 verlinkt nur /chronik.
+  - Verbinden: Ortsname öffnet Kurzblick/Seite (Wechseln als zweiter Knopf), Session-Menü mit „Blatt des Abends“ und „Chronik dieser Session“ (showSessionInChronicle), backLink um die fehlenden Adressen erweitern.
+- ☐ **Ladeprobleme nur in den Einstellungen sichtbar** — Sackgasse · Gerüst, Daten
+  - Am Tisch: Eine beschädigte Datei fehlt still im Spielstand; am Spieltisch weist nichts darauf hin.
+  - Im Code: db.problems wird nur in einstellungen/index.tsx:42/89-101 und ProblemsSection.tsx:16 gezeigt; shell/ liest es nicht.
+  - Verbinden: Ein ruhiges Zeichen in der Weltleiste (wie beim Abgleich), das zu den Problemen führt.
+- ☐ **Ort anlegen auf gezeichneten Karten an addFromWriting vorbei** — doppelt geführt · Karten, Welt
+  - Am Tisch: Auf einer Karte tippt der Spielleiter „Brannfurt“, das es schon gibt – ein zweiter Eintrag gleichen Namens entsteht.
+  - Im Code: karten/MapEditor.tsx:673 und karten/index.tsx:216: onCreate legt direkt createEntity an, ohne entryForTitle, Platzhalter oder Rückgängig.
+  - Bekannt: CLAUDE.md: „onCreate ist der alte Weg (Art fest) und bleibt nur für Bestehendes“; Karten vorerst verworfen.
+  - Verbinden: Auf EntityPicker mit create umstellen, damit addFromWriting den vorhandenen Eintrag nimmt.
