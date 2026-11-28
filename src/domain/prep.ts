@@ -321,7 +321,10 @@ export const sceneWritten = (content: Pick<PrepContent, 'scenes'>, text: string)
 
 // ── Vom letzten Abend übrig ────────────────────────────────────────────────
 
-/** Wurde eine Begegnung ausgetragen? Sobald ein Exemplar Trefferpunkte verloren hat. */
+/**
+ * Wurde eine Begegnung ausgetragen? Sobald ein Exemplar Trefferpunkte verloren hat. Ein Einzelner
+ * zählt hier nicht: Seine Wunden (`creature.hpNow`) kann er aus einer früheren Begegnung haben.
+ */
 export const encounterFought = (encounter: Pick<Encounter, 'foes'>): boolean =>
   encounter.foes.some((foe) => foe.hp !== null);
 

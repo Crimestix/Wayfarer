@@ -249,11 +249,51 @@ describe('Begegnungen', () => {
     addFoes(db, fight.id, base.id);
     expect(names()).toEqual(['Grubenschleicher 1', 'Grubenschleicher 3', 'Grubenschleicher 2']);
     // Ein Einzelner kommt mit seinem Namen und seinen jetzigen Trefferpunkten – und nur einmal.
+    // Die Trefferpunkte bleiben an ihm (`hpNow`), das Exemplar trägt keine eigenen.
     setCreatureHp(db, tooth.id, 11);
     addFoes(db, fight.id, tooth.id, 4);
     const last = data().encounters[fight.id]!.foes.at(-1)!;
-    expect(last).toMatchObject({ name: 'Krummzahn', hp: 11 });
+    expect(last).toMatchObject({ name: 'Krummzahn', hp: null });
+    expect(encounterView(data(), data().encounters[fight.id]!).foes.at(-1)!.hp).toBe(11);
     expect(data().encounters[fight.id]!.foes).toHaveLength(4);
+  });
+
+  it('2.3: ein Einzelner hat seine Trefferpunkte an einer Stelle – verletzt in der nächsten Begegnung', async () => {
+    const { db, data, tooth } = await setup();
+    const first = newEncounter(db, 'Am Kai');
+    expect(addFoes(db, first.id, tooth.id).hint).toBeNull();
+    const foe = data().encounters[first.id]!.foes[0]!;
+    setFoeHp(db, first.id, foe.id, 5);
+    expect(data().creatures[tooth.id]!.hpNow).toBe(5);
+    expect(data().encounters[first.id]!.foes[0]!.hp).toBeNull();
+    // Er flieht und kommt in der nächsten Begegnung verletzt wieder – mit einem Hinweis, nie verboten.
+    const second = newEncounter(db, 'Im Lagerhaus');
+    const { hint } = addFoes(db, second.id, tooth.id);
+    expect(hint).toBe('Krummzahn steht schon in „Am Kai“.');
+    expect(data().encounters[second.id]!.foes).toHaveLength(1);
+    expect(encounterView(data(), data().encounters[second.id]!).foes[0]!.hp).toBe(5);
+    // Heilung in der einen gilt auch in der anderen.
+    setFoeHp(db, second.id, data().encounters[second.id]!.foes[0]!.id, 99);
+    expect(data().creatures[tooth.id]!.hpNow).toBeNull();
+    expect(encounterView(data(), data().encounters[first.id]!).foes[0]!.hp).toBe(18);
+    // „Von vorn“ heilt ihn ausdrücklich.
+    setFoeHp(db, first.id, foe.id, 3);
+    resetEncounter(db, first.id);
+    expect(data().creatures[tooth.id]!.hpNow).toBeNull();
+  });
+
+  it('2.3: ein Einzelner aus einem Bestand zählt als Verlust, wenn er selbst bei 0 steht', async () => {
+    const { db, data, tooth } = await setup();
+    const den = newStock(db, 'Versteck');
+    addGroup(db, den.id, tooth.id, 1);
+    const fight = newEncounter(db);
+    expect(fieldFromStock(db, fight.id, den.id, tooth.id, 1)).toBe(1);
+    const foe = data().encounters[fight.id]!.foes[0]!;
+    expect(foe.hp).toBeNull();
+    expect(lossPlan(data(), data().encounters[fight.id]!).foeIds).toEqual([]);
+    setFoeHp(db, fight.id, foe.id, 0);
+    expect(data().creatures[tooth.id]!.hpNow).toBe(0);
+    expect(lossPlan(data(), data().encounters[fight.id]!).foeIds).toEqual([foe.id]);
   });
 
   it('führt Schaden je Exemplar und zählt, wer noch steht', async () => {

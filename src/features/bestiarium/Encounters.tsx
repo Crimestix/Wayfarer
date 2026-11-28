@@ -81,7 +81,9 @@ export default function EncountersPage() {
     const [source, first, second] = pick.split(':');
     const wanted = Number(count) || 1;
     if (source === 'c') {
-      addFoes(db, encounter.id, first!, wanted);
+      const { hint } = addFoes(db, encounter.id, first!, wanted);
+      // Nur ein Hinweis: Er steht trotzdem in dieser Begegnung.
+      if (hint) toast({ title: hint, body: 'Seine Trefferpunkte gelten in beiden.' });
       return;
     }
     const taken = fieldFromStock(db, encounter.id, first!, second!, wanted);
@@ -219,7 +221,7 @@ export default function EncountersPage() {
                 size="sm"
                 icon={<RotateCcw aria-hidden />}
                 title="Alle wieder unverletzt – die Begegnung beginnt von vorn"
-                disabled={!view.foes.some((entry) => entry.foe.hp !== null)}
+                disabled={!view.foes.some((entry) => entry.resolved && entry.hp < entry.max)}
                 onClick={() => resetEncounter(db, encounter.id)}
               >
                 Von vorn

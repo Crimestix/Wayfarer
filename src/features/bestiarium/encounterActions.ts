@@ -4,7 +4,14 @@
  */
 import type { CampaignDb } from '../../data/db';
 import { nextFoeName, resolveCreature, statsOf } from '../../domain/creature';
-import { createEncounter, newId, type Encounter, type EncounterFoe } from '../../domain/schema';
+import {
+  createEncounter,
+  newId,
+  type CampaignData,
+  type Encounter,
+  type EncounterFoe,
+} from '../../domain/schema';
+import { setCreatureHp } from './actions';
 
 export function newEncounter(db: CampaignDb, name = ''): Encounter {
   const count = Object.keys(db.getSnapshot().encounters).length;
@@ -26,14 +33,37 @@ export function updateEncounter(
 }
 
 /**
- * Fügt Exemplare eines Wesens hinzu. Ein Einzelner kommt mit seinem Namen und seinen jetzigen
- * Trefferpunkten; von einer Vorlage oder Variante heißen sie „Grubenschleicher 1“, „… 2“.
+ * Wo ein Einzelner schon steht – in anderen Begegnungen als `exceptId`. Ein Hinweis, nie ein
+ * Verbot: Er kann trotzdem dazukommen.
  */
-export function addFoes(db: CampaignDb, id: string, creatureId: string, count = 1): void {
+export function individualElsewhere(
+  data: Pick<CampaignData, 'encounters' | 'creatures'>,
+  creatureId: string,
+  exceptId: string,
+): Encounter[] {
+  if (data.creatures[creatureId]?.kind !== 'individual') return [];
+  return Object.values(data.encounters).filter(
+    (encounter) =>
+      encounter.id !== exceptId && encounter.foes.some((foe) => foe.creatureId === creatureId),
+  );
+}
+
+/**
+ * Fügt Exemplare eines Wesens hinzu. Ein Einzelner kommt einmal, mit seinem Namen; seine
+ * Trefferpunkte bleiben an ihm (`creature.hpNow`), das Exemplar trägt keine eigenen. Von einer
+ * Vorlage oder Variante heißen sie „Grubenschleicher 1“, „… 2“. Gibt einen Hinweis zurück, wenn
+ * der Einzelne schon in einer anderen Begegnung steht – er kommt trotzdem dazu.
+ */
+export function addFoes(
+  db: CampaignDb,
+  id: string,
+  creatureId: string,
+  count = 1,
+): { hint: string | null } {
   const data = db.getSnapshot();
   const encounter = data.encounters[id];
   const creature = data.creatures[creatureId];
-  if (!encounter || !creature) return;
+  if (!encounter || !creature) return { hint: null };
   const foes: EncounterFoe[] = [...encounter.foes];
   const single = creature.kind === 'individual';
   for (let index = 0; index < Math.max(1, Math.min(30, Math.round(count))); index++) {
@@ -41,7 +71,7 @@ export function addFoes(db: CampaignDb, id: string, creatureId: string, count = 
       id: newId(),
       creatureId,
       name: single ? creature.name : nextFoeName(foes, creature.name),
-      hp: single ? creature.hpNow : null,
+      hp: null,
       note: '',
       stockId: null,
       booked: false,
@@ -49,6 +79,16 @@ export function addFoes(db: CampaignDb, id: string, creatureId: string, count = 
     if (single) break;
   }
   db.patch('encounters', id, { foes });
+  return { hint: single ? elsewhereHint(creature.name, individualElsewhere(data, creatureId, id)) : null };
+}
+
+/** „Krummzahn steht schon in „Hinterhalt am Kai“.“ – oder null. */
+export function elsewhereHint(name: string, elsewhere: readonly Encounter[]): string | null {
+  if (!elsewhere.length) return null;
+  const names = elsewhere.map((encounter) => `„${encounter.name}“`);
+  return elsewhere.length === 1
+    ? `${name} steht schon in ${names[0]}.`
+    : `${name} steht schon in ${elsewhere.length} Begegnungen: ${names.join(', ')}.`;
 }
 
 export function removeFoe(db: CampaignDb, id: string, foeId: string): void {
@@ -57,13 +97,20 @@ export function removeFoe(db: CampaignDb, id: string, foeId: string): void {
     db.patch('encounters', id, { foes: encounter.foes.filter((foe) => foe.id !== foeId) });
 }
 
-/** Setzt die Trefferpunkte eines Exemplars – zwischen 0 und seinem Höchstwert. */
+/**
+ * Setzt die Trefferpunkte eines Exemplars – zwischen 0 und seinem Höchstwert. Bei einem Einzelnen
+ * sind es seine eigenen (`setCreatureHp`), damit er verletzt bleibt, auch in der nächsten Begegnung.
+ */
 export function setFoeHp(db: CampaignDb, id: string, foeId: string, hp: number): void {
   const data = db.getSnapshot();
   const encounter = data.encounters[id];
   const foe = encounter?.foes.find((entry) => entry.id === foeId);
   const resolved = foe ? resolveCreature(data.creatures, foe.creatureId) : null;
   if (!encounter || !foe || !resolved) return;
+  if (data.creatures[foe.creatureId]?.kind === 'individual') {
+    setCreatureHp(db, foe.creatureId, hp);
+    return;
+  }
   const max = statsOf(resolved.block).hp;
   const next = Math.max(0, Math.min(max, Math.round(hp)));
   db.patch('encounters', id, {
@@ -75,14 +122,21 @@ export function setFoeHp(db: CampaignDb, id: string, foeId: string, hp: number):
 
 /**
  * Alle wieder unverletzt – die Begegnung beginnt von vorn. Wessen Verlust schon in einem Bestand
- * verbucht ist, bleibt besiegt: Er fehlt dort.
+ * verbucht ist, bleibt besiegt: Er fehlt dort. Ein Einzelner wird dabei geheilt – seine
+ * Trefferpunkte gehören ihm, also gilt das auch außerhalb dieser Begegnung.
  */
 export function resetEncounter(db: CampaignDb, id: string): void {
-  const encounter = db.getSnapshot().encounters[id];
-  if (encounter)
+  const data = db.getSnapshot();
+  const encounter = data.encounters[id];
+  if (!encounter) return;
+  db.batch(() => {
+    for (const foe of encounter.foes)
+      if (!foe.booked && data.creatures[foe.creatureId]?.kind === 'individual')
+        db.patch('creatures', foe.creatureId, { hpNow: null });
     db.patch('encounters', id, {
       foes: encounter.foes.map((foe) => (foe.booked ? foe : { ...foe, hp: null })),
     });
+  });
 }
 
 export function removeEncounter(db: CampaignDb, id: string): void {

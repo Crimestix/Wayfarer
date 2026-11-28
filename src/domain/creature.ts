@@ -706,6 +706,19 @@ export interface EncounterView {
   difficulty: Difficulty;
 }
 
+/**
+ * Die gespeicherten Trefferpunkte eines Exemplars (null = unverletzt). Ein Einzelner hat sie an
+ * einer Stelle – `creature.hpNow` –, so kommt er verletzt in die nächste Begegnung; `foe.hp`
+ * gilt nur für Exemplare einer Vorlage oder Variante.
+ */
+export function foeHpOf(
+  creatures: Creatures,
+  foe: Pick<EncounterFoe, 'creatureId' | 'hp'>,
+): number | null {
+  const creature = creatures[foe.creatureId];
+  return creature?.kind === 'individual' ? creature.hpNow : foe.hp;
+}
+
 /** Eine Begegnung zum Ansehen: jedes Exemplar mit seinen Trefferpunkten, dazu EP und Schwierigkeit. */
 export function encounterView(
   data: Pick<CampaignData, 'creatures' | 'entities'>,
@@ -714,7 +727,7 @@ export function encounterView(
   const foes = encounter.foes.map((foe): FoeView => {
     const resolved = resolveCreature(data.creatures, foe.creatureId);
     const max = resolved ? statsOf(resolved.block).hp : 0;
-    const hp = Math.min(max, foe.hp ?? max);
+    const hp = Math.min(max, foeHpOf(data.creatures, foe) ?? max);
     return {
       foe,
       resolved,

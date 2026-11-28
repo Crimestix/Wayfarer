@@ -5,7 +5,7 @@
  *
  * Reine Funktionen. (Nachwachsen, Abwandern und Reviere kommen später.)
  */
-import { hasStatBlock, resolveCreature, xpOf, type Resolved } from './creature';
+import { foeHpOf, hasStatBlock, resolveCreature, xpOf, type Resolved } from './creature';
 import type { CampaignData, Encounter, Stock, StockGroup } from './schema';
 import { isNear } from './weight';
 
@@ -127,7 +127,7 @@ export function lossPlan(
 ): LossPlan {
   const plan: LossPlan = { foeIds: [], losses: [] };
   for (const foe of encounter.foes) {
-    if (!foe.stockId || foe.booked || foe.hp !== 0) continue;
+    if (!foe.stockId || foe.booked || foeHpOf(data.creatures, foe) !== 0) continue;
     if (!data.stocks[foe.stockId] || !data.creatures[foe.creatureId]) continue;
     plan.foeIds.push(foe.id);
     const known = plan.losses.find(

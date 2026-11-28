@@ -332,6 +332,9 @@ nicht übernommen.
   nutzen erfundene Wesen. Würfe am Tisch sind echter Zufall (`fairDie`), kein fester Ausgangswert.
   Begegnungen (`encounters/`) sind Listen von Exemplaren mit eigenen Trefferpunkten; gelesen
   über `encounterView()`, die Schwierigkeit folgt dem EP-Budget der aktiven Gefährten.
+  Ein Einzelner hat seine Trefferpunkte nur an sich (`creature.hpNow`): `setFoeHp` schreibt dort
+  hin, sein Exemplar trägt `hp: null`, gelesen über `foeHpOf` – so kommt er verletzt in die
+  nächste Begegnung. Steht er schon in einer anderen, meldet `addFoes` das als Hinweis (`hint`).
   Bestände (`stocks/`, `domain/stock.ts`) sind Baue und Horte an Orten; Verluste kommen nur
   über `loseFromGroup` oder `bookLosses` hinein, Bewohner nur über `fieldFromStock` in eine
   Begegnung – so wird niemand doppelt gezählt.
