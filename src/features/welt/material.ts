@@ -40,7 +40,10 @@ export function sameRef(a: MaterialRef, b: MaterialRef): boolean {
  * „Weiterarbeiten“ (`recentWork`). Ein Text, der einem Eintrag gehört, steht als dieser Eintrag da.
  */
 export function materialChoices(data: CampaignData): MaterialItem[] {
-  return recentWork(data, Number.MAX_SAFE_INTEGER).map((work) => ({
+  // Abend-Blatt und Handouts stehen unter „Weiterarbeiten“, angeheftet werden sie nicht.
+  return recentWork(data, Number.MAX_SAFE_INTEGER)
+    .filter((work) => work.entity || work.label in TYPE_OF_LABEL)
+    .map((work) => ({
     ref: { type: work.entity ? 'entity' : (TYPE_OF_LABEL[work.label] ?? 'article'), id: work.key },
     title: work.title,
     label: work.label,

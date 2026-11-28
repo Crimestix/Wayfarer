@@ -53,10 +53,16 @@ async fn config_get<R: Runtime>(app: AppHandle<R>) -> Result<AppConfig, String> 
 }
 
 #[tauri::command]
-async fn config_set<R: Runtime>(app: AppHandle<R>, campaign_dir: Option<String>) -> Result<(), String> {
+async fn config_set<R: Runtime>(
+    app: AppHandle<R>,
+    campaign_dir: Option<String>,
+    last_route: Option<String>,
+) -> Result<(), String> {
     let dir = config_dir(&app)?;
     let campaign_dir = campaign_dir.filter(|dir| !dir.trim().is_empty());
-    blocking(move || config::save(&dir, &AppConfig { campaign_dir })).await
+    // Ohne Kampagnenordner gibt es auch keine Adresse, zu der man zurückkehrt.
+    let last_route = last_route.filter(|route| campaign_dir.is_some() && route.starts_with('/'));
+    blocking(move || config::save(&dir, &AppConfig { campaign_dir, last_route })).await
 }
 
 // ── Kampagnenordner ──────────────────────────────────────────────────────────

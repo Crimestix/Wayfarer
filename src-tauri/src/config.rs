@@ -16,6 +16,10 @@ pub struct AppConfig {
     /// Der zuletzt geöffnete Kampagnenordner.
     #[serde(default)]
     pub campaign_dir: Option<String>,
+    /// Die zuletzt offene Adresse der App (Weiterarbeiten nach dem Neustart) – nur auf diesem
+    /// Rechner, nie im Spielstand. Fehlt sie, steht sie auch nicht in der Datei.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_route: Option<String>,
 }
 
 /// Liest die Einstellungen. Fehlt die Datei oder ist sie unlesbar, gelten die Vorgaben.
@@ -40,11 +44,11 @@ mod tests {
     #[test]
     fn missing_or_broken_config_means_no_campaign_yet() {
         let dir = TempDir::new().unwrap();
-        assert_eq!(load(dir.path()), AppConfig { campaign_dir: None });
+        assert_eq!(load(dir.path()), AppConfig::default());
         fs::write(dir.path().join(CONFIG_FILE), "kaputt").unwrap();
-        assert_eq!(load(dir.path()), AppConfig { campaign_dir: None });
+        assert_eq!(load(dir.path()), AppConfig::default());
         fs::write(dir.path().join(CONFIG_FILE), "{}").unwrap();
-        assert_eq!(load(dir.path()), AppConfig { campaign_dir: None });
+        assert_eq!(load(dir.path()), AppConfig::default());
     }
 
     #[test]
@@ -53,12 +57,14 @@ mod tests {
         let nested = dir.path().join("noch").join("nicht da");
         let config = AppConfig {
             campaign_dir: Some("C:\\Users\\Mara\\OneDrive\\Elaris".into()),
+            last_route: Some("/geschichte/abc".into()),
         };
         save(&nested, &config).unwrap();
         assert_eq!(load(&nested), config);
         let text = fs::read_to_string(nested.join(CONFIG_FILE)).unwrap();
         assert!(text.contains("\"campaignDir\""), "{text}");
-        save(&nested, &AppConfig { campaign_dir: None }).unwrap();
+        assert!(text.contains("\"lastRoute\""), "{text}");
+        save(&nested, &AppConfig::default()).unwrap();
         assert_eq!(load(&nested).campaign_dir, None);
     }
 }

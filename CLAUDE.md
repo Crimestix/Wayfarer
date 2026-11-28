@@ -102,6 +102,11 @@ nicht übernommen.
   Eintrag, Kasten `> [!geheim]` – `inSecretBox` –, verborgener Artikel oder Seite), trägt
   „geheim“. Was schon über seinen Namen dasteht, steht nicht noch einmal da. Gefaltet wird je
   Sammlung einmal und an ihr gemerkt (`foldedOf`, WeakMap) – eine neue Textquelle dort eintragen.
+- **Weiterarbeiten nach dem Neustart** (`shell/resume.ts`): Die zuletzt offene Adresse steht nur
+  in der Konfiguration der App auf diesem Rechner (`lastRoute` neben `campaignDir`,
+  `routeMemory`), nie im Spielstand; der Spieltisch bietet sie nach dem Start als ruhige Zeile an
+  (`resumeLine`), bis man woanders hingeht. „Weiterarbeiten“ (`recentWork`) kennt auch das offene
+  Abend-Blatt und Handouts – angeheftet werden die nicht (`materialChoices`).
 - **Navigation** (`features/registry.ts`) folgt den **drei Kernen** (Konzeptbesprechung 16. 11.,
   `docs/KONZEPT-BESPRECHUNG-16-11.md`): oben Spieltisch (Leiten), Fadenbrett (Storyboarding), Welt
   (Worldbuilding); abgesetzt darunter, was sie füttert: Gefährten, Zeit, Bestiarium. Verwandte

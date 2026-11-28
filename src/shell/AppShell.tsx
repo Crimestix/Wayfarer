@@ -41,6 +41,7 @@ import OffenPage from '../features/offen';
 import FaedenPage from '../features/faeden';
 import StoryPage from '../features/faeden/StoryPage';
 import { noteLocation } from './trail';
+import { noteResumeLocation } from './resume';
 import GeschehenPage from '../features/geschehen';
 import KartenPage from '../features/karten';
 import DungeonsPage from '../features/dungeons';
@@ -472,6 +473,8 @@ export function AppShell() {
   const [location, navigate] = useLocation();
   // Blätter führen dorthin zurück, woher man kam.
   noteLocation(location);
+  // Weiterarbeiten nach dem Neustart: die offene Adresse merken (nur in der installierten App).
+  useEffect(() => noteResumeLocation(location), [location]);
   return (
     <div className="wf-app" data-testmode={testing ? '' : undefined}>
       <NavRail />

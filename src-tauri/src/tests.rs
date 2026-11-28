@@ -389,6 +389,19 @@ fn config_commands_follow_the_contract() {
         invoke(&main, "config_get", json!({})),
         Ok(json!({ "campaignDir": "/cloud/Elaris" }))
     );
+    // Weiterarbeiten: Die zuletzt offene Adresse steht neben dem Ordner.
+    assert_eq!(
+        invoke(
+            &main,
+            "config_set",
+            json!({ "campaignDir": "/cloud/Elaris", "lastRoute": "/geschichte/abc" })
+        ),
+        Ok(Value::Null)
+    );
+    assert_eq!(
+        invoke(&main, "config_get", json!({})),
+        Ok(json!({ "campaignDir": "/cloud/Elaris", "lastRoute": "/geschichte/abc" }))
+    );
     let file = home.path().join("app.wayfarer.desktop").join("config.json");
     assert!(
         file.is_file(),

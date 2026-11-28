@@ -14,6 +14,7 @@ import {
   placeStatus,
 } from '../../domain/derive';
 import { openMoveParty } from '../../shell/commands';
+import { focusOn } from '../../shell/focus';
 import { BlankPage, Button, Divider, KindIcon } from '../../ui';
 import { openNew } from './editor';
 import { OwnKindsPanel } from './OwnKindsPanel';
@@ -103,7 +104,12 @@ export function Landing() {
                   aside={<span className="wf-welt-kindtag">{item.label}</span>}
                 />
               ) : (
-                <Link key={item.key} href={item.href} className="wf-welt-row">
+                <Link
+                  key={item.key}
+                  href={item.href}
+                  className="wf-welt-row"
+                  onClick={() => item.focus && focusOn(item.focus)}
+                >
                   <span className="wf-welt-row__name wf-grow">{item.title}</span>
                   <span className="wf-welt-kindtag">{item.label}</span>
                 </Link>

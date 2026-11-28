@@ -5,7 +5,14 @@ import { CampaignDb, CampaignMissingError } from './data/db';
 import { DbContext } from './data/hooks';
 import { loadLocalMedia } from './data/media';
 import { SyncInterruptedError, openCampaign } from './data/openCampaign';
-import { getConfig, isDesktopApp, onAppClosing, onAppClosingAfterSave } from './data/platform';
+import {
+  getConfig,
+  isDesktopApp,
+  onAppClosing,
+  onAppClosingAfterSave,
+  setConfig,
+} from './data/platform';
+import { offerResume, routeMemory, setRouteMemory } from './shell/resume';
 import { elarisCampaign } from './data/seed';
 import { BrowserStore } from './data/store';
 import { detectTestMode, useTestMode } from './data/testMode';
@@ -35,10 +42,13 @@ const bootOnce = () => (booting ??= boot());
 
 async function boot(): Promise<Phase> {
   if (isDesktopApp()) {
-    const { campaignDir } = await getConfig();
+    const { campaignDir, lastRoute } = await getConfig();
     if (!campaignDir) return { kind: 'welcome' };
     try {
-      return { kind: 'ready', db: await openCampaign(campaignDir) };
+      const db = await openCampaign(campaignDir);
+      // Wo zuletzt gearbeitet wurde – der Spieltisch bietet es als „Weiterarbeiten: …“ an.
+      offerResume(lastRoute);
+      return { kind: 'ready', db };
     } catch (error) {
       // Ein unterbrochener Abgleich: nie still einen halben Stand öffnen – „Fortsetzen“ anbieten.
       if (error instanceof SyncInterruptedError)
@@ -104,6 +114,9 @@ export function App() {
     const { db } = phase;
     // Welche Bilder schon auf diesem Rechner liegen (nur in der installierten App).
     void loadLocalMedia(db.store.location);
+    // Die offene Adresse merkt sich die App auf diesem Rechner, nie im Spielstand.
+    if (isDesktopApp() && !probe)
+      setRouteMemory(routeMemory(db.store.location, { get: getConfig, set: setConfig }));
     // Erst geben offene Editoren ab, was noch nicht geschrieben ist – dann wird gespeichert.
     // Sonst ginge beim Schließen oder Neuladen kurz nach dem Tippen der letzte Satz verloren (K08).
     const flush = () => {
@@ -158,6 +171,7 @@ export function App() {
       window.removeEventListener('focus', back);
       document.removeEventListener('visibilitychange', visibility);
       window.clearInterval(clock);
+      setRouteMemory(null);
       stopSync();
       window.removeEventListener('beforeunload', unload);
       window.removeEventListener('blur', flush);

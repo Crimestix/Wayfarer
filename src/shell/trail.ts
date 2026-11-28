@@ -40,7 +40,7 @@ export interface BackLink {
   label: string;
 }
 
-const PLAIN: Record<string, string> = {
+export const PLAIN: Record<string, string> = {
   '/': 'Spieltisch',
   '/faeden': 'Fadenbrett',
   '/abend': 'Abend vorbereiten',
@@ -68,7 +68,7 @@ const PLAIN: Record<string, string> = {
 
 const FALLBACK: BackLink = { href: '/faeden', label: 'Fadenbrett' };
 
-type BackData = Pick<
+export type BackData = Pick<
   CampaignData,
   'entities' | 'stories' | 'nets' | 'articles' | 'areas' | 'dungeons'
 >;

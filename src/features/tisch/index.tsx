@@ -4,7 +4,11 @@
  * Mitschrift und was sonst noch ansteht; unten die Gefährten.
  */
 import { useEffect } from 'react';
+import { Link } from 'wouter';
+import { ArrowRight, X } from 'lucide-react';
 import { useData } from '../../data/hooks';
+import { dismissResume, resumeLine, useResumeOffer } from '../../shell/resume';
+import { IconButton } from '../../ui';
 import { AgendaPanel } from './Agenda';
 import { CompanionStrip } from './Companions';
 import { JournalPanel } from './Journal';
@@ -36,12 +40,32 @@ export default function TischPage() {
           <NoPlace />
         )}
       </div>
-      <div className="wf-tisch__play">{peek.id ? <PeekPanel /> : <PlayPanel />}</div>
+      <div className="wf-tisch__play">
+        <ResumeLine />
+        {peek.id ? <PeekPanel /> : <PlayPanel />}
+      </div>
       <div className="wf-tisch__side">
         <JournalPanel />
         <AgendaPanel />
       </div>
       <CompanionStrip />
+    </div>
+  );
+}
+
+/** Nach dem Start: eine ruhige Zeile zurück dorthin, wo zuletzt gearbeitet wurde. */
+function ResumeLine() {
+  const data = useData();
+  const line = resumeLine(data, useResumeOffer());
+  if (!line) return null;
+  return (
+    <div className="wf-tisch-resume">
+      <Link href={line.href} className="wf-tisch-resume__go" onClick={dismissResume}>
+        Weiterarbeiten: {line.label} <ArrowRight aria-hidden />
+      </Link>
+      <IconButton label="Ausblenden" variant="ghost" onClick={dismissResume}>
+        <X aria-hidden />
+      </IconButton>
     </div>
   );
 }

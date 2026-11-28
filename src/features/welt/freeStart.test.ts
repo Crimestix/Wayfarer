@@ -5,6 +5,9 @@ import { elarisCampaign } from '../../data/seed';
 import { MemoryStore } from '../../data/store';
 import { createEntity } from '../../domain/schema';
 import { gapCount, wikiGaps } from '../wiki/gaps';
+import { patchPrep } from '../abend/actions';
+import { saveHandout } from '../handouts/actions';
+import { materialChoices } from './material';
 import { importedWithoutEntry, recentWork, textsWithoutEntry } from './model';
 import { draftTitle, startFreeText } from './writing';
 
@@ -54,5 +57,26 @@ describe('F04: Weiterarbeiten', () => {
     const work = recentWork(data(), 5);
     expect(work[0]).toMatchObject({ key: text.id, label: 'Text', href: `/wiki/${text.id}` });
     expect(work.map((w) => w.title)).toContain('Hohenfurt');
+  });
+
+  it('nimmt das offene Abend-Blatt und Handouts dazu – angeheftet werden sie nicht', async () => {
+    const { db, data } = await setup();
+    patchPrep(db, { start: 'Ein Schrei in der Nacht.' }, 'next');
+    const letter = saveHandout(db, { title: 'Brief an Varek', text: 'Kommt allein.' });
+    const work = recentWork(data(), 20);
+    expect(work.find((w) => w.label === 'Abend-Blatt')).toMatchObject({
+      title: 'Nächster Abend',
+      href: '/abend',
+      focus: { type: 'prep', which: 'next' },
+    });
+    expect(work.find((w) => w.key === letter.id)).toMatchObject({
+      title: 'Brief an Varek',
+      label: 'Handout',
+      href: '/handouts',
+      focus: { type: 'handout', id: letter.id },
+    });
+    const pinnable = materialChoices(data()).map((c) => c.label);
+    expect(pinnable).not.toContain('Abend-Blatt');
+    expect(pinnable).not.toContain('Handout');
   });
 });

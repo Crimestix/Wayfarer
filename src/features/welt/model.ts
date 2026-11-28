@@ -34,7 +34,9 @@ import {
   priceText,
   readPrice,
 } from '../../domain/nature';
+import { sheetOf } from '../../domain/prep';
 import { isRoom, roomArticleIds } from '../../domain/rooms';
+import type { Focus } from '../../shell/focus';
 import { presetType, relationLabel, relationType } from '../../domain/relations';
 import {
   PARTY_ID,
@@ -274,12 +276,15 @@ export interface RecentWork {
   updated: string;
   /** Bei Einträgen der Welt: der Eintrag selbst (für Zeichen und Haltung). */
   entity: WorldEntity | null;
+  /** Was die Seite hinter `href` gleich zeigen soll (ein Handout, das offene Abend-Blatt). */
+  focus?: Focus;
 }
 
 /**
  * Woran zuletzt gearbeitet wurde, jüngstes zuerst – Einträge der Welt (mit ihrem Text), freie
- * Texte, Geschichten, Wegenetze, Hexkarten und Dungeons (F04). Ein Eintrag zählt mit der letzten
- * Änderung an ihm oder seinem Artikel. Vorlagen und Texte von Räumen fehlen.
+ * Texte, Geschichten, Wegenetze, Hexkarten, Dungeons, das offene Abend-Blatt und Handouts (F04).
+ * Ein Eintrag zählt mit der letzten Änderung an ihm oder seinem Artikel. Vorlagen und Texte von
+ * Räumen fehlen.
  */
 export function recentWork(data: CampaignData, limit = 8): RecentWork[] {
   const items: RecentWork[] = [];
@@ -331,6 +336,27 @@ export function recentWork(data: CampaignData, limit = 8): RecentWork[] {
         updated: doc.updated,
         entity: null,
       });
+  const sheet = sheetOf(data, 'next');
+  if (sheet)
+    items.push({
+      key: sheet.id,
+      title: 'Nächster Abend',
+      label: 'Abend-Blatt',
+      href: '/abend',
+      updated: sheet.updated,
+      entity: null,
+      focus: { type: 'prep', which: 'next' },
+    });
+  for (const handout of Object.values(data.handouts))
+    items.push({
+      key: handout.id,
+      title: handout.title.trim() || 'Handout',
+      label: 'Handout',
+      href: '/handouts',
+      updated: handout.updated,
+      entity: null,
+      focus: { type: 'handout', id: handout.id },
+    });
   return items
     .sort((a, b) => b.updated.localeCompare(a.updated) || a.title.localeCompare(b.title, 'de'))
     .slice(0, limit);
