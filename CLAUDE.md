@@ -1688,7 +1688,8 @@ nicht übernommen.
   `withPlace`. „Abseits“ ist eine Teilgruppe aus einer Person. **Wo ein Gefährte ist, sagt nur seine
   Teilgruppe:** Dialog („Aufenthaltsort“, `saveCharacter`), Festhalten → Aufenthalt (zur
   Weltzeit, `memberStay` in `record.ts`) und die Feder gehen über `placeMember` (`sendOff`,
-  weiterziehen, `mergeGroups`); gelesen über `awayPlaceOf`. `character.placeId` wird nie gesetzt –
+  weiterziehen, `mergeGroups`); wird dabei der Ortswechsel der Eintrag, nimmt er Text, „Nur für
+  dich“, Geschichte und Namen des Aufenthalts mit; gelesen über `awayPlaceOf`. `character.placeId` wird nie gesetzt –
   alte Werte macht `adoptOldStays` beim Öffnen (App, vor dem Abgleich; feste Kennung
   `abseits-<id>`) zu Teilgruppen. `deleteEntity` leert auch den Ort von Teilgruppen. Wie andere zur Zeit der
   geleiteten stehen (beschäftigt bis, voraus, zurück, fertig seit): `groupStanding`,

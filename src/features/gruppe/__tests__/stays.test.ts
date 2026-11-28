@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { adoptOldStays, deleteEntity, leadGroup } from '../../../data/actions';
 import { CampaignDb } from '../../../data/db';
 import { demoCampaign } from '../../../data/__fixtures__/demoWorld';
+import { recordEntry } from '../../../data/record';
 import { MemoryStore } from '../../../data/store';
 import { entitiesOfKind } from '../../../domain/derive';
 import { awayPlaceOf, groupOf, ledMembers } from '../../../domain/party';
-import type { CampaignData, Character } from '../../../domain/schema';
+import { createStory, type CampaignData, type Character } from '../../../domain/schema';
 import { moveCharacter, saveCharacter } from '../actions';
 
 const hero = (data: CampaignData, name: string) =>
@@ -95,5 +96,30 @@ describe('Wo ein Gefährte ist, sagt nur seine Teilgruppe', () => {
     expect(group.placeId).toBeNull();
     leadGroup(db, group.id);
     expect(db.getSnapshot().state.placeId).toBeNull();
+  });
+  it('Festhalten → Aufenthalt: der Ortswechsel behält „Nur für dich“, Geschichte und Text', async () => {
+    const db = await CampaignDb.create(new MemoryStore(), demoCampaign());
+    const tomlin = hero(db.getSnapshot(), 'Tomlin');
+    const hafen = otherPlace(db.getSnapshot());
+    const story = createStory({ title: 'Die Probe' });
+    db.put('stories', story);
+    const storyId = story.id;
+    const result = recordEntry(db, {
+      kind: 'whereabouts',
+      whereabouts: { entityId: tomlin.id, placeId: hafen.id },
+      text: 'Schleicht allein zum Hafen.',
+      secret: true,
+      storyId,
+    });
+    expect(result).not.toHaveProperty('problem');
+    if ('problem' in result) return;
+    expect(result.entry.kind).toBe('travel');
+    expect(result.entry).toMatchObject({
+      secret: true,
+      storyId,
+      text: 'Schleicht allein zum Hafen.',
+    });
+    expect(result.entry.refs).toContain(tomlin.id);
+    expect(groupOf(db.getSnapshot(), tomlin.id)?.placeId).toBe(hafen.id);
   });
 });

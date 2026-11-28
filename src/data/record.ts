@@ -844,8 +844,16 @@ function memberStay(db: CampaignDb, prepared: ChronicleEntry): RecordResult {
     if (moved && 'problem' in moved) return moved;
     const travel = moved?.entries.find((entry) => entry.kind === 'travel');
     if (moved && travel) {
-      if (prepared.text && !travel.text)
-        db.patch('chronicle', travel.id, { text: prepared.text });
+      // Was der Spielleiter zum Aufenthalt gesagt hat, gilt für den Ortswechsel: Text,
+      // „Nur für dich“, Geschichte und weitere Namen.
+      const refs = [...new Set([...travel.refs, ...prepared.refs])];
+      const carry = {
+        ...(prepared.text && !travel.text ? { text: prepared.text } : {}),
+        ...(prepared.secret ? { secret: true } : {}),
+        ...(prepared.storyId && !travel.storyId ? { storyId: prepared.storyId } : {}),
+        ...(refs.length !== travel.refs.length ? { refs } : {}),
+      };
+      if (Object.keys(carry).length) db.patch('chronicle', travel.id, carry);
       return { entry: db.getSnapshot().chronicle[travel.id]!, undo: moved.undo };
     }
     db.put('chronicle', prepared);
