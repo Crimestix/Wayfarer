@@ -656,6 +656,57 @@ describe('Mehrdeutige Namen werden gemeldet, nicht still entschieden', () => {
     expect(data().articles[article.id]!.docs[0]!.text).not.toContain('[[');
   });
 
+  it('vergisst Änderungen von Hand nicht, solange ein Name mehrdeutig ist', async () => {
+    const { db, data, entity } = await setup();
+    const a = db.put('entities', place('Rabenfurt'));
+    const c = db.put('entities', place('Grauhain'));
+    const article = createArticle(db, {
+      title: 'Nebelhof',
+      text: '> [!steckbrief]\n> Art: Dorf\n> Liegt in: Rabenfurt\n',
+    })!;
+    const hof = db.put('entities', {
+      ...place('Nebelhof'),
+      lk: { resourceId: article.id, title: 'Nebelhof' },
+    });
+    syncFacts(db, [article.id]);
+    expect(entity('Nebelhof', 'place').place.parentId).toBe(a.id);
+    // Von Hand umgehängt.
+    const now = entity('Nebelhof', 'place');
+    db.put('entities', { ...now, place: { ...now.place, parentId: c.id } });
+    // Ein Zwilling taucht auf, dann verschwindet er wieder.
+    const twin = db.put('entities', place('Rabenfurt'));
+    syncFacts(db, [article.id]);
+    expect(data().entities[hof.id]!.fromArticle.parentId).toBe('Rabenfurt');
+    db.remove('entities', twin.id);
+    syncFacts(db, [article.id]);
+    expect(entity('Nebelhof', 'place').place.parentId).toBe(c.id);
+  });
+
+  it('legt eine von Hand gelöschte Beziehung nicht neu an, wenn ein Zwilling kam und ging', async () => {
+    const { db, data } = await setup();
+    const bund = db.put('entities', createEntity({ kind: 'faction', name: 'Die Wellenbinder' }));
+    const article = createArticle(db, {
+      title: 'Hella Torn',
+      text: '> [!steckbrief]\n> Zugehörigkeit: Die Wellenbinder\n',
+    })!;
+    const hella = db.put('entities', {
+      ...createEntity({ kind: 'person', name: 'Hella Torn' }),
+      lk: { resourceId: article.id, title: 'Hella Torn' },
+    });
+    syncFacts(db, [article.id]);
+    const member = () =>
+      Object.values(data().relations).filter(
+        (r) => r.from === hella.id && r.to === bund.id && r.type === 'member',
+      );
+    expect(member()).toHaveLength(1);
+    db.remove('relations', member()[0]!.id);
+    const twin = db.put('entities', createEntity({ kind: 'faction', name: 'Die Wellenbinder' }));
+    syncFacts(db, [article.id]);
+    db.remove('entities', twin.id);
+    syncFacts(db, [article.id]);
+    expect(member()).toHaveLength(0);
+  });
+
   it('meint neben einem Zwilling nie sich selbst', async () => {
     const { db } = await setup();
     const other = db.put('entities', place('Doppelau'));

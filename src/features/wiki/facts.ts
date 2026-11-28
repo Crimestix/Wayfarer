@@ -1135,7 +1135,6 @@ export interface FactsPlan {
 
 const ROLE_MAX = 160;
 
-
 /** Liegt `placeId` unter `ancestorId` – oder ist er es selbst? */
 function isUnder(index: WorldIndex, placeId: string, ancestorId: string): boolean {
   let current: Entity | undefined = index.entities[placeId];
@@ -1208,6 +1207,20 @@ export function articleShare(entity: Pick<Entity, 'fromArticle'>): {
   }
   return { fields, relations };
 }
+
+/**
+ * Unter welchen Schlüsseln eine Einzelangabe in `fromArticle` steht. Solange ihr Name mehrdeutig
+ * ist, bleiben diese Merkzeichen, damit eine Änderung von Hand danach nicht überschrieben wird.
+ */
+const SINGLE_KEYS: Partial<Record<FactField, readonly string[]>> = {
+  species: ['speciesId', 'species'],
+  whereabouts: ['placeId'],
+  home: ['homeId'],
+  origin: ['homeId'],
+  workplace: ['workplaceId'],
+  location: ['placeId', 'dimensionId', 'worldId', 'parentId'],
+  seat: ['seatId'],
+};
 
 /** Unter welchem Namen sich der Eintrag eine übernommene Beziehung merkt. */
 const relationMark = (entityId: string, wish: RelationWish) =>
@@ -1500,6 +1513,19 @@ export function planFacts(data: CampaignData, article: Article, entity: Entity):
     if (relation) changes.push(`Entfällt – ${shown(relation)}`);
   }
 
+  // Solange ein Name mehrdeutig ist, bleibt, was sich der Eintrag dazu gemerkt hat – sonst ginge
+  // eine Entscheidung von Hand verloren (gelöschte Beziehung, geänderter Wert), sobald gewählt ist.
+  for (const reading of readings) {
+    if (!reading.ambiguous.length || MANY_FIELDS.has(reading.field)) continue;
+    for (const mark of SINGLE_KEYS[reading.field] ?? [])
+      if (!(mark in stated) && entity.fromArticle[mark] !== undefined)
+        stated[mark] = entity.fromArticle[mark]!;
+  }
+  for (const [mark, value] of Object.entries(entity.fromArticle)) {
+    const at = Math.max(mark.indexOf('>'), mark.indexOf('<'));
+    if (at > 0 && !(mark in stated) && unsure.has(mark.slice(at + 1))) stated[mark] = value;
+  }
+
   if (!sameRecord(stated, next.fromArticle)) next = { ...next, fromArticle: stated };
   return { entity: next, addRelations, removeRelations, readings, changes };
 }
@@ -1561,7 +1587,9 @@ export function pendingFacts(data: CampaignData, articleIds?: readonly string[])
       for (const reading of plan.readings)
         for (const name of reading.ambiguous) {
           const same = (a: AmbiguousFact) =>
-            a.article.id === id && a.label === reading.label && titleKey(a.name) === titleKey(name.name);
+            a.article.id === id &&
+            a.label === reading.label &&
+            titleKey(a.name) === titleKey(name.name);
           if (!out.ambiguous.some(same))
             out.ambiguous.push({ ...name, article, label: reading.label, field: reading.field });
         }

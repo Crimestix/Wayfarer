@@ -586,10 +586,12 @@ export function answerQuestion(
         };
       setQuestion(db, sessionId, key, 'linked', entity.id);
     } else if ('create' in answer) {
-      const made = createNamedEntity(db, question.name, answer.create, []);
+      // Der Spielleiter hat „anlegen als …“ gewählt: Gehört der Name einem Eintrag anderer Art,
+      // entsteht der neue daneben (`anyway`); gibt es ihn in dieser Art schon, wird er genommen.
+      const made = createNamedEntity(db, question.name, answer.create, [], {}, { anyway: true });
       entityId = made.entity.id;
       undoEntity = made.undo;
-      setQuestion(db, sessionId, key, 'created', made.entity.id);
+      setQuestion(db, sessionId, key, made.created ? 'created' : 'linked', made.entity.id);
     } else setQuestion(db, sessionId, key, 'none', null);
     if (!('none' in answer)) storeReading(db, sessionId);
   });

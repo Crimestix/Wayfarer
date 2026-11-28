@@ -8,6 +8,7 @@ import { CampaignDb } from '../../../data/db';
 import { MemoryStore } from '../../../data/store';
 import { recordEntry } from '../../../data/record';
 import { threadOrigin } from '../../../domain/looseThreads';
+import { createEntity } from '../../../domain/schema';
 import {
   createSession,
   createStory,
@@ -475,6 +476,31 @@ describe('Fragen zu Namen', () => {
     answerQuestion(db, session().id, 'tesa', { none: true });
     expect(session().reading!.questions[0]).toMatchObject({ key: 'tesa', state: 'none' });
     expect(Object.keys(db.getSnapshot().entities).length).toBe(count);
+  });
+
+  it('legt daneben an, wenn der Name einem Eintrag anderer Art gehört', async () => {
+    const { db, session } = await setup();
+    const ort = db.put('entities', createEntity({ kind: 'place', name: 'Tessa' }));
+    const made = answerQuestion(db, session().id, 'tesa', { create: 'person' })!;
+    expect(made.entityId).not.toBe(ort.id);
+    expect(db.getSnapshot().entities[made.entityId!]).toMatchObject({
+      kind: 'person',
+      name: 'Tessa',
+    });
+    made.undo();
+    expect(db.getSnapshot().entities[made.entityId!]).toBeUndefined();
+    expect(db.getSnapshot().entities[ort.id]).toBeDefined();
+  });
+
+  it('nimmt beim Anlegen einen Eintrag gleicher Art, statt einen zweiten anzulegen', async () => {
+    const { db, session } = await setup();
+    const ort = db.put('entities', createEntity({ kind: 'place', name: 'Tessa' }));
+    const count = Object.keys(db.getSnapshot().entities).length;
+    const linked = answerQuestion(db, session().id, 'tesa', { create: 'place' })!;
+    expect(linked.entityId).toBe(ort.id);
+    expect(Object.keys(db.getSnapshot().entities).length).toBe(count);
+    linked.undo();
+    expect(db.getSnapshot().entities[ort.id]).toBeDefined();
   });
 });
 
