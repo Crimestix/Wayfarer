@@ -11,6 +11,7 @@ import type { MaterialRef } from '../../domain/schema';
 import { Input, MenuItem, Popover, toast } from '../../ui';
 import {
   materialChoices,
+  materialEnter,
   materialOf,
   ownerRef,
   pinMaterial,
@@ -34,20 +35,32 @@ export function MaterialBox({ owner: given }: { owner: MaterialOwner }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const anchor = useRef<HTMLButtonElement>(null);
-  const choices = useMemo(() => {
+  /** Die mit den Pfeiltasten markierte Zeile; null = keine. */
+  const [marked, setMarked] = useState<number | null>(null);
+  const candidates = useMemo(() => {
     if (!open) return [];
     const self = ownerRef(data, owner);
+    return materialChoices(data).filter(
+      (c) => !sameRef(c.ref, self) && !items.some((i) => sameRef(i.ref, c.ref)),
+    );
+  }, [open, data, owner, items]);
+  const choices = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return materialChoices(data)
-      .filter((c) => !sameRef(c.ref, self) && !items.some((i) => sameRef(i.ref, c.ref)))
+    return candidates
       .filter((c) => !needle || c.title.toLowerCase().includes(needle))
       .slice(0, SHOWN_CHOICES);
-  }, [open, query, data, owner, items]);
+  }, [candidates, query]);
+  const move = (step: 1 | -1) => {
+    if (!choices.length) return setMarked(null);
+    if (marked === null) return setMarked(step > 0 ? 0 : choices.length - 1);
+    setMarked((marked + step + choices.length) % choices.length);
+  };
 
   const pin = (ref: MaterialRef) => {
     const undo = pinMaterial(db, owner, ref);
     setOpen(false);
     setQuery('');
+    setMarked(null);
     if (undo)
       toast({ title: 'Angeheftet', action: { label: 'Rückgängig', run: undo }, slot: 'material' });
   };
@@ -120,13 +133,28 @@ export function MaterialBox({ owner: given }: { owner: MaterialOwner }) {
             value={query}
             placeholder="Suchen …"
             aria-label="Material suchen"
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setMarked(null);
+            }}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && choices[0]) pin(choices[0].ref);
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                move(e.key === 'ArrowDown' ? 1 : -1);
+              } else if (e.key === 'Enter') {
+                e.preventDefault();
+                // Nur die markierte Zeile oder der genaue Name – nie ein ähnlicher Treffer.
+                const ref = materialEnter(choices, marked, query, candidates);
+                if (ref) pin(ref);
+              }
             }}
           />
-          {choices.map((choice) => (
-            <MenuItem key={`${choice.ref.type}:${choice.ref.id}`} onClick={() => pin(choice.ref)}>
+          {choices.map((choice, index) => (
+            <MenuItem
+              key={`${choice.ref.type}:${choice.ref.id}`}
+              active={index === marked}
+              onClick={() => pin(choice.ref)}
+            >
               <span className="wf-welt-material__kind">{choice.label}</span> {choice.title}
             </MenuItem>
           ))}

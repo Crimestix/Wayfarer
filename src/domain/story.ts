@@ -176,9 +176,33 @@ export function storyNodes(
         .flatMap((thread) => threadNodes(data, thread)),
       // Was der Spielleiter auf dem Brett in ihren Rahmen gelegt hat.
       ...frameMembers(data, story.id),
+      // Was in ihrer Mappe liegt und die Artikel, die zu ihr gehören (als ihr Eintrag).
+      ...materialEntities(data, story),
     ],
     data,
   );
+}
+
+/**
+ * Die Einträge der Welt in der Mappe einer Geschichte (`story.material`, auch ein Text, der einem
+ * Eintrag gehört) und hinter ihren Artikeln (`story.articleIds`) – in dieser Reihenfolge.
+ */
+export function materialEntities(
+  data: Pick<CampaignData, 'entities'>,
+  story: Pick<Story, 'material' | 'articleIds'>,
+): string[] {
+  const material = story.material ?? [];
+  const articleIds = [
+    ...material.filter((ref) => ref.type === 'article').map((ref) => ref.id),
+    ...(story.articleIds ?? []),
+  ];
+  const out = material.filter((ref) => ref.type === 'entity').map((ref) => ref.id);
+  if (articleIds.length) {
+    const wanted = new Set(articleIds);
+    for (const entity of Object.values(data.entities))
+      if (entity.lk?.resourceId && wanted.has(entity.lk.resourceId)) out.push(entity.id);
+  }
+  return out;
 }
 
 /**

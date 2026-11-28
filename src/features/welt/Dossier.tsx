@@ -62,6 +62,7 @@ import { LandscapeSection } from './LandscapeSection';
 import { HouseTwinNote } from './HouseTwinNote';
 import { GroupKnows } from './GroupKnows';
 import { InStories } from './InStories';
+import { MaterialBack } from './MaterialBox';
 import { OnHexMaps } from './OnHexMaps';
 import { ItemLife } from './ItemLife';
 import { MagicSection } from './MagicSection';
@@ -547,6 +548,8 @@ function TextSection({ entity }: { entity: WorldEntity }) {
   return (
     <section className="wf-welt-text wf-welt-text--empty" aria-label="Text">
       <h4 className="wf-section-title">Text</h4>
+      {/* Mit Artikel steht der Rückweg in dessen Mappe; ohne steht er hier. */}
+      <MaterialBack refTo={{ type: 'entity', id: entity.id }} />
       <BlankPage
         label={`Text zu ${entity.name}`}
         placeholder={`Hier beginnt der Text über ${entity.name}. Einfach lostippen – mit [[ oder @ verweist du auf andere Dinge.`}

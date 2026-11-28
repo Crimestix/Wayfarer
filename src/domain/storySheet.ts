@@ -8,6 +8,7 @@
 import { SUGGESTION, isDismissed } from './dismiss';
 import { clockView } from './clock';
 import { openPromises } from './derive';
+import { dungeonsOfPlace, hexSpotsOf } from './hexSpots';
 import { netsOfStory } from './net';
 import { namesIn } from './recognize';
 import { relationLabel } from './relations';
@@ -25,6 +26,7 @@ import type {
 } from './schema';
 import {
   isLooseThread,
+  materialEntities,
   storyClock,
   storyNodes,
   storyStage,
@@ -160,7 +162,7 @@ export function castTies(data: CampaignData, story: Story): CastTie[] {
 // ── Schauplätze ────────────────────────────────────────────────────────────
 
 /** Woher ein Ort zur Geschichte gehört. */
-export type PlaceVia = 'cast' | 'entry' | 'scene' | 'hint' | 'clock' | 'net';
+export type PlaceVia = 'cast' | 'entry' | 'scene' | 'hint' | 'clock' | 'material' | 'net';
 
 export const PLACE_VIA_LABEL: Record<PlaceVia, string> = {
   cast: 'beteiligt',
@@ -168,6 +170,7 @@ export const PLACE_VIA_LABEL: Record<PlaceVia, string> = {
   scene: 'Szene',
   hint: 'Hinweis',
   clock: 'Uhr',
+  material: 'Mappe',
   net: 'Wegenetz',
 };
 
@@ -207,10 +210,55 @@ export function storyPlaces(data: CampaignData, story: Story): StoryPlace[] {
   }
   add(clock?.placeId, 'clock');
   for (const id of clock?.refs ?? []) add(id, 'clock');
+  for (const id of materialEntities(data, story)) add(id, 'material');
   for (const net of netsOfStory(data, story.id))
     for (const point of net.points) add(point.placeId, 'net');
   // Was zur Geschichte gehört, zuerst – in der Reihenfolge, in der es dazukam.
   return [...found.values()].sort((a, b) => Number(b.own) - Number(a.own));
+}
+
+export interface StoryMap {
+  type: 'area' | 'dungeon';
+  id: string;
+  name: string;
+  href: string;
+  /** Woher sie zur Geschichte gehört: „Mappe“ oder der Name des Ortes, der auf ihr liegt. */
+  from: string[];
+}
+
+/**
+ * Die Karten einer Geschichte: Hexkarten und Dungeons aus ihrer Mappe und die ihrer Orte (die
+ * Hexkarten, auf denen ein Ort steht oder Gebiet ist, `hexSpotsOf`; die Dungeons, die ein Ort
+ * sind, `dungeonsOfPlace`) – jede einmal, die aus der Mappe zuerst, dann nach Namen. Orte, die
+ * nur auf einem ihrer Wegenetze liegen, zählen nicht.
+ */
+export function storyMaps(data: CampaignData, story: Story): StoryMap[] {
+  const found = new Map<string, StoryMap>();
+  const add = (type: StoryMap['type'], id: string, from: string) => {
+    const name = type === 'area' ? data.areas[id]?.name : data.dungeons[id]?.name;
+    if (name === undefined) return;
+    const key = `${type}:${id}`;
+    const row = found.get(key) ?? {
+      type,
+      id,
+      name,
+      href: type === 'area' ? `/erkundung/${id}` : `/dungeons/${id}`,
+      from: [],
+    };
+    if (!row.from.includes(from)) row.from.push(from);
+    found.set(key, row);
+  };
+  for (const ref of story.material ?? [])
+    if (ref.type === 'area' || ref.type === 'dungeon') add(ref.type, ref.id, 'Mappe');
+  const pinned = found.size;
+  for (const { place, own } of storyPlaces(data, story)) {
+    if (!own) continue;
+    for (const spot of hexSpotsOf(data, place.id)) add('area', spot.areaId, place.name);
+    for (const dungeon of dungeonsOfPlace(data, place.id)) add('dungeon', dungeon.id, place.name);
+  }
+  const all = [...found.values()];
+  const byName = all.slice(pinned).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  return [...all.slice(0, pinned), ...byName];
 }
 
 // ── Lose Fäden, die passen könnten ─────────────────────────────────────────

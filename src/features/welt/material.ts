@@ -5,6 +5,7 @@
  * Mappe von …“). Text, Brett und Karte bleiben gleichberechtigt: Jede Art kann jede andere tragen.
  */
 import type { CampaignDb } from '../../data/db';
+import { nameKey } from '../../domain/pick';
 import type { CampaignData, MaterialRef } from '../../domain/schema';
 import { recentWork } from './model';
 
@@ -42,6 +43,24 @@ export function materialChoices(data: CampaignData): MaterialItem[] {
     label: work.label,
     href: work.href,
   }));
+}
+
+/**
+ * Was die Eingabetaste in der Auswahl der Mappe anheftet – nach der Regel von `domain/pick.ts`:
+ * die mit den Pfeiltasten markierte Zeile, sonst das eine Stück, das genau so heißt (ohne
+ * Groß/Klein und doppelte Leerzeichen). Nur ähnlich, mehrdeutig oder leer: nichts.
+ */
+export function materialEnter(
+  shown: readonly MaterialItem[],
+  marked: number | null,
+  query: string,
+  candidates: readonly MaterialItem[] = shown,
+): MaterialRef | null {
+  if (marked !== null) return shown[marked]?.ref ?? null;
+  const key = nameKey(query);
+  if (!key) return null;
+  const exact = candidates.filter((item) => nameKey(item.title) === key);
+  return exact.length === 1 ? exact[0]!.ref : null;
 }
 
 /** Ein Verweis in Worten und mit Adresse; null, wenn es ihn nicht mehr gibt. */

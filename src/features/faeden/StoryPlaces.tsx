@@ -6,11 +6,11 @@
  */
 import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
-import { MapPin, Plus, Route as RouteIcon, X } from 'lucide-react';
+import { Castle, Hexagon, MapPin, Plus, Route as RouteIcon, X } from 'lucide-react';
 import { useData, useDb } from '../../data/hooks';
 import { netsOfStory, twinNote } from '../../domain/net';
 import type { Story } from '../../domain/schema';
-import { PLACE_VIA_LABEL, storyPlaces } from '../../domain/storySheet';
+import { PLACE_VIA_LABEL, storyMaps, storyPlaces } from '../../domain/storySheet';
 import {
   Button,
   EntityPicker,
@@ -33,6 +33,7 @@ export function StoryPlaces({ story }: { story: Story }) {
   const [, navigate] = useLocation();
   const places = storyPlaces(data, story);
   const nets = netsOfStory(data, story.id);
+  const maps = storyMaps(data, story);
   const free = Object.values(data.nets)
     .filter((net) => !(net.storyId && data.stories[net.storyId]))
     .sort((a, b) => a.name.localeCompare(b.name, 'de'));
@@ -102,6 +103,21 @@ export function StoryPlaces({ story }: { story: Story }) {
                   <Plus aria-hidden />
                 </button>
               )}
+            </span>
+          ))}
+        </div>
+      )}
+      {maps.length > 0 && (
+        <div className="wf-row-wrap wf-faden-orte">
+          {maps.map((map) => (
+            <span
+              key={`${map.type}:${map.id}`}
+              className="wf-faden-ort"
+              data-own="true"
+              title={`${map.type === 'area' ? 'Hexkarte' : 'Dungeon'} · ${map.from.join(', ')}`}
+            >
+              {map.type === 'area' ? <Hexagon aria-hidden /> : <Castle aria-hidden />}
+              <Link href={map.href}>{map.name}</Link>
             </span>
           ))}
         </div>

@@ -289,7 +289,10 @@ nicht übernommen.
   gehören danach zu ihr, Punkte eines nur angehängten Netzes nicht: `own`). Große Geschichten:
   `story.parentId` (`storyParts`, `parentChoices`, `newSubStory`; nie ein Kreis). Was sonst an
   ihr hängt: `storyHangs()`; in welchen Geschichten ein Eintrag vorkommt: `storiesOf()`
-  („Kommt vor in“, `welt/InStories`). Alles in `domain/storySheet.ts`. Den **Stand** sagt
+  („Kommt vor in“, `welt/InStories`). Die Mappe zählt überall mit: `storyNodes` liest Einträge aus
+  `story.material` und `articleIds` (`materialEntities`), die Karten einer Geschichte (Mappe und
+  ihre Orte, `hexSpotsOf`/`dungeonsOfPlace`) sagt `storyMaps`; die Eingabetaste der Mappe nimmt
+  nur den genauen Namen oder die markierte Zeile (`materialEnter`). Alles in `domain/storySheet.ts`. Den **Stand** sagt
   `storyStage()` (Keim, Spielbar, Rund – mit höchstens drei Dingen, die als Nächstes fehlen),
   den Rat `storyAdvice()` in der Reihenfolge der Fächer, jeder Punkt abwählbar
   (`story.adviceOff`, `setAdviceOff`) – nie als Pflicht, nie als Zähler („3 von 10“) oder
