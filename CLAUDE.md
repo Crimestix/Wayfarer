@@ -411,9 +411,59 @@ nicht übernommen.
   Hexkarte zieht mit (`syncArea`: Stellung, Spur, entdeckt). Eine Reise ohne Weg kann gleich einen
   Weg mit Hexkarte bekommen (`wayWithHexMap`). Liegen beide Orte unter der Erde, ist das Gelände
   dazwischen es auch (`recognizeBiome`); „Grasland“ als Vorgabe eines Weges zählt nicht.
+  **Hexkarte beleben** (Rückmeldung 28. 11.: „Ich möchte nicht so viel rumswitchen müssen. Orte
+  setzen muss viel leichter sein“; Entwurf und Entscheidungen in `docs/HEXKARTE-BELEBEN.md`) – geht
+  vor allem, was weiter unten zu Werkzeugen steht:
+  – *Klick malt und öffnet:* Mit einem Mal-Pinsel malt ein Klick das Feld und öffnet es zugleich;
+  nach einem Strich steht rechts das zuletzt berührte Feld. Ohne Pinsel („Kein Pinsel“, V, die
+  Vorgabe – nur eine leere Karte beginnt mit dem Gelände-Pinsel) öffnet er nur. Was ein Druck tut,
+  sagt einzig `pressOf` (`erkundung/press.ts`): Umschalt + Ziehen wählt mehrere Felder in der
+  Pinselgröße (`'mark'`, `markSelection`; auf einem gewählten Feld begonnen nimmt es heraus),
+  Strg-Klick nimmt dazu, Strg-/Alt-Klick mit dem Gelände-Pinsel ist die Pipette, Schacht und
+  Größe behalten ihren Klick, ein Klick auf eine Linie wählt sie nur (`fieldAfterStroke`). Tasten
+  liest `keyActionOf`; Entf nimmt den Ort vom Feld (`removePlaceAt`), N springt zum nächsten
+  Vorschlag (`nextProposal`). Das Öffnen nimmt nie den Fokus, solange ein Pinsel gewählt ist; rechts
+  steht das Feld zuerst, die Tafel des Pinsels darunter zuklappbar (mit „Zuletzt“, `KindButton`).
+  Start und Ziel bleiben auf ihrem Feld (`placeProblem`, Hinweis `EndsHere`). Eine Meldung je
+  Handgriff (`noteCreated`/`takeFresh`); alles geht über `editor.record`/`recordAction`.
+  – *Was ist hier?* oben in jedem Feld (`HexAddLine.tsx`; Zeilen und Eingabetaste aus `quickAdd.ts`
+  – `hexAddRows`, `hexAddAction`, nur genauer Name oder markierte Zeile, nie geraten; ausgeführt
+  über `applyHexAdd` in `quickAddActions.ts`): vorhandener Ort (zieht hierher), „neu als Ort“
+  (Platzhalter über `addFromWriting` mit `parentId` aus `newPlaceParent` – Gebiet des Feldes,
+  sonst Ort der Karte, sonst gemeinsame Gegend von Start und Ziel; sichtbar „liegt in“, änderbar,
+  ein vorhandenes bleibt; unter der Erde mit Klima `settleBelow`), Dungeon oder „neu als Dungeon“,
+  „3 Wölfe“ als Bau (unbekanntes Wesen entsteht nur mit Namen – `hasStatBlock`, „Werte fehlen
+  noch“: nie gewürfelt, nie in Begegnung oder Beleben, keine EP), freier Text nur auf Wahl als
+  Fundstelle, Verborgenes, Notiz. Mit Pinsel bringt die Eingabetaste den Fokus in die Zeile.
+  – *Orte ziehen:* In der Übersicht „Noch nicht auf der Karte“ (`UnplacedPlaces.tsx`,
+  `unplacedPlaces`) mit Suche über alle Orte, „Namen eintragen“ (`enterNames`) und „Orte aus der
+  Welt“. Orte und Ortspunkte zieht man aufs Feld (`placeDrag.ts`, `PlaceDragGhost`, wer zieht,
+  malt nicht); auf einem besetzten Feld fragt das Feld leise Tauschen oder Ersetzen
+  (`dropPlaceOnField`). Escape: erst gezogener Ort, dann Frage, dann Auswahl.
+  – *Gebiete und lesbare Karte:* Die gewählten Felder bekommen rechts ihr Gebiet
+  (`editor.assignRegion`); sichtbar heißt es überall „Gebiet“. Namen stehen in Versalien in ihrer
+  Fläche (`regionLabels` in `mapLabels.ts`; Klick wählt alle Felder, `regionCoords`), Baue tragen
+  „Wolf · 3“ (`lairLabel`) und öffnen ihr Feld. Striche malen durch Namen hindurch
+  (`elementsFromPoint`). Keine Tooltips an Feldern: unter der Karte die ruhige Zeile
+  `HexHoverLine` (`hoverText`, eigener Zustand – die Karte zeichnet sich bei einer Mausbewegung nie neu).
+  – *Inhalt oben wie unten:* „Karte füllen“ auf jeder Karte (oben `SURFACE_SHARES`, Fundstellen mit
+  `SITE_SPACING`); alles nur Vorschlag (`hex.proposal`), Reise, Begegnungen und Spieler sehen es
+  vorher nie. Karte „Fundstelle“ (`SiteCard`: was man findet, von fern bzw. von nebenan, verborgen;
+  würfeln, selbst schreiben, annehmen, ändern, anderer Vorschlag, ×; `writeSiteText`). Oben gehört
+  die Witterung nicht zur Fundstelle (`hasValid`, `writeField`). Leere Tabelle: „Zeile
+  dazuschreiben“ (`addGeneratorRow`). Seltenes als Zeile „Hinzufügen: …“ (`AddFields`), auch für
+  mehrere Felder.
+  – *Bewohner am Feld:* Ein Bau von Hand geht oben wie unten und auf einem Feld mit Ort
+  (`handLairSpot`, `handLairPlan`; nie zwei Baue eines Wesens auf einem Feld). „Beleben“ legt auch
+  oben nur Vorschläge an (`stock.proposed`); Rückgängig nimmt nur Vorgeschlagenes. „Als Ort anlegen“
+  fragt nach dem Namen (`lairPlaceName`) und legt den Ort ins Gebiet. „Wer lebt in …?“
+  (`erkundung/dwellers.ts`: Landschaft → `dwellerIds`, Gebiet → Zeile seiner Begegnungstabelle)
+  und „Begegnungen in …“ stehen im Feld. Das Feld ist oben wie unten **eine** Komponente aus
+  Karten: Was ist hier? · Ort/Dungeon · Fundstelle · Bau/Bewohner · Hinzufügen · Gelände bzw. was
+  das Feld unter der Erde ist. Nie wieder zwei Oberflächen für ein Feld.
   **Vorbereiten und Spielen** (Wunsch 17. 11.: „Wir brauchen ne richtige Editor-Ansicht“): Die
   Seite einer Hexkarte hat zwei Ansichten (Umschalter im Kopf). **Vorbereiten** ist der Editor:
-  Werkzeugleiste links der Karte in Gruppen (`HexToolbar`, Grundwerkzeug „Auswählen“), alles
+  Werkzeugleiste links der Karte in Gruppen (`HexToolbar`, Grundwerkzeug „Kein Pinsel“), alles
   sichtbar (`HexMap fog={false}`), rechts der Feld-Inspektor (`erkundung/HexInspector.tsx`: ein
   Feld nach Gelände und Wege, Was man merkt, Was hier ist, Verborgen, Nur für dich; mehrere Felder
   mit Umschalt- oder Strg-Klick – `toggleSelection`, `marked` – zugleich ändern über
@@ -424,7 +474,7 @@ nicht übernommen.
   zum Ansehen (`HexFacts`), „Feld vorbereiten“ springt in den Editor. Eine Karte ohne Gruppe
   beginnt beim Vorbereiten. Der Editor ist ein Malprogramm (Wunsch 17. 11.: „verschiedene
   Terrain-Pinsel“): links eine schmale Leiste mit Symbolen und Tastenkürzeln (`HexToolRail`,
-  `TOOL_KEY`, `toolOfKey`: V, B, G, S, F, E, O, X, unten T, K, H), rechts je Werkzeug seine
+  `TOOL_KEY`, `toolOfKey`: V, B, S, F, E, X, unten T, K, H), rechts je Werkzeug seine
   Tafel (`HexToolPanel`; Pinselgröße 1–5, „,“ und „.“), beim Gelände-Pinsel die Palette der
   **Geländearten** (`domain/hexKinds.ts`: `HEX_KINDS` in Gruppen, `hex.kind`; für die Regeln zählt
   das Grundgelände `kind.base` = `hex.terrain` – Tempo, Sicht, Orientierung, Begegnungen; gemalt
@@ -471,10 +521,8 @@ nicht übernommen.
   und bleibt Höhle, wenn ein Gang durch sie führt, Massivfels schüttet zu (nie das Feld eines
   Ortes). Was sich dabei ändert, trägt `manual` und `dug`. Nie Ausgänge beim Malen von Hand
   setzen – immer über `digCave`.
-  **Gebiet** (früher „Gegend wählen“) – erst Felder wählen (Klick oder Strich, `editor.regionSel`;
-  auf einem gewählten Feld begonnen nimmt der Strich sie heraus), dann den Ort suchen oder an Ort
-  und Stelle anlegen (`EntityPicker` mit `create`, `editor.assignRegion`); „Gebiete auf dieser
-  Karte“ wählt alle Felder eines Ortes wieder. Gespeichert bleibt `hex.regionId`. **Anlegen an
+  **Gebiet** – siehe „Hexkarte beleben“ (Umschalt + Ziehen wählt, rechts das Gebiet; kein eigenes
+  Werkzeug mehr). Gespeichert bleibt `hex.regionId`. **Anlegen an
   Ort und Stelle auf der Hexkarte** (Ort, Gegend, Eintrag einer Linie, Landschaft; Ortswerkzeug,
   Gebiet, Inspektor, Palette): Die Auswahl merkt beim Anlegen den Stand der Felder
   (`create.onCreated` → `editor.noteCreated` → `rememberBeforeCreated`, `erkundung/created.ts`)
@@ -638,9 +686,10 @@ nicht übernommen.
   Gelände `SUGGESTED_NAV_DC`, 0 = nie); „Verirrt“ würfelt den Umweg (`getLost`, 1W6 Stunden),
   den die nächste Etappe kostet (`detour`: Zeit vergeht, kein Fortschritt). Sicht nach Gelände
   (`sightRadius`, `seenFrom`: Berge drei Ringe, Hügel zwei, Wald und Sumpf nur das eigene Feld,
-  unter der Erde ohne Licht nur das eigene Feld). Orte auf die Karte: Werkzeug „Ort“
-  (`placeSuggestions` – die Gegenden von Start und Ziel zuerst, nie Räume) und „Orte aus der
-  Welt“ (`placeWorldPlaces`: Orte mit Lage auf ihr Feld, besetzte Felder bleiben).
+  unter der Erde ohne Licht nur das eigene Feld). Orte auf die Karte: „Was ist hier?“ im Feld,
+  „Noch nicht auf der Karte“ zum Ziehen und „Orte aus der Welt“ (`placeWorldPlaces`: Orte mit
+  Lage auf ihr Feld, besetzte Felder bleiben) – siehe „Hexkarte beleben“. Ein Werkzeug „Ort“
+  gibt es nicht mehr.
   Das Mausrad über der Karte vergrößert und verkleinert um die Stelle unter dem Zeiger (Umschalt:
   seitlich rollen); die Karte passt sich beim Wechsel der Ansicht in ihre Fläche ein, bis man
   selbst vergrößert hat (`fitZoom`, `zoomedByHand`).
