@@ -8,8 +8,13 @@
  */
 import { HEX_DIRECTIONS } from '../../domain/hex';
 import { tablesAt, veerHeading } from '../../domain/journey';
-import { landscapeOfHex } from '../../domain/landscape';
-import { groundOf as journeyGround } from '../../domain/journey';
+import {
+  TERRAIN_MAX_PACE,
+  effectivePace,
+  hexMinutes,
+  passageMinutes,
+  stepMinutes,
+} from '../../domain/hexTrail';
 import { lightStatus } from '../../domain/underground';
 import { hexDistance, hexKey, sameHex, type HexCoord } from '../../domain/hex';
 import {
@@ -22,19 +27,16 @@ import {
   isRock,
   passageBetween,
   passagesFrom,
-  type Passage,
 } from '../../domain/passages';
-import { carries, ignoresGround, meansKmh, partyMeans } from '../../domain/mounts';
+import { partyMeans } from '../../domain/mounts';
 import { rngOf, seedOf } from '../../domain/random';
 import { sensesAt, type Sense } from '../../domain/senses';
 import { markSighted, newSightings, type Sighting } from '../../domain/afar';
 import { isNightAt, meetingLine, meetingOf, pickRow } from '../../domain/roaming';
-import type { Area, CampaignData, Hex, Mount, Pace, RollTable, Terrain } from '../../domain/schema';
+import type { Area, CampaignData, Hex, Mount, Pace, RollTable } from '../../domain/schema';
 import { isLedFigure, ledFigureGroup } from '../../domain/partyMap';
-import { DAY_KM } from '../../domain/terrain';
 import { dayIndexOf } from '../../domain/time/calendar';
 import {
-  TRAVEL_HOURS,
   forcedMarch,
   marchedMinutes,
   recentLegs,
@@ -43,86 +45,15 @@ import {
 
 export { TRAVEL_HOURS, forcedMarch, type ForcedMarch } from '../../domain/march';
 
-/**
- * Das höchste Tempo, das ein Gelände zulässt (Regelwerk 2024, Reisen nach Gelände); null = zu
- * Fuß nicht zu durchqueren. Ohne eingetragenes Gelände gilt freies Feld.
- */
-export const TERRAIN_MAX_PACE: Record<Terrain, Pace | null> = {
-  grassland: 'fast',
-  arctic: 'fast',
-  coast: 'normal',
-  desert: 'normal',
-  forest: 'normal',
-  hills: 'normal',
-  underdark: 'normal',
-  urban: 'normal',
-  mountains: 'slow',
-  swamp: 'slow',
-  water: null,
-};
-
-const PACE_ORDER: Pace[] = ['slow', 'normal', 'fast'];
-
-/** Das Tempo, mit dem die Gruppe ein Feld tatsächlich durchquert; null = unpassierbar. */
-export function effectivePace(terrain: Terrain | null, pace: Pace): Pace | null {
-  const limit = terrain ? TERRAIN_MAX_PACE[terrain] : 'fast';
-  if (limit === null) return null;
-  return PACE_ORDER[Math.min(PACE_ORDER.indexOf(pace), PACE_ORDER.indexOf(limit))]!;
-}
-
-/**
- * Rundet die Zeit für ein Feld: ab fünf Minuten auf fünf Minuten, darunter auf ganze Minuten,
- * mindestens eine – auf feinen Karten (100 m je Feld) dauert ein Schritt so lange wie die Strecke.
- */
-export const roundStepMinutes = (minutes: number): number =>
-  minutes < 5 ? Math.max(1, Math.round(minutes)) : Math.round(minutes / 5) * 5;
-
-/**
- * Minuten, um ein Feld zu durchqueren, gerundet (`roundStepMinutes`); null = unpassierbar. Mit einem
- * Fortbewegungsmittel (`by`, `domain/mounts.ts`), wo es das Feld trägt: ein Schiff auf dem
- * Wasser, Fliegendes überall (beide ohne Rücksicht aufs Gelände), ein Reittier mit eigenem Tempo
- * an Land – dort begrenzt das Gelände weiter das Tempo.
- */
-export function hexMinutes(
-  hexKm: number,
-  terrain: Terrain | null,
-  pace: Pace,
-  by: Mount | null = null,
-): number | null {
-  const used = by && carries(by, { terrain: terrain ?? 'grassland' }) ? by : null;
-  const actual = effectivePace(terrain, pace);
-  if (used && ignoresGround(used)) {
-    // Ohne eingetragenes Tempo so schnell wie die Gruppe im normalen Tempo.
-    const kmh = meansKmh(used, pace) ?? DAY_KM.normal / TRAVEL_HOURS;
-    return roundStepMinutes((hexKm / kmh) * 60);
-  }
-  if (!actual) return null;
-  const kmPerHour = (used && meansKmh(used, actual)) ?? DAY_KM[actual] / TRAVEL_HOURS;
-  return roundStepMinutes((hexKm / kmPerHour) * 60);
-}
-
-/**
- * Die Minuten für einen Schritt auf ein Feld, mit dem, was der Spielleiter gemalt hat: Auf einer
- * Straße oder einem Pfad geht es im Tempo offenen Landes; in einer Gegend, die schwer zu
- * durchqueren ist (`groundOf`), doppelt so lange – außer auf der Straße. null = unpassierbar.
- */
-export function stepMinutes(
-  data: CampaignData,
-  area: Pick<Area, 'hexKm'>,
-  hex: Pick<Hex, 'terrain' | 'road' | 'regionId' | 'landscapeId'>,
-  pace: Pace,
-  by: Mount | null = null,
-): number | null {
-  const onRoad = hex.road !== 'none' && hex.terrain !== 'water';
-  const base = hexMinutes(area.hexKm, onRoad ? 'grassland' : hex.terrain, pace, by);
-  if (base === null) return null;
-  // Schwer zu durchqueren: eine langsame Gegend – oder eine Landschaft, die es sagt.
-  const slow =
-    !onRoad &&
-    ((!!hex.regionId && !!journeyGround(data, hex.regionId)?.slow) ||
-      !!landscapeOfHex(data, hex)?.landscape.slow);
-  return slow ? base * 2 : base;
-}
+export {
+  TERRAIN_MAX_PACE,
+  effectivePace,
+  hexMinutes,
+  hexOfPlace,
+  passageMinutes,
+  roundStepMinutes,
+  stepMinutes,
+} from '../../domain/hexTrail';
 
 /**
  * Wie weit die Gruppe von einem Feld aus sieht – so viele Ringe von Feldern gelten als entdeckt:
@@ -181,24 +112,6 @@ const find = (area: Pick<Area, 'hexes'>, coord: HexCoord): Hex | undefined =>
 /** Das Feld, auf dem die Gruppe steht. */
 export const partyHex = (area: Area): Hex | undefined =>
   area.party ? find(area, area.party) : undefined;
-
-/**
- * Die Minuten für einen Durchgang: das Feld dahinter nach Gelände, Straße und Gegend
- * (`stepMinutes`), mal der Art des Durchgangs (Engstelle, Kletterei, Wasser doppelt). Ein Schacht
- * hinauf oder hinab bleibt im selben Feld und kostet eine Stunde (ein Abbruch eine Viertelstunde).
- */
-export function passageMinutes(
-  data: CampaignData,
-  area: Pick<Area, 'hexKm'>,
-  passage: Passage,
-  pace: Pace,
-  by: Mount | null = null,
-): number | null {
-  if (passage.dir >= 6)
-    return passage.kind === 'drop' ? 15 : VERTICAL_MINUTES * PASSAGE_FACTOR[passage.kind];
-  const base = stepMinutes(data, area, passage.to, pace, by);
-  return base === null ? null : base * PASSAGE_FACTOR[passage.kind];
-}
 
 /**
  * Was beim Aufstellen mit der Figur einer anderen Teilgruppe geschah (`Placed.replaced`): Sie ist
@@ -502,10 +415,6 @@ export function planSearch(data: CampaignData, area: Area, now: number): SearchP
   };
 }
 
-/** Das Feld, auf dem ein Ort liegt. */
-export function hexOfPlace(area: Area, placeId: string | null): Hex | undefined {
-  return placeId ? area.hexes.find((hex) => hex.placeId === placeId) : undefined;
-}
 
 export interface Route {
   /** Die Felder des Wegs ab dem ersten Schritt, das Ziel eingeschlossen. */

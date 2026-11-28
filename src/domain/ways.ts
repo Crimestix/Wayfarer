@@ -7,6 +7,7 @@
  * zwischen zwei Orten die schnellste ist.
  */
 import { placeAncestors } from './derive';
+import { trailMinutes } from './hexTrail';
 import { signBars, signNote, signsAlong, walkAlong } from './mapDraw';
 import { ignoresGround, meansKmh, meansOnWay, travelOf, wayFit, type Going } from './mounts';
 import { wayCondition, type WayCondition } from './wayState';
@@ -49,14 +50,40 @@ export function wayKm(data: WayData, path: TravelPath): number | null {
 }
 
 /**
+ * Die Dauer über die Hexkarte des Weges (`path.areaId`, `trailMinutes` in `domain/hexTrail.ts`) –
+ * null ohne Karte, ohne Spur oder wenn der Stand der Welt dafür nicht reicht.
+ */
+function hexWayMinutes(
+  data: WayData,
+  path: TravelPath,
+  how: Going,
+  reverse: boolean,
+): number | null {
+  if (!path.areaId) return null;
+  const full = data as Partial<CampaignData>;
+  if (!full.areas?.[path.areaId]) return null;
+  const { pace, by } = travelOf(how);
+  return trailMinutes(data as CampaignData, path, pace, by, reverse);
+}
+
+/**
  * Wie lange ein Weg dauert, in Minuten: der feste Aufwand des Spielleiters (gilt immer), sonst
  * Länge durch Tempo – zu Fuß oder mit dem Fortbewegungsmittel, wenn es den Weg trägt
  * (`domain/mounts.ts`). In schwierigem Gelände doppelt so lang, außer für Schiffe und alles, was
  * fliegt. Null, wenn weder Dauer noch Länge bekannt ist.
  */
-export function wayMinutes(data: WayData, path: TravelPath, how: Going = 'normal'): number | null {
+export function wayMinutes(
+  data: WayData,
+  path: TravelPath,
+  how: Going = 'normal',
+  reverse = false,
+): number | null {
   if (path.minutes !== null) return path.minutes;
   const { pace } = travelOf(how);
+  // Mit Hexkarte („Gelände dazwischen“): Feld für Feld wie unterwegs (`withHexes`); die Länge
+  // des Weges steht dann nur noch zur Ansicht da.
+  const trail = hexWayMinutes(data, path, how, reverse);
+  if (trail !== null) return trail;
   const by = meansOnWay(how, path);
   const kmh = (by && meansKmh(by, pace)) ?? WALK_KMH[pace];
   const free = by !== null && ignoresGround(by);
@@ -76,8 +103,14 @@ export function wayMinutes(data: WayData, path: TravelPath, how: Going = 'normal
  * Steckt das Gelände schon in der Dauer, die `wayMinutes` sagt – oder bremst es das Mittel gar
  * nicht? Dann verdoppelt ein langsames Gelände der Gegend sie nicht noch einmal (Unterwegs).
  */
-export function groundCounted(data: WayData, path: TravelPath, how: Going = 'normal'): boolean {
+export function groundCounted(
+  data: WayData,
+  path: TravelPath,
+  how: Going = 'normal',
+  reverse = false,
+): boolean {
   if (path.minutes !== null) return true;
+  if (hexWayMinutes(data, path, how, reverse) !== null) return true;
   const by = meansOnWay(how, path);
   if (by !== null && ignoresGround(by)) return true;
   const map = path.mapId ? data.maps[path.mapId] : undefined;
@@ -156,8 +189,9 @@ export function wayMinutesNow(
   path: TravelPath,
   how: Going = 'normal',
   weather: WayCondition | null = wayWeather(data, path),
+  reverse = false,
 ): number | null {
-  const dry = wayMinutes(data, path, how);
+  const dry = wayMinutes(data, path, how, reverse);
   // Das Wetter bremst: Ein verschlammter oder verschneiter Weg dauert doppelt so lang.
   return dry === null ? null : Math.round(dry * (weather?.factor ?? 1));
 }
@@ -183,7 +217,7 @@ export function waysFrom(data: WayData, placeId: string, how: Going = 'normal'):
       fromId: placeId,
       toId,
       reverse: !forward,
-      minutes: wayMinutesNow(data, path, how, weather),
+      minutes: wayMinutesNow(data, path, how, weather, !forward),
       signs,
       barred: signs.some(signBars) || weather?.state === 'lost',
       weather,

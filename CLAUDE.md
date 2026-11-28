@@ -366,7 +366,9 @@ nicht übernommen.
   Das Wetter wirkt auf Wege (`domain/wayState.ts`): verschlammt, verschneit, nicht passierbar –
   nie gespeichert, immer aus dem Wetter der letzten Tage gerechnet (`wayCondition`). Wer eine
   Dauer zeigt oder eine Route sucht, nimmt `waysFrom` / `routeBetween`; `wayMinutes` ist die
-  Dauer bei trockenem Wetter. Wer im Viertel steht, steht auch in der Stadt: `routeBetween`
+  Dauer bei trockenem Wetter. Hat ein Weg eine Hexkarte (`path.areaId`) und keine feste Dauer,
+  rechnet `wayMinutes` Feld für Feld über ihre Spur (`trailMinutes` in `domain/hexTrail.ts`, dieselbe
+  Rechnung wie `withHexes`; Gegenrichtung über `reverse`) – `path.distanceKm` ist dann nur Ansicht. Wer im Viertel steht, steht auch in der Stadt: `routeBetween`
   nimmt die Wege der Orte darüber, wenn vom Ort selbst keiner zum Ziel führt, und lässt am Ziel
   den Ort gelten, in dem es liegt – angekommen ist die Gruppe bei `route.toId`.
   Gewaltmarsch (`domain/march.ts`): gezählt seit der letzten Langen Rast, höchstens über 24

@@ -998,8 +998,4 @@ export function terrainShares(area: Pick<Area, 'hexes'>): { terrain: Terrain; co
 }
 
 /** Der direkte Weg einer erzeugten Karte: vom Feld des Startortes zum Feld des Zielortes. */
-export function areaLine(area: Pick<Area, 'hexes' | 'fromId' | 'toId'>): HexCoord[] {
-  const start = area.hexes.find((h) => h.placeId !== null && h.placeId === area.fromId);
-  const end = area.hexes.find((h) => h.placeId !== null && h.placeId === area.toId);
-  return start && end ? hexLine(start, end) : [];
-}
+export { areaLine } from '../../domain/hexTrail';

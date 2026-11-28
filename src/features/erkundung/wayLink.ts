@@ -166,7 +166,10 @@ export function unlinkAreaWays(db: CampaignDb, areaId: string): () => void {
 export interface AreaWayView {
   path: TravelPath;
   label: string;
-  /** Dauer in Minuten über die gewöhnlichen Wege-Funktionen; null = unbekannt. */
+  /**
+   * Dauer in Minuten über die gewöhnlichen Wege-Funktionen – ohne feste Dauer Feld für Feld über
+   * diese Karte (`trailMinutes`), wie am Spieltisch und beim Antreten der Reise; null = unbekannt.
+   */
   minutes: number | null;
 }
 

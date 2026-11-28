@@ -38,6 +38,7 @@ import type {
   Yield,
 } from './schema';
 import { DAY_KM } from './terrain';
+import { groundOf } from './hexTrail';
 import { MINUTES_PER_DAY, dayIndexOf, type WorldTime } from './time/calendar';
 import { groundCounted, routeBetween } from './ways';
 import { isUnderground } from './underground';
@@ -81,25 +82,7 @@ export const HALT_LABEL: Record<HaltKind, string> = {
 // ── Gelände aus der Welt ───────────────────────────────────────────────────
 
 /** Das Gelände einer Gegend: wo es steht, wie es heißt, ob es langsam macht. */
-export interface Ground {
-  regionId: string;
-  word: string;
-  slow: boolean;
-}
-
-/**
- * Das Gelände an einem Ort: das eigene oder das des nächsten Ortes darüber, der eines hat. null,
- * wenn nirgends eines eingetragen ist.
- */
-export function groundOf(data: CampaignData, placeId: string | null): Ground | null {
-  if (!placeId) return null;
-  const self = data.entities[placeId];
-  const chain = [...(self?.kind === 'place' ? [self] : []), ...placeAncestors(data, placeId)];
-  for (const place of chain)
-    if (place.place.ground.trim() || place.place.groundSlow)
-      return { regionId: place.id, word: place.place.ground.trim(), slow: place.place.groundSlow };
-  return null;
-}
+export { groundOf, type Ground } from './hexTrail';
 
 /**
  * Was eine Gegend für die Nahrungssuche hergibt und ob es Trinkwasser gibt: an der Landschaft des
@@ -228,7 +211,7 @@ export function planJourney(
             ? null
             : way.minutes * (DAY_KM.normal / DAY_KM[pace]),
         // Schwieriges Gelände zählt nur einmal: nicht noch einmal, wenn der Weg es schon zählt.
-        groundCounted(data, way.path, how),
+        groundCounted(data, way.path, how, way.reverse),
         {
           pathId: way.path.id,
           reverse: way.reverse,
