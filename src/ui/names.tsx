@@ -2,7 +2,8 @@
  * Namen im geschriebenen Text: eine ruhige Zeile unter den Beteiligten eines Blatts. „Im Text
  * genannt“ – Einträge der Welt, die im Text stehen, aber noch nicht dazugehören (ein Klick nimmt
  * sie dazu); „Noch unbekannt“ – Eigennamen, die es in der Welt noch nicht gibt (ein Klick öffnet
- * das kleine Formular zum Anlegen). Jeder Name lässt sich wegklicken („nicht gemeint“). Nichts
+ * das kleine Formular zum Anlegen); „Mehrdeutig“ – Namen, die mehrere Einträge meinen können (ein
+ * Klick fragt, welcher, und nimmt ihn dazu). Jeder Name lässt sich wegklicken („nicht gemeint“). Nichts
  * geschieht von selbst; gerechnet wird in `domain/written.ts`.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -10,8 +11,9 @@ import { Plus, X } from 'lucide-react';
 import { useData } from '../data/hooks';
 import { createKinds } from '../domain/pick';
 import type { EntityKind } from '../domain/schema';
-import { writtenNames, type UnknownName } from '../domain/written';
-import { Popover, cx } from './components';
+import { KIND_LABEL } from '../domain/derive';
+import { writtenNames, type AmbiguousWritten, type UnknownName } from '../domain/written';
+import { MenuItem, Popover, cx } from './components';
 import { CreateForm, useWriting } from './create';
 import { KindIcon } from './entity';
 
@@ -86,7 +88,7 @@ export function NamesHint({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [data, textKey, attachedKey, ignoredKey, known?.join(',')],
   );
-  if (!names.known.length && !names.unknown.length) return null;
+  if (!names.known.length && !names.unknown.length && !names.ambiguous.length) return null;
   return (
     <div ref={root} className={cx('wf-names', className)}>
       {names.known.length > 0 && (
@@ -117,6 +119,14 @@ export function NamesHint({
           ))}
         </div>
       )}
+      {names.ambiguous.length > 0 && (
+        <div className="wf-names__line">
+          <span className="wf-names__label">Mehrdeutig</span>
+          {names.ambiguous.map((entry) => (
+            <AmbiguousChip key={entry.key} entry={entry} onAdd={add} onIgnore={ignore} />
+          ))}
+        </div>
+      )}
       {names.unknown.length > 0 && (
         <div className="wf-names__line">
           <span className="wf-names__label">Noch unbekannt</span>
@@ -134,6 +144,63 @@ export function NamesHint({
         </div>
       )}
     </div>
+  );
+}
+
+/** Ein Name, der mehrere Einträge meinen kann: Ein Klick fragt, welcher gemeint ist. */
+function AmbiguousChip({
+  entry,
+  onAdd,
+  onIgnore,
+}: {
+  entry: AmbiguousWritten;
+  onAdd: (entityId: string) => void;
+  onIgnore: (key: string) => void;
+}) {
+  const anchor = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const close = () => {
+    setOpen(false);
+    anchor.current?.focus();
+  };
+  return (
+    <span className="wf-names__chip">
+      <button
+        ref={anchor}
+        type="button"
+        className="wf-names__take"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title={`„${entry.name}“ meint ${entry.candidates.length} Einträge – welcher?`}
+        onClick={() => setOpen((before) => !before)}
+      >
+        {entry.name}
+        <span className="wf-names__as">– welcher?</span>
+      </button>
+      <button
+        type="button"
+        className="wf-names__drop"
+        aria-label={`${entry.name} ist nicht gemeint`}
+        title="Nicht gemeint"
+        onClick={() => onIgnore(entry.key)}
+      >
+        <X aria-hidden />
+      </button>
+      <Popover open={open} onClose={close} anchor={anchor} width={260}>
+        {entry.candidates.map((entity) => (
+          <MenuItem
+            key={entity.id}
+            icon={<KindIcon kind={entity.kind} />}
+            onClick={() => {
+              setOpen(false);
+              onAdd(entity.id);
+            }}
+          >
+            {entity.name} ({KIND_LABEL[entity.kind]})
+          </MenuItem>
+        ))}
+      </Popover>
+    </span>
   );
 }
 

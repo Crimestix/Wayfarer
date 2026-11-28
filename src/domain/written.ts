@@ -6,7 +6,7 @@
  * (`unknownNames`) – nie einem eigenen Muster.
  */
 import { foldName, unknownNames } from './readNames';
-import { namesIn } from './recognize';
+import { ambiguousIn, namesIn } from './recognize';
 import type { CampaignData, Entity, EntityKind } from './schema';
 
 /** Wer auf einem Blatt als „genannt“ gilt: Leute, Orte, Gruppen und Dinge – keine Begriffe. */
@@ -30,17 +30,29 @@ export interface UnknownName {
   name: string;
 }
 
+/** Ein Name im Text, der mehrere Einträge meinen kann – der Spielleiter wählt. */
+export interface AmbiguousWritten {
+  /** Woran der Name wiedererkannt wird (für „nicht gemeint“). */
+  key: string;
+  /** Wie er im Text steht. */
+  name: string;
+  /** Die Einträge, die er meinen kann. */
+  candidates: Entity[];
+}
+
 export interface WrittenNames {
   /** Einträge der Welt, die im Text genannt, aber noch nicht angeheftet sind – wie sie vorkommen. */
   known: Entity[];
   /** Eigennamen, die mehrfach oder eindeutig als Name dastehen und in der Welt fehlen. */
   unknown: UnknownName[];
+  /** Namen, die mehrere Einträge meinen können – „Mehrdeutig“, nie still entschieden. */
+  ambiguous: AmbiguousWritten[];
 }
 
 /**
  * Was der Text nennt. `attachedIds` – was schon dazugehört (macht auch mehrdeutige Namen
  * eindeutig); `ignored` – was der Spielleiter weggeklickt hat: Kennungen von Einträgen und
- * unbekannte Namen. Mehrdeutige Namen zählen nicht.
+ * unbekannte Namen. Mehrdeutige Namen stehen für sich (`ambiguous`), mit den Einträgen zur Wahl.
  */
 export function writtenNames(
   data: CampaignData,
@@ -50,7 +62,7 @@ export function writtenNames(
   kinds: readonly EntityKind[] = WRITTEN_KINDS,
 ): WrittenNames {
   const written = texts.filter((text) => text.trim());
-  if (!written.length) return { known: [], unknown: [] };
+  if (!written.length) return { known: [], unknown: [], ambiguous: [] };
   const skip = new Set(ignored);
   const skipNames = new Set(ignored.map(foldName));
   const attached = new Set(attachedIds);
@@ -75,7 +87,24 @@ export function writtenNames(
     .slice(0, WRITTEN_UNKNOWN)
     .map(({ key, name }) => ({ key, name }));
 
-  return { known: known.slice(0, WRITTEN_KNOWN), unknown };
+  const ambiguous: AmbiguousWritten[] = [];
+  for (const text of written)
+    for (const hit of ambiguousIn(data, text, attachedIds)) {
+      const key = foldName(hit.name);
+      if (skipNames.has(key) || ambiguous.some((a) => a.key === key)) continue;
+      const candidates = hit.candidates
+        .map((id) => data.entities[id])
+        .filter((e): e is Entity => !!e && kinds.includes(e.kind) && !skip.has(e.id));
+      // Gehört einer davon schon dazu, ist das Blatt im Bilde.
+      if (candidates.length < 2 || candidates.some((e) => attached.has(e.id))) continue;
+      ambiguous.push({ key, name: hit.name, candidates });
+    }
+
+  return {
+    known: known.slice(0, WRITTEN_KNOWN),
+    unknown,
+    ambiguous: ambiguous.slice(0, WRITTEN_UNKNOWN),
+  };
 }
 
 /** Ein Stück geschriebener Text – mit dem Eintrag, wenn das Stück sein Name ist. */

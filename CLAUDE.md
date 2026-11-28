@@ -1883,6 +1883,14 @@ nicht übernommen.
   der Welt, der zu ihm gehört (`wiki/facts.ts`, `syncFacts`). Der Artikel gilt, wenn sich sein
   Wortlaut ändert; sonst bleibt, was von Hand geändert wurde (`entity.fromArticle`). Neue
   Bezeichnungen für Felder gehören in `VOCABULARY`, nicht in die Oberfläche.
+  **Mehrdeutige Namen** werden gemeldet, nie still entschieden: `resolveEntities` liefert
+  `ambiguous` (neben einem Zwilling meint ein Steckbrief nie sich selbst), `planFacts` setzt dann
+  nichts (Beziehungen der Kandidaten bleiben), `pendingFacts().ambiguous` speist die Frage in
+  `FactsHint`; die Wahl schreibt über `chooseMeant` einen Verweis in die Zeile (`linkNameInFact`,
+  `linkIndex.linkTo`; ein Kandidat ohne Artikel bekommt einen leeren), mit Rückgängig. Im Text eines
+  Blatts steht „Mehrdeutig“ (`writtenNames().ambiguous`, `ambiguousIn`). `createNamedEntity` legt
+  nie einen zweiten gleicher Art an und gibt bei fremder Art `otherKind` zurück – erst `anyway`
+  („Trotzdem anlegen“) legt daneben an.
   Steckbrief-Gerüst (`wiki/scaffold.ts`): je Art leere Felder („> Geboren: “), Vorgabe oder
   `campaign.factScaffolds` aus den Einstellungen (eigene Felder erlaubt, nur nicht ausgewertet).
   Angelegt wird über `createArticleOfKind` (Art und Gerüst wählbar, abwählbar; gehört der Titel

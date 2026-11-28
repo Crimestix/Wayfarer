@@ -3,7 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { FATE_LABEL } from '../../domain/chronicleKinds';
 import { PERSON_STATUS } from '../../domain/schema';
 import { statusFromText } from './facts';
-import { addHappenedLine, removeHappenedLine, setFactLine, unsetFactLine } from './factLines';
+import {
+  addHappenedLine,
+  linkNameInFact,
+  removeHappenedLine,
+  setFactLine,
+  unsetFactLine,
+} from './factLines';
 import { parseMarkdown, plainContext } from './markdown';
 
 const PROSE = 'Krummzahn führt die Grubenschleicher.\n\nEr hasst das Licht.';
@@ -103,5 +109,20 @@ describe('Was geschah', () => {
     const result = addHappenedLine('', 'Neu.');
     expect(result.text).toBe('## Was geschah\n\n- Neu.\n');
     expect(removeHappenedLine(result.text, result)).toBe('');
+  });
+});
+
+describe('linkNameInFact', () => {
+  const link = (found: string) => `[[Elaris~x1|${found}]]`;
+  it('macht den Namen in genau dieser Zeile zum Verweis', () => {
+    const text =
+      '> [!steckbrief]\n> Herkunft: Elaris\n> Liegt in: Hochland, elaris\n\nElaris ist weit.';
+    expect(linkNameInFact(text, 'liegt in', 'Elaris', link)).toBe(
+      '> [!steckbrief]\n> Herkunft: Elaris\n> Liegt in: Hochland, [[Elaris~x1|elaris]]\n\nElaris ist weit.',
+    );
+  });
+  it('lässt Verweise und fremde Wörter in Ruhe', () => {
+    const text = '> [!steckbrief]\n> Liegt in: [[Elaris]], Elarisweg';
+    expect(linkNameInFact(text, 'Liegt in', 'Elaris', link)).toBe(text);
   });
 });

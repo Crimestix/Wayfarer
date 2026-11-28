@@ -59,7 +59,7 @@ describe('Im Text genannt', () => {
 
   it('sagt zu leerem Text nichts', () => {
     const w = world();
-    expect(writtenNames(w.data, ['', '  '], [])).toEqual({ known: [], unknown: [] });
+    expect(writtenNames(w.data, ['', '  '], [])).toEqual({ known: [], unknown: [], ambiguous: [] });
   });
 });
 
@@ -131,5 +131,19 @@ describe('Namen im Text als Verweise', () => {
     // Mehrdeutiges bleibt Text: „Tannhaus“ allein könnte Mira oder Odo sein.
     expect(namePieces(w.data, 'Tannhaus lacht.').every((piece) => piece.id === null)).toBe(true);
     expect(namePieces(w.data, '')).toEqual([]);
+  });
+});
+
+describe('Mehrdeutig', () => {
+  it('meldet einen Namen, der mehrere Einträge meinen kann, mit allen zur Wahl', () => {
+    const w = world();
+    const result = writtenNames(w.data, ['Tannhaus schweigt.'], []);
+    expect(result.ambiguous.map((a) => [a.name, a.candidates.map((e) => e.name).sort()])).toEqual([
+      ['Tannhaus', ['Mira Tannhaus', 'Odo Tannhaus']],
+    ]);
+    // Gehört einer schon dazu, ist das Blatt im Bilde; weggeklickt kommt er nicht wieder.
+    expect(writtenNames(w.data, ['Tannhaus schweigt.'], [w.odo.id]).ambiguous).toEqual([]);
+    const key = result.ambiguous[0]!.key;
+    expect(writtenNames(w.data, ['Tannhaus schweigt.'], [], [key]).ambiguous).toEqual([]);
   });
 });

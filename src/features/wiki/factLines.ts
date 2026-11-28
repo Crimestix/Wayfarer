@@ -269,6 +269,50 @@ export function steckbriefLabels(text: string): string[] {
   return out;
 }
 
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Macht einen Namen in einer Zeile „Feld: Wert“ eindeutig: Das erste Vorkommen des Namens (als
+ * ganzes Wort, nicht schon in einem Verweis) in der ersten Zeile mit genau dieser Bezeichnung wird
+ * zu `link(gefunden)` – dem Verweis, den der Spielleiter gewählt hat. Der übrige Text bleibt
+ * Zeichen für Zeichen; steht der Name dort nicht, bleibt der Text, wie er ist.
+ */
+export function linkNameInFact(
+  text: string,
+  label: string,
+  name: string,
+  link: (found: string) => string,
+): string {
+  const key = oneLine(label).toLocaleLowerCase('de');
+  const wanted = oneLine(name);
+  if (!key || !wanted) return text;
+  const lines = splitLines(text);
+  const code = inCode(lines);
+  const pattern = new RegExp(
+    `(?<![\\p{L}\\p{N}])${escapeRegExp(wanted).replace(/ /g, '\\s+')}(?![\\p{L}\\p{N}])`,
+    'giu',
+  );
+  for (let i = 0; i < lines.length; i++) {
+    if (code[i]) continue;
+    const line = lines[i]!;
+    const match = FACT.exec(line);
+    if (!match || oneLine(match[1]!).toLocaleLowerCase('de') !== key) continue;
+    const value = match[2]!;
+    const start = line.length - value.length;
+    pattern.lastIndex = 0;
+    let hit: RegExpExecArray | null;
+    while ((hit = pattern.exec(value))) {
+      const before = value.slice(0, hit.index);
+      const inLink = before.split('[[').length - before.split(']]').length > 0;
+      if (inLink) continue;
+      lines[i] =
+        line.slice(0, start + hit.index) + link(hit[0]) + line.slice(start + hit.index + hit[0].length);
+      return lines.join('\n');
+    }
+  }
+  return text;
+}
+
 /** Steht im Text ein Steckbrief (`> [!steckbrief]`)? */
 export const hasSteckbrief = (text: string): boolean => findBox(splitLines(text)) !== null;
 

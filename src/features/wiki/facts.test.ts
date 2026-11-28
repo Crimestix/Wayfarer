@@ -10,6 +10,7 @@ import { lkExportFixture } from './__fixtures__/lkExport';
 import {
   applyLkImport,
   canUndoLkImport,
+  chooseMeant,
   createArticle,
   createNamedEntity,
   lastLkImport,
@@ -257,7 +258,7 @@ describe('Steckbrief speist die Welt', () => {
 
   it('zeigt, was noch nicht in der Welt steht, und legt Fehlendes auf einen Klick an', async () => {
     const { db, data, entity, write, relations } = await setup();
-    expect(pendingFacts(data())).toEqual({ changes: [], create: [], missing: [] });
+    expect(pendingFacts(data())).toEqual({ changes: [], create: [], missing: [], ambiguous: [] });
     write(
       'vera0001',
       '> [!steckbrief]\n> Beruf: Hafenmeisterin\n> Zugehörigkeit: Die Lotsen\n> Aufenthaltsort: Alte Idee\n> Arbeitet bei: Lotsen',
@@ -609,5 +610,85 @@ describe('Steckbrief eines magischen Gegenstands', () => {
     expect(entity('Seil der Furt', 'item').item).toMatchObject({ magic: null, price: 1 });
     expect(factField('item', 'Seltenheit')).toBe('rarity');
     expect(factField('item', 'Ladungen')).toBe('charges');
+  });
+});
+
+describe('Mehrdeutige Namen werden gemeldet, nicht still entschieden', () => {
+  const place = (name: string) => createEntity({ kind: 'place', name });
+
+  it('setzt bei zwei Orten gleichen Namens nichts und fragt; die Wahl macht den Text eindeutig', async () => {
+    const { db, data, entity } = await setup();
+    const a = db.put('entities', place('Kesselmark'));
+    const b = db.put('entities', place('Kesselmark'));
+    const article = createArticle(db, {
+      title: 'Funkenhof',
+      text: '> [!steckbrief]\n> Art: Dorf\n> Liegt in: Kesselmark\n',
+    })!;
+    syncFacts(db, [article.id]);
+    expect(entity('Funkenhof', 'place').place.parentId).toBeNull();
+
+    const pending = pendingFacts(data(), [article.id]);
+    expect(pending.missing).toEqual([]);
+    expect(
+      pending.ambiguous.map((x) => [x.name, x.label, x.candidates.map((e) => e.id).sort()]),
+    ).toEqual([['Kesselmark', 'Liegt in', [a.id, b.id].sort()]]);
+
+    // Der Spielleiter wählt den zweiten: Er bekommt einen Artikel, der Steckbrief den Verweis.
+    const chosen = chooseMeant(db, {
+      articleId: article.id,
+      label: 'Liegt in',
+      name: 'Kesselmark',
+      entityId: b.id,
+    })!;
+    expect(chosen).not.toBeNull();
+    const target = data().entities[b.id]!.lk!.resourceId;
+    // Der Verweis führt zu seinem Artikel (`linkIndex.linkTo` hängt die Kennung an, wo nötig).
+    expect(data().articles[article.id]!.docs[0]!.text).toContain('Liegt in: [[Kesselmark');
+    expect(data().articles[target]!.title).toBe('Kesselmark');
+    expect(entity('Funkenhof', 'place').place.parentId).toBe(b.id);
+    expect(pendingFacts(data(), [article.id]).ambiguous).toEqual([]);
+
+    // Rückgängig: Text, Lage und der neue Artikel sind wie vorher.
+    chosen.undo();
+    expect(entity('Funkenhof', 'place').place.parentId).toBeNull();
+    expect(data().articles[target]).toBeUndefined();
+    expect(data().entities[b.id]!.lk).toBeNull();
+    expect(data().articles[article.id]!.docs[0]!.text).not.toContain('[[');
+  });
+
+  it('meint neben einem Zwilling nie sich selbst', async () => {
+    const { db } = await setup();
+    const other = db.put('entities', place('Doppelau'));
+    const self = db.put('entities', place('Doppelau'));
+    const article = createArticle(db, {
+      title: 'Doppelau',
+      text: '> [!steckbrief]\n> Art: Gegend\n> Liegt in: Doppelau\n',
+    })!;
+    // Der zweite Eintrag „Doppelau“ trägt den Artikel.
+    db.put('entities', { ...self, lk: { resourceId: article.id, title: 'Doppelau' } });
+    syncFacts(db, [article.id]);
+    const now = db.getSnapshot().entities[self.id]!;
+    expect(db.getSnapshot().entities[other.id]!.lk).toBeNull();
+    expect(now.kind === 'place' && now.place.parentId).toBe(other.id);
+  });
+
+  it('legt keinen Eintrag an, wenn der Name einem anderer Art gehört – außer auf Wunsch', async () => {
+    const { db, data } = await setup();
+    const ort = db.put('entities', place('Silberhand'));
+    const count = Object.keys(data().entities).length;
+    const asked = createNamedEntity(db, 'Silberhand', 'faction', []);
+    expect(asked.created).toBe(false);
+    expect(asked.otherKind?.id).toBe(ort.id);
+    expect(Object.keys(data().entities).length).toBe(count);
+    // Gleiche Art: Es bleibt beim vorhandenen, kein zweiter.
+    const same = createNamedEntity(db, 'Silberhand', 'place', []);
+    expect(same).toMatchObject({ created: false, otherKind: null });
+    expect(same.entity.id).toBe(ort.id);
+    // „Trotzdem anlegen“.
+    const anyway = createNamedEntity(db, 'Silberhand', 'faction', [], {}, { anyway: true });
+    expect(anyway.created).toBe(true);
+    expect(anyway.entity.kind).toBe('faction');
+    anyway.undo();
+    expect(Object.keys(data().entities).length).toBe(count);
   });
 });

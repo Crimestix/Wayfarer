@@ -292,6 +292,33 @@ export function namesIn(
   return findNames(data, text, refs).map(({ from, to, id }) => ({ from, to, id }));
 }
 
+/**
+ * Namen im Text, die mehrere Einträge meinen können – mit denselben Regeln wie `namesIn` (dort
+ * ist ihre `id` null). Je Name einmal, in der Reihenfolge des Textes; `candidates` sind die
+ * Kennungen, zwischen denen zu wählen ist (die schon dazugehören zuerst, wenn es mehrere sind).
+ */
+export function ambiguousIn(
+  data: CampaignData,
+  text: string,
+  refs: readonly string[] = [],
+): { name: string; candidates: string[] }[] {
+  if (!text.trim()) return [];
+  const { keys } = nameIndex(data);
+  const out: { name: string; candidates: string[] }[] = [];
+  for (const hit of findNames(data, text, refs)) {
+    if (hit.id) continue;
+    const raw = text.slice(hit.from, hit.to);
+    const name = keys.has(raw) ? raw : raw.slice(0, -1);
+    const entry = keys.get(name);
+    if (!entry || out.some((o) => o.name === name)) continue;
+    const tier = entry.full.length ? entry.full : entry.short;
+    const chosen = tier.filter((id) => refs.includes(id));
+    const candidates = chosen.length > 1 ? chosen : tier;
+    if (candidates.length > 1) out.push({ name, candidates: [...candidates] });
+  }
+  return out;
+}
+
 // ── Sätze und Wörter ───────────────────────────────────────────────────────
 
 interface Sentence {

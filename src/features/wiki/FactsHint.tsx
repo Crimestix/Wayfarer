@@ -12,9 +12,15 @@ import { KIND_LABEL } from '../../domain/derive';
 import type { Article, CampaignData, EntityKind } from '../../domain/schema';
 import { Button, KindIcon, MenuItem, Popover, entityHref, toast } from '../../ui';
 import { relationType } from '../../domain/relations';
-import { acceptHint, createNamedEntity, dismissHint, syncFacts } from './actions';
+import { acceptHint, chooseMeant, createNamedEntity, dismissHint, syncFacts } from './actions';
 import { flushEdits } from './editing';
-import { FIELD_LABEL, pendingFacts, type MissingName, type PendingFacts } from './facts';
+import {
+  FIELD_LABEL,
+  pendingFacts,
+  type AmbiguousFact,
+  type MissingName,
+  type PendingFacts,
+} from './facts';
 import { entitiesOfArticle } from './model';
 import { allRelationHints, relationHints, type ArticleHints, type RelationHint } from './sentences';
 
@@ -65,19 +71,89 @@ function usePending(articleId?: string): PendingFacts {
   }, [data, articleId]);
 }
 
+/** „Elaris“ meint zwei Einträge: Wer gemeint ist, sagt der Spielleiter – das Wort im Text wird zum Verweis. */
+function AmbiguousRow({ entry }: { entry: AmbiguousFact }) {
+  const db = useDb();
+  const anchor = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const count = entry.candidates.length;
+  const choose = (entityId: string) => {
+    setOpen(false);
+    flushEdits();
+    const done = chooseMeant(db, {
+      articleId: entry.article.id,
+      label: entry.label,
+      name: entry.name,
+      entityId,
+    });
+    const chosen = entry.candidates.find((e) => e.id === entityId);
+    if (!done || !chosen) return;
+    toast({
+      title: `„${entry.name}“ meint jetzt ${chosen.name} (${KIND_LABEL[chosen.kind]})`,
+      body: 'Im Steckbrief steht dafür ein Verweis – der Text ist eindeutig.',
+      action: { label: 'Rückgängig', run: done.undo },
+    });
+  };
+  return (
+    <div className="wf-wiki-facts__row">
+      <span className="wf-wiki-facts__label">{entry.label}</span>
+      <span>
+        <span className="wf-wiki-facts__what">„{entry.name}“</span> meint{' '}
+        {count === 2 ? 'zwei' : count === 3 ? 'drei' : count} Einträge – welcher?
+      </span>
+      <button
+        ref={anchor}
+        type="button"
+        className="wf-wiki-facts__act"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        Wählen …
+      </button>
+      <Popover open={open} onClose={() => setOpen(false)} anchor={anchor} width={260}>
+        {entry.candidates.map((entity) => (
+          <MenuItem
+            key={entity.id}
+            icon={<KindIcon kind={entity.kind} />}
+            onClick={() => choose(entity.id)}
+          >
+            {entity.name} ({KIND_LABEL[entity.kind]})
+          </MenuItem>
+        ))}
+      </Popover>
+    </div>
+  );
+}
+
 /** Knopf „anlegen als …“ für einen Namen, den ein Steckbrief nennt. */
 function CreateMissing({ missing }: { missing: MissingName }) {
   const db = useDb();
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const create = (kind: EntityKind) => {
+  const create = (kind: EntityKind, anyway = false) => {
     setOpen(false);
     flushEdits();
-    const { entity, undo } = createNamedEntity(db, missing.name, kind, missing.articleIds);
+    const made = createNamedEntity(db, missing.name, kind, missing.articleIds, {}, { anyway });
+    if (made.otherKind) {
+      // Den Namen gibt es schon als etwas anderes: erst fragen, nie still einen zweiten anlegen.
+      const other = made.otherKind;
+      toast({
+        title: `„${other.name}“ gibt es als ${KIND_LABEL[other.kind]}`,
+        body: `Trotzdem als ${KIND_LABEL[kind]} anlegen?`,
+        action: { label: 'Trotzdem anlegen', run: () => create(kind, true) },
+        duration: 9000,
+      });
+      return;
+    }
     toast({
-      title: `„${entity.name}“ steht jetzt in der Welt`,
-      body: `als ${KIND_LABEL[kind]} – die Steckbriefe zeigen darauf.`,
-      action: { label: 'Rückgängig', run: undo },
+      title: made.created
+        ? `„${made.entity.name}“ steht jetzt in der Welt`
+        : `„${made.entity.name}“ steht schon in der Welt`,
+      body: made.created
+        ? `als ${KIND_LABEL[kind]} – die Steckbriefe zeigen darauf.`
+        : 'Es bleibt bei diesem Eintrag.',
+      ...(made.created ? { action: { label: 'Rückgängig', run: made.undo } } : {}),
     });
   };
   const kinds = missing.kinds;
@@ -161,7 +237,13 @@ export function FactsHint({ article }: { article: Article }) {
     flushEdits();
     applyFacts(db, [article.id]);
   };
-  if (!pending.changes.length && !pending.create.length && !pending.missing.length && !hints.length)
+  if (
+    !pending.changes.length &&
+    !pending.create.length &&
+    !pending.missing.length &&
+    !pending.ambiguous.length &&
+    !hints.length
+  )
     return null;
   return (
     <div className="wf-wiki-facts" role="status">
@@ -197,6 +279,9 @@ export function FactsHint({ article }: { article: Article }) {
             Eintrag ansehen
           </button>
         </div>
+      ))}
+      {pending.ambiguous.map((entry) => (
+        <AmbiguousRow key={`${entry.label}|${entry.name}`} entry={entry} />
       ))}
       {pending.missing.map((missing) => (
         <div key={missing.name} className="wf-wiki-facts__row">

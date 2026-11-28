@@ -663,6 +663,7 @@ export interface WorldIndex {
   byName: Map<string, Entity[]>;
   /** Einträge je Artikel. */
   byArticle: Map<string, Entity[]>;
+  articles: Articles;
 }
 
 const indexCache = new WeakMap<object, { articles: Articles; index: WorldIndex }>();
@@ -700,7 +701,7 @@ export function worldIndex(data: Pick<CampaignData, 'entities' | 'articles'>): W
   // Zuletzt die Namen ohne ihren Artikel: „Die Aalfischer“ findet sich auch als „Aalfischer“.
   for (const entity of sorted)
     if (bare(entity.name) !== entity.name) add(bare(entity.name), entity);
-  const index = { entities: data.entities, byName, byArticle };
+  const index = { entities: data.entities, byName, byArticle, articles: data.articles };
   indexCache.set(data.entities, { articles: data.articles, index });
   return index;
 }
@@ -751,11 +752,50 @@ export function nameParts(text: string): string[] {
 const ARTICLE = /^(?:der|die|das|dem|den|des)\s+/i;
 const bare = (name: string) => name.trim().replace(ARTICLE, '');
 
-function lookup(index: WorldIndex, name: string, kinds: readonly EntityKind[]): Entity | null {
+/** Ein Name, der mehrere Einträge meinen kann – Wayfarer entscheidet nicht still. */
+export interface AmbiguousName {
+  /** Der Name, wie er im Wert steht (ohne „in“, „bei“ … davor). */
+  name: string;
+  /** Die Einträge, die er meinen kann – in fester Reihenfolge. */
+  candidates: Entity[];
+}
+
+type Lookup = Entity | AmbiguousName | null;
+
+const isAmbiguous = (found: Lookup): found is AmbiguousName =>
+  found !== null && 'candidates' in found;
+
+/**
+ * Der Eintrag zu einem Namen. Der eigentliche Name (oder der Titel des Artikels) geht vor einem
+ * Zweitnamen, der vor dem Namen ohne „Der/Die/Das“. Tragen ihn auf derselben Stufe mehrere, ist er
+ * mehrdeutig. `selfId` – der Eintrag, um dessen Steckbrief es geht: Neben anderen gleichen
+ * Namens meint der Name nie ihn selbst.
+ */
+function lookup(
+  index: WorldIndex,
+  name: string,
+  kinds: readonly EntityKind[],
+  selfId?: string,
+): Lookup {
   const plainName = name.replace(LEAD_IN, '');
   for (const candidate of [name, plainName, bare(name), bare(plainName)]) {
-    const found = index.byName.get(titleKey(candidate))?.find((e) => kinds.includes(e.kind));
-    if (found) return found;
+    const key = titleKey(candidate);
+    const all = (index.byName.get(key) ?? []).filter((e) => kinds.includes(e.kind));
+    if (!all.length) continue;
+    // Nennt er nur sich selbst, bleibt es dabei (der Plan übergeht ihn); sonst zählen die anderen.
+    const list = all.length > 1 ? all.filter((e) => e.id !== selfId) : all;
+    if (list.length === 1) return list[0]!;
+    const rank = (e: Entity) => {
+      const article = e.lk ? index.articles[e.lk.resourceId] : undefined;
+      if (titleKey(e.name) === key || (article && titleKey(article.title) === key)) return 0;
+      if (e.aliases.some((a) => titleKey(a) === key)) return 1;
+      if (article?.aliases.some((a) => titleKey(a) === key)) return 1;
+      return 2;
+    };
+    const best = Math.min(...list.map(rank));
+    const top = list.filter((e) => rank(e) === best);
+    if (top.length === 1) return top[0]!;
+    return { name: candidate.trim(), candidates: top };
   }
   return null;
 }
@@ -778,16 +818,19 @@ export interface Resolved {
   found: Entity[];
   /** Namen, zu denen es keinen passenden Eintrag gibt. */
   missing: string[];
+  /** Namen, die mehrere Einträge meinen können – sie zählen weder als gefunden noch als fehlend. */
+  ambiguous: AmbiguousName[];
 }
 
 /**
  * Sucht die Einträge, die ein Wert meint. Verweise gehen vor; sonst zählt der ganze Wert als
- * Name, dann seine Teile.
+ * Name, dann seine Teile. Ein mehrdeutiger Name wird gemeldet, nie still entschieden.
  */
 export function resolveEntities(
   index: WorldIndex,
   fact: Pick<Fact, 'text' | 'links'> & { rest?: string },
   kinds: readonly EntityKind[],
+  selfId?: string,
 ): Resolved {
   const linked = [
     ...new Set(
@@ -799,20 +842,23 @@ export function resolveEntities(
   // Neben den Verweisen kann der Wert weitere Namen nennen: „[[Jost Reuse]], Die Alte vom Wehr“.
   const text = linked.length ? (fact.rest ?? '') : fact.text;
   if (!linked.length) {
-    if (NOTHING.has(titleKey(text))) return { found: [], missing: [] };
-    const whole = lookup(index, text, kinds);
-    if (whole) return { found: [whole], missing: [] };
+    if (NOTHING.has(titleKey(text))) return { found: [], missing: [], ambiguous: [] };
+    const whole = lookup(index, text, kinds, selfId);
+    if (isAmbiguous(whole)) return { found: [], missing: [], ambiguous: [whole] };
+    if (whole) return { found: [whole], missing: [], ambiguous: [] };
   }
   const found: Entity[] = linked;
   const missing: string[] = [];
+  const ambiguous: AmbiguousName[] = [];
   for (const part of nameParts(text)) {
     if (NOTHING.has(titleKey(part))) continue;
-    const entity = lookup(index, part, kinds);
-    if (entity) {
+    const entity = lookup(index, part, kinds, selfId);
+    if (isAmbiguous(entity)) ambiguous.push(entity);
+    else if (entity) {
       if (!found.includes(entity)) found.push(entity);
     } else missing.push(part);
   }
-  return { found, missing };
+  return { found, missing, ambiguous };
 }
 
 /** Der genaueste Ort unter mehreren: „Unterreich, Anbruch“ meint Anbruch. */
@@ -855,11 +901,22 @@ export interface Reading {
   entities: Entity[];
   /** Namen im Wert, zu denen es keinen Eintrag gibt. */
   missing: string[];
+  /** Namen im Wert, die mehrere Einträge meinen können – dann setzt der Wert nichts. */
+  ambiguous: AmbiguousName[];
   /** Arten von Einträgen, die hier gemeint sein können – für „anlegen“. */
   kinds: readonly EntityKind[];
   /** Gelesener fester Wert: Zustand einer Person oder Art eines Eintrags. */
   value?: string;
 }
+
+/** Felder, die mehrere Einträge nennen dürfen – ein mehrdeutiger Name hält dort nur sich selbst an. */
+const MANY_FIELDS: ReadonlySet<FactField> = new Set([
+  'membership',
+  'leader',
+  'owner',
+  'region',
+  'profession',
+]);
 
 const TARGET_KINDS: Partial<Record<FactField, readonly EntityKind[]>> = {
   species: ['species'],
@@ -883,7 +940,12 @@ export const targetKinds = (field: FactField): readonly EntityKind[] => TARGET_K
  * Liest die Zeilen eines Steckbriefs für einen Eintrag dieser Art. Jedes Feld zählt einmal – außer
  * der Zugehörigkeit, die unter mehreren Bezeichnungen stehen kann.
  */
-export function readFacts(index: WorldIndex, facts: Fact[], kind: EntityKind): Reading[] {
+export function readFacts(
+  index: WorldIndex,
+  facts: Fact[],
+  kind: EntityKind,
+  selfId?: string,
+): Reading[] {
   const out: Reading[] = [];
   const seen = new Set<FactField>();
   for (const fact of facts) {
@@ -897,6 +959,7 @@ export function readFacts(index: WorldIndex, facts: Fact[], kind: EntityKind): R
       text: fact.text,
       entities: [],
       missing: [],
+      ambiguous: [],
       kinds: [],
     };
     const kinds = TARGET_KINDS[field];
@@ -912,21 +975,32 @@ export function readFacts(index: WorldIndex, facts: Fact[], kind: EntityKind): R
     } else if (field === 'species') {
       // „Dunkelelf – 93 Jahre“: Die Spezies steht vorn.
       const name = nameParts(fact.text)[0] ?? fact.text;
-      const { found } = resolveEntities(index, { text: name, links: fact.links }, kinds!);
-      out.push({ ...base, text: name, entities: found.slice(0, 1), kinds: kinds! });
+      const { found, ambiguous } = resolveEntities(
+        index,
+        { text: name, links: fact.links },
+        kinds!,
+        selfId,
+      );
+      out.push({ ...base, text: name, entities: found.slice(0, 1), ambiguous, kinds: kinds! });
     } else if (kinds) {
-      const { found, missing } = resolveEntities(index, fact, kinds);
-      const many =
-        field === 'membership' ||
-        field === 'leader' ||
-        field === 'owner' ||
-        field === 'region' ||
-        field === 'profession';
-      const pick = many ? found : [deepest(index, found)].filter((e): e is Entity => !!e);
+      const { found, missing, ambiguous } = resolveEntities(index, fact, kinds, selfId);
+      const many = MANY_FIELDS.has(field);
+      // Ein mehrdeutiger Name bei einer Einzelangabe: lieber nichts als still das Falsche.
+      const pick = many
+        ? found
+        : ambiguous.length
+          ? []
+          : [deepest(index, found)].filter((e): e is Entity => !!e);
       // Bei einem einzelnen Ort ist der Rest des Wertes nur die nähere Angabe („Villa – Zimmer 3“).
       // Ein Beruf ohne Eintrag ist nur die Rolle in Worten – kein fehlender Eintrag.
       const unmatched = field === 'profession' ? [] : missing;
-      out.push({ ...base, entities: pick, missing: many || !pick.length ? unmatched : [], kinds });
+      out.push({
+        ...base,
+        entities: pick,
+        missing: many || !pick.length ? unmatched : [],
+        ambiguous,
+        kinds,
+      });
     } else out.push(base);
   }
   return out;
@@ -1061,6 +1135,7 @@ export interface FactsPlan {
 
 const ROLE_MAX = 160;
 
+
 /** Liegt `placeId` unter `ancestorId` – oder ist er es selbst? */
 function isUnder(index: WorldIndex, placeId: string, ancestorId: string): boolean {
   let current: Entity | undefined = index.entities[placeId];
@@ -1149,7 +1224,7 @@ const relationMark = (entityId: string, wish: RelationWish) =>
  */
 export function planFacts(data: CampaignData, article: Article, entity: Entity): FactsPlan {
   const index = worldIndex(data);
-  const readings = readFacts(index, articleFacts(data.articles, article), entity.kind);
+  const readings = readFacts(index, articleFacts(data.articles, article), entity.kind, entity.id);
   const changes: string[] = [];
   /** Was diesmal im Steckbrief steht: je Angabe der Wortlaut. */
   const stated: Record<string, string> = {};
@@ -1193,10 +1268,17 @@ export function planFacts(data: CampaignData, article: Article, entity: Entity):
     changes.push(`${FIELD_LABEL[reading.field]}: ${shown}`);
   };
   const first = (reading: Reading) => reading.entities.find((e) => e.id !== entity.id);
-  const has = (field: FactField) => readings.some((r) => r.field === field && r.entities.length);
+  const has = (field: FactField) =>
+    readings.some((r) => r.field === field && (r.entities.length || r.ambiguous.length));
   const others = (reading: Reading) => reading.entities.filter((e) => e.id !== entity.id);
+  /** Einträge, die ein mehrdeutiger Name meinen kann: Ihre Beziehungen aus dem Steckbrief bleiben. */
+  const unsure = new Set(
+    readings.flatMap((r) => r.ambiguous.flatMap((a) => a.candidates.map((e) => e.id))),
+  );
 
   for (const reading of readings) {
+    // Eine Einzelangabe mit mehrdeutigem Namen setzt nichts – der Spielleiter wählt (`FactsHint`).
+    if (reading.ambiguous.length && !MANY_FIELDS.has(reading.field)) continue;
     const target = first(reading);
     switch (reading.field) {
       case 'role':
@@ -1394,7 +1476,8 @@ export function planFacts(data: CampaignData, article: Article, entity: Entity):
       (r) =>
         r.articleId === article.id &&
         (r.from === entity.id || r.to === entity.id) &&
-        !wanted.has(key(r)),
+        !wanted.has(key(r)) &&
+        !unsure.has(r.from === entity.id ? r.to : r.from),
     )
     .map((r) => r.id);
   const exists = (wish: RelationWish) =>
@@ -1441,6 +1524,16 @@ export interface PendingFacts {
   create: { article: Article; kind: EntityKind }[];
   /** Namen in Steckbriefen, zu denen es keinen Eintrag gibt – am häufigsten Genannte zuerst. */
   missing: MissingName[];
+  /** Namen in Steckbriefen, die mehrere Einträge meinen können – der Spielleiter wählt. */
+  ambiguous: AmbiguousFact[];
+}
+
+export interface AmbiguousFact extends AmbiguousName {
+  /** Der Artikel, in dessen Steckbrief der Name steht. */
+  article: Article;
+  /** Bezeichnung und Feld der Zeile. */
+  label: string;
+  field: FactField;
 }
 
 /**
@@ -1449,7 +1542,7 @@ export interface PendingFacts {
  */
 export function pendingFacts(data: CampaignData, articleIds?: readonly string[]): PendingFacts {
   const index = worldIndex(data);
-  const out: PendingFacts = { changes: [], create: [], missing: [] };
+  const out: PendingFacts = { changes: [], create: [], missing: [], ambiguous: [] };
   const missing = new Map<string, MissingName>();
   const ids = articleIds ?? Object.keys(data.articles);
   for (const id of ids) {
@@ -1465,6 +1558,13 @@ export function pendingFacts(data: CampaignData, articleIds?: readonly string[])
     for (const entity of owners) {
       const plan = planFacts(data, article, entity);
       if (plan.changes.length) out.changes.push({ article, entity, changes: plan.changes });
+      for (const reading of plan.readings)
+        for (const name of reading.ambiguous) {
+          const same = (a: AmbiguousFact) =>
+            a.article.id === id && a.label === reading.label && titleKey(a.name) === titleKey(name.name);
+          if (!out.ambiguous.some(same))
+            out.ambiguous.push({ ...name, article, label: reading.label, field: reading.field });
+        }
       for (const reading of plan.readings)
         for (const name of reading.missing) {
           const key = titleKey(bare(name));

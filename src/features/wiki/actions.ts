@@ -21,7 +21,7 @@ import { adoptFamilies, relate, type FamilyAdoption } from '../welt/actions';
 import { setKin } from '../welt/kin';
 import { planLkImport, type LkImportCounts, type LkImportPlan } from './apply';
 import { articleFacts, entryForTitle, planFacts, statedKind, twins } from './facts';
-import { addBlankFactLines } from './factLines';
+import { addBlankFactLines, linkNameInFact } from './factLines';
 import { scaffoldOf, scaffoldText, withScaffold, type ScaffoldKind } from './scaffold';
 import { SYMMETRIC, type RelationHint } from './sentences';
 import { activeRelation, findRelation } from '../../domain/derive';
@@ -851,11 +851,26 @@ export function syncFacts(
   return { ...out, undo };
 }
 
+export interface NamedEntity {
+  /** Der neue Eintrag – oder der, dem der Name schon gehört. */
+  entity: Entity;
+  /** Neu angelegt. */
+  created: boolean;
+  /** Der Name gehört schon einem Eintrag anderer Art – angelegt wurde nichts (`anyway` legt an). */
+  otherKind: Entity | null;
+  undo: () => void;
+}
+
 /**
  * Legt zu einem Namen aus einem Steckbrief den fehlenden Eintrag an und liest die Steckbriefe, die
  * ihn nennen, gleich neu – damit sie auf ihn zeigen. Gibt es einen Artikel dieses Titels, der noch
  * keinen Eintrag hat, wird er der Artikel des neuen Eintrags. `more` – was der Eintrag gleich
  * mitbekommt (der eine Satz, „Platzhalter“).
+ *
+ * Vorher fragt es `entryForTitle`: Gehört der Name schon einem Eintrag derselben Art, entsteht kein
+ * zweiter – es bleibt bei ihm. Gehört er einem Eintrag anderer Art („Silberhand“ ist ein Ort),
+ * entsteht nichts, und `otherKind` nennt ihn – die Oberfläche fragt, ob trotzdem; mit `anyway`
+ * entsteht der neue Eintrag daneben.
  */
 export function createNamedEntity(
   db: CampaignDb,
@@ -863,8 +878,16 @@ export function createNamedEntity(
   kind: EntityKind,
   articleIds: readonly string[],
   more: EntityExtras = {},
-): { entity: Entity; undo: () => void } {
+  options: { anyway?: boolean } = {},
+): NamedEntity {
   const clean = name.replace(/\s+/g, ' ').trim();
+  const owner = entryForTitle(db.getSnapshot(), clean);
+  if (owner) {
+    const existing = 'free' in owner ? owner.free : owner.taken;
+    const same = (existing.kind === 'character' ? 'person' : existing.kind) === kind;
+    if (same || !options.anyway)
+      return { entity: existing, created: false, otherKind: same ? null : existing, undo: () => {} };
+  }
   let created: Entity | null = null;
   let sync: ReturnType<typeof syncFacts> | null = null;
   db.batch(() => {
@@ -883,10 +906,75 @@ export function createNamedEntity(
   const entity = created!;
   return {
     entity,
+    created: true,
+    otherKind: null,
     undo: () =>
       db.batch(() => {
         sync?.undo();
         if (db.getSnapshot().entities[entity.id]) db.remove('entities', entity.id);
+      }),
+  };
+}
+
+/**
+ * Der Spielleiter sagt, wen ein mehrdeutiger Name im Steckbrief meint („Liegt in: Elaris“): Der
+ * Name wird in dieser Zeile zum Verweis auf den Artikel des Gewählten (`[[Elaris~kennung]]`, über
+ * `linkIndex.linkTo`), danach wird der Steckbrief neu gelesen. Hat der Gewählte noch keinen
+ * Artikel, bekommt er einen leeren – ein Verweis braucht ein Ziel. Gibt `undo` zurück; null, wenn
+ * der Name in keiner Zeile dieser Bezeichnung steht.
+ */
+export function chooseMeant(
+  db: CampaignDb,
+  input: { articleId: string; label: string; name: string; entityId: string },
+): { undo: () => void } | null {
+  const start = db.getSnapshot();
+  const article = start.articles[input.articleId];
+  const meant = start.entities[input.entityId];
+  if (!article || !meant) return null;
+  const page = article.docs
+    .filter((doc) => doc.kind === 'page')
+    .map((doc) => {
+      const text = pageText(start.articles, article, doc);
+      return { doc, text, probe: linkNameInFact(text, input.label, input.name, () => '[[?]]') };
+    })
+    .find((p) => p.probe !== p.text);
+  if (!page) return null;
+  let madeArticle: Article | null = null;
+  let after = page.text;
+  let sync: ReturnType<typeof syncFacts> | null = null;
+  db.batch(() => {
+    let targetId = meant.lk && start.articles[meant.lk.resourceId] ? meant.lk.resourceId : null;
+    if (!targetId) {
+      const made = createArticleOfKind(db, {
+        title: meant.name,
+        kind: meant.kind,
+        scaffold: false,
+        entityId: meant.id,
+      });
+      if (!made) return;
+      madeArticle = made.article;
+      targetId = made.article.id;
+    }
+    const index = linkIndex(db.getSnapshot().articles);
+    after = linkNameInFact(page.text, input.label, input.name, (found) =>
+      index.linkTo(targetId!, found),
+    );
+    savePageText(db, article.id, page.doc.id, after);
+    sync = syncFacts(db, [article.id]);
+  });
+  return {
+    undo: () =>
+      db.batch(() => {
+        (sync as ReturnType<typeof syncFacts> | null)?.undo();
+        const now = db.getSnapshot().articles[article.id];
+        const doc = now?.docs.find((d) => d.id === page.doc.id);
+        if (doc?.text === after) savePageText(db, article.id, page.doc.id, page.text);
+        const made = madeArticle as Article | null;
+        if (made && db.getSnapshot().articles[made.id]) {
+          db.remove('articles', made.id);
+          const before = start.entities[meant.id];
+          if (before) db.put('entities', before);
+        }
       }),
   };
 }
