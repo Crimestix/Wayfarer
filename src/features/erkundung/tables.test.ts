@@ -3,7 +3,12 @@ import { CampaignDb } from '../../data/db';
 import { elarisCampaign } from '../../data/seed';
 import { MemoryStore } from '../../data/store';
 import { DEFAULT_TABLES, defaultTable, generatorTables } from './tables';
-import { resetGeneratorTable, saveGeneratorRows, saveGeneratorTable } from './tableActions';
+import {
+  addGeneratorRow,
+  resetGeneratorTable,
+  saveGeneratorRows,
+  saveGeneratorTable,
+} from './tableActions';
 import { composeEntry, entryParts, tableToText } from '../../domain/rollTable';
 
 describe('Würfeltabellen der Erzeuger', () => {
@@ -64,5 +69,19 @@ describe('Würfeltabellen der Erzeuger', () => {
       [1, 3],
       [4, 4],
     ]);
+  });
+
+  it('schreibt im Feld eine Zeile dazu – an die geltende Tabelle, mit Rückgängig', async () => {
+    const db = await CampaignDb.create(new MemoryStore(), elarisCampaign());
+    const before = generatorTables(db.getSnapshot()).slot('feature:forest')!.rows.length;
+    const undo = addGeneratorRow(db, 'feature:forest', '  Ein  Dachsbau ')!;
+    const rows = generatorTables(db.getSnapshot()).slot('feature:forest')!.rows;
+    expect(rows).toHaveLength(before + 1);
+    expect(rows[rows.length - 1]!.text).toBe('Ein Dachsbau');
+    expect(rows.slice(0, -1).map((row) => row.text)).toContain('Lichtung');
+    undo();
+    expect(generatorTables(db.getSnapshot()).all.find((t) => t.slot === 'feature:forest')!.own).toBeNull();
+    expect(addGeneratorRow(db, 'feature:forest', '  ')).toBeNull();
+    expect(addGeneratorRow(db, 'gibt-es-nicht', 'X')).toBeNull();
   });
 });

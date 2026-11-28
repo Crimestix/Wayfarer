@@ -26,7 +26,8 @@ describe('Werkzeuge der Hexkarte', () => {
 
   it('sagt unten über der Karte, was die Maus mit dem Werkzeug tut', () => {
     expect(TOOL_KEYS_LINE.cells).toContain('nimmt es weg');
-    expect(TOOL_KEYS_LINE.place).toContain('Klick aufs Feld');
+    // Das Werkzeug „Ort“ gibt es nicht mehr: Orte kommen über „Was ist hier?“ oder durch Ziehen.
+    expect(toolOfKey('o', false)).toBeNull();
     expect(TOOL_KEYS_LINE.shaft).toContain('Klick');
     // Ein Gang hat keine Pinselgröße.
     expect(toolKeysLine('terrain', true)).not.toContain('Pinselgröße');

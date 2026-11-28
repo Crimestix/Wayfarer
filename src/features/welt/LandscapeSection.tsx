@@ -81,7 +81,7 @@ export function LandscapeSection({ landscape }: { landscape: Landscape }) {
         </Checkbox>
         <Field
           label="Wer hier lebt"
-          hint="Tiere und Spezies deiner Welt; was es noch nicht gibt, legst du hier an. „Beleben“ auf der Hexkarte setzt ihre Baue."
+          hint="Tiere und Spezies deiner Welt; was es noch nicht gibt, legst du hier an. „Beleben“ auf der Hexkarte schlägt ihre Baue vor."
         >
           <EntityRefsEditor
             value={listedEntities}

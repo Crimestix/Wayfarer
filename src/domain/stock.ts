@@ -5,7 +5,7 @@
  *
  * Reine Funktionen. (Nachwachsen, Abwandern und Reviere kommen später.)
  */
-import { resolveCreature, xpOf, type Resolved } from './creature';
+import { hasStatBlock, resolveCreature, xpOf, type Resolved } from './creature';
 import type { CampaignData, Encounter, Stock, StockGroup } from './schema';
 import { isNear } from './weight';
 
@@ -46,7 +46,12 @@ export function stockView(data: StockData, stock: Stock): StockView {
     count: groups.reduce((sum, entry) => sum + entry.group.count, 0),
     alive: groups.reduce((sum, entry) => sum + entry.alive, 0),
     xp: groups.reduce(
-      (sum, entry) => sum + (entry.resolved ? xpOf(entry.resolved.block.cr) * entry.alive : 0),
+      (sum, entry) =>
+        sum +
+        // Ein Platzhalter-Wesen ohne Werte zählt nicht mit.
+        (entry.resolved && hasStatBlock(data.creatures, entry.group.creatureId)
+          ? xpOf(entry.resolved.block.cr) * entry.alive
+          : 0),
       0,
     ),
   };

@@ -156,6 +156,29 @@ export function toggleSelection(
     : [...current, coord];
 }
 
+/**
+ * Umschalt + Ziehen (Bauplan Schritt 3): Die Felder unter dem Pinsel kommen zur Auswahl dazu – oder,
+ * wenn der Strich auf einem gewählten Feld begann (`add` = false), heraus. Die Reihenfolge der
+ * Auswahl bleibt; nichts steht doppelt darin.
+ */
+export function markSelection(
+  current: readonly HexCoord[],
+  coords: readonly HexCoord[],
+  add: boolean,
+): HexCoord[] {
+  const keys = new Set(coords.map((coord) => hexKey(coord)));
+  if (!add) return current.filter((entry) => !keys.has(hexKey(entry)));
+  const have = new Set(current.map((entry) => hexKey(entry)));
+  const out = [...current];
+  for (const coord of coords) {
+    const key = hexKey(coord);
+    if (have.has(key)) continue;
+    have.add(key);
+    out.push(coord);
+  }
+  return out;
+}
+
 // ── Rückgängig und Wiederholen ─────────────────────────────────────────────
 
 /**
@@ -250,7 +273,7 @@ export function prepOverview(area: Pick<Area, 'hexes'>): PrepRow[] {
     { key: 'prepared', label: 'Was dort wartet', test: (hex) => !!hex.prepared.trim() },
     { key: 'hidden', label: 'Verborgenes', test: (hex) => !!hex.hidden.trim() },
     { key: 'note', label: 'Notizen', test: (hex) => !!hex.note.trim() },
-    { key: 'region', label: 'Felder mit Gegend', test: (hex) => !!hex.regionId },
+    { key: 'region', label: 'Felder mit Gebiet', test: (hex) => !!hex.regionId },
     { key: 'road', label: 'Straße oder Pfad', test: (hex) => hex.road !== 'none' },
     { key: 'river', label: 'Fluss', test: (hex) => !!hex.river && hex.exits === null },
     { key: 'empty', label: 'Ganz leer', test: (hex) => !isRock(hex) && isEmpty(hex) },

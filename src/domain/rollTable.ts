@@ -78,6 +78,10 @@ export interface EntryParts {
 
 const PART = /\(\s*(von fern|von nebenan|verborgen)\s*:\s*([^)]*)\)/gi;
 
+/** Sagt der Text in Klammern, was man von fern (von nebenan) sieht oder was verborgen liegt? */
+export const hasEntryParts = (text: string): boolean =>
+  new RegExp(PART.source, 'i').test(text);
+
 /**
  * Ein Eintrag kann sagen, was man von fern sieht und was verborgen liegt:
  * „Ein Köhlerlager (von fern: eine Rauchsäule) (verborgen: ein Beutel Silber)“. Ein Eintrag „–“

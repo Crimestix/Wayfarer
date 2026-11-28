@@ -279,6 +279,24 @@ export function resolveCreature(creatures: Creatures, id: string): Resolved | nu
   return { creature, chain, block, own, features, source };
 }
 
+/**
+ * Hat das Wesen schon Werte – irgendwo in seiner Kette ein Wert im Werteblock oder eine Fähigkeit?
+ * Ein Wesen, das an Ort und Stelle nur mit seinem Namen angelegt wurde (auf der Hexkarte: „3
+ * Grubenkrabbler“, Entscheidung des Spielleiters 28. 11. 2026), ist ein **Platzhalter-Wesen**:
+ * Es steht im Bestiarium und an seinem Bau, wird aber nie gewürfelt, nie in eine Begegnung gestellt
+ * und zählt für keine Erfahrungspunkte, bis es Werte hat („Werte fehlen noch“).
+ */
+export function hasStatBlock(creatures: Creatures, id: string): boolean {
+  return creatureChain(creatures, id).some(
+    (link) =>
+      link.features.length > 0 ||
+      Object.values(link.block).some((value) => value !== undefined),
+  );
+}
+
+/** Wie ein Platzhalter-Wesen gekennzeichnet ist – im Bestiarium, am Bau, in Listen. */
+export const NO_STATS_LABEL = 'Werte fehlen noch';
+
 /** Alle, die von einem Wesen erben – unmittelbar. */
 /** Wo ein Statblock verwendet wird – vor dem Löschen zu nennen (F16). */
 export interface CreatureUse {
@@ -703,7 +721,8 @@ export function encounterView(
       max,
       hp,
       down: resolved !== null && hp <= 0,
-      xp: resolved ? xpOf(resolved.block.cr) : 0,
+      // Ein Platzhalter-Wesen ohne Werte zählt für keine Erfahrungspunkte.
+      xp: resolved && hasStatBlock(data.creatures, foe.creatureId) ? xpOf(resolved.block.cr) : 0,
     };
   });
   const xp = foes.reduce((sum, entry) => sum + entry.xp, 0);

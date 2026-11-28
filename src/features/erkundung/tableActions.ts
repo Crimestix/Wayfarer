@@ -5,9 +5,9 @@
  * Wayfarer an diesem Platz nichts. Jede Änderung gibt `undo` zurück.
  */
 import type { CampaignDb } from '../../data/db';
-import { readTable, rowsOf, tableToText, type TableRow } from '../../domain/rollTable';
+import { readTable, rowsOf, tableToText, weightOf, type TableRow } from '../../domain/rollTable';
 import { createRollTable, newId, type RollTable } from '../../domain/schema';
-import { DEFAULT_TABLES, defaultTable } from './tables';
+import { DEFAULT_TABLES, defaultTable, generatorTables } from './tables';
 
 const ownOf = (db: CampaignDb, slot: string): RollTable | undefined =>
   Object.values(db.getSnapshot().tables).find(
@@ -49,6 +49,21 @@ export function saveGeneratorRows(
       createRollTable({ name: def.name, kind: 'generator', slot, die, entries: stored }),
     );
   return restore;
+}
+
+/**
+ * „Zeile dazuschreiben“ (im Feld der Hexkarte, wenn eine Tabelle nichts Neues mehr hergibt): hängt
+ * eine Zeile an die Tabelle, die gerade gilt (eigene oder Vorgabe), „gelegentlich“ wie die
+ * Vorgaben. Leere Zeilen schreiben nichts. Gibt `undo` zurück, null ohne Änderung.
+ */
+export function addGeneratorRow(db: CampaignDb, slot: string, text: string): (() => void) | null {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  const current = generatorTables(db.getSnapshot()).all.find((entry) => entry.slot === slot);
+  if (!clean || !current) return null;
+  return saveGeneratorRows(db, slot, [
+    ...current.table.rows.map((row) => ({ text: row.text, weight: weightOf(row) })),
+    { text: clean, weight: 2 },
+  ]);
 }
 
 /** Schreibt eine Tabelle aus Text: eine Zeile je Eintrag, „3×“ für häufiger. */

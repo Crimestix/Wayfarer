@@ -38,6 +38,7 @@ import {
 import { walk } from '../wege/actions';
 import { presentGroups } from '../../domain/party';
 import { addFoes, newEncounter } from '../bestiarium/encounterActions';
+import { hasStatBlock } from '../../domain/creature';
 import { markSighted } from '../../domain/afar';
 import { hexMinutes, searchMinutes, seenFrom } from '../erkundung/travel';
 import { hexAtProgress } from './hexway';
@@ -520,7 +521,8 @@ export function campCheck(db: CampaignDb, roll: Roll): CampResult | null {
   return db.batch(() => {
     const creature = found.creatureId ? data.creatures[found.creatureId] : undefined;
     let encounterId: string | null = null;
-    if (creature) {
+    // Ein Platzhalter-Wesen ohne Werte wird keine Begegnung – nur die Zeile (wie unterwegs).
+    if (creature && hasStatBlock(data.creatures, creature.id)) {
       const made = newEncounter(db, `Nachts im Lager: ${creature.name}`);
       addFoes(db, made.id, creature.id, found.meeting.count ?? 1);
       encounterId = made.id;

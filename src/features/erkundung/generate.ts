@@ -545,7 +545,7 @@ export interface GenerateInput {
 /** So viele Felder hat eine Karte höchstens; breitere Streifen werden schmaler gemacht. */
 export const MAX_HEXES = 1400;
 /** Anteil der Felder mit einer Besonderheit. */
-const FEATURE_SHARE = 0.16;
+export const FEATURE_SHARE = 0.16;
 /**
  * Fundstellen und Verborgenes (Wunsch 17. 11.: „Nicht jedes Hex darf mit allem voll sein“): ein
  * Feld bekommt höchstens eins – eine Besonderheit, eine Fundstelle oder etwas Verborgenes –,

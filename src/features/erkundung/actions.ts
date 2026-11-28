@@ -25,11 +25,14 @@ import {
   type Journey,
   type Pace,
   type Place,
+  type Stock,
 } from '../../domain/schema';
 import { placeAncestors, placeSubtreeIds } from '../../domain/derive';
 import { dayIndexOf } from '../../domain/time/calendar';
 import {
   cavePlan,
+  handLairPlan,
+  handLairSpot,
   lairPlan,
   lairsOnArea,
   strandedLairs,
@@ -952,9 +955,11 @@ export function setLost(db: CampaignDb, areaId: string, lost: boolean): (() => v
 // ── Landschaften beleben ───────────────────────────────────────────────────
 
 /**
- * „Beleben“ (Wunsch 17. 11.: „Er hat nun die Möglichkeit, diesen Wald zu beleben“): setzt die Baue
- * der Bewohner jeder gemalten Landschaft auf die Karte (`lairPlan`) – als Bestände mit Lage auf
- * der Hexkarte, noch ohne Ort der Welt. Nur, was fehlt, kommt dazu. Mit Rückgängig.
+ * „Beleben“ (Wunsch 17. 11.: „Er hat nun die Möglichkeit, diesen Wald zu beleben“): schlägt die
+ * Baue der Bewohner jeder gemalten Landschaft vor (`lairPlan`) – als Bestände mit Lage auf der
+ * Hexkarte, noch ohne Ort der Welt, von Wayfarer (`generated`) und als Vorschlag (`proposed`), wie
+ * unter der Erde: Sie gelten erst, wenn der Spielleiter sie annimmt. Nur, was fehlt, kommt dazu;
+ * schon angenommene Baue bleiben, wie sie sind. Mit Rückgängig.
  */
 export function populateArea(
   db: CampaignDb,
@@ -973,6 +978,7 @@ export function populateArea(
             name: plan.name,
             at: { areaId, ...plan.at },
             generated: true,
+            proposed: true,
             groups: [{ id: newId(), creatureId: plan.creatureId, count: plan.count, lost: 0 }],
           }),
         ).id,
@@ -980,10 +986,16 @@ export function populateArea(
   );
   return {
     added: ids.length,
-    undo: () =>
+    undo: once(() =>
       db.batch(() => {
-        for (const id of ids) if (db.getSnapshot().stocks[id]) db.remove('stocks', id);
+        // Nur, was noch Vorschlag ist: Einen inzwischen angenommenen Bau nimmt „Rückgängig“ nie
+        // still mit (etwa über eine ältere Meldung) – er gehört dem Spielleiter.
+        for (const id of ids) {
+          const stock = db.getSnapshot().stocks[id];
+          if (stock && isLairProposal(stock)) db.remove('stocks', id);
+        }
       }),
+    ),
   };
 }
 
@@ -1046,10 +1058,12 @@ export function proposeDwellers(
 }
 
 /**
- * Ein Bau von Hand, an Ort und Stelle (der Spielleiter wählt das Wesen aus seinem Bestiarium und
- * wie viele dort hausen): ein Bestand auf diesem Feld, gleich gültig, kein Vorschlag. Was an diesem
- * Feld an Bewohnern weggeklickt war, gilt nicht mehr. Mit Rückgängig; null ohne Karte, Feld oder
- * Wesen.
+ * Ein Bau von Hand, an Ort und Stelle (der Spielleiter wählt das Wesen und wie viele dort hausen):
+ * oben wie unter der Erde, auch auf einem Feld mit Ort – dann gehört der Bau zu ihm (ein Lager im
+ * Dorf, `stock.placeId`). Nur Fels unter der Erde nicht (`handLairSpot`). Gleich gültig, kein
+ * Vorschlag. Liegt dort schon ein Bau dieses Wesens, kommen die Bewohner dazu (`handLairPlan`) –
+ * nie ein zweiter, damit am Tisch niemand doppelt zählt. Was an diesem Feld an Bewohnern
+ * weggeklickt war, gilt nicht mehr. Mit Rückgängig; null ohne Karte, Feld, Wesen oder im Fels.
  */
 export function addLairByHand(
   db: CampaignDb,
@@ -1057,12 +1071,12 @@ export function addLairByHand(
   at: HexCoord,
   creatureId: string,
   count: number,
-): { stockId: string; undo: () => void } | null {
+): { stockId: string; joined: boolean; undo: () => void } | null {
   const data = db.getSnapshot();
   const area = data.areas[areaId];
   const creature = data.creatures[creatureId];
   const hex = area?.hexes.find((entry) => sameHex(entry, at));
-  if (!area || !hex || !creature) return null;
+  if (!area || !hex || !creature || !handLairSpot(hex)) return null;
   const before = area.hexes;
   const after = hex.declined?.includes('dweller')
     ? before.map((entry) =>
@@ -1071,23 +1085,39 @@ export function addLairByHand(
           : entry,
       )
     : null;
-  const stock = db.batch(() => {
-    const made = db.put(
-      'stocks',
-      createStock({
-        name: `Bau: ${creature.name}`,
-        at: { areaId, q: hex.q, r: hex.r, level: hex.level },
-        groups: [{ id: newId(), creatureId, count: Math.max(1, Math.round(count)), lost: 0 }],
-      }),
-    );
+  const plan = handLairPlan(lairsOnArea(data, areaId), hex, creatureId, count);
+  const placeId = hex.placeId && data.entities[hex.placeId]?.kind === 'place' ? hex.placeId : null;
+  const stockId = db.batch(() => {
+    let id: string;
+    if (plan.type === 'join') {
+      id = plan.stock.id;
+      // Ein angenommener Vorschlag trägt danach die Zahl des Spielleiters – er ist seiner.
+      db.patch('stocks', id, {
+        groups: plan.groups,
+        proposed: false,
+        ...(plan.accepted ? { generated: false } : {}),
+      });
+    } else
+      id = db.put(
+        'stocks',
+        createStock({
+          name: `Bau: ${creature.name}`,
+          placeId,
+          at: { areaId, q: hex.q, r: hex.r, level: hex.level },
+          groups: [{ id: newId(), creatureId, count: Math.max(1, Math.round(count)), lost: 0 }],
+        }),
+      ).id;
     if (after) db.patch('areas', areaId, { hexes: after });
-    return made;
+    return id;
   });
   return {
-    stockId: stock.id,
+    stockId,
+    joined: plan.type === 'join',
     undo: once(() =>
       db.batch(() => {
-        if (db.getSnapshot().stocks[stock.id]) db.remove('stocks', stock.id);
+        if (plan.type === 'join') {
+          if (db.getSnapshot().stocks[stockId]) db.put('stocks', plan.stock);
+        } else if (db.getSnapshot().stocks[stockId]) db.remove('stocks', stockId);
         // Nur das eine Feld – was seither an anderen Feldern geschah, bleibt.
         if (after) revertHexes(db, areaId, before, after);
       }),
@@ -1146,12 +1176,23 @@ function revertHexes(db: CampaignDb, areaId: string, before: readonly Hex[], aft
   if (now) db.patch('areas', areaId, { hexes: revertStep(before, after, now.hexes) });
 }
 
+/** Der Name, den „Als Ort anlegen“ vorschlägt: „Bau: Aschwolf“ → „Aschwolf-Bau“. */
+export function lairPlaceName(stock: Pick<Stock, 'name'>): string {
+  return stock.name.replace(/^Bau: (.+)$/, '$1-Bau').trim() || 'Bau';
+}
+
 /**
  * Macht aus einem Bau auf der Hexkarte einen Ort der Welt (Entscheidung 17. 11.: „Baue nur auf der
- * Hexkarte, bis man sie per Klick zum Ort macht“): ein Platzhalter mit dem Namen des Baus, der auf
- * seinem Feld steht. Steht dort schon ein Ort, gehört der Bau zu ihm. Mit Rückgängig.
+ * Hexkarte, bis man sie per Klick zum Ort macht“): ein Platzhalter mit dem Namen, den der
+ * Spielleiter an Ort und Stelle schreibt (Vorgabe `lairPlaceName`), der auf seinem Feld steht und
+ * in `parentId` liegt (das Gebiet des Feldes, `newPlaceParent`). Gibt es den Namen schon, wird der
+ * vorhandene Ort genommen. Steht dort schon ein Ort, gehört der Bau zu ihm. Mit Rückgängig.
  */
-export function lairToPlace(db: CampaignDb, stockId: string): { undo: () => void } | null {
+export function lairToPlace(
+  db: CampaignDb,
+  stockId: string,
+  options: { name?: string; parentId?: string | null } = {},
+): { undo: () => void } | null {
   const data = db.getSnapshot();
   const stock = data.stocks[stockId];
   const area = stock?.at ? data.areas[stock.at.areaId] : undefined;
@@ -1166,8 +1207,9 @@ export function lairToPlace(db: CampaignDb, stockId: string): { undo: () => void
     let after: Hex[] | null = null;
     if (!placeId) {
       const made = addFromWriting(db, {
-        name: stock.name.replace(/^Bau: (.+)$/, '$1-Bau'),
+        name: options.name?.replace(/\s+/g, ' ').trim() || lairPlaceName(stock),
         kind: 'place',
+        parentId: options.parentId ?? null,
       });
       if (!made || made.entity.kind !== 'place') return null;
       placeId = made.entity.id;

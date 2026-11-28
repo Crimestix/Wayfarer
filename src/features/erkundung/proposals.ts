@@ -14,17 +14,17 @@
  * (`rngOf(seedOf(…))`); der Anlass (`nonce`) kommt beim Klick aus `freshSeed()`, das Ergebnis wird
  * gespeichert und bleibt damit stabil.
  */
-import { hexDistance, hexKey, hexNeighbors, type HexCoord } from '../../domain/hex';
+import { hexCenter, hexDistance, hexKey, hexNeighbors, type HexCoord } from '../../domain/hex';
 import { SOLID_ROCK, kindKeyOf } from '../../domain/hexKinds';
 import { liveLairsOnArea } from '../../domain/landscape';
 import { isRock } from '../../domain/passages';
 import { rngOf, seedOf } from '../../domain/random';
-import { entryParts, pickFrom } from '../../domain/rollTable';
+import { entryParts, hasEntryParts, pickFrom } from '../../domain/rollTable';
 import type { Area, CampaignData, Hex, HexProposal, Stock } from '../../domain/schema';
 import { isLairProposal } from '../../domain/stock';
 import { isWideCave } from './dig';
 import { DENSITY_SHARES, type Density } from './freeMap';
-import { SITE_SPACING } from './generate';
+import { FEATURE_SHARE, SITE_SPACING, TRAVEL_SHARES } from './generate';
 import { generatorTables } from './tables';
 
 export type ProposalPart = 'site' | 'hidden';
@@ -48,10 +48,17 @@ export function hasProposal(hex: Pick<Hex, 'proposal'>, part: ProposalPart): boo
 export const hasAnyProposal = (hex: Pick<Hex, 'proposal'>): boolean =>
   hasProposal(hex, 'site') || hasProposal(hex, 'hidden');
 
-/** Steht für diesen Teil schon gültiger Text am Feld? */
-export function hasValid(hex: Pick<Hex, 'feature' | 'sign' | 'afar' | 'hidden'>, part: ProposalPart) {
+/**
+ * Steht für diesen Teil schon gültiger Text am Feld? Oben gehört die Witterung (`sign`) nicht zur
+ * Fundstelle – sie ist eine eigene Zeile „Was man merkt“ und hält keinen Wurf auf.
+ */
+export function hasValid(
+  hex: Pick<Hex, 'feature' | 'sign' | 'afar' | 'hidden'> & Partial<Pick<Hex, 'exits'>>,
+  part: ProposalPart,
+) {
+  const sign = hex.exits === null ? '' : hex.sign;
   return part === 'site'
-    ? !!(hex.feature.trim() || hex.sign.trim() || hex.afar.trim())
+    ? !!(hex.feature.trim() || sign.trim() || hex.afar.trim())
     : !!hex.hidden.trim();
 }
 
@@ -126,9 +133,25 @@ export function writeField(
   field: 'feature' | 'sign' | 'afar' | 'hidden' | 'prepared' | 'note' | 'river',
   text: string,
 ): Hex {
-  const part = partOfField(field);
+  // Oben ist die Witterung kein Teil der Fundstelle – ein Vorschlag dort bleibt stehen.
+  const part = field === 'sign' && hex.exits === null ? null : partOfField(field);
   const next: Hex = { ...hex, [field]: text, manual: true };
   return part && text.trim() ? { ...next, proposal: withoutPart(hex.proposal, part) } : next;
+}
+
+/**
+ * Schreibt, was die Gruppe an einem Feld vorfindet. Steht im Text „(von fern: …)“, „(von nebenan:
+ * …)“ oder „(verborgen: …)“ wie in einer Würfeltabelle (`entryParts`), füllt er die Teile mit:
+ * „Köhlerlager (von fern: Rauchsäule)“ schreibt „Köhlerlager“ und oben „von fern“, unter der Erde
+ * „von nebenan“ (die Witterung). Ohne Klammern bleibt der Wortlaut, wie er ist (`writeField`).
+ */
+export function writeSiteText(hex: Hex, text: string): Hex {
+  if (!hasEntryParts(text)) return writeField(hex, 'feature', text);
+  const parts = entryParts(text);
+  let next = writeField(hex, 'feature', parts.here);
+  if (parts.afar) next = writeField(next, hex.exits === null ? 'afar' : 'sign', parts.afar);
+  if (parts.hidden) next = writeField(next, 'hidden', parts.hidden);
+  return next;
 }
 
 // ── Was ein Feld unter der Erde ist ────────────────────────────────────────
@@ -187,8 +210,15 @@ export function partLabel(hex: Pick<Hex, 'exits' | 'kind' | 'terrain'>, part: Pr
   return role === 'tunnel' || role === 'junction' ? PART_LABEL.site : 'Besonderheit';
 }
 
-/** Aus welcher Würfeltabelle eine Fundstelle an diesem Feld kommt – null im Fels. */
+/**
+ * Aus welcher Würfeltabelle eine Fundstelle an diesem Feld kommt – null im Fels. Oben die
+ * „Fundstellen“ (auf dem Wasser die Besonderheiten des Wassers), ohne Gelände nichts.
+ */
 export function siteSlot(hex: Pick<Hex, 'exits' | 'kind' | 'terrain'>): string | null {
+  if (hex.exits === null) {
+    if (!hex.terrain) return null;
+    return hex.terrain === 'water' ? 'feature:water' : 'site';
+  }
   const role = roleOfHex(hex);
   if (role === 'rock') return null;
   if (role === 'cave') return 'feature:cave';
@@ -196,9 +226,29 @@ export function siteSlot(hex: Pick<Hex, 'exits' | 'kind' | 'terrain'>): string |
   return 'site:underdark';
 }
 
+/**
+ * Aus welcher Tabelle ein neuer Wurf für die Fundstelle kommt: oben aus derselben, aus der der
+ * Vorschlag am Feld stammt – eine Besonderheit des Geländes bleibt eine Besonderheit („Anderer
+ * Vorschlag“) –, sonst wie `siteSlot`.
+ */
+export function rollSlot(
+  data: Pick<CampaignData, 'tables'>,
+  hex: Pick<Hex, 'exits' | 'kind' | 'terrain' | 'proposal' | 'feature' | 'afar'>,
+): string | null {
+  const slot = siteSlot(hex);
+  if (hex.exits !== null || !slot || !hex.terrain) return slot;
+  const feature = `feature:${hex.terrain}`;
+  const shown = (hex.proposal?.feature || hex.feature).trim();
+  if (!shown || hex.proposal?.afar || hex.afar.trim()) return slot;
+  const rows = generatorTables(data).slot(feature)?.rows ?? [];
+  return rows.some((row) => entryParts(row.text).here === shown) ? feature : slot;
+}
+
 export interface ProposeOptions {
   /** Ersetzt gültigen Text („Neu würfeln“) und schreibt direkt in die gültigen Felder. */
   replace?: boolean;
+  /** Aus dieser Tabelle würfeln (nur die Fundstelle) – sonst `rollSlot`. */
+  slot?: string;
 }
 
 /**
@@ -206,7 +256,8 @@ export interface ProposeOptions {
  * für den Teil schon gültiger Text da, bleibt das Feld, wie es ist. Mit `replace` ersetzt der Wurf
  * den gültigen Text (das Feld ist danach von Hand gemacht). Der Teil gilt danach nicht mehr als
  * weggeklickt. Fundstellen: in Höhlen aus „feature:cave“, an Sackgassen aus „feature:deadend“,
- * sonst aus „site:underdark“; Verborgenes aus „hidden“. Im Fels wird nichts gewürfelt.
+ * sonst aus „site:underdark“, oben aus „site“ oder (mit `slot`) den Besonderheiten des Geländes;
+ * Verborgenes aus „hidden“. Im Fels wird nichts gewürfelt.
  */
 export function proposeFor(
   data: Pick<CampaignData, 'tables'>,
@@ -217,7 +268,14 @@ export function proposeFor(
   opts: ProposeOptions = {},
 ): Hex {
   if (!opts.replace && hasValid(hex, part)) return hex;
-  const slot = part === 'site' ? siteSlot(hex) : roleOfHex(hex) === 'rock' ? null : 'hidden';
+  const slot =
+    part === 'site'
+      ? roleOfHex(hex) === 'rock'
+        ? null
+        : (opts.slot ?? rollSlot(data, hex))
+      : roleOfHex(hex) === 'rock'
+        ? null
+        : 'hidden';
   if (!slot) return hex;
   const table = generatorTables(data).slot(slot);
   const rng = rngOf(seedOf(area.seed ?? 0, 'vorschlag', hexKey(hex), part, nonce));
@@ -260,8 +318,8 @@ export function proposeFor(
  */
 function fillable(hex: Hex, part: ProposalPart): boolean {
   return (
-    hex.exits !== null &&
     roleOfHex(hex) !== 'rock' &&
+    (hex.exits !== null || !!hex.terrain) &&
     !hex.placeId &&
     !hex.note.trim() &&
     !hex.prepared.trim() &&
@@ -275,8 +333,27 @@ function fillable(hex: Hex, part: ProposalPart): boolean {
 const holds = (hex: Hex, part: ProposalPart) => hasValid(hex, part) || hasProposal(hex, part);
 
 /**
+ * Wie dicht „Karte füllen“ oben füllt – wie der Erzeuger der Oberwelt (`generate.ts`): etwa jedes
+ * sechste Feld eine Besonderheit, jedes elfte eine Fundstelle, jedes vierzehnte Verborgenes;
+ * „Belebt“ doppelt so viel.
+ */
+export const SURFACE_SHARES: Record<Density, { feature: number; site: number; hidden: number }> = {
+  empty: { feature: 0, site: 0, hidden: 0 },
+  sparse: { feature: FEATURE_SHARE, site: TRAVEL_SHARES.site, hidden: TRAVEL_SHARES.hidden },
+  busy: {
+    feature: FEATURE_SHARE * 2,
+    site: TRAVEL_SHARES.site * 2,
+    hidden: TRAVEL_SHARES.hidden * 2,
+  },
+};
+
+/** Oben: Ist das Feld eine Fundstelle – eine mit „von fern“, gültig oder vorgeschlagen? */
+const seenAfar = (hex: Hex) => !!(hex.afar.trim() || hex.proposal?.afar);
+
+/**
  * „Karte füllen“ (Auftrag 27. 11.: „würfelt Vorschläge für leere Felder nach, ohne Gemaltes oder
- * Angenommenes anzufassen“): bringt eine Karte unter der Erde bis zur gewählten Dichte
+ * Angenommenes anzufassen“; seit 28. 11. auch oben, `SURFACE_SHARES`): bringt eine Karte unter
+ * der Erde bis zur gewählten Dichte
  * (`DENSITY_SHARES`). Je Sorte – Gepräge der Höhlen und Sackgassen, Fundstellen in Gängen und
  * Kreuzungen, Verborgenes – zählt, was schon dasteht (gültig oder vorgeschlagen); gewürfelt wird
  * nur der Rest, und nur auf Feldern ohne Ort, ohne eigenen Text, Notiz oder Vorbereitetes und nie,
@@ -344,23 +421,103 @@ export function fillPlan(
   }
 
   // Verborgenes: nie auf einer Fundstelle, nie neben anderem Verborgenen.
-  let need =
-    Math.round(shares.hidden * open.length) - open.filter((hex) => holds(now(hex), 'hidden')).length;
   const hiddenNear = (hex: Hex) =>
     hexNeighbors(hex).some((n) => {
       const other = current.get(hexKey({ ...n, level: hex.level }));
       return !!other && holds(other, 'hidden');
     });
-  for (const candidate of order(open, 'hidden')) {
-    if (need <= 0) break;
-    const hex = now(candidate);
-    if (!fillable(hex, 'hidden') || holds(hex, 'site') || hiddenNear(hex)) continue;
-    const next = proposeFor(data, area, hex, 'hidden', nonce);
-    if (!hasProposal(next, 'hidden')) continue;
-    current.set(hexKey(hex), next);
-    need--;
+  const fillHidden = (pool: Hex[], share: number) => {
+    let need =
+      Math.round(share * pool.length) - pool.filter((hex) => holds(now(hex), 'hidden')).length;
+    for (const candidate of order(pool, 'hidden')) {
+      if (need <= 0) break;
+      const hex = now(candidate);
+      if (!fillable(hex, 'hidden') || holds(hex, 'site') || hiddenNear(hex)) continue;
+      const next = proposeFor(data, area, hex, 'hidden', nonce);
+      if (!hasProposal(next, 'hidden')) continue;
+      current.set(hexKey(hex), next);
+      need--;
+    }
+  };
+  fillHidden(open, shares.hidden);
+
+  // Oben (Entscheidung des Spielleiters, 28. 11.: „Vorschläge auch oben“): Besonderheiten des
+  // Geländes, nie zwei nebeneinander; Fundstellen aus „Fundstellen“ mit Abstand, nicht auf dem
+  // Wasser; dann Verborgenes – alles nur als Vorschlag, wie unter der Erde.
+  const land = SURFACE_SHARES[density];
+  const above = area.hexes.filter((hex) => hex.exits === null && !!hex.terrain && !hex.placeId);
+  if (above.length) {
+    const featureNear = (hex: Hex) =>
+      hexNeighbors(hex).some((n) => {
+        const other = current.get(hexKey({ ...n, level: hex.level }));
+        return !!other && holds(other, 'site') && !seenAfar(other);
+      });
+    let need =
+      Math.round(land.feature * above.length) -
+      above.filter((hex) => holds(hex, 'site') && !seenAfar(hex)).length;
+    for (const candidate of order(above, 'feature')) {
+      if (need <= 0) break;
+      const hex = now(candidate);
+      if (!fillable(hex, 'site') || featureNear(hex)) continue;
+      const next = proposeFor(data, area, hex, 'site', nonce, { slot: `feature:${hex.terrain}` });
+      if (!hasProposal(next, 'site')) continue;
+      current.set(hexKey(hex), next);
+      need--;
+    }
+    const dry = above.filter((hex) => hex.terrain !== 'water');
+    let sitesNeed =
+      Math.round(land.site * dry.length) - dry.filter((hex) => seenAfar(now(hex))).length;
+    const placed = [...current.values()].filter((hex) => hex.exits === null && seenAfar(hex));
+    for (const candidate of order(dry, 'site')) {
+      if (sitesNeed <= 0) break;
+      const hex = now(candidate);
+      if (!fillable(hex, 'site')) continue;
+      if (placed.some((site) => site.level === hex.level && hexDistance(site, hex) < SITE_SPACING))
+        continue;
+      const next = proposeFor(data, area, hex, 'site', nonce, { slot: 'site' });
+      if (!hasProposal(next, 'site')) continue;
+      current.set(hexKey(hex), next);
+      placed.push(next);
+      sitesNeed--;
+    }
+    fillHidden(above, land.hidden);
   }
   return area.hexes.map(now);
+}
+
+/**
+ * „Nächster Vorschlag“ (Taste N): das nächste Feld mit Vorschlag nach `from` – in Lesefolge
+ * (Ebene, dann von oben nach unten, links nach rechts), am Ende wieder von vorn. `also` sind
+ * weitere Stellen mit Vorschlag (vorgeschlagene Baue). Fels zählt nicht. null, wenn nichts offen
+ * ist.
+ */
+export function nextProposal(
+  area: Pick<Area, 'hexes' | 'orientation'>,
+  from: HexCoord | null,
+  also: readonly HexCoord[] = [],
+): HexCoord | null {
+  const spots = new Map<string, HexCoord>();
+  for (const hex of area.hexes)
+    if (hasAnyProposal(hex) && roleOfHex(hex) !== 'rock')
+      spots.set(hexKey(hex), { q: hex.q, r: hex.r, level: hex.level });
+  for (const at of also) {
+    const spot = { q: at.q, r: at.r, level: at.level ?? 0 };
+    if (area.hexes.some((hex) => hexKey(hex) === hexKey(spot))) spots.set(hexKey(spot), spot);
+  }
+  if (!spots.size) return null;
+  const place = (at: HexCoord) => {
+    const c = hexCenter(at, area.orientation);
+    return [at.level ?? 0, Math.round(c.y * 1000), Math.round(c.x * 1000)] as const;
+  };
+  const order = (a: HexCoord, b: HexCoord) => {
+    const [la, ya, xa] = place(a);
+    const [lb, yb, xb] = place(b);
+    return la - lb || ya - yb || xa - xb;
+  };
+  const sorted = [...spots.values()].sort(order);
+  if (!from) return sorted[0]!;
+  const start = { q: from.q, r: from.r, level: from.level ?? 0 };
+  return sorted.find((at) => order(at, start) > 0) ?? sorted[0]!;
 }
 
 /**
@@ -389,12 +546,16 @@ export type FillBlocker = 'no-cave' | 'all-done';
  * weggeklickt.
  */
 export function fillBlocker(area: Pick<Area, 'hexes'>): FillBlocker {
-  const open = area.hexes.some((hex) => hex.exits !== null && roleOfHex(hex) !== 'rock');
+  const open = area.hexes.some(
+    (hex) =>
+      (hex.exits === null && !!hex.terrain) || (hex.exits !== null && roleOfHex(hex) !== 'rock'),
+  );
   return open ? 'all-done' : 'no-cave';
 }
 
 /** Hat die Karte offene Felder unter der Erde (Gänge oder Höhlen), die man füllen kann? */
-export const hasOpenCaves = (area: Pick<Area, 'hexes'>): boolean => fillBlocker(area) !== 'no-cave';
+export const hasOpenCaves = (area: Pick<Area, 'hexes'>): boolean =>
+  area.hexes.some((hex) => hex.exits !== null && roleOfHex(hex) !== 'rock');
 
 /**
  * Welche Dichte eine Karte hat – gemerkt an der Karte (`area.density`), sonst geschätzt aus dem,

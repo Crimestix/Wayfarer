@@ -1,6 +1,8 @@
 /**
- * „Karte füllen“ im Kopf einer Hexkarte mit Gängen: ein kleines Menü für die Dichte, danach eine
- * Meldung mit der Zahl und „Rückgängig“ – kein Dialog. Gerechnet wird in `fillArea`.
+ * „Karte füllen“ im Kopf jeder Hexkarte (Entscheidung des Spielleiters, 28. 11.: „Vorschläge auch
+ * oben“): ein kleines Menü für die Dichte, danach eine Meldung mit der Zahl und „Rückgängig“ – kein
+ * Dialog. Alles bleibt gestrichelt, bis es angenommen ist; „N“ führt von Vorschlag zu Vorschlag.
+ * Gerechnet wird in `fillArea`.
  */
 import { ChevronDown, Sparkles } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -23,7 +25,7 @@ function filledWords(done: { fields: number; lairs: number }): string {
     done.fields && `${done.fields} ${done.fields === 1 ? 'Feld' : 'Felder'}`,
     done.lairs && `${done.lairs} ${done.lairs === 1 ? 'Bau' : 'Baue'}`,
   ].filter(Boolean);
-  return `${parts.join(' und ')} mit Vorschlag. Sie gelten erst, wenn du sie annimmst.`;
+  return `${parts.join(' und ')} mit Vorschlag. Sie gelten erst, wenn du sie annimmst – N führt von einem zum nächsten.`;
 }
 
 /** Warum nichts dazukam – in Worten, die weiterhelfen. */

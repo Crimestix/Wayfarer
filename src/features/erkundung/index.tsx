@@ -82,7 +82,14 @@ import {
 } from './HexEditor';
 import { HexInspector } from './HexInspector';
 import { CAVE_STATE_NOTE, caveState } from './inspect';
-import { latestArea, toggleSelection } from './prep';
+import { latestArea, markSelection, toggleSelection } from './prep';
+import { regionCoords } from './mapLabels';
+import { HexHoverLine } from './HexHoverLine';
+import { keyActionOf } from './press';
+import { mapProposals, nextProposal } from './proposals';
+import { focusHexAddLine } from './HexAddLine';
+import { endPlaceDrag, pendingDropNow, placeDragNow, setPendingDrop } from './placeDrag';
+import { dropPlaceOnField } from './quickAddActions';
 import { partyMeans } from '../../domain/mounts';
 import {
   STEP_PROBLEM,
@@ -325,9 +332,20 @@ function AreaView({
   }, [zoom]);
   /** Die gewählten Felder beim Vorbereiten – eins oder mehrere. */
   const [picked, setPicked] = useState<HexCoord[]>([]);
-  const editor = useHexEditor(area);
+  // Klick malt und öffnet (Entscheidung 28. 11.): Nach einem Klick oder Strich mit einem Pinsel
+  // steht das zuletzt berührte Feld rechts; Umschalt- oder Strg-Klick nimmt es zur Auswahl dazu.
+  /** Umschalt + Ziehen: nimmt der laufende Strich Felder dazu oder heraus? */
+  const markAdd = useRef(true);
+  const editor = useHexEditor(area, {
+    onOpen: (coord, add) => setPicked((current) => toggleSelection(current, coord, add)),
+    // Begonnen auf einem gewählten Feld, nimmt der Strich heraus – sonst kommt dazu, was er trifft.
+    onMark: (at, coords, start) => {
+      if (start) markAdd.current = !pickedNow.current.some((entry) => sameHex(entry, at));
+      setPicked((current) => markSelection(current, coords, markAdd.current));
+    },
+  });
   // Angesprungen: auf die Ebene des Feldes und das Feld wählen – beim Vorbereiten im Inspektor,
-  // beim Spielen in der Feldansicht. Das Werkzeug wird „Auswählen“, damit der Inspektor dasteht.
+  // beim Spielen in der Feldansicht. Das Werkzeug wird „Kein Pinsel“, damit der Inspektor dasteht.
   useEffect(() => {
     if (!target) return;
     const coord = { q: target.q, r: target.r, level: target.level };
@@ -347,36 +365,113 @@ function AreaView({
     if (!editing) return;
     const onKey = (event: KeyboardEvent) => {
       const target = event.target;
-      if (
-        target instanceof Element &&
-        target.closest('input, textarea, select, [contenteditable="true"]')
-      )
-        return;
       // Wer in einer Auswahl lostippt (Ort, Gegend), sucht – die Auswahl hat die Taste schon
       // genommen. Das Werkzeug bleibt.
-      if (event.defaultPrevented) return;
-      const key = event.key.toLowerCase();
-      if ((event.ctrlKey || event.metaKey) && key === 'z' && !event.shiftKey) {
+      const action = keyActionOf(
+        {
+          key: event.key,
+          ctrl: event.ctrlKey || event.metaKey,
+          shift: event.shiftKey,
+          alt: event.altKey,
+          inField:
+            target instanceof Element &&
+            !!target.closest('input, textarea, select, [contenteditable="true"]'),
+          handled: event.defaultPrevented,
+        },
+        {
+          brush: brushTool(editor.tool),
+          toolOf: (key) => toolOfKey(key, editor.caves, editor.levels),
+        },
+      );
+      if (!action) return;
+      if (action.type === 'undo') {
         if (editor.undo()) event.preventDefault();
-      } else if (
-        (event.ctrlKey || event.metaKey) &&
-        (key === 'y' || (key === 'z' && event.shiftKey))
-      ) {
+      } else if (action.type === 'redo') {
         if (editor.redo()) event.preventDefault();
-      } else if (key === 'escape') setPicked([]);
-      else if (event.ctrlKey || event.metaKey || event.altKey) return;
-      else if (key === ',' && brushTool(editor.tool))
-        editor.setRadius(Math.max(1, editor.radius - 1));
-      else if (key === '.' && brushTool(editor.tool))
-        editor.setRadius(Math.min(5, editor.radius + 1));
-      else {
-        const tool = toolOfKey(key, editor.caves, editor.levels);
-        if (tool) editor.setTool(tool);
-      }
+      } else if (action.type === 'escape') {
+        // Erst ein gewählter oder gezogener Ort, dann die Frage am Feld, dann die Auswahl.
+        if (placeDragNow()) endPlaceDrag();
+        else if (pendingDropNow()) setPendingDrop(null);
+        else setPicked([]);
+      } else if (action.type === 'focusLine') {
+        // Mit Pinsel hat „Was ist hier?“ den Fokus nicht – die Eingabetaste bringt ihn hin. Auf
+        // einem Knopf oder Verweis gehört die Eingabetaste ihm.
+        if (target instanceof Element && target.closest('button, a[href], [role="button"], [role="option"]'))
+          return;
+        if (pickedNow.current.length === 1 && focusHexAddLine()) event.preventDefault();
+      } else if (action.type === 'nextProposal') {
+        event.preventDefault();
+        goNextProposal.current();
+      } else if (action.type === 'removePlace') {
+        // Entf: der Ort vom geöffneten Feld – er bleibt in der Welt (Strg+Z holt ihn zurück).
+        if (pickedNow.current.length !== 1) return;
+        event.preventDefault();
+        editor.removePlaceAt(pickedNow.current[0]!);
+      } else if (action.type === 'radius')
+        editor.setRadius(Math.max(1, Math.min(5, editor.radius + action.by)));
+      else editor.setTool(action.tool);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [editing, editor]);
+  const pickedNow = useRef(picked);
+  pickedNow.current = picked;
+  /**
+   * „Nächster Vorschlag“ (N oder der Knopf rechts): das nächste Feld mit Vorschlag öffnen, die Karte
+   * rückt es in die Mitte, und die Schreibmarke steht auf „Annehmen“ – die Eingabetaste nimmt an.
+   */
+  const centerNext = useRef(false);
+  const goNextProposal = useRef(() => {});
+  goNextProposal.current = () => {
+    const snap = db.getSnapshot();
+    const now = snap.areas[area.id] ?? area;
+    const lairs = mapProposals(snap, now).lairs.flatMap((stock) => (stock.at ? [stock.at] : []));
+    const next = nextProposal(now, pickedNow.current[0] ?? null, lairs);
+    if (!next) {
+      toast({
+        slot: 'hexkarte',
+        title: 'Kein Vorschlag offen',
+        body: '„Karte füllen“ oben würfelt neue – sie gelten erst, wenn du sie annimmst.',
+      });
+      return;
+    }
+    centerNext.current = true;
+    setLevel(next.level ?? 0);
+    setPicked([next]);
+  };
+  useLayoutEffect(() => {
+    if (!centerNext.current) return;
+    centerNext.current = false;
+    const el = mapRef.current;
+    const chosen = el?.querySelector('.wf-hexmap__chosen');
+    if (el && chosen) {
+      const box = el.getBoundingClientRect();
+      const cell = chosen.getBoundingClientRect();
+      el.scrollLeft += cell.left + cell.width / 2 - (box.left + box.width / 2);
+      el.scrollTop += cell.top + cell.height / 2 - (box.top + box.height / 2);
+    }
+    // Nach dem Feld: „Was ist hier?“ nimmt sich beim Öffnen sonst die Schreibmarke.
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLElement>('.wf-erk-detail [data-accept-proposal]')?.focus(),
+    );
+  }, [picked, level]);
+  /**
+   * Ein Ort wurde auf ein Feld gezogen (aus „Noch nicht auf der Karte“ oder als Ortspunkt): Das
+   * Feld öffnet sich. Frei – er steht dort (ein Schritt für Strg+Z); besetzt – das Feld fragt leise
+   * nach Tauschen oder Ersetzen; Start und Ziel bleiben, mit einem Hinweis.
+   */
+  const onPlaceDrop = (placeId: string, to: HexCoord) => {
+    setPicked([to]);
+    const done = dropPlaceOnField(db, area.id, placeId, to);
+    if (done.type === 'ask')
+      setPendingDrop({ areaId: area.id, placeId, to, otherId: done.otherId, canSwap: done.canSwap });
+    else setPendingDrop(null);
+    if (done.type === 'problem') toast({ slot: 'hexkarte', title: done.title, body: done.body });
+    if (done.type === 'done') {
+      editor.commit(done.before);
+      toast({ slot: 'hexkarte', title: done.title, body: done.body });
+    }
+  };
   const size = SIZES[zoom]!;
   const hex = selected ? area.hexes.find((h) => sameHex(h, selected)) : undefined;
   const start = area.hexes.find((h) => h.placeId !== null && h.placeId === area.fromId);
@@ -624,9 +719,7 @@ function AreaView({
               </button>
             </span>
             {/* Neu würfeln und Löschen gehören zum Bearbeiten, nicht an den Tisch (F13). */}
-            {editing && area.hexes.some((h) => h.exits !== null) && (
-              <FillMap area={area} editor={editor} />
-            )}
+            {editing && <FillMap area={area} editor={editor} />}
             {editing && canReroll(area) && (
               <Button
                 size="sm"
@@ -669,8 +762,12 @@ function AreaView({
                 slots={editor.slots}
                 onSlot={editor.onSlot}
                 brush={editor.brush}
+                openOnly={editor.tool === 'select'}
+                onPlaceDrop={onPlaceDrop}
+                onRegionPick={(regionId) => setPicked(regionCoords(area.hexes, regionId))}
               />
             </div>
+            <HexHoverLine target={mapRef} area={area} data={data} prep />
             <div className="wf-erk-prep__keys" aria-hidden>
               {toolKeysLine(editor.tool, editor.tunnelBrush)}
             </div>
@@ -688,17 +785,25 @@ function AreaView({
             />
           </div>
         )}
+        {!editing && <HexHoverLine target={mapRef} area={area} data={data} prep={false} />}
       </section>
 
       <aside className="wf-erk-detail">
-        {/* Ein gewähltes Feld bleibt rechts stehen, auch wenn danach ein Pinsel gewählt wird – das
-            Werkzeug steht dann darunter. „Zur Übersicht“ oder Escape hebt die Auswahl auf. */}
+        {/* Das geöffnete Feld steht oben, die Tafel des Werkzeugs darunter (bei einem Mal-Pinsel
+            zuklappbar) – malen und füllen ohne Wechsel. „Zur Übersicht“ oder Escape hebt die
+            Auswahl auf. */}
         {editing && editor.tool !== 'select' && picked.length === 0 ? (
           <HexToolPanel editor={editor} />
         ) : editing ? (
           <>
-            <HexInspector area={area} selection={picked} editor={editor} onSelect={setPicked} />
-            {editor.tool !== 'select' && <HexToolPanel editor={editor} />}
+            <HexInspector
+              area={area}
+              selection={picked}
+              editor={editor}
+              onSelect={setPicked}
+              onNextProposal={() => goNextProposal.current()}
+            />
+            {editor.tool !== 'select' && <HexToolPanel editor={editor} foldable />}
           </>
         ) : (
           <>
@@ -799,7 +904,7 @@ function AreaView({
                     icon={<Pencil />}
                     onClick={() => {
                       setPicked([hex]);
-                      // Das Feld steht danach rechts im Inspektor – also mit „Auswählen“.
+                      // Das Feld steht danach rechts im Inspektor – also mit „Kein Pinsel“.
                       editor.setTool('select');
                       setMode('prep');
                     }}
@@ -944,7 +1049,7 @@ function HexFacts({ hex }: { hex: Hex }) {
           ? `${kindLabelOf(hex)}, geschlossen – noch führt kein Gang hinein`
           : kindLabelOf(hex),
     ],
-    ['Gegend', region?.name ?? ''],
+    ['Gebiet', region?.name ?? ''],
     ['Von fern', hex.exits === null ? hex.afar : ''],
     ['Von nebenan', hex.sign],
     ['Besonderheit', hex.feature],

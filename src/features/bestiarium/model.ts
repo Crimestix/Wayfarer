@@ -4,7 +4,9 @@
  */
 import {
   KIND_LABEL,
+  NO_STATS_LABEL,
   crValue,
+  hasStatBlock,
   habitatsOf,
   resolveCreature,
   type Dice,
@@ -80,11 +82,11 @@ export function creatureRows(
       id,
       name: creature.name,
       kind: creature.kind,
-      line: [
-        creature.kind === 'template' ? '' : KIND_LABEL[creature.kind],
-        `HG ${block.cr}`,
-        block.type,
-      ]
+      // Ein Platzhalter-Wesen (an Ort und Stelle nur mit Namen angelegt) sagt, dass Werte fehlen.
+      line: (hasStatBlock(data.creatures, id)
+        ? [creature.kind === 'template' ? '' : KIND_LABEL[creature.kind], `HG ${block.cr}`, block.type]
+        : [NO_STATS_LABEL]
+      )
         .filter(Boolean)
         .join(' · '),
       cr: block.cr,

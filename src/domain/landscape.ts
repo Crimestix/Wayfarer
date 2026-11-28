@@ -8,7 +8,7 @@
  *
  * Reine Rechnung.
  */
-import { creatureChain, habitatsOf, resolveCreature } from './creature';
+import { creatureChain, habitatsOf, hasStatBlock, resolveCreature } from './creature';
 import { hexDistance, hexKey, sameHex, type HexCoord } from './hex';
 import { hexKind, HEX_KINDS } from './hexKinds';
 import { tablesAt } from './journey';
@@ -101,7 +101,8 @@ export function dwellersOf(data: CampaignData, landscapeId: string): Dweller[] {
   const out = new Map<string, Dweller>();
   const add = (creatureId: string | null | undefined, via: Dweller['via']) => {
     const creature = creatureId ? data.creatures[creatureId] : undefined;
-    if (!creature || out.has(creature.id)) return;
+    // Ein Platzhalter-Wesen ohne Werte lebt noch nirgends – „Beleben“ setzt es nicht.
+    if (!creature || out.has(creature.id) || !hasStatBlock(data.creatures, creature.id)) return;
     out.set(creature.id, { creatureId: creature.id, name: creature.name, via });
   };
   for (const id of landscape.landscape.dwellerIds) {
@@ -271,12 +272,14 @@ const lairsOf = (stocks: readonly Stock[], creatureId: string, cells: readonly H
  */
 export function lairPlan(data: CampaignData, area: Area): LairPlan[] {
   const fieldKm2 = hexAreaKm2(area.hexKm);
-  const existing = lairsOnArea(data, area.id);
+  // Ein Vorschlag, dessen Wesen gelöscht ist, besetzt weder Feld noch Revier.
+  const existing = liveLairsOnArea(data, area.id);
   const plans: LairPlan[] = [];
   const byLandscape = new Map<string, Hex[]>();
   for (const hex of area.hexes) {
     if (!hex.landscapeId || hex.placeId) continue;
-    if (isRock(hex)) continue;
+    // Fels trägt keinen Bau; wo der Spielleiter Bewohner weggeklickt hat, schlägt Beleben keine vor.
+    if (isRock(hex) || hex.declined?.includes('dweller')) continue;
     byLandscape.set(hex.landscapeId, [...(byLandscape.get(hex.landscapeId) ?? []), hex]);
   }
   for (const [landscapeId, cells] of byLandscape) {
@@ -347,14 +350,14 @@ export function caveDwellers(data: CampaignData, area: Area, hex: Hex): Dweller[
     for (const table of tables)
       for (const row of table.entries) {
         const creature = row.creatureId ? data.creatures[row.creatureId] : undefined;
-        if (creature && !found.has(creature.id))
+        if (creature && !found.has(creature.id) && hasStatBlock(data.creatures, creature.id))
           found.set(creature.id, { creatureId: creature.id, name: creature.name, via: 'table' });
       }
     if (found.size) return sorted(found);
   }
   const found = new Map<string, Dweller>();
   for (const creature of Object.values(data.creatures)) {
-    if (creature.kind === 'individual') continue;
+    if (creature.kind === 'individual' || !hasStatBlock(data.creatures, creature.id)) continue;
     const resolved = resolveCreature(data.creatures, creature.id);
     if (resolved && habitatsOf(resolved.block).some(livesBelow))
       found.set(creature.id, { creatureId: creature.id, name: creature.name, via: 'habitat' });
@@ -362,11 +365,59 @@ export function caveDwellers(data: CampaignData, area: Area, hex: Hex): Dweller[
   for (const entity of Object.values(data.entities)) {
     if (entity.kind !== 'animal' || !entity.animal.creatureId) continue;
     const creature = data.creatures[entity.animal.creatureId];
-    if (!creature || found.has(creature.id)) continue;
+    if (!creature || found.has(creature.id) || !hasStatBlock(data.creatures, creature.id)) continue;
     if (natureOf(entity).habitat.some(livesBelow))
       found.set(creature.id, { creatureId: creature.id, name: creature.name, via: 'habitat' });
   }
   return sorted(found);
+}
+
+/**
+ * Ein Feld, auf das der Spielleiter von Hand einen Bau setzen kann – oben wie unten, auch auf ein
+ * Feld mit Ort (ein Lager im Dorf). Nur Fels unter der Erde nicht: Dort erreicht ihn kein Gang.
+ * (Strenger ist `caveLairSpot`, das nur für Vorschläge gilt.)
+ */
+export function handLairSpot(hex: Pick<Hex, 'exits'>): boolean {
+  return !(hex.exits !== null && isRock(hex as Hex));
+}
+
+/**
+ * Was ein Bau von Hand auf einem Feld bewirkt – nie ein zweiter Bau desselben Wesens auf demselben
+ * Feld, damit niemand doppelt zählt: Liegt dort schon einer mit diesem Wesen, kommen die neuen
+ * Bewohner dazu (`join`); ein Vorschlag gilt danach als angenommen und zählt die eingetragene Zahl.
+ * Sonst entsteht ein neuer Bestand (`new`).
+ */
+export type HandLair =
+  | { type: 'new' }
+  | { type: 'join'; stock: Stock; groups: Stock['groups']; accepted: boolean };
+
+export function handLairPlan(
+  stocks: readonly Stock[],
+  at: HexCoord,
+  creatureId: string,
+  count: number,
+): HandLair {
+  const wanted = Math.max(1, Math.round(count));
+  const here = stocks.filter(
+    (stock) =>
+      !!stock.at &&
+      sameHex(stock.at, at) &&
+      stock.groups.some((group) => group.creatureId === creatureId),
+  );
+  // Ein angenommener Bau geht einem Vorschlag vor.
+  const stock = here.find((entry) => !isLairProposal(entry)) ?? here[0];
+  if (!stock) return { type: 'new' };
+  const proposal = isLairProposal(stock);
+  let done = false;
+  const groups = stock.groups.map((group) => {
+    if (done || group.creatureId !== creatureId) return group;
+    done = true;
+    // Ein Vorschlag nennt nur eine Zahl von Wayfarer – es gilt die des Spielleiters.
+    return proposal
+      ? { ...group, count: wanted, lost: 0 }
+      : { ...group, count: group.count + wanted };
+  });
+  return { type: 'join', stock, groups, accepted: proposal };
 }
 
 /** Ein Feld unter der Erde, auf dem ein Bau liegen kann: offen (kein Fels) und ohne Ort. */

@@ -48,6 +48,7 @@ async function setup() {
     'creatures',
     createCreature({
       name: 'Aschwolf',
+      block: { cr: '1' },
       roaming: { appearing: '3', signs: '', active: null, territoryKm2: 500 },
     }),
   );
@@ -101,7 +102,7 @@ describe('Landschaften', () => {
 
   it('kennen ihre Bewohner in beide Richtungen', async () => {
     const { db, data, forest, wolf } = await setup();
-    const owl = db.put('creatures', createCreature({ name: 'Grauschwinge' }));
+    const owl = db.put('creatures', createCreature({ name: 'Grauschwinge', block: { cr: '1/4' } }));
     db.put(
       'entities',
       createEntity({
@@ -245,7 +246,7 @@ describe('Bewohner unter der Erde', () => {
     expect(caveDwellers(data(), area, hex).map((d) => [d.name, d.via])).toEqual([
       ['Tunnelkriecher', 'habitat'],
     ]);
-    const spider = db.put('creatures', createCreature({ name: 'Grottenspinne' }));
+    const spider = db.put('creatures', createCreature({ name: 'Grottenspinne', block: { cr: '1' } }));
     const deep = db.put('entities', createEntity({ kind: 'place', name: 'Tiefe Kluft' }));
     db.put(
       'tables',

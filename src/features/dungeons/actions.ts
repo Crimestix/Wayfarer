@@ -112,6 +112,8 @@ export function dungeonOnHex(
   areaId: string,
   at: HexCoord,
   dungeonId: string,
+  /** Wo ein dabei neu angelegter Ort liegt (Gebiet des Feldes, `erkundung/quickAdd.ts`). */
+  parentId: string | null = null,
 ): DungeonOnHex | null {
   const data = db.getSnapshot();
   const area = data.areas[areaId];
@@ -125,7 +127,7 @@ export function dungeonOnHex(
     let undoPlace: (() => void) | null = null;
     let created = false;
     if (!place) {
-      const made = addFromWriting(db, { name: dungeon.name, kind: 'place' });
+      const made = addFromWriting(db, { name: dungeon.name, kind: 'place', parentId });
       if (!made || made.entity.kind !== 'place')
         return {
           problem: made

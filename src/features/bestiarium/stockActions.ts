@@ -3,7 +3,7 @@
  * Begegnung heraus.
  */
 import type { CampaignDb } from '../../data/db';
-import { nextFoeName } from '../../domain/creature';
+import { hasStatBlock, nextFoeName } from '../../domain/creature';
 import { fieldedAnywhere, isLairProposal, lossPlan } from '../../domain/stock';
 import {
   createStock,
@@ -89,6 +89,8 @@ export function fieldFromStock(
   const group = stock?.groups.find((entry) => entry.creatureId === creatureId);
   // Ein vorgeschlagener Bau (noch nicht angenommen) stellt niemanden.
   if (!encounter || !stock || !creature || !group || isLairProposal(stock)) return 0;
+  // Ein Platzhalter-Wesen ohne Werte steht in keiner Begegnung, bis es Werte hat.
+  if (!hasStatBlock(data.creatures, creatureId)) return 0;
   const free = group.count - group.lost - fieldedAnywhere(data.encounters, stockId, creatureId);
   const take = Math.max(0, Math.min(free, Math.round(count)));
   const foes: EncounterFoe[] = [...encounter.foes];

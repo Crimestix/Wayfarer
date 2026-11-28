@@ -29,6 +29,12 @@ export interface WritingInput {
   line?: string | undefined;
   /** Die Geschichte, bei deren Schreiben der Eintrag entsteht. */
   storyId?: string | null | undefined;
+  /**
+   * Ein neuer Ort liegt dort, wo er entsteht (auf der Hexkarte: im Gebiet des Feldes,
+   * `erkundung/quickAdd.ts`). Gilt nur für einen neu angelegten Ort, der noch nirgends liegt – ein
+   * vorhandenes „Liegt in“ wird nie überschrieben, ein Eintrag, den es schon gab, bleibt, wie er ist.
+   */
+  parentId?: string | null | undefined;
 }
 
 export interface WritingResult {
@@ -135,10 +141,22 @@ export function addFromWriting(db: CampaignDb, input: WritingInput): WritingResu
     return { entity, created: false, otherKind: entity.kind !== input.kind, undo: () => {} };
   }
   const storyId = input.storyId && data.stories[input.storyId] ? input.storyId : null;
-  const { entity, undo } = createNamedEntity(db, name, input.kind, [], {
-    tagline: (input.line ?? '').replace(/\s+/g, ' ').trim(),
-    stub: true,
-    fromStoryId: storyId,
+  const parent = input.parentId ? data.entities[input.parentId] : undefined;
+  const { entity, undo } = db.batch(() => {
+    const made = createNamedEntity(db, name, input.kind, [], {
+      tagline: (input.line ?? '').replace(/\s+/g, ' ').trim(),
+      stub: true,
+      fromStoryId: storyId,
+    });
+    const now = db.getSnapshot().entities[made.entity.id];
+    // Liegt in: nur bei einem Ort, der noch nirgends liegt (ein übernommener Artikel kann es schon sagen).
+    if (now?.kind === 'place' && parent?.kind === 'place' && !now.place.parentId)
+      return {
+        entity:
+          db.patch('entities', now.id, { place: { ...now.place, parentId: parent.id } }) ?? now,
+        undo: made.undo,
+      };
+    return made;
   });
   return {
     entity,

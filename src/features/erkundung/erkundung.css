@@ -1268,7 +1268,11 @@
   touch-action: none;
   user-select: none;
 }
-/* Eine Gegend der Welt auf dem Feld: ein innerer Umriss */
+/* Ohne Pinsel öffnet ein Klick nur das Feld – ein gewöhnlicher Zeiger. */
+.wf-hexmap[data-painting][data-open-only] {
+  cursor: pointer;
+}
+/* Ein Gebiet der Welt auf dem Feld: ein innerer Umriss */
 .wf-hex__region {
   fill: none;
   stroke: var(--gold-deep);
@@ -1625,6 +1629,28 @@
   font-size: var(--text-2xs);
   color: var(--ink-mute);
 }
+/* „Wer lebt in …?“: ein Tier, das die Landschaft selbst als Lebensraum nennt – angekreuzt, fest. */
+.wf-erk-dweller--fixed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  color: var(--ink-mute);
+}
+.wf-erk-dweller--fixed svg {
+  width: 14px;
+  height: 14px;
+}
+/* „Begegnungen in …“: eine Zeile – Was, Häufigkeit, Wann, entfernen. */
+.wf-erk-encrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: var(--s-1);
+}
+.wf-erk-encrow__from {
+  grid-column: 1 / -1;
+  font-size: var(--text-2xs);
+}
 
 /* Auf einer hineingezoomten Karte: zurück zur gröberen. */
 .wf-erk-zoomback {
@@ -1734,3 +1760,264 @@
 }
 
 /* Gemalte Zeichen unter der Erde stehen auf dem Höhlenboden (zweite Schicht von HexSymbols.tsx). */
+
+/* ── „Was ist hier?“ – die Zeile oben im Feld (`HexAddLine.tsx`) ───────────── */
+.wf-erk-add {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+.wf-erk-add__label {
+  font-size: var(--text-2xs);
+  color: var(--ink-mute);
+}
+.wf-erk-add__input {
+  width: 100%;
+}
+.wf-erk-add__rows {
+  list-style: none;
+  margin: 0;
+  padding: var(--s-1) 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius);
+  background: var(--bg-inset);
+}
+.wf-erk-add__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-1);
+  padding: 3px var(--s-2);
+  font-size: var(--text-sm);
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.wf-erk-add__row:hover,
+.wf-erk-add__row[aria-selected='true'] {
+  background: var(--bg-2);
+  color: var(--ink);
+}
+.wf-erk-add__row[aria-disabled='true'] {
+  cursor: default;
+}
+.wf-erk-add__row[aria-disabled='true']:hover {
+  background: none;
+}
+.wf-erk-add__key {
+  font-family: var(--font-caps);
+  font-size: var(--text-2xs);
+  color: var(--gold);
+}
+.wf-erk-add__parent {
+  flex-basis: 100%;
+  padding-left: var(--s-3);
+  font-size: var(--text-xs);
+  color: var(--ink-mute);
+}
+.wf-erk-add__change {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--gold);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.wf-erk-add__pick,
+.wf-erk-add__free {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+/* Ein Ort wurde auf ein besetztes Feld gezogen: leise fragen, nie still ersetzen. */
+.wf-erk-add__ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-1);
+  padding: var(--s-1) var(--s-2);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+  font-size: var(--text-sm);
+  color: var(--ink-soft);
+}
+
+/* ── Orte ziehen (`placeDrag.ts`) ─────────────────────────────────────────── */
+.wf-hexmap__place[data-drag] {
+  pointer-events: auto;
+  cursor: grab;
+}
+.wf-hexmap__place[data-drag]:active {
+  cursor: grabbing;
+}
+.wf-hexmap__drop polygon {
+  fill: var(--gold-bright);
+  fill-opacity: 0.18;
+  stroke: var(--gold-bright);
+  stroke-width: 2;
+  stroke-dasharray: 4 3;
+}
+.wf-hexmap__drop text {
+  fill: var(--ink);
+  font-family: var(--font-display);
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--bg-0);
+  stroke-width: 3px;
+}
+[data-place-source] {
+  cursor: grab;
+  touch-action: none;
+}
+
+/* Hexkarte lesbar (Bauplan Schritt 3): Namen der Gebiete in Versalien in der Mitte ihrer Fläche. */
+.wf-hexmap__region {
+  font-family: var(--font-caps);
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  fill: var(--gold-bright);
+  fill-opacity: 0.85;
+  paint-order: stroke;
+  stroke: var(--bg-0);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  pointer-events: none;
+  user-select: none;
+}
+.wf-hexmap__region[data-pick] {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.wf-hexmap__region[data-pick]:hover {
+  fill-opacity: 1;
+}
+/* Baue tragen ihre Beschriftung („Wolf · 3“) und öffnen mit einem Klick ihr Feld. */
+.wf-hexmap__lair {
+  cursor: pointer;
+}
+.wf-hexmap__lair text {
+  font-family: var(--font-display);
+  font-weight: 600;
+  fill: var(--ember);
+  paint-order: stroke;
+  stroke: var(--bg-0);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.wf-hexmap__lair[data-proposed] text {
+  font-style: italic;
+  fill-opacity: 0.8;
+}
+/* Die ruhige Zeile für das Feld unter dem Zeiger – immer gleich hoch, nie ein Tooltip. */
+.wf-erk-hoverline {
+  min-height: calc(var(--text-xs) * 1.6 + 8px);
+  padding: 4px var(--s-3);
+  color: var(--ink-mute);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.wf-erk-prep .wf-erk-hoverline {
+  position: absolute;
+  left: calc(3.25rem + var(--s-4));
+  right: var(--s-4);
+  bottom: calc(var(--s-3) + 2rem);
+  min-height: 0;
+  padding: 0 var(--s-3);
+}
+.wf-erk-prep .wf-erk-hoverline:empty {
+  display: none;
+}
+.wf-erk-hoverline__text {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 2px var(--s-2);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--bg-1) 88%, transparent);
+}
+
+/* Die Karte „Fundstelle“ am Feld – oben wie unten dieselbe Form (28. 11.). */
+.wf-erk-site {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-2);
+  border: 1px solid var(--line-faint);
+  border-left: 2px solid var(--gold);
+}
+.wf-erk-site[data-proposed] {
+  border-style: dashed;
+}
+.wf-erk-site__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.wf-erk-site__dry {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* „Hinzufügen: Gefahr · Was man merkt · …“ – Seltenes als eine leise Zeile statt leerer Felder. */
+.wf-erk-addrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px var(--s-3);
+}
+.wf-erk-addrow__label {
+  font-family: var(--font-caps);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-mute);
+}
+.wf-erk-addrow__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.wf-erk-addrow__item svg {
+  width: 12px;
+  height: 12px;
+  color: var(--ink-faint);
+}
+.wf-erk-addrow__item:hover,
+.wf-erk-addrow__item:hover svg,
+.wf-erk-addrow__item:focus-visible {
+  color: var(--gold-bright);
+}
+
+/* „Nächster Vorschlag ›“ am Ende eines Feldes. */
+.wf-erk-next {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: var(--s-2);
+  border-top: 1px solid var(--line-faint);
+}
+.wf-erk-next kbd,
+.wf-erk-inspect kbd {
+  font-family: var(--font-body);
+  font-size: var(--text-2xs);
+  color: var(--ink-faint);
+}

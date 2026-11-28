@@ -1,7 +1,7 @@
 /** Die gezeichnete Hexkarte: Gelände, Besonderheiten, Orte und der direkte Weg. */
 import { liveLairsOnArea } from '../../domain/landscape';
 import { isLairProposal } from '../../domain/stock';
-import { kindKeyOf, kindLabelOf } from '../../domain/hexKinds';
+import { kindKeyOf } from '../../domain/hexKinds';
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   HEX_DIRECTIONS,
@@ -12,7 +12,7 @@ import {
   sameHex,
   type HexCoord,
 } from '../../domain/hex';
-import { PASSAGE_LABEL, indexHexes, isRock, passagesFrom } from '../../domain/passages';
+import { indexHexes, isRock, passagesFrom } from '../../domain/passages';
 import type { Area, CampaignData, Hex, Terrain } from '../../domain/schema';
 import { areaLine } from './generate';
 import { CAVE_GROUND, CaveDefs, CaveLayer, LineLayer, isSolid, isUnderground } from './HexLayers';
@@ -21,6 +21,9 @@ import { SymbolLayer } from './HexSymbols';
 import { partyMeans } from '../../domain/mounts';
 import { hexMinutes } from './travel';
 import { hasAnyProposal } from './proposals';
+import type { PressKeys } from './press';
+import { endPlaceDrag, placeDragNow, startPlaceDrag, usePlaceDrag } from './placeDrag';
+import { lairLabel, regionLabels, type RegionLabel } from './mapLabels';
 
 /** Zeichen im Feld, je Gelände; gezeichnet in einem Feld der Größe 1 um den Ursprung. */
 export const GLYPH: Record<Terrain, ReactNode> = {
@@ -197,8 +200,11 @@ interface Props {
    * die Maus mit gedrückter Taste fährt. Ohne `paint` ist die Karte nur zum Ansehen.
    */
   paint?: {
-    /** `pick`: mit Strg oder Alt gedrückt – das Gelände des Feldes aufnehmen (Pipette). */
-    onStart: (hex: HexCoord, pick?: boolean) => void;
+    /**
+     * Ein Druck auf ein Feld, mit den Tasten dazu (`press.ts`: Umschalt nimmt zur Auswahl dazu,
+     * Strg oder Alt mit dem Gelände-Pinsel nimmt das Gelände auf).
+     */
+    onStart: (hex: HexCoord, keys?: PressKeys) => void;
     onMove: (hex: HexCoord) => void;
     onEnd: () => void;
   };
@@ -213,6 +219,16 @@ interface Props {
    * welche Felder ein Strich treffen würde.
    */
   brush?: number | null | undefined;
+  /** Vorbereiten ohne Pinsel: Ein Klick öffnet nur – der Zeiger ist dann kein Fadenkreuz. */
+  openOnly?: boolean | undefined;
+  /**
+   * Vorbereiten: Ortspunkte lassen sich auf ein anderes Feld ziehen, Orte aus „Noch nicht auf der
+   * Karte“ auf ein Feld (`placeDrag.ts`). Abgelegt wird hier – auch ein Klick auf den Ortspunkt
+   * kommt so an (`to` = `from`): Er öffnet das Feld. Start und Ziel lassen sich nicht ziehen.
+   */
+  onPlaceDrop?: ((placeId: string, to: HexCoord, from: HexCoord | null) => void) | undefined;
+  /** Vorbereiten: Ein Klick auf den Namen eines Gebiets wählt alle seine Felder. */
+  onRegionPick?: ((regionId: string) => void) | undefined;
 }
 
 interface Cell {
@@ -231,29 +247,6 @@ interface Cell {
 function leaveField(): void {
   const active = document.activeElement;
   if (active instanceof HTMLElement && active !== document.body) active.blur();
-}
-
-/** Ein langer Text für den Titel eines Feldes: eine Zeile, höchstens etwa 120 Zeichen. */
-function shortened(text: string): string {
-  const line = text.replace(/\s+/g, ' ').trim();
-  return line.length > 120 ? `${line.slice(0, 119).trimEnd()} …` : line;
-}
-
-/** Wohin von einem Feld unter der Erde Gänge führen, als Wörter für den Titel. */
-function exitWords(hex: Hex): string {
-  const exits = hex.exits ?? [];
-  const sides = exits.filter((exit) => exit.dir < 6).length;
-  const kinds = [...new Set(exits.map((exit) => exit.kind).filter((k) => k !== 'open'))].map(
-    (kind) => PASSAGE_LABEL[kind],
-  );
-  return [
-    `${sides} ${sides === 1 ? 'Ausgang' : 'Ausgänge'}`,
-    exits.some((exit) => exit.dir === 6) && 'Schacht hinauf',
-    exits.some((exit) => exit.dir === 7) && 'Schacht hinab',
-    ...kinds,
-  ]
-    .filter(Boolean)
-    .join(', ');
 }
 
 /**
@@ -339,6 +332,92 @@ function BrushGhost({ cells, radius }: { cells: readonly Cell[]; radius: number 
   );
 }
 
+/** Das Feld unter dem Zeiger beim Ziehen eines Ortes: ein Feld oder ein Ortspunkt darauf. */
+function cellUnder(svg: SVGSVGElement | null | undefined, x: number, y: number): HexCoord | null {
+  const under = document.elementFromPoint(x, y);
+  if (!svg || !under || !svg.contains(under)) return null;
+  const key = under.closest('[data-hex], [data-place-at]');
+  const value = key?.getAttribute('data-hex') ?? key?.getAttribute('data-place-at');
+  if (!value) return null;
+  const [q, r, level] = value.split(',').map(Number);
+  return { q: q!, r: r!, level: level ?? 0 };
+}
+
+/**
+ * Ein Ort wird gezogen (`placeDrag.ts`): das Feld unter dem Zeiger mit dem Namen darüber. Wie
+ * `BrushGhost` ein eigener kleiner Zustand – die Karte zeichnet sich dabei nie neu. Losgelassen auf
+ * einem Feld legt ihn ab; mit einem Klick in der Liste gewählt („bereit“), legt ihn der nächste Klick
+ * auf ein Feld ab, ein Klick daneben lässt ihn fallen.
+ */
+function PlaceDragGhost({
+  cells,
+  size,
+  onDrop,
+}: {
+  cells: readonly Cell[];
+  size: number;
+  onDrop: (placeId: string, to: HexCoord, from: HexCoord | null) => void;
+}) {
+  const drag = usePlaceDrag();
+  const anchor = useRef<SVGGElement>(null);
+  const drop = useRef(onDrop);
+  drop.current = onDrop;
+  const [at, setAt] = useState<HexCoord | null>(null);
+  useEffect(() => {
+    setAt(null);
+    if (!drag) return;
+    const svg = anchor.current?.ownerSVGElement;
+    const move = (event: PointerEvent) => {
+      const next = cellUnder(svg, event.clientX, event.clientY);
+      setAt((now) => (now && next && sameHex(now, next)) || now === next ? now : next);
+    };
+    const up = (event: PointerEvent) => {
+      if (drag.armed) return;
+      const to = cellUnder(svg, event.clientX, event.clientY);
+      endPlaceDrag();
+      if (to) drop.current(drag.placeId, to, drag.from);
+    };
+    // Bereit (Klick in der Liste): Der nächste Druck auf ein Feld legt ab – und malt dort nicht.
+    const down = (event: PointerEvent) => {
+      if (!drag.armed) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest('[data-place-source]')) return;
+      const to = cellUnder(svg, event.clientX, event.clientY);
+      endPlaceDrag();
+      if (!to) return;
+      event.preventDefault();
+      event.stopPropagation();
+      drop.current(drag.placeId, to, drag.from);
+    };
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', up);
+    document.addEventListener('pointerdown', down, true);
+    return () => {
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', up);
+      document.removeEventListener('pointerdown', down, true);
+    };
+  }, [drag]);
+  const cell = drag && at ? cells.find((entry) => sameHex(entry.hex, at)) : undefined;
+  return (
+    <g ref={anchor} className="wf-hexmap__drop" pointerEvents="none">
+      {cell && drag && (
+        <>
+          <polygon points={cell.points} />
+          <text
+            x={cell.x}
+            y={cell.y - size * 0.34}
+            textAnchor="middle"
+            style={{ fontSize: Math.max(11, size * 0.3) }}
+          >
+            {drag.name}
+          </text>
+        </>
+      )}
+    </g>
+  );
+}
+
 /** Die Ecken eines Feldes zur Mitte hin gezogen (`share` = Anteil des Abstands, der bleibt). */
 function inset(points: string, x: number, y: number, share: number): string {
   return points
@@ -357,17 +436,12 @@ const Cells = memo(function Cells({
   onSelect,
   painting,
   fog,
-  regionNames,
-  landscapeNames,
 }: {
   cells: Cell[];
   size: number;
   onSelect: (hex: HexCoord, add?: boolean) => void;
   painting: Props['paint'] | undefined;
   fog: boolean;
-  regionNames: Record<string, string>;
-  /** Namen der gemalten Landschaften – sie heißen auf dem Feld statt der Geländeart. */
-  landscapeNames: Record<string, string>;
 }) {
   return (
     <>
@@ -397,7 +471,11 @@ const Cells = memo(function Cells({
                   leaveField();
                   painting.onStart(
                     { q: hex.q, r: hex.r, level: hex.level },
-                    event.ctrlKey || event.altKey || event.metaKey,
+                    {
+                      shift: event.shiftKey,
+                      ctrl: event.ctrlKey || event.metaKey,
+                      alt: event.altKey,
+                    },
                   );
                 }
               : undefined
@@ -477,28 +555,7 @@ const Cells = memo(function Cells({
               r={size * 0.07}
             />
           )}
-          <title>
-            {hex.regionId && regionNames[hex.regionId] ? `${regionNames[hex.regionId]} · ` : ''}
-            {[
-              isUnderground(hex) && isSolid(hex)
-                ? 'Fels'
-                : (hex.landscapeId && landscapeNames[hex.landscapeId]) || kindLabelOf(hex),
-              hex.exits !== null && !isRock(hex) && exitWords(hex),
-              hex.river && (hex.river === 'Fluss' ? 'ein Fluss' : `Fluss ${hex.river}`),
-              hex.feature,
-              hex.afar &&
-                `von fern: ${hex.afar}${hex.sighted && !hex.discovered ? ' (gesehen)' : ''}`,
-              hex.hidden && `verborgen: ${hex.hidden}`,
-              // Der Punkt oben rechts: was hier wartet und die eigene Notiz – lesbar beim
-              // Darüberfahren, ohne jedes Feld einzeln zu öffnen.
-              hex.prepared.trim() && `wartet: ${shortened(hex.prepared)}`,
-              hex.note.trim() && `Notiz: ${shortened(hex.note)}`,
-              hex.searched && 'durchsucht',
-              hex.discovered ? '' : 'noch nicht entdeckt',
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </title>
+          {/* Kein Tooltip: Was hier ist, sagt die ruhige Zeile unter der Karte (`HexHoverLine`). */}
         </g>
       ))}
     </>
@@ -519,6 +576,9 @@ export function HexMap({
   level = 0,
   marked = [],
   fog = true,
+  onPlaceDrop,
+  onRegionPick,
+  openOnly = false,
 }: Props) {
   const orientation = area.orientation;
   const caves = area.hexes.some((hex) => hex.exits !== null);
@@ -626,20 +686,21 @@ export function HexMap({
         if (entityId && !out[entityId]) out[entityId] = data.entities[entityId]?.name ?? '';
     return out;
   }, [area.hexes, data.entities]);
-  const regionNames = useMemo(() => {
-    const out: Record<string, string> = {};
-    for (const hex of area.hexes)
-      if (hex.regionId && !out[hex.regionId])
-        out[hex.regionId] = data.entities[hex.regionId]?.name ?? '';
-    return out;
-  }, [area.hexes, data.entities]);
-  const landscapeNames = useMemo(() => {
-    const out: Record<string, string> = {};
-    for (const hex of area.hexes)
-      if (hex.landscapeId && !out[hex.landscapeId])
-        out[hex.landscapeId] = data.entities[hex.landscapeId]?.name ?? '';
-    return out;
-  }, [area.hexes, data.entities]);
+  /**
+   * Die Namen der Gebiete in der Mitte ihrer Fläche (`regionLabels`) – beim Spielen nur über
+   * Entdecktem.
+   */
+  const regions = useMemo(() => {
+    const shown = layout.cells.filter((cell) => !fog || cell.hex.discovered);
+    const byCell = new Map(shown.map((cell) => [hexKey(cell.hex), cell]));
+    return regionLabels(shown.map((cell) => cell.hex))
+      .map((label) => ({
+        label,
+        cell: byCell.get(hexKey(label.at)),
+        name: data.entities[label.regionId]?.name ?? '',
+      }))
+      .filter((entry): entry is { label: RegionLabel; cell: Cell; name: string } => !!entry.cell && !!entry.name);
+  }, [layout.cells, fog, data.entities]);
   const slots = useMemo(
     () =>
       (level === 0 ? (slotCoords ?? []) : []).map((coord) => {
@@ -672,15 +733,23 @@ export function HexMap({
         paint
           ? (event) => {
               if (!(event.buttons & 1)) return;
-              // Das Feld unter der Maus – auch, wenn die Maus schnell über mehrere hinweg fährt.
-              const under = document.elementFromPoint(event.clientX, event.clientY);
-              const slot = under?.closest('[data-slot]')?.getAttribute('data-slot');
+              // Wer einen Ort zieht, malt nicht.
+              if (placeDragNow()) return;
+              // Das Feld unter der Maus – auch, wenn die Maus schnell über mehrere hinweg fährt. Auch
+              // unter dem Namen eines Gebiets, einem Bau oder einem Ortspunkt: Der Strich malt
+              // durch sie hindurch, statt dort ein Loch zu lassen.
+              let slot: string | null = null;
+              let cell: string | null = null;
+              for (const under of document.elementsFromPoint(event.clientX, event.clientY)) {
+                slot = under.closest('[data-slot]')?.getAttribute('data-slot') ?? null;
+                cell = under.closest('[data-hex]')?.getAttribute('data-hex') ?? null;
+                if (slot || cell) break;
+              }
               if (slot) {
                 const [sq, sr] = slot.split(',').map(Number);
                 onSlot?.({ q: sq!, r: sr!, level: 0 }, 'move');
                 return;
               }
-              const cell = under?.closest('[data-hex]')?.getAttribute('data-hex');
               if (!cell) return;
               const [q, r, lv] = cell.split(',').map(Number);
               paint.onMove({ q: q!, r: r!, level: lv ?? 0 });
@@ -690,6 +759,7 @@ export function HexMap({
       onPointerUp={paint ? () => paint.onEnd() : undefined}
       onPointerLeave={paint ? () => paint.onEnd() : undefined}
       data-painting={paint ? true : undefined}
+      data-open-only={(paint && openOnly) || undefined}
     >
       <GroundDefs size={size} />
       <CaveDefs size={size} />
@@ -715,8 +785,6 @@ export function HexMap({
         onSelect={onSelect}
         painting={paint}
         fog={fog}
-        regionNames={regionNames}
-        landscapeNames={landscapeNames}
       />
       <LineLayer
         cells={layout.cells}
@@ -725,6 +793,34 @@ export function HexMap({
         fog={fog && !paint}
         names={lineNames}
       />
+      {regions.map(({ label, cell, name }) => (
+        // Der Name eines Gebiets in Versalien in der Mitte seiner Fläche; beim Vorbereiten wählt ein
+        // Klick darauf alle seine Felder.
+        <text
+          key={`gebiet${label.regionId}`}
+          className="wf-hexmap__region"
+          data-pick={onRegionPick ? true : undefined}
+          data-region-label={label.regionId}
+          x={cell.x}
+          y={cell.y + size * 0.08}
+          textAnchor="middle"
+          style={{ fontSize: Math.max(10, size * 0.28) }}
+          onPointerDown={
+            onRegionPick
+              ? (event) => {
+                  if (event.button !== 0) return;
+                  // Der Name nimmt den Druck – darunter wird nicht gemalt.
+                  event.preventDefault();
+                  event.stopPropagation();
+                  leaveField();
+                  onRegionPick(label.regionId);
+                }
+              : undefined
+          }
+        >
+          {name}
+        </text>
+      ))}
       {slots.map((slot) => (
         <g
           key={hexKey(slot.coord)}
@@ -741,16 +837,37 @@ export function HexMap({
           <path
             d={`M ${slot.x - size * 0.13} ${slot.y} h ${size * 0.26} M ${slot.x} ${slot.y - size * 0.13} v ${size * 0.26}`}
           />
-          <title>Noch kein Feld der Karte – Klick fügt es an, der Gelände-Pinsel malt darauf</title>
         </g>
       ))}
       {paint && brush && brush > 1 && <BrushGhost cells={layout.cells} radius={brush} />}
+      {onPlaceDrop && <PlaceDragGhost cells={layout.cells} size={size} onDrop={onPlaceDrop} />}
       {line && <polyline className="wf-hexmap__route" points={line} />}
       {places.map(({ hex, x, y }) => {
         const place = data.entities[hex.placeId!]!;
         const end = hex.placeId === area.fromId || hex.placeId === area.toId;
+        const from = { q: hex.q, r: hex.r, level: hex.level };
+        const drags = !!onPlaceDrop && !end;
         return (
-          <g key={hexKey(hex)} className="wf-hexmap__place" data-end={end || undefined}>
+          <g
+            key={hexKey(hex)}
+            className="wf-hexmap__place"
+            data-end={end || undefined}
+            data-drag={drags || undefined}
+            data-place-at={`${hex.q},${hex.r},${hex.level}`}
+            onPointerDown={
+              drags
+                ? (event) => {
+                    if (event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey)
+                      return;
+                    // Ziehen statt malen: Der Ortspunkt nimmt den Druck, nicht das Feld darunter.
+                    event.preventDefault();
+                    event.stopPropagation();
+                    leaveField();
+                    startPlaceDrag({ placeId: place.id, name: place.name, from, armed: false });
+                  }
+                : undefined
+            }
+          >
             <circle cx={x} cy={y} r={size * (end ? 0.2 : 0.14)} />
             <text
               x={x}
@@ -764,10 +881,23 @@ export function HexMap({
         );
       })}
       {lairCells.map(({ cell, lairs, proposed }) => (
+        // Ein Bau mit Beschriftung („Wolf · 3“): Ein Klick öffnet sein Feld.
         <g
           key={`bau${hexKey(cell.hex)}`}
           className="wf-hexmap__lair"
           data-proposed={proposed || undefined}
+          data-lair-at={`${cell.hex.q},${cell.hex.r},${cell.hex.level}`}
+          onPointerDown={(event) => {
+            if (event.button !== 0) return;
+            // Der Bau nimmt den Druck – auf seinem Feld wird dabei nicht gemalt.
+            event.preventDefault();
+            event.stopPropagation();
+            leaveField();
+            onSelect(
+              { q: cell.hex.q, r: cell.hex.r, level: cell.hex.level },
+              event.shiftKey || event.ctrlKey || event.metaKey,
+            );
+          }}
         >
           <polygon
             points={[
@@ -778,14 +908,16 @@ export function HexMap({
               .map(([px, py]) => `${px!.toFixed(1)},${py!.toFixed(1)}`)
               .join(' ')}
           />
-          <title>
-            {lairs
-              .map(
-                (stock) =>
-                  `${isLairProposal(stock) ? 'Vorschlag – ' : ''}${stock.name}: ${stock.groups.map((group) => `${data.creatures[group.creatureId]?.name ?? 'Wesen'} (${group.count - group.lost})`).join(', ')}`,
-              )
-              .join(' · ')}
-          </title>
+          {size >= 22 && (
+            <text
+              x={cell.x + size * 0.22}
+              y={cell.y + size * 0.52}
+              textAnchor="middle"
+              style={{ fontSize: Math.max(10, size * 0.22) }}
+            >
+              {lairLabel(data, lairs)}
+            </text>
+          )}
         </g>
       ))}
       {reach.map((cell) => (

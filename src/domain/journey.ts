@@ -14,6 +14,7 @@
  */
 import { parseEvents } from './bastion';
 import { dueSteps } from './clock';
+import { hasStatBlock } from './creature';
 import { occurrencesBetween, placeAncestors } from './derive';
 import { distanceKm } from './geo';
 import { TRAVEL_HOURS, marchedMinutes, travelMinutesOf } from './march';
@@ -656,7 +657,10 @@ export function nextHalt(
       arrives: at >= left && left > 0,
       sinceCheck: 0,
       foe:
-        found.table.kind !== 'discovery' && found.creatureId
+        // Ein Platzhalter-Wesen ohne Werte wird keine Begegnung zum Führen – nur die Zeile.
+        found.table.kind !== 'discovery' &&
+        found.creatureId &&
+        hasStatBlock(data.creatures, found.creatureId)
           ? { creatureId: found.creatureId, count: found.meeting.count ?? 1 }
           : null,
     };

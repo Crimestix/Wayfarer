@@ -1,8 +1,8 @@
 /**
  * Hexkarten bearbeiten (Wunsch des Spielleiters, 17. 11.: „Wir müssen in der Vorbereitung
  * Hexkarten perfekt vorbereiten können“ – „Wir brauchen ne richtige Editor-Ansicht“): die
- * Werkzeugleiste links der Karte in der Ansicht „Vorbereiten“ – Auswählen, Gelände malen (mit
- * Pinselgröße), Felder einem Gebiet der Welt zuordnen, Wege und Flüsse von Feld zu Feld ziehen und
+ * Werkzeugleiste links der Karte in der Ansicht „Vorbereiten“ – Auswählen (Umschalt + Ziehen wählt
+ * mehrere Felder, rechts bekommen sie ein Gebiet), Gelände malen (mit Pinselgröße), Wege und Flüsse von Feld zu Feld ziehen und
  * ihnen einen Eintrag geben, radieren, die Karte am Rand wachsen lassen, unter der Erde Gänge, Fels
  * und Schächte. Jeder Schritt lässt sich mit Strg+Z zurücknehmen und mit Strg+Y wiederholen
  * (`prep.ts`); Neu würfeln behält, was von Hand gemacht ist.
@@ -18,8 +18,6 @@ import {
   Undo2,
   Eraser,
   Grid2x2Plus,
-  MapPin,
-  MapPinned,
   Mountain,
   Route,
   Spline,
@@ -78,7 +76,14 @@ import { addFromWriting } from '../welt/writing';
 import { KEEP_FIELDS, rememberBeforeCreated, withoutMissingRefs } from './created';
 import { digCave, joinTunnelEnd } from './dig';
 import { isBlankMap } from './freeMap';
-import { caveState, placeOnHex } from './inspect';
+import { placeOnHex } from './inspect';
+import {
+  PLACE_PROBLEM_TEXT,
+  fieldAfterStroke,
+  placeProblem,
+  pressOf,
+  type PressKeys,
+} from './press';
 import { CAVE_GROUND } from './HexLayers';
 import { LAND_GROUND } from './HexGround';
 import { CAVE_SYMBOLS, LAND_SYMBOLS } from './HexSymbols';
@@ -102,8 +107,6 @@ import {
   rimSlots,
   toggleShaft,
   paintHexes,
-  placeSuggestions,
-  placeWorldPlaces,
   removeHex,
   restoreHexes,
   type HexPaint,
@@ -115,30 +118,26 @@ export type HexTool =
   | 'rock'
   | 'shaft'
   | 'terrain'
-  | 'region'
   | 'road'
   | 'river'
-  | 'place'
   | 'erase'
   | 'cells';
 
 const TOOL_LABEL: Record<HexTool, string> = {
-  select: 'Auswählen',
+  select: 'Kein Pinsel',
   tunnel: 'Gang',
   rock: 'Fels',
   shaft: 'Schacht',
   terrain: 'Gelände',
-  region: 'Gebiet',
   road: 'Weg',
   river: 'Fluss',
-  place: 'Ort',
   erase: 'Radierer',
   cells: 'Größe',
 };
 
 const TOOL_HINT: Record<HexTool, string> = {
   select:
-    'Klick wählt ein Feld, Umschalt- oder Strg-Klick nimmt weitere dazu. Rechts steht, was dort ist.',
+    'Ein Klick öffnet ein Feld, Strg-Klick nimmt eins dazu, Umschalt + Ziehen wählt viele – rechts bekommen sie zusammen ein Gebiet, Gelände oder Inhalt. Mit einem Pinsel malt der Klick und öffnet das Feld zugleich.',
   tunnel:
     'Mit gedrückter Maus von Feld zu Feld einen Gang ziehen – die Seiten dazwischen gehen auf. Hier wählst du die Art: eng, Kletterei, unter Wasser, verborgen.',
   rock: 'Felder zu Fels machen: kein Ausgang mehr, auch nicht von den Nachbarn.',
@@ -146,13 +145,9 @@ const TOOL_HINT: Record<HexTool, string> = {
     'Klick auf ein Feld: Schacht hinab zur Ebene darunter öffnen oder schließen. Nur auf Karten mit mehreren Ebenen.',
   terrain:
     'Mit gedrückter Maus Gelände malen – auch auf die leeren Felder am Rand: So wächst die Karte.',
-  region:
-    'Felder anklicken oder überstreichen, die zusammengehören – dann sagst du, zu welchem Ort der Welt. Sein Gelände, sein Tempo und seine Tabellen gelten dort.',
   road: 'Von Feld zu Feld ziehen. Auf Straße und Pfad reist die Gruppe im Tempo offenen Landes – auch durch Wald und Sumpf –, und ein Fluss hält sie dort nicht auf. Ein Klick auf einen Weg wählt ihn.',
   river:
     'Von Feld zu Feld ziehen. Wo keine Straße und kein Pfad hinüberführt, hält die Reise am Fluss: Die Gruppe muss ihn überqueren. Ein Klick auf einen Fluss wählt ihn.',
-  place:
-    'Einen Ort auf ein Feld setzen: rechts suchen oder mit einem neuen Namen gleich anlegen, dann aufs Feld klicken.',
   erase: 'Weg, Fluss und Gebiet von Feldern nehmen.',
   cells:
     'Die leeren Felder mit dem Plus gehören noch nicht zur Karte. Ein Klick fügt eines an, der Gelände-Pinsel malt direkt darauf. Hier: ein Klick auf ein Feld der Karte nimmt es weg.',
@@ -168,28 +163,25 @@ export const toolHint = (tool: HexTool, caves: boolean): string =>
 
 /** Die Zeile unten über der Karte: was die Maus und die Tasten mit diesem Werkzeug tun. */
 export const TOOL_KEYS_LINE: Record<HexTool, string> = {
-  select: 'Klick: ein Feld · Umschalt-Klick: mehrere · Escape: Auswahl aufheben · Strg+Z / Strg+Y',
+  select:
+    'Klick: Feld öffnen · Umschalt + Ziehen: mehrere · „,“ und „.“: Pinselgröße · Entf: Ort vom Feld · N: nächster Vorschlag · Escape: Auswahl aufheben',
   terrain:
-    'Mit gedrückter Maus malen · Strg-Klick: Gelände aufnehmen · „,“ und „.“: Pinselgröße · V: Auswählen',
-  region:
-    'Klick oder Strich wählt Felder · auf einem gewählten Feld beginnen nimmt sie heraus · V: Auswählen',
-  road: 'Von Feld zu Feld ziehen · Klick auf eine Linie wählt sie · Strg+Z: zurück · V: Auswählen',
-  river: 'Von Feld zu Feld ziehen · Klick auf eine Linie wählt sie · Strg+Z: zurück · V: Auswählen',
+    'Klick malt und öffnet das Feld · Strich malt · Umschalt + Ziehen: mehrere wählen · Strg-Klick: Gelände aufnehmen · „,“ und „.“: Pinselgröße',
+  road: 'Von Feld zu Feld ziehen · Klick auf eine Linie wählt sie · Strg+Z: zurück · V: kein Pinsel',
+  river: 'Von Feld zu Feld ziehen · Klick auf eine Linie wählt sie · Strg+Z: zurück · V: kein Pinsel',
   erase:
-    'Mit gedrückter Maus über Felder fahren · „,“ und „.“: Pinselgröße · Strg+Z: zurück · V: Auswählen',
-  place:
-    'Ort rechts wählen oder anlegen · Klick aufs Feld setzt ihn · Strg+Z: zurück · V: Auswählen',
+    'Mit gedrückter Maus über Felder fahren · „,“ und „.“: Pinselgröße · Strg+Z: zurück · V: kein Pinsel',
   cells:
-    'Klick auf + fügt ein Feld an · Klick auf ein Feld nimmt es weg · Strg+Z: zurück · V: Auswählen',
-  tunnel: 'Mit gedrückter Maus von Feld zu Feld ziehen · Strg+Z: zurück · V: Auswählen',
-  rock: 'Klick oder Strich macht Felder zu Fels · Strg+Z: zurück · V: Auswählen',
-  shaft: 'Klick aufs Feld öffnet oder schließt den Schacht · Strg+Z: zurück · V: Auswählen',
+    'Klick auf + fügt ein Feld an · Klick auf ein Feld nimmt es weg · Strg+Z: zurück · V: kein Pinsel',
+  tunnel: 'Mit gedrückter Maus von Feld zu Feld ziehen · Strg+Z: zurück · V: kein Pinsel',
+  rock: 'Klick oder Strich macht Felder zu Fels · Strg+Z: zurück · V: kein Pinsel',
+  shaft: 'Klick aufs Feld öffnet oder schließt den Schacht · Strg+Z: zurück · V: kein Pinsel',
 };
 
 /** Die Zeile für das gewählte Werkzeug – ein Gang hat keine Pinselgröße. */
 export const toolKeysLine = (tool: HexTool, tunnelBrush: boolean): string =>
   tool === 'terrain' && tunnelBrush
-    ? 'Mit gedrückter Maus graben · ein Gang ist ein Feld breit · Strg-Klick: Gelände aufnehmen · V: Auswählen'
+    ? 'Klick gräbt und öffnet das Feld · ein Gang ist ein Feld breit · Strg-Klick: Gelände aufnehmen · V: kein Pinsel'
     : TOOL_KEYS_LINE[tool];
 
 /** Statt „Rückgängig“ in einer Meldung: Zurück geht es im Editor nur über den Verlauf. */
@@ -209,17 +201,45 @@ export interface LineSelection {
 
 const coordOf = (hex: Hex): HexCoord => ({ q: hex.q, r: hex.r, level: hex.level });
 
-export function useHexEditor(area: Area) {
+export interface HexEditorOptions {
+  /**
+   * Ein Feld öffnen (rechts im Inspektor): nach einem Klick oder Strich mit einem Pinsel das
+   * zuletzt berührte Feld; `add` – mit Umschalt- oder Strg-Klick zur Auswahl dazu.
+   */
+  onOpen?: (coord: HexCoord, add: boolean) => void;
+  /**
+   * Umschalt + Ziehen: die Felder unter dem Pinsel (`coords`, um das Feld `at`) zur Auswahl.
+   * `start` beim Drücken – dort entscheidet die Auswahl, ob der Strich dazunimmt oder herausnimmt.
+   */
+  onMark?: (at: HexCoord, coords: HexCoord[], start: boolean) => void;
+}
+
+export function useHexEditor(area: Area, options: HexEditorOptions = {}) {
   const db = useDb();
+  const onOpen = useRef(options.onOpen);
+  onOpen.current = options.onOpen;
+  const onMark = useRef(options.onMark);
+  onMark.current = options.onMark;
+  /** Ein Strich mit Umschalt läuft: Er wählt Felder, er malt nicht. */
+  const marking = useRef(false);
   const caves = area.hexes.some((hex) => hex.exits !== null);
   const levels = levelCount(area.hexes);
-  // Eine Karte, auf der noch nichts gemalt ist, beginnt gleich mit dem Gelände-Pinsel.
+  // Vorgabe ist „Kein Pinsel“ (V). Eine Karte, auf der noch nichts gemalt ist, beginnt gleich mit
+  // dem Gelände-Pinsel – dort gibt es noch nichts zu öffnen.
   const [tool, setToolState] = useState<HexTool>(() => (isBlankMap(area) ? 'terrain' : 'select'));
   /** Rückgängig und Wiederholen über viele Schritte (`prep.ts`). */
   const [history, setHistory] = useState<HexHistory>(EMPTY_HISTORY);
   const current = () => db.getSnapshot().areas[area.id]?.hexes ?? area.hexes;
   /** Merkt den Stand der Felder vor einem Schritt. */
-  const record = useCallback((before: Hex[]) => setHistory((h) => recordStep(h, before)), []);
+  /**
+   * Der Eintrag, der eben an Ort und Stelle angelegt wurde (`noteCreated`, `takeFresh`). Jeder
+   * Schritt im Verlauf vergisst ihn – sonst bliebe eine spätere Meldung still.
+   */
+  const fresh = useRef<string | null>(null);
+  const record = useCallback((before: Hex[]) => {
+    fresh.current = null;
+    setHistory((h) => recordStep(h, before));
+  }, []);
   /**
    * Merkt einen Schritt, der auch Baue ändert („Karte füllen“, Vorschläge annehmen oder verwerfen,
    * Bewohner vorschlagen): Strg+Z nimmt ihn über sein eigenes `undo` zurück – Felder und Bestände
@@ -289,8 +309,20 @@ export function useHexEditor(area: Area) {
    * Ein Eintrag entsteht an Ort und Stelle (Ort, Gegend, Linie, Landschaft): Die Karte merkt sich
    * den Stand ihrer Felder davor – „Rückgängig“ in der Meldung holt ihn zurück (`created.ts`).
    */
-  const noteCreated = (entity: { id: string }) =>
+  const noteCreated = (entity: { id: string }) => {
+    fresh.current = entity.id;
     rememberBeforeCreated(entity.id, area.id, current());
+  };
+  /**
+   * Der Eintrag, der eben an Ort und Stelle angelegt (oder unter seinem Namen gefunden) wurde – die
+   * Auswahl hat das schon gemeldet. Wird er gleich gesetzt oder zugeordnet, kommt keine zweite
+   * Meldung: eine Meldung je Handgriff.
+   */
+  const takeFresh = (id: string | null): boolean => {
+    const was = !!id && fresh.current === id;
+    fresh.current = null;
+    return was;
+  };
   const [passage, setPassageKind] = useState<PassageKind>('open');
   /** Das Feld, an dem der Gang oder die Linie gerade angekommen ist. */
   const lastCell = useRef<HexCoord | null>(null);
@@ -301,15 +333,11 @@ export function useHexEditor(area: Area) {
     setKindState(key);
     setRecent((list) => [key, ...list.filter((entry) => entry !== key)].slice(0, 8));
   };
-  /** Werkzeug „Gebiet“: die Felder, die gerade gewählt sind. */
-  const [regionSel, setRegionSel] = useState<HexCoord[]>([]);
-  const regionAdd = useRef(true);
   /** Werkzeug „Weg“: Straße oder Pfad; „Fluss“: der Name für einen neuen Fluss. */
   const [roadKind, setRoadKind] = useState<'road' | 'trail'>('road');
   const [river, setRiver] = useState('');
   const [lineSel, setLineSel] = useState<LineSelection | null>(null);
   const strokeStart = useRef<HexCoord | null>(null);
-  const [placeId, setPlaceId] = useState<string | null>(null);
   const [radius, setRadius] = useState(1);
   /** Wie viele Felder weit der leere Rand um die Karte reicht (nur Ansicht). */
   const [rim, setRim] = useState(1);
@@ -323,11 +351,14 @@ export function useHexEditor(area: Area) {
   /** Der Stand der Felder vor dem laufenden Strich – zum Zurücknehmen. */
   const before = useRef<Hex[] | null>(null);
   const touched = useRef(0);
+  /** Das zuletzt berührte Feld des laufenden Strichs – danach steht es rechts. */
+  const lastTouched = useRef<HexCoord | null>(null);
+  /** Der Strich begann mit einem Klick auf eine vorhandene Linie (Weg, Fluss): Er wählt sie nur. */
+  const onLine = useRef(false);
 
   const setTool = (next: HexTool) => {
     setToolState(next);
     setLineSel(null);
-    if (next !== 'region') setRegionSel([]);
   };
   const write = (hexes: Hex[]) => db.patch('areas', area.id, { hexes });
   const lineValue = (): LineValue =>
@@ -336,6 +367,7 @@ export function useHexEditor(area: Area) {
   const change = (): HexPaint | null =>
     tool === 'terrain' ? brushPaint(db.getSnapshot(), kind) : null;
   const apply = (at: HexCoord) => {
+    lastTouched.current = at;
     if (tool === 'tunnel') {
       const last = lastCell.current;
       lastCell.current = at;
@@ -376,16 +408,6 @@ export function useHexEditor(area: Area) {
       touched.current += coords.length;
       return;
     }
-    if (tool === 'region') {
-      const coords = under(area, at, radius);
-      setRegionSel((sel) => {
-        const keys = new Set(coords.map(hexKey));
-        if (!regionAdd.current) return sel.filter((entry) => !keys.has(hexKey(entry)));
-        const have = new Set(sel.map(hexKey));
-        return [...sel, ...coords.filter((entry) => !have.has(hexKey(entry)))];
-      });
-      return;
-    }
     const paint = change();
     if (!paint) return;
     // Unter der Erde gräbt der Pinsel (`dig.ts`): Gänge folgen dem Strich, Höhlen wachsen zusammen.
@@ -403,9 +425,21 @@ export function useHexEditor(area: Area) {
     paintHexes(db, area.id, coords, paint);
     touched.current += coords.length;
   };
-  const onStart = (at: HexCoord, pick = false) => {
+  const onStart = (at: HexCoord, keys: PressKeys = {}) => {
+    const press = pressOf(tool, keys);
+    // Umschalt + Ziehen: Felder in der Pinselgröße wählen – gemalt wird dabei nicht.
+    if (press === 'mark') {
+      marking.current = true;
+      onMark.current?.(at, under(area, at, radius), true);
+      return;
+    }
+    // Strg-Klick: das Feld zur Auswahl dazu – gemalt wird dabei nicht.
+    if (press === 'add') {
+      onOpen.current?.(at, true);
+      return;
+    }
     // Pipette: Strg- oder Alt-Klick nimmt die Geländeart eines Feldes auf.
-    if (pick && tool === 'terrain') {
+    if (press === 'pick') {
       const hex = current().find((entry) => hexKey(entry) === hexKey(at));
       const land = hex ? landscapeOfHex(db.getSnapshot(), hex) : undefined;
       const key = land ? `landscape:${land.id}` : hex ? kindKeyOf(hex) : null;
@@ -439,39 +473,6 @@ export function useHexEditor(area: Area) {
       });
       return;
     }
-    if (tool === 'place') {
-      const now = db.getSnapshot().areas[area.id] ?? area;
-      const hex = now.hexes.find((entry) => hexKey(entry) === hexKey(at));
-      if (!hex) return;
-      if (!placeId) {
-        toast({
-          slot: 'hexkarte',
-          title: 'Erst einen Ort wählen',
-          body: 'Rechts einen Ort suchen oder mit einem neuen Namen anlegen, dann aufs Feld klicken.',
-        });
-        return;
-      }
-      if (hex.placeId && (hex.placeId === now.fromId || hex.placeId === now.toId)) {
-        toast({ slot: 'hexkarte', title: 'Hier stehen Start oder Ziel' });
-        return;
-      }
-      const old = now.hexes;
-      // Ein Ort steht auf einem Feld: Stand er schon woanders, zieht er um (wie im Inspektor).
-      restoreHexes(db, area.id, placeOnHex(old, at, placeId));
-      if (!commit(old)) return;
-      const state = caveState(hex);
-      toast({
-        slot: 'hexkarte',
-        title: 'Ort gesetzt',
-        body:
-          state === 'rock'
-            ? `Hier ist noch Fels – zieh einen Gang hierher. ${UNDO_HINT}`
-            : state === 'closed'
-              ? `Noch führt kein Gang in diese Höhle – zieh einen hierher. ${UNDO_HINT}`
-              : UNDO_HINT,
-      });
-      return;
-    }
     if (tool === 'cells') {
       const fresh = current();
       if (removeHex(db, area.id, at)) {
@@ -485,17 +486,16 @@ export function useHexEditor(area: Area) {
         });
       return;
     }
-    if (tool === 'region') {
-      // Auf einem gewählten Feld begonnen: der Strich nimmt Felder wieder heraus.
-      regionAdd.current = !regionSel.some((entry) => hexKey(entry) === hexKey(at));
-      before.current = current();
-      touched.current = 0;
-      apply(at);
+    // Ohne Pinsel öffnet der Klick nur das Feld.
+    if (press === 'open') {
+      onOpen.current?.(at, false);
       return;
     }
     before.current = current();
     touched.current = 0;
     lastCell.current = null;
+    lastTouched.current = null;
+    onLine.current = false;
     strokeStart.current = at;
     if (tool === 'terrain') freezeRim();
     if (tool === 'road' || tool === 'river') {
@@ -503,6 +503,7 @@ export function useHexEditor(area: Area) {
       const hex = before.current.find((entry) => hexKey(entry) === hexKey(at));
       if (hex && hasLine(hex, tool)) {
         lastCell.current = at;
+        onLine.current = true;
         return;
       }
       touched.current = 1;
@@ -510,9 +511,14 @@ export function useHexEditor(area: Area) {
     apply(at);
   };
   const onMove = (at: HexCoord) => {
+    if (marking.current) {
+      onMark.current?.(at, under(area, at, radius), false);
+      return;
+    }
     if (before.current && tool !== 'cells') apply(at);
   };
   const onEnd = () => {
+    marking.current = false;
     const old = before.current;
     before.current = null;
     const start = strokeStart.current;
@@ -522,7 +528,18 @@ export function useHexEditor(area: Area) {
     // Nach dem Loslassen darf die Karte wieder mit ihrem Rand wachsen.
     setFrozenRim(null);
     if (!old) return;
-    if (tool === 'region') return;
+    // Klick malt und öffnet: Rechts steht danach das zuletzt berührte Feld (Entscheidung 28. 11.).
+    const shown = fieldAfterStroke({
+      tool,
+      start,
+      last: lastTouched.current,
+      onLine: onLine.current,
+      touched: touched.current > 0,
+    });
+    lastTouched.current = null;
+    onLine.current = false;
+    if (shown && current().some((hex) => hexKey(hex) === hexKey(shown)))
+      onOpen.current?.(shown, false);
     if (tool === 'road' || tool === 'river') {
       // Danach ist die Linie gewählt, zu der der Strich gehört: So bekommt sie gleich ihren Eintrag.
       const at = end ?? start;
@@ -557,10 +574,14 @@ export function useHexEditor(area: Area) {
       before.current = old;
       touched.current = 0;
       lastCell.current = null;
+      lastTouched.current = null;
+      onLine.current = false;
+      strokeStart.current = null;
       freezeRim();
     }
     const paint = painting ? brushPaint(db.getSnapshot(), kind) : null;
     if (!addHex(db, area.id, at, paint)) return;
+    if (before.current) lastTouched.current = at;
     // Unter der Erde gräbt der Pinsel auch ins neue Feld hinein.
     if (caves && paint && hexKind(kind)?.group === 'underdark') {
       const from = lastCell.current;
@@ -575,28 +596,25 @@ export function useHexEditor(area: Area) {
     toast({ slot: 'hexkarte', title: 'Feld angefügt', body: UNDO_HINT });
   };
 
-  /** Ordnet die gewählten Felder einem Ort der Welt zu (oder löst sie). */
-  const assignRegion = (regionId: string | null) => {
-    if (!regionSel.length) return;
+  /**
+   * Gibt den gewählten Feldern ein Gebiet (einen Ort der Welt) – oder löst es. Ein Schritt für
+   * Strg+Z; eine Meldung, außer der Ort wurde eben angelegt (die hat er schon).
+   */
+  const assignRegion = (coords: readonly HexCoord[], regionId: string | null) => {
+    if (!coords.length) return;
     const old = current();
-    paintHexes(db, area.id, regionSel, { regionId });
-    if (!commit(old)) return;
+    paintHexes(db, area.id, [...coords], { regionId });
+    const justMade = takeFresh(regionId);
+    if (!commit(old) || justMade) return;
     const name = regionId ? db.getSnapshot().entities[regionId]?.name : null;
     toast({
       slot: 'hexkarte',
       title: name
-        ? `${regionSel.length === 1 ? 'Ein Feld gehört' : `${regionSel.length} Felder gehören`} jetzt zu „${name}“`
-        : 'Zuordnung gelöst',
+        ? `${coords.length === 1 ? 'Ein Feld gehört' : `${coords.length} Felder gehören`} jetzt zum Gebiet „${name}“`
+        : 'Gebiet gelöst',
       body: UNDO_HINT,
     });
   };
-  /** Alle Felder der Karte, die schon zu diesem Ort gehören, zur Auswahl dazu. */
-  const selectRegion = (regionId: string) =>
-    setRegionSel(
-      current()
-        .filter((hex) => hex.regionId === regionId)
-        .map(coordOf),
-    );
 
   /** Gibt der gewählten Linie ihren Eintrag der Welt (oder nimmt ihn weg). */
   const setLineEntry = (entityId: string | null) => {
@@ -604,7 +622,8 @@ export function useHexEditor(area: Area) {
     const old = current();
     const name = entityId ? (db.getSnapshot().entities[entityId]?.name ?? '') : '';
     write(setLineEntity(old, lineSel.coords, lineSel.kind, entityId, name));
-    if (!commit(old)) return;
+    const justMade = takeFresh(entityId);
+    if (!commit(old) || justMade) return;
     toast({
       slot: 'hexkarte',
       title: entityId
@@ -646,6 +665,33 @@ export function useHexEditor(area: Area) {
       body: UNDO_HINT,
     });
   };
+  /**
+   * Entf am geöffneten Feld: Der Ort kommt vom Feld – er bleibt in der Welt. Start und Ziel bleiben
+   * stehen (ein Hinweis statt eines stillen Wegnehmens). Ein Schritt für Strg+Z.
+   */
+  const removePlaceAt = (at: HexCoord) => {
+    const now = db.getSnapshot().areas[area.id] ?? area;
+    const hex = now.hexes.find((entry) => hexKey(entry) === hexKey(at));
+    if (!hex?.placeId) return;
+    const problem = placeProblem(now, at, null);
+    if (problem) {
+      toast({
+        slot: 'hexkarte',
+        title: problem === 'start' ? 'Der Start bleibt' : 'Das Ziel bleibt',
+        body: PLACE_PROBLEM_TEXT[problem],
+      });
+      return;
+    }
+    const name = db.getSnapshot().entities[hex.placeId]?.name ?? 'Der Ort';
+    const old = now.hexes;
+    restoreHexes(db, area.id, placeOnHex(old, at, null));
+    if (!commit(old)) return;
+    toast({
+      slot: 'hexkarte',
+      title: `„${name}“ vom Feld genommen`,
+      body: `Der Ort bleibt in der Welt. ${UNDO_HINT}`,
+    });
+  };
   /** Womit „Rand füllen“ füllt (`rimKindOf`). */
   const rimKind = rimKindOf(caves, kind);
   /** Füllt den ganzen leeren Rand mit dem Gelände des Pinsels – die Karte wächst ringsum. */
@@ -659,11 +705,7 @@ export function useHexEditor(area: Area) {
 
   /** Was auf der Karte hervorgehoben ist, solange dieses Werkzeug gewählt ist. */
   const marks: HexCoord[] | null =
-    tool === 'region'
-      ? regionSel
-      : (tool === 'road' || tool === 'river') && lineSel?.kind === tool
-        ? lineSel.coords
-        : null;
+    (tool === 'road' || tool === 'river') && lineSel?.kind === tool ? lineSel.coords : null;
   /** Der Pinsel gräbt gerade einen Gang – der ist immer ein Feld breit, die Pinselgröße wirkt nicht. */
   const tunnelBrush =
     tool === 'terrain' &&
@@ -693,10 +735,7 @@ export function useHexEditor(area: Area) {
     kind,
     setKind,
     recent,
-    regionSel,
-    setRegionSel,
     assignRegion,
-    selectRegion,
     roadKind,
     setRoadKind,
     river,
@@ -705,8 +744,6 @@ export function useHexEditor(area: Area) {
     setLineEntry,
     patchLine,
     removeLine,
-    placeId,
-    setPlaceId,
     radius,
     setRadius,
     rim,
@@ -717,6 +754,7 @@ export function useHexEditor(area: Area) {
     record,
     recordAction,
     commit,
+    removePlaceAt,
     undo,
     redo,
     canUndo: history.past.length > 0,
@@ -733,17 +771,14 @@ export function useHexEditor(area: Area) {
         ? tunnelBrush
           ? 1
           : radius
-        : tool === 'erase' || tool === 'region'
+        : tool === 'erase'
           ? radius
           : null,
-    paint:
-      tool === 'select'
-        ? undefined
-        : {
-            onStart,
-            onMove,
-            onEnd,
-          },
+    /**
+     * Die Karte nimmt beim Vorbereiten jeden Druck selbst – auch ohne Pinsel: Ein Klick öffnet das
+     * Feld, Umschalt + Ziehen wählt mehrere (`press.ts`).
+     */
+    paint: { onStart, onMove, onEnd },
   };
 }
 
@@ -781,11 +816,9 @@ export function growRimWith(db: CampaignDb, areaId: string, rings: number, kind:
 export const TOOL_KEY: Record<HexTool, string> = {
   select: 'V',
   terrain: 'B',
-  region: 'G',
   road: 'S',
   river: 'F',
   erase: 'E',
-  place: 'O',
   cells: 'X',
   tunnel: 'T',
   rock: 'K',
@@ -795,11 +828,9 @@ export const TOOL_KEY: Record<HexTool, string> = {
 const TOOL_ICON: Record<HexTool, ReactNode> = {
   select: <MousePointer2 aria-hidden />,
   terrain: <Brush aria-hidden />,
-  region: <MapPinned aria-hidden />,
   road: <Route aria-hidden />,
   river: <Waves aria-hidden />,
   erase: <Eraser aria-hidden />,
-  place: <MapPin aria-hidden />,
   cells: <Grid2x2Plus aria-hidden />,
   tunnel: <Spline aria-hidden />,
   rock: <Mountain aria-hidden />,
@@ -815,9 +846,9 @@ export function toolsOf(caves: boolean, levels = 1): HexTool[][] {
     ? [
         ['select'],
         ['terrain', 'tunnel', 'rock', ...(levels > 1 ? (['shaft'] as const) : [])],
-        ['region', 'place', 'cells'],
+        ['cells'],
       ]
-    : [['select'], ['terrain', 'region'], ['road', 'river', 'erase'], ['place', 'cells']];
+    : [['select'], ['terrain'], ['road', 'river', 'erase'], ['cells']];
 }
 
 /** Das Werkzeug zu einer Taste – nur, wenn es auf dieser Karte eins gibt. */
@@ -826,9 +857,9 @@ export function toolOfKey(key: string, caves: boolean, levels = 1): HexTool | nu
   return tools.find((tool) => TOOL_KEY[tool] === key.toUpperCase()) ?? null;
 }
 
-/** Mit Pinselgröße: Gelände, Gebiet, Radierer. */
+/** Mit Pinselgröße: Gelände, Radierer – und ohne Pinsel die Breite von Umschalt + Ziehen. */
 export const brushTool = (tool: HexTool) =>
-  tool === 'terrain' || tool === 'region' || tool === 'erase';
+  tool === 'terrain' || tool === 'erase' || tool === 'select';
 
 /** Die schmale Werkzeugleiste links der Karte: Symbole mit Tastenkürzel, oben Rückgängig. */
 export function HexToolRail({ editor }: { editor: HexEditor }) {
@@ -872,12 +903,93 @@ export function HexToolRail({ editor }: { editor: HexEditor }) {
   );
 }
 
+/** Mal-Pinsel, deren Tafel unter einem geöffneten Feld zugeklappt sein darf. */
+const FOLDABLE_TOOLS: ReadonlySet<HexTool> = new Set<HexTool>(['terrain', 'tunnel', 'rock', 'erase']);
+
+/**
+ * Ob die Tafel des Pinsels unter einem Feld zugeklappt ist – gilt, solange die App läuft. Zu Beginn
+ * zugeklappt: Wer ein Feld geöffnet hat, will es füllen. Nur Ansicht, nie Spielstand.
+ */
+const toolPanelFolded = { value: true };
+
+/** Eine Zeile für die zugeklappte Tafel: was der Pinsel malt und wie weit. */
+function toolSummary(editor: HexEditor, data: CampaignData): string {
+  const size = editor.brush && editor.brush > 1 ? ` · Pinselgröße ${editor.brush}` : '';
+  if (editor.tool === 'terrain') {
+    const kind = editor.kind;
+    const label = kind.startsWith('landscape:')
+      ? (data.entities[kind.slice('landscape:'.length)]?.name ?? 'Landschaft')
+      : (hexKind(kind)?.label ?? kind);
+    return `Malt „${label}“${size}`;
+  }
+  if (editor.tool === 'tunnel') return `Gräbt: ${PASSAGE_LABEL[editor.passage]}`;
+  return `${TOOL_LABEL[editor.tool]}${size}`;
+}
+
 /** Rechts neben der Karte, wenn ein Werkzeug gewählt ist: was es braucht. */
-export function HexToolPanel({ editor }: { editor: HexEditor }) {
+export function HexToolPanel({
+  editor,
+  foldable = false,
+}: {
+  editor: HexEditor;
+  /**
+   * Unter einem geöffneten Feld: Die Tafel eines Mal-Pinsels lässt sich zuklappen – dann steht nur
+   * eine Zeile da, was der Pinsel malt, und das Feld darüber bleibt im Blick. Werkzeuge, die ihre
+   * Tafel zum Arbeiten brauchen (Ort, Gebiet, Weg, Fluss, Größe), bleiben offen.
+   */
+  foldable?: boolean;
+}) {
   const tool = editor.tool;
+  const [folded, setFoldedState] = useState(() => toolPanelFolded.value);
+  const setFolded = (next: boolean) => {
+    toolPanelFolded.value = next;
+    setFoldedState(next);
+  };
+  const canFold = foldable && FOLDABLE_TOOLS.has(tool);
+  const data = useData();
+  if (canFold && folded)
+    return (
+      <Panel
+        title={
+          <button
+            type="button"
+            className="wf-erk-palette__fold"
+            aria-expanded={false}
+            title="Die Tafel des Pinsels aufklappen"
+            onClick={() => setFolded(false)}
+          >
+            <ChevronRight aria-hidden /> {TOOL_LABEL[tool]}
+          </button>
+        }
+      >
+        <p className="wf-erk-tools__caption">{toolSummary(editor, data)}</p>
+        {/* Zuletzt Gemaltes bleibt einen Klick entfernt – Wechseln der Art braucht kein Aufklappen. */}
+        {tool === 'terrain' && editor.recent.length > 1 && (
+          <div className="wf-erk-palette__kinds">
+            {editor.recent.map((key) => (
+              <KindButton key={key} editor={editor} kindKey={key} />
+            ))}
+          </div>
+        )}
+      </Panel>
+    );
   return (
     <Panel
-      title={TOOL_LABEL[tool]}
+      title={
+        canFold ? (
+          <button
+            type="button"
+            className="wf-erk-palette__fold"
+            aria-expanded
+            title="Die Tafel des Pinsels zuklappen – das Feld darüber bleibt im Blick"
+            onClick={() => setFolded(true)}
+          >
+            <ChevronDown aria-hidden /> {TOOL_LABEL[tool]}
+          </button>
+        ) : (
+          TOOL_LABEL[tool]
+        )
+      }
       actions={
         // Ein Gang ist immer ein Feld breit – dann gibt es keine Pinselgröße zu wählen.
         brushTool(tool) && !editor.tunnelBrush ? (
@@ -901,10 +1013,8 @@ export function HexToolPanel({ editor }: { editor: HexEditor }) {
     >
       <div className="wf-erk-toolpanel">
         {tool === 'terrain' && <KindPalette editor={editor} />}
-        {tool === 'region' && <RegionTool editor={editor} />}
         {(tool === 'road' || tool === 'river') && <LineTool editor={editor} kind={tool} />}
         {tool === 'cells' && <SizeTool editor={editor} />}
-        {tool === 'place' && <PlaceTool editor={editor} />}
         {tool === 'tunnel' && (
           <Select
             value={editor.passage}
@@ -921,90 +1031,6 @@ export function HexToolPanel({ editor }: { editor: HexEditor }) {
         <p className="wf-erk-tools__hint">{toolHint(tool, editor.caves)}</p>
       </div>
     </Panel>
-  );
-}
-
-/**
- * Werkzeug „Gebiet“ (Rückmeldung 20. 11. 2026: „Gegend wählen ist ein komisches Ding … ein Hex
- * anwählen und dann über eine Suche oder dieses typische Artikel-erzeugen-Ding“): erst die Felder
- * wählen, dann den Ort der Welt suchen – oder an Ort und Stelle anlegen.
- */
-function RegionTool({ editor }: { editor: HexEditor }) {
-  const data = useData();
-  const area = data.areas[editor.area.id] ?? editor.area;
-  const keys = new Set(editor.regionSel.map(hexKey));
-  const chosen = area.hexes.filter((hex) => keys.has(hexKey(hex)));
-  const ids = [...new Set(chosen.map((hex) => hex.regionId).filter((id): id is string => !!id))];
-  const common =
-    ids.length === 1 && chosen.every((hex) => hex.regionId === ids[0]) ? ids[0]! : null;
-  const region = common ? data.entities[common] : undefined;
-  /** Welche Orte auf dieser Karte schon ein Gebiet haben – zum schnellen Wiederwählen. */
-  const onMap = [
-    ...new Set(area.hexes.map((hex) => hex.regionId).filter((id): id is string => !!id)),
-  ]
-    .map((id) => data.entities[id])
-    .filter((entity) => !!entity);
-  return (
-    <div className="wf-erk-tools__region">
-      <span className="wf-erk-tools__caption">
-        {chosen.length === 0
-          ? 'Noch kein Feld gewählt'
-          : chosen.length === 1
-            ? 'Ein Feld gewählt'
-            : `${chosen.length} Felder gewählt`}
-      </span>
-      {chosen.length > 0 && (
-        <>
-          <EntityPicker
-            value={common}
-            onChange={(id) => editor.assignRegion(id)}
-            kinds={['place']}
-            create={{ onlyKinds: true, onCreated: editor.noteCreated }}
-            onRevert={KEEP_FIELDS}
-            placeholder="Gehört zu … (Ort suchen oder neu anlegen)"
-          />
-          {ids.length > 1 && (
-            <em>
-              Die Felder gehören zu verschiedenen Orten:{' '}
-              {ids.map((id) => data.entities[id]?.name ?? '?').join(', ')}. Eine Wahl oben gilt für
-              alle.
-            </em>
-          )}
-          {region?.kind === 'place' && (
-            <em>
-              {region.place.ground || 'ohne Gelände-Wort'}
-              {region.place.groundSlow ? ' · langsam' : ''}
-            </em>
-          )}
-          <span className="wf-row" style={{ gap: 'var(--s-2)' }}>
-            {ids.length > 0 && (
-              <Button size="sm" onClick={() => editor.assignRegion(null)}>
-                Zuordnung lösen
-              </Button>
-            )}
-            <Button size="sm" variant="ghost" onClick={() => editor.setRegionSel([])}>
-              Auswahl aufheben
-            </Button>
-          </span>
-        </>
-      )}
-      {onMap.length > 0 && (
-        <div className="wf-erk-palette__group">
-          <span className="wf-erk-tools__caption">Gebiete auf dieser Karte</span>
-          {onMap.map((entity) => (
-            <button
-              key={entity!.id}
-              type="button"
-              className="wf-erk-kind"
-              title="Alle Felder dieses Gebiets wählen"
-              onClick={() => editor.selectRegion(entity!.id)}
-            >
-              <span>{entity!.name}</span>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
   );
 }
 
@@ -1257,6 +1283,48 @@ const foldedGroups: { surface: Set<string> | null; caves: Set<string> | null } =
   caves: null,
 };
 
+/** Eine Geländeart oder Landschaft in der Palette – ein Klick wählt sie für den Pinsel. */
+function KindButton({ editor, kindKey: key }: { editor: HexEditor; kindKey: string }) {
+  const data = useData();
+  if (key.startsWith('landscape:')) {
+    const land = data.entities[key.slice('landscape:'.length)];
+    if (land?.kind !== 'landscape') return null;
+    return (
+      <button
+        key={key}
+        type="button"
+        className="wf-erk-kind wf-erk-kind--land"
+        aria-pressed={editor.kind === key}
+        title={`${land.name} – Landschaft deiner Welt, zählt als ${TERRAIN_LABEL[land.landscape.base]}`}
+        onClick={() => editor.setKind(key)}
+      >
+        <KindSwatch kind={landscapeLook(land)} />
+        <span>{land.name}</span>
+      </button>
+    );
+  }
+  const kind = hexKind(key);
+  if (!kind) return null;
+  const same = landscapeOfKind(data, key);
+  return (
+    <button
+      key={key}
+      type="button"
+      className="wf-erk-kind"
+      aria-pressed={editor.kind === key}
+      title={
+        same
+          ? `${kind.label} – malt deine Landschaft „${same.name}“`
+          : `${kind.label} – zählt als ${TERRAIN_LABEL[kind.base]}`
+      }
+      onClick={() => editor.setKind(key)}
+    >
+      <KindSwatch kind={key} />
+      <span>{kind.label}</span>
+    </button>
+  );
+}
+
 function KindPalette({ editor }: { editor: HexEditor }) {
   const db = useDb();
   /** Was der Pinsel gerade malt – auch noch, wenn „Rückgängig“ später in der Meldung geklickt wird. */
@@ -1303,45 +1371,7 @@ function KindPalette({ editor }: { editor: HexEditor }) {
       !query.trim() ||
       land.name.toLocaleLowerCase('de').includes(query.trim().toLocaleLowerCase('de')),
   );
-  const button = (key: string) => {
-    if (key.startsWith('landscape:')) {
-      const land = data.entities[key.slice('landscape:'.length)];
-      if (land?.kind !== 'landscape') return null;
-      return (
-        <button
-          key={key}
-          type="button"
-          className="wf-erk-kind wf-erk-kind--land"
-          aria-pressed={editor.kind === key}
-          title={`${land.name} – Landschaft deiner Welt, zählt als ${TERRAIN_LABEL[land.landscape.base]}`}
-          onClick={() => editor.setKind(key)}
-        >
-          <KindSwatch kind={landscapeLook(land)} />
-          <span>{land.name}</span>
-        </button>
-      );
-    }
-    const kind = hexKind(key);
-    if (!kind) return null;
-    const same = landscapeOfKind(data, key);
-    return (
-      <button
-        key={key}
-        type="button"
-        className="wf-erk-kind"
-        aria-pressed={editor.kind === key}
-        title={
-          same
-            ? `${kind.label} – malt deine Landschaft „${same.name}“`
-            : `${kind.label} – zählt als ${TERRAIN_LABEL[kind.base]}`
-        }
-        onClick={() => editor.setKind(key)}
-      >
-        <KindSwatch kind={key} />
-        <span>{kind.label}</span>
-      </button>
-    );
-  };
+  const button = (key: string) => <KindButton key={key} editor={editor} kindKey={key} />;
   /** Legt eine Landschaft an – mit Gelände und Aussehen der gerade gewählten Geländeart. */
   const create = (raw: string) => {
     const name = raw.trim();
@@ -1458,72 +1488,6 @@ function KindPalette({ editor }: { editor: HexEditor }) {
 }
 
 export { hexKey };
-
-/**
- * Werkzeug „Ort“: jeder Ort der Welt – oder ein neuer, an Ort und Stelle angelegt (Geschichte
- * zuerst: ein Platzhalter, fertig geschrieben wird später). Auf einer Karte zwischen zwei Orten
- * dazu Vorschläge aus den Gegenden von Start und Ziel und die Orte mit Lage; auf einer freien
- * Karte gibt es beides nicht, dann stehen sie nicht da.
- */
-function PlaceTool({ editor }: { editor: HexEditor }) {
-  const db = useDb();
-  const data = useData();
-  const area = data.areas[editor.area.id] ?? editor.area;
-  const suggestions = placeSuggestions(data, area);
-  return (
-    <span className="wf-erk-tools__region">
-      <EntityPicker
-        value={editor.placeId}
-        onChange={editor.setPlaceId}
-        kinds={['place']}
-        create={{ onlyKinds: true, onCreated: editor.noteCreated }}
-        onRevert={(id) => {
-          if (editor.placeId === id) editor.setPlaceId(null);
-        }}
-        placeholder="Ort suchen oder neu anlegen …"
-      />
-      {suggestions.length > 0 && (
-        <Select
-          value={suggestions.some((place) => place.id === editor.placeId) ? editor.placeId! : ''}
-          aria-label="Ort aus der Gegend"
-          onChange={(event) => editor.setPlaceId(event.target.value || null)}
-        >
-          <option value="">… oder ein Ort aus der Gegend</option>
-          {suggestions.map((place) => (
-            <option key={place.id} value={place.id}>
-              {place.name}
-            </option>
-          ))}
-        </Select>
-      )}
-      {area.seed !== null && (
-        <button
-          type="button"
-          className="wf-btn wf-btn--sm"
-          title="Orte mit einer Lage in der Welt auf ihr Feld setzen"
-          onClick={() => {
-            const old = area.hexes;
-            const done = placeWorldPlaces(db, area.id);
-            const added = done?.added ?? 0;
-            if (added) editor.record(old);
-            toast({
-              slot: 'hexkarte',
-              title: added ? `${added} Orte aus der Welt gesetzt` : 'Keine weiteren Orte mit Lage',
-              ...(added ? { body: UNDO_HINT } : {}),
-            });
-          }}
-        >
-          Orte aus der Welt
-        </button>
-      )}
-      <span className="wf-erk-tools__caption">
-        {editor.placeId
-          ? `Klick aufs Feld setzt „${data.entities[editor.placeId]?.name ?? 'den Ort'}“.`
-          : 'Noch kein Ort gewählt.'}
-      </span>
-    </span>
-  );
-}
 
 /** Führt aus dem Feld unter einem Schacht nur der Schacht selbst hinaus? */
 function lowerIsPocket(hexes: readonly Hex[], at: HexCoord): boolean {

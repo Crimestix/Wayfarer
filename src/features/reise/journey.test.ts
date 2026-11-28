@@ -217,7 +217,7 @@ describe('Unterwegs', () => {
     const { db, data, wide, goal } = await setup();
     const worm = db.put(
       'creatures',
-      createCreature({ name: 'Felswurm', roaming: { appearing: '3', signs: '', active: null } }),
+      createCreature({ name: 'Felswurm', block: { cr: '2' }, roaming: { appearing: '3', signs: '', active: null } }),
     );
     db.put(
       'tables',

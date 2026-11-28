@@ -39,13 +39,18 @@ import {
   hasAnyProposal,
   hasProposal,
   mapProposals,
+  nextProposal,
   partLabel,
   proposeFor,
   roleOfHex,
   roleWords,
+  rollSlot,
+  siteSlot,
   withoutDeclinedParts,
   writeField,
+  writeSiteText,
 } from './proposals';
+import { hasEntryParts } from '../../domain/rollTable';
 import { DEFAULT_GENERATOR_TABLES } from './tables';
 import { planSearch } from './travel';
 
@@ -572,5 +577,115 @@ describe('Karte füllen auf der Karte', () => {
     made.undo();
     expect(data().stocks[made.stockId]).toBeUndefined();
     expect(addLairByHand(db, area.id, spot, 'fehlt', 1)).toBeNull();
+  });
+});
+
+describe('Vorschläge oben', () => {
+  const data = elarisCampaign();
+  const land = () =>
+    blankArea({ name: 'Wald', cols: 14, rows: 10, hexKm: 9.66, terrain: 'forest' });
+
+  it('füllt eine Karte oben nur mit Vorschlägen: Besonderheiten, Fundstellen mit von fern, Verborgenes', () => {
+    const map = land();
+    const filled = fillPlan(data, map, 'busy', 5);
+    const proposed = filled.filter(hasAnyProposal);
+    expect(proposed.length).toBeGreaterThan(10);
+    // Nichts Gültiges – am Tisch, auf der Reise und in der Sicht der Spieler zählt es nicht.
+    expect(filled.every((h) => !h.feature && !h.afar && !h.sign && !h.hidden && !h.manual)).toBe(true);
+    expect(filled.some((h) => h.proposal?.afar)).toBe(true);
+    expect(filled.some((h) => h.proposal?.feature && !h.proposal.afar)).toBe(true);
+    expect(filled.some((h) => h.proposal?.hidden && !h.proposal.feature)).toBe(true);
+    // Fundstellen mit Abstand, Verborgenes nie nebeneinander.
+    const sites = filled.filter((h) => h.proposal?.afar);
+    for (const a of sites)
+      for (const b of sites) if (a !== b) expect(hexDistance(a, b)).toBeGreaterThanOrEqual(3);
+    // Fest je Anlass, und „Leer“ füllt nichts.
+    expect(fillPlan(data, map, 'busy', 5)).toEqual(filled);
+    expect(fillPlan(data, map, 'empty', 5)).toEqual(map.hexes);
+    expect(fillBlocker(map)).toBe('all-done');
+  });
+
+  it('nimmt oben an wie unten: von fern wird gültig, von Hand', () => {
+    const filled = fillPlan(data, land(), 'busy', 5);
+    const site = filled.find((h) => h.proposal?.afar)!;
+    const taken = acceptAll(site);
+    expect(taken.afar).toBe(site.proposal!.afar);
+    expect(taken.sign).toBe('');
+    expect(taken.manual).toBe(true);
+  });
+
+  it('würfelt am Feld oben aus „Fundstellen“, eine Besonderheit des Geländes aus ihrer Tabelle', () => {
+    const forest = HexSchema.parse({ q: 0, r: 0, terrain: 'forest' });
+    expect(siteSlot(forest)).toBe('site');
+    expect(siteSlot({ ...forest, terrain: 'water' })).toBe('feature:water');
+    expect(siteSlot({ ...forest, terrain: null })).toBeNull();
+    const rolled = proposeFor(data, area, forest, 'site', 1);
+    expect(hasProposal(rolled, 'site')).toBe(true);
+    expect(rolled.proposal!.sign).toBe('');
+    const feature = proposeFor(data, area, forest, 'site', 1, { slot: 'feature:forest' });
+    expect(rollSlot(data, feature)).toBe('feature:forest');
+    expect(rollSlot(data, forest)).toBe('site');
+  });
+
+  it('„Köhlerlager (von fern: Rauchsäule)“ füllt beides – unter der Erde die Witterung', () => {
+    const forest = HexSchema.parse({ q: 0, r: 0, terrain: 'forest' });
+    const written = writeSiteText(forest, 'Köhlerlager (von fern: Rauchsäule) (verborgen: Ein Beil)');
+    expect(written.feature).toBe('Köhlerlager');
+    expect(written.afar).toBe('Rauchsäule');
+    expect(written.hidden).toBe('Ein Beil');
+    expect(written.manual).toBe(true);
+    const below = writeSiteText(tunnel, 'Lager (von nebenan: Rauch)');
+    expect(below.feature).toBe('Lager');
+    expect(below.sign).toBe('Rauch');
+    expect(below.afar).toBe('');
+    // Ohne Klammern bleibt der Wortlaut, wie er ist.
+    expect(writeSiteText(forest, 'ein kleiner Bach ').feature).toBe('ein kleiner Bach ');
+    expect(hasEntryParts('Turm (von fern: Licht)')).toBe(true);
+    expect(hasEntryParts('Turm (alt)')).toBe(false);
+  });
+
+  it('oben hält die Witterung keinen Wurf auf und lässt einen Vorschlag stehen', () => {
+    const forest = HexSchema.parse({ q: 0, r: 0, terrain: 'forest', sign: 'Harzgeruch' });
+    const rolled = proposeFor(data, area, forest, 'site', 1);
+    expect(hasProposal(rolled, 'site')).toBe(true);
+    const written = writeField(rolled, 'sign', 'Rauch');
+    expect(written.proposal).toEqual(rolled.proposal);
+    // Unter der Erde ist sie das „von nebenan“ der Fundstelle.
+    expect(proposeFor(data, area, { ...tunnel, sign: 'Tropfen' }, 'site', 1).proposal ?? null).toBeNull();
+  });
+});
+
+describe('Nächster Vorschlag', () => {
+  const at = (q: number, r: number, proposed: boolean, level = 0) =>
+    HexSchema.parse({
+      q,
+      r,
+      level,
+      terrain: 'forest',
+      ...(proposed ? { proposal: { feature: 'X', sign: '', afar: '', hidden: '' } } : {}),
+    });
+  const map = {
+    orientation: 'pointy' as const,
+    hexes: [at(0, 0, false), at(3, 0, true), at(0, 2, true), at(1, 0, true), at(0, 0, true, 1)],
+  };
+
+  it('geht in Lesefolge weiter und fängt am Ende von vorn an', () => {
+    expect(nextProposal(map, null)).toEqual({ q: 1, r: 0, level: 0 });
+    expect(nextProposal(map, { q: 1, r: 0, level: 0 })).toEqual({ q: 3, r: 0, level: 0 });
+    expect(nextProposal(map, { q: 3, r: 0, level: 0 })).toEqual({ q: 0, r: 2, level: 0 });
+    expect(nextProposal(map, { q: 0, r: 2, level: 0 })).toEqual({ q: 0, r: 0, level: 1 });
+    expect(nextProposal(map, { q: 0, r: 0, level: 1 })).toEqual({ q: 1, r: 0, level: 0 });
+  });
+
+  it('kennt vorgeschlagene Baue und sagt null, wenn nichts offen ist', () => {
+    const withLair = { ...map, hexes: [...map.hexes, at(2, 0, false)] };
+    expect(nextProposal(withLair, { q: 1, r: 0, level: 0 }, [{ q: 2, r: 0 }])).toEqual({
+      q: 2,
+      r: 0,
+      level: 0,
+    });
+    expect(nextProposal({ ...map, hexes: [at(0, 0, false)] }, null)).toBeNull();
+    // Ein Bau außerhalb der Karte zählt nicht.
+    expect(nextProposal({ ...map, hexes: [at(0, 0, false)] }, null, [{ q: 9, r: 9 }])).toBeNull();
   });
 });
