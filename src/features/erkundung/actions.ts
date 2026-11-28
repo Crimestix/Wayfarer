@@ -9,7 +9,7 @@ import {
 } from '../../data/actions';
 import { journeyUnderway } from '../../domain/journey';
 import { undoMove } from '../tisch/commands';
-import { figureGroup, ledFigureGroup } from '../../domain/partyMap';
+import { figureGroup, figureOwners, isLedFigure, ledFigureGroup } from '../../domain/partyMap';
 import { markSighted } from '../../domain/afar';
 import type { CampaignDb } from '../../data/db';
 import { hexKey, hexNeighbors, sameHex, type HexCoord } from '../../domain/hex';
@@ -389,6 +389,12 @@ export function removeArea(db: CampaignDb, areaId: string): (() => void) | null 
 export interface Placed {
   /** Der Ort, an dem die Gruppe dabei ankam (ein Ortswechsel ohne Zeit); null = keiner. */
   arrivedAt: string | null;
+  /**
+   * Getrennte Wege: Stand hier die Figur einer anderen Teilgruppe, ist sie dabei von der Karte
+   * gegangen – mit ihren Schritten (Gewaltmarsch). Ihre Mitglieder zum Nennen; null = keine fremde
+   * Figur. Dann immer mit Rückgängig anbieten (`undo` stellt sie mit allen Schritten wieder hin).
+   */
+  replaced: string[] | null;
   /** Nimmt das Aufstellen zurück: Stellung, Ortswechsel und dabei Entdecktes. */
   undo: () => void;
 }
@@ -405,9 +411,16 @@ export function placeParty(db: CampaignDb, areaId: string, coord: HexCoord | nul
   const data = db.getSnapshot();
   const area = data.areas[areaId];
   if (!area) return null;
+  const replaced = area.party && !isLedFigure(data, area) ? figureOwners(data, area) : null;
   if (!coord) {
     db.patch('areas', areaId, { party: null });
-    return { arrivedAt: null, undo: () => db.patch('areas', areaId, { party: area.party }) };
+    return {
+      arrivedAt: null,
+      replaced,
+      undo: () => {
+        if (!db.getSnapshot().areas[areaId]?.party) db.patch('areas', areaId, { party: area.party });
+      },
+    };
   }
   const here = area.hexes.find((hex) => sameHex(hex, coord));
   if (!here || isRock(here)) return null;
@@ -444,6 +457,7 @@ export function placeParty(db: CampaignDb, areaId: string, coord: HexCoord | nul
   });
   return {
     arrivedAt: arrival ? here.placeId : null,
+    replaced,
     undo: () =>
       db.batch(() => {
         const now = db.getSnapshot().areas[areaId]?.party;

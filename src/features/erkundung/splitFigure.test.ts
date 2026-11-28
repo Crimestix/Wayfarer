@@ -110,4 +110,35 @@ describe('Die Figur auf der Hexkarte gehört einer Teilgruppe', () => {
     expect(placed.arrivedAt).toBeNull();
     expect(data().state.placeId).toBe(start.id);
   });
+
+  it('die Figur einer anderen Teilgruppe übernehmen sagt es und lässt sich zurücknehmen', async () => {
+    const { db, data, area, town, arn, bela, figure } = await setup();
+    sendOff(db, [bela.id], town.id, 0);
+    const groupA = data().state.leadId!;
+    travelTo(db, area.id, { q: 1, r: 0 });
+    const legs = figure().legs;
+    expect(legs.length).toBe(1);
+    const groupB = data().state.groups.find((group) => group.id !== groupA)!.id;
+    leadGroup(db, groupB);
+
+    // B stellt sich auf ein Feld ohne Ort: Die Figur von A geht – das wird gemeldet.
+    const placed = placeParty(db, area.id, { q: 2, r: 0 })!;
+    expect(placed.arrivedAt).toBeNull();
+    expect(placed.replaced).toContain(arn.id);
+    expect(figure().groupId).toBe(groupB);
+    leadGroup(db, groupA);
+    expect(marchedMinutes(data(), data().state.now)).toBe(0);
+
+    // Rückgängig: Die Figur von A steht wieder da, mit ihren Schritten.
+    placed.undo();
+    expect(figure()).toMatchObject({ q: 1, r: 0, groupId: groupA });
+    expect(figure().legs).toEqual(legs);
+    expect(marchedMinutes(data(), data().state.now)).toBeGreaterThan(0);
+  });
+
+  it('die eigene Figur umsetzen meldet nichts Fremdes', async () => {
+    const { db, area } = await setup();
+    expect(placeParty(db, area.id, { q: 2, r: 0 })!.replaced).toBeNull();
+    expect(placeParty(db, area.id, null)!.replaced).toBeNull();
+  });
 });

@@ -96,6 +96,7 @@ import { isLedFigure } from '../../domain/partyMap';
 import {
   STEP_PROBLEM,
   hexOfPlace,
+  replacedFigureText,
   routeTo,
   searchMinutes,
   stepMinutesTo,
@@ -889,14 +890,28 @@ function AreaView({
                           const placed = placeParty(db, area.id, hex);
                           setLast(null);
                           // Am Ort angekommen (ohne Zeit): ein Ortswechsel – mit Rückgängig.
-                          if (placed?.arrivedAt)
+                          // Ging dabei die Figur einer anderen Teilgruppe von der Karte, ebenso.
+                          if (placed && (placed.arrivedAt || placed.replaced))
                             toast({
                               slot: 'hexkarte',
-                              title: `Die Gruppe ist in ${entityName(data, placed.arrivedAt)}`,
+                              title: placed.arrivedAt
+                                ? `Die Gruppe ist in ${entityName(data, placed.arrivedAt)}`
+                                : 'Die geleitete Teilgruppe steht hier',
+                              ...(placed.replaced
+                                ? {
+                                    body: replacedFigureText(
+                                      placed.replaced.map((id) => entityName(data, id)),
+                                    ),
+                                  }
+                                : {}),
                               action: { label: 'Rückgängig', run: placed.undo },
                             });
                         }}
-                        title="Stellt die Gruppe auf dieses Feld, ohne dass Zeit vergeht"
+                        title={
+                          foreign
+                            ? 'Stellt die geleitete Teilgruppe auf dieses Feld, ohne dass Zeit vergeht – die Figur der anderen Teilgruppe geht dabei von der Karte'
+                            : 'Stellt die Gruppe auf dieses Feld, ohne dass Zeit vergeht'
+                        }
                       >
                         {area.party ? 'Gruppe hierher setzen' : 'Gruppe hier aufstellen'}
                       </Button>

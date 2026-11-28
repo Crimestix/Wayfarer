@@ -200,6 +200,15 @@ export function passageMinutes(
   return base === null ? null : base * PASSAGE_FACTOR[passage.kind];
 }
 
+/**
+ * Was beim Aufstellen mit der Figur einer anderen Teilgruppe geschah (`Placed.replaced`): Sie ist
+ * von der Karte gegangen, und mit ihr ihre Schritte für den Gewaltmarsch.
+ */
+export function replacedFigureText(names: string[]): string {
+  const who = names.length ? ` (${names.join(', ')})` : '';
+  return `Die Figur der anderen Teilgruppe${who} ist von der Karte gegangen; ihre Schritte hier zählen für den Gewaltmarsch nicht mehr.`;
+}
+
 export type StepProblem =
   | 'no-party'
   | 'other-group'
@@ -211,7 +220,7 @@ export type StepProblem =
 export const STEP_PROBLEM: Record<StepProblem, string> = {
   'no-party': 'Die Gruppe steht noch nicht auf dieser Karte.',
   'other-group':
-    'Hier steht die Figur einer anderen Teilgruppe. Schalte am Spieltisch auf sie um, dann zieht sie weiter – „Gruppe hierher setzen“ stellt die geleitete auf.',
+    'Hier steht die Figur einer anderen Teilgruppe. Schalte am Spieltisch auf sie um, dann zieht sie weiter. „Gruppe hierher setzen“ stellt stattdessen die geleitete auf – die andere Figur geht dabei von der Karte (mit Rückgängig).',
   'not-adjacent':
     'Gereist wird Feld für Feld: Wähl ein Feld neben der Gruppe. „Gruppe hierher setzen“ stellt sie ohne Zeit hierher.',
   'off-map': 'Dort endet die Karte.',

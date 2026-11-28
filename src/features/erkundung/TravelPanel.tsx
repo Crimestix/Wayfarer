@@ -39,6 +39,7 @@ import {
   forcedMarch,
   hexOfPlace,
   pathMinutes,
+  replacedFigureText,
   stepMinutesTo,
   type Route,
 } from './travel';
@@ -244,8 +245,17 @@ export function TravelPanel({
           <Button
             size="sm"
             variant="ghost"
-            onClick={() => placeParty(db, area.id, null)}
-            title="Die andere Teilgruppe ist nicht mehr auf dieser Karte unterwegs"
+            onClick={() => {
+              const placed = placeParty(db, area.id, null);
+              if (placed)
+                toast({
+                  slot: 'hexkarte',
+                  title: 'Von der Karte genommen',
+                  body: replacedFigureText(owners),
+                  action: { label: 'Rückgängig', run: placed.undo },
+                });
+            }}
+            title="Die andere Teilgruppe ist nicht mehr auf dieser Karte unterwegs – ihre Schritte hier zählen dann nicht mehr"
           >
             Von der Karte nehmen
           </Button>
@@ -254,8 +264,9 @@ export function TravelPanel({
         <p className="wf-erk-detail__where">
           Hier steht die Figur einer anderen Teilgruppe
           {owners.length ? ` (${owners.join(', ')})` : ''}. Schalte am Spieltisch auf sie um, dann
-          zieht sie weiter. Klick auf ein Feld und „Gruppe hierher setzen“, um die geleitete
-          Teilgruppe hier aufzustellen.
+          zieht sie weiter. „Gruppe hierher setzen“ an einem Feld stellt stattdessen die geleitete
+          Teilgruppe auf – die Figur der anderen geht dabei mit ihren Schritten von der Karte
+          (mit Rückgängig).
         </p>
       </Panel>
     );

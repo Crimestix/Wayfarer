@@ -1694,7 +1694,9 @@ nicht übernommen.
   geleitete zieht sie (`planStep` → `'other-group'`), andere stehen leise da (`data-quiet`);
   `partyArea` und `marchedMinutes` zählen nur Figuren und Reisen (`journeyGroup`) der geleiteten.
   „Gruppe hierher setzen“ auf ein Feld mit Ort geht über `moveParty` ohne Zeit, behält `legs` und
-  gibt `undo` zurück (`placeParty`).
+  gibt `undo` zurück (`placeParty`). Steht dort die Figur einer anderen Teilgruppe, geht sie mit
+  ihren Schritten von der Karte – nie still: `Placed.replaced` nennt sie, die Oberfläche meldet
+  es immer mit Rückgängig (`replacedFigureText`), auch beim „Von der Karte nehmen“.
 - Gefährten (Konzeptbesprechung 16. 11.): Unter Gefährten steht alles, was die Charaktere der
   Spieler betrifft; ihr Wiki-Artikel ist unwichtig, solange sie Gefährten sind. Die Backstory
   trägt der Spielleiter als Text ein (`character.backstory`, `gruppe/Backstory.tsx`): genannte
