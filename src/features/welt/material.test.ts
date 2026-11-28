@@ -4,7 +4,19 @@ import { CampaignDb } from '../../data/db';
 import { elarisCampaign } from '../../data/seed';
 import { MemoryStore } from '../../data/store';
 import { newStory } from '../faeden/actions';
-import { materialChoices, materialOf, pinMaterial, pinnedIn, unpinMaterial } from './material';
+import { blankArea } from '../erkundung/freeMap';
+import {
+  materialChoices,
+  materialHandouts,
+  materialOf,
+  newDungeonIn,
+  newHandoutIn,
+  pinMaterial,
+  pinNewArea,
+  pinnedIn,
+  unpinHandout,
+  unpinMaterial,
+} from './material';
 import { newEntry, startFreeText } from './writing';
 
 async function setup() {
@@ -56,5 +68,53 @@ describe('F05: die Mappe', () => {
     ]);
     const labels = new Set(materialChoices(data()).map((i) => i.label));
     expect(labels.has('Geschichte') && labels.has('Text')).toBe(true);
+  });
+
+  it('Vision 1.5: neues Material aus der Mappe ist gleich angeheftet, mit Rückgängig', async () => {
+    const { db, data } = await setup();
+    const story = newStory(db, { title: 'Die Brutkammer' });
+    const owner = { type: 'story' as const, id: story.id };
+
+    // Handout: gehört der Geschichte und steht in ihrer Mappe.
+    const letter = newHandoutIn(db, owner, '  Brief  an Varek ')!;
+    expect(data().handouts[letter.id]!.storyId).toBe(story.id);
+    expect(data().handouts[letter.id]!.title).toBe('Brief an Varek');
+    expect(materialHandouts(data(), owner).map((h) => h.title)).toEqual(['Brief an Varek']);
+    const back = unpinHandout(db, letter.id);
+    expect(materialHandouts(data(), owner)).toEqual([]);
+    expect(data().handouts[letter.id]).toBeDefined();
+    back();
+    expect(materialHandouts(data(), owner)).toHaveLength(1);
+    letter.undo();
+    expect(data().handouts[letter.id]).toBeUndefined();
+    // Ein Text hat keine Handouts – dort gibt es keins.
+    const outline = startFreeText(db, 'Notizen')!.article!;
+    expect(newHandoutIn(db, { type: 'article', id: outline.id }, 'Brief')).toBeNull();
+
+    // Dungeon: angelegt, angeheftet, geöffnet.
+    const cellar = newDungeonIn(db, owner, '')!;
+    expect(cellar.href).toBe(`/dungeons/${cellar.id}`);
+    expect(data().dungeons[cellar.id]!.name).toBe('Neuer Dungeon');
+    expect(materialOf(data(), owner).map((i) => i.label)).toEqual(['Dungeon']);
+    cellar.undo();
+    expect(data().dungeons[cellar.id]).toBeUndefined();
+    expect(materialOf(data(), owner)).toEqual([]);
+
+    // Hexkarte: aus dem Fenster „Neue Hexkarte“, danach in der Mappe.
+    const area = db.put(
+      'areas',
+      blankArea({ name: 'Unter der Erde', cols: 3, rows: 3, hexKm: 9.66, terrain: 'underdark' }),
+    );
+    const map = pinNewArea(db, owner, area.id)!;
+    expect(map.href).toBe(`/erkundung/${area.id}`);
+    expect(materialOf(data(), owner).map((i) => [i.label, i.title])).toEqual([
+      ['Hexkarte', 'Unter der Erde'],
+    ]);
+    expect(pinnedIn(data(), { type: 'area', id: area.id }).map((i) => i.title)).toEqual([
+      'Die Brutkammer',
+    ]);
+    map.undo();
+    expect(data().areas[area.id]).toBeUndefined();
+    expect(materialOf(data(), owner)).toEqual([]);
   });
 });

@@ -66,6 +66,7 @@ import {
   type TravelResult,
 } from './actions';
 import { CreateDialog } from './CreateDialog';
+import { PageBack } from '../../shell/PageBack';
 import { FillMap } from './FillMap';
 import { ZoomBack, ZoomButton } from './ZoomButton';
 import { AreaWay } from './AreaWay';
@@ -601,6 +602,7 @@ function AreaView({
           <div className="wf-erk-head__main">
             <AreaName area={area} />
             <div className="wf-erk-head__facts">
+              <PageBack />
               <ZoomBack area={area} />
               <AreaWay areaId={area.id} />
               {area.fromId && area.toId && (

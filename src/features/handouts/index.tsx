@@ -7,6 +7,7 @@ import { useMemo, useState } from 'react';
 import { Check, FileText, Plus, Printer, Trash2 } from 'lucide-react';
 import { useData, useDb } from '../../data/hooks';
 import { useFocus } from '../../shell/focus';
+import { PageBack } from '../../shell/PageBack';
 import {
   HANDOUT_KIND_HINT,
   HANDOUT_KIND_LABEL,
@@ -78,6 +79,7 @@ export default function HandoutsPage() {
 
   return (
     <div className="wf-page wf-handouts">
+      <PageBack />
       <header className="wf-page__head">
         <h1 className="wf-page__title wf-grow">Handouts</h1>
         <Button

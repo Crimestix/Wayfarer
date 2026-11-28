@@ -109,3 +109,13 @@
   width: 0.95em;
   height: 0.95em;
 }
+/* Unten in der Auswahl: neues Material, das gleich in die Mappe kommt. */
+.wf-welt-material__new {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  margin-top: var(--s-1);
+  padding-top: var(--s-1);
+  border-top: 1px solid var(--line-faint);
+  color: var(--ink-mute);
+}

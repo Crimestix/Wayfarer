@@ -7,6 +7,9 @@
 import type { CampaignDb } from '../../data/db';
 import { nameKey } from '../../domain/pick';
 import type { CampaignData, MaterialRef } from '../../domain/schema';
+import { newDungeon, removeDungeon } from '../dungeons/actions';
+import { removeArea } from '../erkundung/actions';
+import { removeHandout, saveHandout } from '../handouts/actions';
 import { recentWork } from './model';
 
 /** Wem eine Mappe gehört: ein Text oder eine Geschichte. */
@@ -159,4 +162,91 @@ export function unpinMaterial(db: CampaignDb, owner: MaterialOwner, ref: Materia
 function write(db: CampaignDb, owner: MaterialOwner, material: MaterialRef[]): void {
   if (owner.type === 'article') db.patch('articles', owner.id, { material });
   else db.patch('stories', owner.id, { material });
+}
+
+// ── Neues Material aus der Mappe (Vision 1.5) ───────────────────────────────
+
+/** Was aus der Mappe neu entstanden ist: wohin es führt und wie es wieder verschwindet. */
+export interface MadeMaterial {
+  id: string;
+  href: string;
+  /** Nimmt das Stück aus der Mappe und löscht es wieder. */
+  undo: () => void;
+}
+
+/**
+ * Die Handouts einer Geschichte stehen in ihrer Mappe – über `handout.storyId`, ohne eigenen
+ * Verweis (ein Handout gehört einer Geschichte, wie auf dem Abend-Blatt und am Spieltisch).
+ */
+export function materialHandouts(
+  data: CampaignData,
+  owner: MaterialOwner,
+): { id: string; title: string }[] {
+  if (owner.type !== 'story') return [];
+  return Object.values(data.handouts)
+    .filter((handout) => handout.storyId === owner.id)
+    .sort((a, b) => a.created.localeCompare(b.created))
+    .map((handout) => ({ id: handout.id, title: handout.title.trim() || 'Handout ohne Titel' }));
+}
+
+/** Ein Handout gehört danach keiner Geschichte mehr – es selbst bleibt. Gibt `undo` zurück. */
+export function unpinHandout(db: CampaignDb, id: string): () => void {
+  const before = db.getSnapshot().handouts[id]?.storyId ?? null;
+  if (!before) return () => {};
+  db.patch('handouts', id, { storyId: null });
+  return () => {
+    if (db.getSnapshot().handouts[id]) db.patch('handouts', id, { storyId: before });
+  };
+}
+
+/** Ein neues Handout aus der Mappe einer Geschichte: gehört ihr gleich (`storyId`). */
+export function newHandoutIn(
+  db: CampaignDb,
+  owner: MaterialOwner,
+  title: string,
+): MadeMaterial | null {
+  if (owner.type !== 'story' || !db.getSnapshot().stories[owner.id]) return null;
+  const handout = saveHandout(db, { title: title.replace(/\s+/g, ' ').trim(), storyId: owner.id });
+  return { id: handout.id, href: '/handouts', undo: () => removeHandout(db, handout.id) };
+}
+
+/** Ein neuer Dungeon aus der Mappe: angelegt (ohne Namen „Neuer Dungeon“) und gleich angeheftet. */
+export function newDungeonIn(
+  db: CampaignDb,
+  owner: MaterialOwner,
+  name: string,
+): MadeMaterial | null {
+  return db.batch(() => {
+    const dungeon = newDungeon(db, name.trim() || 'Neuer Dungeon');
+    if (!dungeon) return null;
+    const unpin = pinMaterial(db, owner, { type: 'dungeon', id: dungeon.id });
+    return {
+      id: dungeon.id,
+      href: `/dungeons/${dungeon.id}`,
+      undo: () =>
+        db.batch(() => {
+          unpin?.();
+          removeDungeon(db, dungeon.id);
+        }),
+    };
+  });
+}
+
+/** Eine eben im Fenster „Neue Hexkarte“ angelegte Karte kommt in die Mappe. */
+export function pinNewArea(
+  db: CampaignDb,
+  owner: MaterialOwner,
+  areaId: string,
+): MadeMaterial | null {
+  if (!db.getSnapshot().areas[areaId]) return null;
+  const unpin = pinMaterial(db, owner, { type: 'area', id: areaId });
+  return {
+    id: areaId,
+    href: `/erkundung/${areaId}`,
+    undo: () =>
+      db.batch(() => {
+        unpin?.();
+        removeArea(db, areaId);
+      }),
+  };
 }

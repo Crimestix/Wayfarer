@@ -4,20 +4,28 @@
  * Material: „Liegt in der Mappe von …“. Nur Verweise – nichts wird kopiert oder verschoben.
  */
 import { useMemo, useRef, useState } from 'react';
-import { Link } from 'wouter';
+import { Link, useLocation } from 'wouter';
 import { Paperclip, X } from 'lucide-react';
 import { useData, useDb } from '../../data/hooks';
 import type { MaterialRef } from '../../domain/schema';
+import { focusOn } from '../../shell/focus';
+import { CreateDialog as NewHexMapDialog } from '../erkundung/CreateDialog';
 import { Input, MenuItem, Popover, toast } from '../../ui';
 import {
   materialChoices,
   materialEnter,
+  materialHandouts,
   materialOf,
+  newDungeonIn,
+  newHandoutIn,
   ownerRef,
   pinMaterial,
+  pinNewArea,
   pinnedIn,
   sameRef,
+  unpinHandout,
   unpinMaterial,
+  type MadeMaterial,
   type MaterialOwner,
 } from './material';
 import './material.css';
@@ -31,6 +39,10 @@ export function MaterialBox({ owner: given }: { owner: MaterialOwner }) {
   const owner = useMemo(() => given, [given.type, given.id]);
   const db = useDb();
   const items = useMemo(() => materialOf(data, owner), [data, owner]);
+  const handouts = useMemo(() => materialHandouts(data, owner), [data, owner]);
+  const [, navigate] = useLocation();
+  /** Das Fenster „Neue Hexkarte“ ist offen – die Karte kommt danach in die Mappe. */
+  const [newMap, setNewMap] = useState(false);
   const back = useMemo(() => pinnedIn(data, ownerRef(data, owner)), [data, owner]);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -64,6 +76,29 @@ export function MaterialBox({ owner: given }: { owner: MaterialOwner }) {
     if (undo)
       toast({ title: 'Angeheftet', action: { label: 'Rückgängig', run: undo }, slot: 'material' });
   };
+  /** Neues Material ist entstanden: angeheftet, geöffnet, mit Rückgängig. */
+  const made = (result: MadeMaterial | null, what: string, focus?: () => void) => {
+    setOpen(false);
+    setQuery('');
+    setMarked(null);
+    if (!result) return;
+    toast({
+      title: `${what} angelegt und angeheftet`,
+      action: { label: 'Rückgängig', run: result.undo },
+      slot: 'material',
+    });
+    focus?.();
+    navigate(result.href);
+  };
+  const unpinPaper = (id: string, title: string) => {
+    const undo = unpinHandout(db, id);
+    toast({
+      title: `„${title}“ aus der Mappe genommen`,
+      body: 'Das Handout bleibt bestehen, nur ohne Geschichte.',
+      action: { label: 'Rückgängig', run: undo },
+      slot: 'material',
+    });
+  };
   const unpin = (ref: MaterialRef, title: string) => {
     const undo = unpinMaterial(db, owner, ref);
     toast({
@@ -78,9 +113,11 @@ export function MaterialBox({ owner: given }: { owner: MaterialOwner }) {
     <div
       className="wf-welt-material"
       aria-label="Mappe"
-      data-empty={items.length === 0 && back.length === 0 ? '' : undefined}
+      data-empty={
+        items.length === 0 && handouts.length === 0 && back.length === 0 ? '' : undefined
+      }
     >
-      {items.length > 0 && (
+      {items.length + handouts.length > 0 && (
         <span className="wf-welt-material__title">
           <Paperclip aria-hidden /> Mappe
         </span>
@@ -100,6 +137,21 @@ export function MaterialBox({ owner: given }: { owner: MaterialOwner }) {
           </button>
         </span>
       ))}
+      {handouts.map((paper) => (
+        <span key={`handout:${paper.id}`} className="wf-welt-material__item">
+          <Link href="/handouts" onClick={() => focusOn({ type: 'handout', id: paper.id })}>
+            <span className="wf-welt-material__kind">Handout</span> {paper.title}
+          </Link>
+          <button
+            type="button"
+            aria-label={`${paper.title} aus der Mappe nehmen`}
+            title="Aus der Mappe nehmen – das Handout bleibt"
+            onClick={() => unpinPaper(paper.id, paper.title)}
+          >
+            <X aria-hidden />
+          </button>
+        </span>
+      ))}
       <button
         ref={anchor}
         type="button"
@@ -107,7 +159,7 @@ export function MaterialBox({ owner: given }: { owner: MaterialOwner }) {
         onClick={() => setOpen((v) => !v)}
         title="Text, Geschichte, Karte oder Eintrag hierher heften – nur ein Verweis"
       >
-        {items.length ? (
+        {items.length + handouts.length ? (
           '+ Anheften'
         ) : (
           <>
@@ -159,8 +211,44 @@ export function MaterialBox({ owner: given }: { owner: MaterialOwner }) {
             </MenuItem>
           ))}
           {choices.length === 0 && <p className="wf-welt-material__none">Nichts gefunden.</p>}
+          <div className="wf-welt-material__new" aria-label="Neu anlegen">
+            <MenuItem
+              onClick={() => {
+                setOpen(false);
+                setNewMap(true);
+              }}
+            >
+              + Neue Hexkarte
+            </MenuItem>
+            <MenuItem onClick={() => made(newDungeonIn(db, owner, query), 'Dungeon')}>
+              + Neuer Dungeon{query.trim() ? ` „${query.trim()}“` : ''}
+            </MenuItem>
+            {owner.type === 'story' && (
+              <MenuItem
+                onClick={() => {
+                  const result = newHandoutIn(db, owner, query);
+                  made(
+                    result,
+                    'Handout',
+                    result ? () => focusOn({ type: 'handout', id: result.id }) : undefined,
+                  );
+                }}
+              >
+                + Neues Handout{query.trim() ? ` „${query.trim()}“` : ''}
+              </MenuItem>
+            )}
+          </div>
         </div>
       </Popover>
+      {newMap && (
+        <NewHexMapDialog
+          onClose={() => setNewMap(false)}
+          onCreated={(areaId) => {
+            setNewMap(false);
+            made(pinNewArea(db, owner, areaId), 'Hexkarte');
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -35,6 +35,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useLocation, useParams } from 'wouter';
+import { PageBack } from '../../shell/PageBack';
 import { useData, useDb } from '../../data/hooks';
 import {
   addLevel,
@@ -485,6 +486,7 @@ function DungeonView({ dungeon: stored }: { dungeon: Dungeon }) {
             </p>
             <DungeonPlace dungeon={dungeon} />
             <MaterialBack refTo={{ type: 'dungeon', id: dungeon.id }} />
+            <PageBack />
           </div>
           <div className="wf-dungeon-head__tools">
             <div className="wf-btn-group" role="group" aria-label="Ansicht">

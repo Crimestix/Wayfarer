@@ -297,7 +297,12 @@ nicht übernommen.
   den Rat `storyAdvice()` in der Reihenfolge der Fächer, jeder Punkt abwählbar
   (`story.adviceOff`, `setAdviceOff`) – nie als Pflicht, nie als Zähler („3 von 10“) oder
   Balken; drei Hinweise je Frage (`HINTS_WANTED`, in Worten: `hintsNote`), ein nächster Schritt
-  reicht. Der Zurück-Verweis führt dorthin, woher man kam (`shell/trail.ts`: `backLink`).
+  reicht. Der Zurück-Verweis führt dorthin, woher man kam (`shell/trail.ts`: `backLink`); Seiten
+  ohne Blatt (Hexkarte, Dungeon, Handouts) zeigen `PageBack` („Zurück: …“, `pageBack` – nur aus
+  einem anderen Bereich). Neues Material entsteht unten in der Auswahl der Mappe („+ Neue
+  Hexkarte/Dungeon/Handout“: `pinNewArea`, `newDungeonIn`, `newHandoutIn` in `welt/material.ts`),
+  angeheftet und geöffnet, mit Rückgängig; ein Handout gehört über `storyId` zur Geschichte und
+  steht so in ihrer Mappe (`materialHandouts`), nie als eigener Verweis.
   **Uhren gehören zu Geschichten** (Entscheidung des Spielleiters, 13. 11. 2026): Im Kalender
   gibt es keine mehr. Eine Uhr entsteht mit dem ersten Schritt auf dem Blatt – sie **steht
   noch**, bis der Spielleiter sie laufen lässt (`runStoryClock`, Schalter auf dem Blatt; wie

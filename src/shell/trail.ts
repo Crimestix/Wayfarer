@@ -63,43 +63,72 @@ const PLAIN: Record<string, string> = {
   '/atlas': 'Weltkarte',
   '/karten': 'Karten',
   '/erkundung': 'Hexkarten',
+  '/dungeons': 'Dungeons',
 };
 
 const FALLBACK: BackLink = { href: '/faeden', label: 'Fadenbrett' };
 
+type BackData = Pick<
+  CampaignData,
+  'entities' | 'stories' | 'nets' | 'articles' | 'areas' | 'dungeons'
+>;
+
 /**
  * Der Zurück-Verweis eines Blatts: dorthin, woher man kam, mit dem Namen der Seite – der Name
- * eines Eintrags, eines Artikels, einer Geschichte, eines Wegenetzes. Unbekanntes führt zum
- * Fadenbrett, auf den Seiten der Welt zur Übersicht (`fallback`).
+ * eines Eintrags, eines Artikels, einer Geschichte, eines Wegenetzes, einer Hexkarte, eines
+ * Dungeons. Unbekanntes führt zum Fadenbrett, auf den Seiten der Welt zur Übersicht (`fallback`).
  */
-export function backLink(
-  data: Pick<CampaignData, 'entities' | 'stories' | 'nets' | 'articles'>,
-  from: string | null,
-  fallback: BackLink = FALLBACK,
-): BackLink {
-  if (!from) return fallback;
+export function backLink(data: BackData, from: string | null, fallback: BackLink = FALLBACK): BackLink {
+  return backFrom(data, from) ?? fallback;
+}
+
+/** Wie `backLink`, aber ohne Ersatz: null, wenn die Herkunft unbekannt ist oder es sie nicht mehr gibt. */
+export function backFrom(data: BackData, from: string | null): BackLink | null {
+  if (!from) return null;
   const plain = PLAIN[from];
   if (plain) return { href: from, label: plain };
   const [, area, id] = from.split('/');
-  if (!id) return fallback;
+  if (!id) return null;
   if (area === 'welt' || area === 'gruppe') {
     const entity = data.entities[id];
-    return entity ? { href: from, label: entity.name } : fallback;
+    return entity ? { href: from, label: entity.name } : null;
   }
   if (area === 'geschichte') {
     const story = data.stories[id];
-    return story ? { href: from, label: story.title } : fallback;
+    return story ? { href: from, label: story.title } : null;
   }
   if (area === 'wiki') {
     const article = data.articles[id];
-    return article ? { href: from, label: article.title } : fallback;
+    return article ? { href: from, label: article.title } : null;
   }
   if (area === 'wegenetze') {
     const net = data.nets[id];
     // Das Netz einer Geschichte heißt wie sie – das Wort davor sagt, wohin es zurückgeht.
-    return net ? { href: from, label: `Wegenetz „${net.name}“` } : fallback;
+    return net ? { href: from, label: `Wegenetz „${net.name}“` } : null;
   }
-  return fallback;
+  if (area === 'erkundung') {
+    const map = data.areas[id];
+    return map ? { href: from, label: `Hexkarte „${map.name}“` } : null;
+  }
+  if (area === 'dungeons') {
+    const dungeon = data.dungeons[id];
+    return dungeon ? { href: from, label: `Dungeon „${dungeon.name}“` } : null;
+  }
+  return null;
+}
+
+/**
+ * Der Rückweg auf einer Seite ohne eigenes Blatt (Hexkarte, Dungeon, Handouts): die Seite davor,
+ * wenn sie aus einem anderen Bereich kam – zwischen zwei Hexkarten führt die Liste der Seite.
+ */
+export function pageBack(
+  data: BackData,
+  trailNow: readonly string[],
+  location: string,
+): BackLink | null {
+  const from = cameFrom(trailNow, location);
+  if (!from || from.split('/')[1] === location.split('/')[1]) return null;
+  return backFrom(data, from);
 }
 
 let trail: string[] = [];
@@ -107,6 +136,11 @@ let trail: string[] = [];
 /** Für das Gerüst: meldet die Adresse, auf der die App gerade steht. */
 export function noteLocation(location: string): void {
   trail = stepTrail(trail, location);
+}
+
+/** Für eine Seite ohne eigenes Blatt: der Rückweg in einen anderen Bereich (`pageBack`). */
+export function pageBackLink(data: BackData, location: string): BackLink | null {
+  return pageBack(data, trail, location);
 }
 
 /** Für ein Blatt: die Seite, von der man hierher kam. */
