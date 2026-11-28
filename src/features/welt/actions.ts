@@ -5,7 +5,7 @@ import { deleteEntity, setAttitude } from '../../data/actions';
 import type { CampaignDb } from '../../data/db';
 import type { AttitudeMode } from '../../domain/attitudeSetting';
 import { recordEntry } from '../../data/record';
-import { entityName, findRelation, linksTo } from '../../domain/derive';
+import { activeRelation, entityName, findRelation, linksTo } from '../../domain/derive';
 import { holderWord } from '../../domain/itemHistory';
 import { DERIVED_FAMILY_TAG, describePlan, planFamilies } from './dynasty';
 import {
@@ -87,7 +87,8 @@ export function relate(db: CampaignDb, input: RelateInput): RelateResult | null 
       },
     };
   }
-  const existing = findRelation(before, from, to);
+  // Steht neben einer beendeten eine laufende Beziehung, wird die laufende geändert.
+  const existing = activeRelation(before, from, to) ?? findRelation(before, from, to);
   const fields: Partial<Relation> = {
     type: input.type,
     label: input.type === 'custom' ? (input.label ?? existing?.label ?? '').trim() : '',

@@ -371,9 +371,12 @@ describe('Steckbrief speist die Welt', () => {
     expect(relations()).toEqual(
       expect.arrayContaining([
         'lk-mira0001 rules lk-hafen001 (hafen001)',
-        'lk-jost0001 leads lk-fischer1 (fischer1)',
+        // Jost gehört schon von Hand zur Gilde: Seine Beziehung bleibt, wie der Spielleiter sie
+        // eingetragen hat – der Steckbrief übernimmt sie nicht.
+        'lk-jost0001 member lk-fischer1',
       ]),
     );
+    expect(relations().filter((r) => r.startsWith('lk-jost0001'))).toHaveLength(1);
     // Wen es nicht gibt, nennt der Plan – angelegt wird niemand.
     const plan = planFacts(data(), data().articles.fischer1!, guild);
     expect(plan.readings.find((r) => r.field === 'leader')).toMatchObject({

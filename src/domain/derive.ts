@@ -526,6 +526,15 @@ export function findRelation(data: CampaignData, from: string, to: string): Rela
   return Object.values(data.relations).find((r) => r.from === from && r.to === to);
 }
 
+/** Die laufende (nicht beendete) Beziehung dieser Richtung – eine beendete ist Geschichte. */
+export function activeRelation(
+  data: CampaignData,
+  from: string,
+  to: string,
+): Relation | undefined {
+  return Object.values(data.relations).find((r) => r.from === from && r.to === to && !r.ended);
+}
+
 export interface RelationPair {
   /** ID des Gegenübers (Entity-ID oder PARTY_ID). */
   otherId: string;

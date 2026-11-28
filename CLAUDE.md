@@ -1304,7 +1304,10 @@ nicht übernommen.
   denselben Befehl; nie Beziehungen an ihm vorbei anlegen. Auch der Steckbrief (`syncFacts`, danach
   `articleId`) und angenommene Sätze (`acceptHint`, Verwandtschaft über `setKin`) gehen über
   `relate`. Ändert der Spielleiter die Art einer Beziehung aus dem Steckbrief, setzt `relate`
-  `articleId: null` – sie gehört dann ihm, das Neulesen des Artikels nimmt sie nicht weg. „Ort ist Sitz von“ setzt bei leerem
+  `articleId: null` – sie gehört dann ihm, das Neulesen des Artikels nimmt sie nicht weg. Eine von Hand angelegte
+  Beziehung (`articleId: null`) übernimmt der Steckbrief nie; eine beendete ist Geschichte – sie
+  wird nie umgeschrieben, die neue entsteht daneben (`activeRelation`; `relate` ändert die
+  laufende vor der beendeten). „Ort ist Sitz von“ setzt bei leerem
   Feld den Sitz der Fraktion/Familie statt einer Beziehung (`seatInstead`) – ein weiterer Sitz
   bleibt Beziehung.
 - Beziehungen nach Art (`domain/relations.ts`): Wer eine Haltung haben kann, sagt einzig

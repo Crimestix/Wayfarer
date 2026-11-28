@@ -44,19 +44,53 @@ describe('Beziehungen aus dem Steckbrief gehören nach einer Hand-Änderung dem 
     expect(between(mira, guild)).toMatchObject([{ type: 'member', articleId: article.id }]);
   });
 
-  it('der Steckbrief legt über relate an – eine vorhandene Beziehung wird keine zweite', async () => {
+  it('eine von Hand angelegte Beziehung behält ihre Art und gehört nie dem Artikel', async () => {
     const { db, between } = await setup();
     const guild = db.put('entities', createEntity({ kind: 'faction', name: 'Graue Gilde' }));
     const odo = db.put('entities', createEntity({ kind: 'person', name: 'Odo Brack' }));
-    db.put('relations', createRelation({ from: odo.id, to: guild.id, type: 'knows' }));
+    db.put(
+      'relations',
+      createRelation({ from: odo.id, to: guild.id, type: 'leads', note: 'seit dem Brand' }),
+    );
+    const article = createArticle(db, {
+      title: 'Odo Brack',
+      text: '> [!steckbrief]\n> Fraktion: Graue Gilde',
+    })!;
+    syncFacts(db, [article.id]);
+    expect(between(odo, guild)).toMatchObject([
+      { type: 'leads', articleId: null, note: 'seit dem Brand' },
+    ]);
+
+    // Die Zeile fällt weg: Die Beziehung des Spielleiters bleibt mit ihrer Notiz.
+    const doc = db.getSnapshot().articles[article.id]!.docs[0]!;
+    savePageText(db, article.id, doc.id, 'Ein Händler.');
+    syncFacts(db, [article.id]);
+    expect(between(odo, guild)).toMatchObject([{ type: 'leads', note: 'seit dem Brand' }]);
+  });
+
+  it('eine beendete Beziehung bleibt Geschichte, die aus dem Steckbrief entsteht daneben', async () => {
+    const { db, between } = await setup();
+    const guild = db.put('entities', createEntity({ kind: 'faction', name: 'Graue Gilde' }));
+    const odo = db.put('entities', createEntity({ kind: 'person', name: 'Odo Brack' }));
+    const old = db.put(
+      'relations',
+      createRelation({ from: odo.id, to: guild.id, type: 'enemy', ended: true }),
+    );
     const article = createArticle(db, {
       title: 'Odo Brack',
       text: '> [!steckbrief]\n> Fraktion: Graue Gilde',
     })!;
     const sync = syncFacts(db, [article.id]);
-    expect(between(odo, guild)).toMatchObject([{ type: 'member', articleId: article.id }]);
+    const now = between(odo, guild);
+    expect(now).toHaveLength(2);
+    expect(db.getSnapshot().relations[old.id]).toMatchObject({ type: 'enemy', ended: true });
+    expect(now.find((r) => r.id !== old.id)).toMatchObject({
+      type: 'member',
+      articleId: article.id,
+    });
+    expect(now.find((r) => r.id !== old.id)?.ended).toBeFalsy();
     sync.undo();
-    expect(between(odo, guild)).toMatchObject([{ type: 'knows', articleId: null }]);
+    expect(between(odo, guild)).toMatchObject([{ id: old.id, type: 'enemy' }]);
   });
 });
 
@@ -81,6 +115,32 @@ describe('Vorschläge aus Sätzen laufen über relate', () => {
     expect(between(mira, odo)).toMatchObject([
       { id: knows.id, from: odo.id, type: 'knows', kin: null },
     ]);
+  });
+
+  it('eine beendete Beziehung wird bei „Schwester von“ nicht umgeschrieben', async () => {
+    const { db, between } = await setup();
+    const mira = db.put('entities', createEntity({ kind: 'person', name: 'Mira Hollen' }));
+    const odo = db.put('entities', createEntity({ kind: 'person', name: 'Odo Hollen' }));
+    const feud = db.put(
+      'relations',
+      createRelation({ from: mira.id, to: odo.id, type: 'enemy', ended: true }),
+    );
+    const undo = acceptHint(db, {
+      key: `family:${mira.id}>${odo.id}`,
+      from: mira,
+      to: odo,
+      type: 'family',
+      sentence: 'Mira ist die Schwester von Odo Hollen.',
+    });
+    const now = between(mira, odo);
+    expect(now).toHaveLength(2);
+    expect(db.getSnapshot().relations[feud.id]).toMatchObject({ type: 'enemy', ended: true });
+    const fresh = now.find((r) => r.id !== feud.id)!;
+    expect(fresh.type).toBe('family');
+    expect(fresh.kin).not.toBeNull();
+    expect(fresh.ended).toBeFalsy();
+    undo();
+    expect(between(mira, odo)).toMatchObject([{ id: feud.id, type: 'enemy' }]);
   });
 
   it('was in einer Richtung schon steht, wird nicht noch einmal vorgeschlagen', async () => {

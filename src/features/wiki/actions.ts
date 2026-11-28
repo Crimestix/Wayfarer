@@ -6,6 +6,7 @@ import { pruneVersions, shouldKeepVersion } from '../../domain/versions';
 import {
   ArticleSchema,
   createEntity,
+  createRelation,
   createVersion,
   newId,
   nowIso,
@@ -23,7 +24,7 @@ import { articleFacts, entryForTitle, planFacts, statedKind, twins } from './fac
 import { addBlankFactLines } from './factLines';
 import { scaffoldOf, scaffoldText, withScaffold, type ScaffoldKind } from './scaffold';
 import { SYMMETRIC, type RelationHint } from './sentences';
-import { findRelation } from '../../domain/derive';
+import { activeRelation, findRelation } from '../../domain/derive';
 import {
   articleAsText,
   linkIndex,
@@ -801,8 +802,18 @@ export function syncFacts(
           db.remove('relations', relationId);
         }
         // Angelegt wird über `relate`: je Richtung höchstens eine Beziehung. Danach gehört sie
-        // diesem Artikel – bis der Spielleiter ihre Art von Hand ändert.
+        // diesem Artikel – bis der Spielleiter ihre Art von Hand ändert. Eine Beziehung, die er
+        // von Hand angelegt hat, bleibt, wie sie ist; eine beendete bleibt Geschichte, die neue
+        // entsteht daneben.
         for (const wish of plan.addRelations) {
+          const now = db.getSnapshot();
+          const active = activeRelation(now, wish.from, wish.to);
+          if (active && !active.articleId) continue;
+          if (!active && findRelation(now, wish.from, wish.to)) {
+            const fresh = db.put('relations', createRelation({ ...wish, articleId: article.id }));
+            addedRelations.push(fresh.id);
+            continue;
+          }
           const result = relate(db, { from: wish.from, to: wish.to, type: wish.type });
           if (!result?.relation) continue;
           const id = result.relation.id;
@@ -905,14 +916,19 @@ export function acceptHint(db: CampaignDb, hint: RelationHint): () => void {
         (r.from === hint.to.id && r.to === hint.from.id),
     );
   const was = new Map(between(data).map((r) => [r.id, r]));
+  // Beendete Beziehungen sind Geschichte: Sie werden nie umgeschrieben, die neue entsteht daneben.
   const reverse =
     SYMMETRIC.has(hint.type) &&
-    !findRelation(data, hint.from.id, hint.to.id) &&
-    findRelation(data, hint.to.id, hint.from.id);
+    !activeRelation(data, hint.from.id, hint.to.id) &&
+    activeRelation(data, hint.to.id, hint.from.id);
   const [from, to] = reverse ? [hint.to.id, hint.from.id] : [hint.from.id, hint.to.id];
+  const onlyEnded = !activeRelation(data, from, to) && findRelation(data, from, to);
   db.batch(() => {
-    const result = relate(db, { from, to, type: hint.type, label: hint.label ?? '' });
-    if (!result?.relation || hint.type !== 'family') return;
+    const label = hint.type === 'custom' ? (hint.label ?? '').trim() : '';
+    const relation = onlyEnded
+      ? db.put('relations', createRelation({ from, to, type: hint.type, label }))
+      : relate(db, { from, to, type: hint.type, label: hint.label ?? '' })?.relation;
+    if (!relation || hint.type !== 'family') return;
     const kin = kinInSentence(hint.sentence)?.kin;
     if (kin) setKin(db, hint.from.id, hint.to.id, kin);
   });
