@@ -11,7 +11,7 @@ import { ChevronDown, ChevronRight, Plus, X } from 'lucide-react';
 import { useData, useDb } from '../../data/hooks';
 import { lootLine, lootRecipient } from '../../domain/loot';
 import { playChoices } from '../../domain/play';
-import { secretOfText } from '../../domain/prep';
+import { plannedWorld, secretOfText } from '../../domain/prep';
 import {
   prepStoryCards,
   prepThreadCards,
@@ -21,8 +21,14 @@ import {
 import { PACE_LABEL, STAGE_LABEL, boardCards, untilText } from '../../domain/story';
 import { formatDayMonth } from '../../domain/time/calendar';
 import { Button, IconButton, Select, cx, toast } from '../../ui';
-import { newStory, setInPlay } from '../faeden/actions';
-import { addSecret, addToStart, takeHint, takeStoryScene } from './actions';
+import {
+  addSecret,
+  addToStart,
+  newStoryOnSheet,
+  setInPlayOnSheet,
+  takeHint,
+  takeStoryScene,
+} from './actions';
 import { OfferRow } from './Fach';
 import { useSheet } from './sheet';
 
@@ -140,7 +146,7 @@ function StoryCard({
           label={`„${story.title}“ aus dem Spiel nehmen`}
           size="sm"
           variant="ghost"
-          onClick={() => setInPlay(db, `story:${story.id}`, false)}
+          onClick={() => setInPlayOnSheet(db, `story:${story.id}`, false, which)}
         >
           <X />
         </IconButton>
@@ -304,11 +310,12 @@ function StoryCard({
 export function StoriesAction() {
   const db = useDb();
   const [, navigate] = useLocation();
+  const { which } = useSheet();
   return (
     <Button
       size="sm"
       icon={<Plus />}
-      onClick={() => navigate(`/geschichte/${newStory(db, { inPlay: true }).id}`)}
+      onClick={() => navigate(`/geschichte/${newStoryOnSheet(db, which).id}`)}
       title="Eine neue Geschichte schreiben – sie ist gleich im Spiel. Von ihrem Blatt führt der Weg hierher zurück."
     >
       Neue Geschichte
@@ -319,10 +326,14 @@ export function StoriesAction() {
 export function StoriesBody() {
   const db = useDb();
   const data = useData();
-  const { content, number } = useSheet();
+  const { which, content, number } = useSheet();
   const cards = useMemo(() => prepStoryCards(data, content, number), [data, content, number]);
   const threads = useMemo(() => prepThreadCards(data, content), [data, content]);
-  const choices = useMemo(() => playChoices(data, boardCards(data)), [data]);
+  /** Zur Wahl steht, was auf diesem Blatt nicht im Spiel ist – mit seiner Vormerkung. */
+  const choices = useMemo(() => {
+    const seen = plannedWorld(data, content);
+    return playChoices(seen, boardCards(seen));
+  }, [data, content]);
   /** Welche Karten aufgeklappt sind – eine einzelne Geschichte steht gleich offen da. */
   const [open, setOpen] = useState<readonly string[] | null>(null);
   const isOpen = (id: string) => (open ? open.includes(id) : cards.length === 1);
@@ -355,7 +366,7 @@ export function StoriesBody() {
               label={`„${question.thread.title}“ aus dem Spiel nehmen`}
               size="sm"
               variant="ghost"
-              onClick={() => setInPlay(db, `thread:${question.thread.id}`, false)}
+              onClick={() => setInPlayOnSheet(db, `thread:${question.thread.id}`, false, which)}
             >
               <X />
             </IconButton>
@@ -377,7 +388,7 @@ export function StoriesBody() {
               value=""
               aria-label="Geschichte ins Spiel nehmen"
               onChange={(event) => {
-                if (event.target.value) setInPlay(db, event.target.value, true);
+                if (event.target.value) setInPlayOnSheet(db, event.target.value, true, which);
               }}
             >
               <option value="">Geschichte ins Spiel nehmen …</option>
@@ -394,7 +405,7 @@ export function StoriesBody() {
               value=""
               aria-label="Losen Faden ins Spiel nehmen"
               onChange={(event) => {
-                if (event.target.value) setInPlay(db, event.target.value, true);
+                if (event.target.value) setInPlayOnSheet(db, event.target.value, true, which);
               }}
             >
               <option value="">Losen Faden ins Spiel nehmen …</option>

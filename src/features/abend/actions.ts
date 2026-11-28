@@ -15,6 +15,7 @@ import {
   defaultWhich,
   hintOf,
   hintOnSheet,
+  planInPlay,
   prepView,
   sceneFromStory,
   sceneOnSheet,
@@ -37,6 +38,7 @@ import {
 import {
   newStory,
   setHintFound,
+  setInPlay,
   setSceneDone as setStorySceneDone,
   tieHero,
 } from '../faeden/actions';
@@ -59,6 +61,7 @@ export type PrepChange = Partial<
     | 'namesRound'
     | 'notMeant'
     | 'text'
+    | 'inPlayNext'
   >
 >;
 
@@ -208,9 +211,7 @@ export function setSecretRevealed(
         db,
         {
           secrets: prepView(db.getSnapshot(), which).content.secrets.map((entry) =>
-            entry.id === secretId
-              ? { ...entry, revealed: at !== null, revealedAt: at }
-              : entry,
+            entry.id === secretId ? { ...entry, revealed: at !== null, revealedAt: at } : entry,
           ),
         },
         which,
@@ -449,10 +450,47 @@ export function rerollNames(db: CampaignDb, which?: PrepWhich): void {
  * Eine neue Geschichte für einen Gefährten: Sie betrifft ihn persönlich und ist gleich im Spiel.
  * Mehr steht nicht darin – was sie erzählt, schreibt der Spielleiter auf ihrem Blatt.
  */
-export function newStoryForHero(db: CampaignDb, characterId: string): Story {
+export function newStoryForHero(db: CampaignDb, characterId: string, which?: PrepWhich): Story {
   return db.batch(() => {
-    const story = newStory(db, { inPlay: true });
+    const story = newStoryOnSheet(db, which);
     tieHero(db, story.id, characterId);
+    return db.getSnapshot().stories[story.id] ?? story;
+  });
+}
+
+/**
+ * Nimmt eine Geschichte oder einen losen Faden (`story:<id>`, `thread:<id>`) ins Spiel oder
+ * heraus. Auf dem Blatt des laufenden Abends gilt das sofort am Tisch; auf dem offenen Blatt für
+ * den nächsten Abend wird es nur vorgemerkt – `startSession` schaltet es um.
+ */
+export function setInPlayOnSheet(
+  db: CampaignDb,
+  cardKey: string,
+  on: boolean,
+  which?: PrepWhich,
+): void {
+  const view = prepView(db.getSnapshot(), which);
+  if (view.which === 'now') {
+    setInPlay(db, cardKey, on);
+    return;
+  }
+  const inPlayNext = planInPlay(db.getSnapshot(), view.content, cardKey, on);
+  const before = view.content.inPlayNext;
+  const same =
+    Object.keys(inPlayNext).length === Object.keys(before).length &&
+    Object.entries(inPlayNext).every(([key, value]) => before[key] === value);
+  if (!same) patchPrep(db, { inPlayNext }, 'next');
+}
+
+/**
+ * Eine neue, leere Geschichte vom Blatt aus: Für den laufenden Abend ist sie gleich im Spiel,
+ * für den nächsten vorgemerkt.
+ */
+export function newStoryOnSheet(db: CampaignDb, which?: PrepWhich): Story {
+  return db.batch(() => {
+    const now = prepView(db.getSnapshot(), which).which === 'now';
+    const story = newStory(db, { inPlay: now });
+    if (!now) setInPlayOnSheet(db, `story:${story.id}`, true, 'next');
     return db.getSnapshot().stories[story.id] ?? story;
   });
 }

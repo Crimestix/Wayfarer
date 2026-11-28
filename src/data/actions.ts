@@ -28,7 +28,7 @@ import {
   settleGroups,
   syncedGroups,
 } from '../domain/party';
-import { carriedChange, prepView, resolveContent } from '../domain/prep';
+import { carriedChange, plannedSwitches, prepView, resolveContent } from '../domain/prep';
 import {
   PARTY_ID,
   createChronicleEntry,
@@ -127,9 +127,7 @@ function fireWorld(
       .map((entry) => entry.eventId),
   );
   const today = occurrencesBetween(data, startOfDay(from), from)
-    .filter(
-      (o) => !o.event.timed && !o.event.repeat && !o.event.done && !hasLine.has(o.event.id),
-    )
+    .filter((o) => !o.event.timed && !o.event.repeat && !o.event.done && !hasLine.has(o.event.id))
     .map((o) => ({ ...o, at: from + 1 }));
   const occurred = [
     ...today,
@@ -1042,7 +1040,15 @@ export function startSession(
     db.setState({ sessionId: session.id });
     // Was für den kommenden Abend vorbereitet wurde, ist jetzt das Blatt dieses Abends.
     const prep = Object.values(db.getSnapshot().preps).find((entry) => entry.sessionId === null);
-    if (prep) db.patch('preps', prep.id, { sessionId: session.id });
+    if (prep) {
+      // Was auf dem offenen Blatt für diesen Abend vorgemerkt war, ist jetzt im Spiel (oder nicht
+      // mehr) – erst jetzt wird am Tisch umgeschaltet.
+      for (const { key, on } of plannedSwitches(db.getSnapshot(), prep)) {
+        const [sort, id] = key.split(':') as [string, string];
+        db.patch(sort === 'story' ? 'stories' : 'threads', id, { inPlay: on });
+      }
+      db.patch('preps', prep.id, { sessionId: session.id, inPlayNext: {} });
+    }
     // Was vom Abend davor übrig ist, steht ab jetzt fest auf diesem Blatt – auch ohne offenes
     // Blatt. Sonst ginge es verloren, wenn an diesem Abend niemand das Blatt anfasst: Der Abend
     // danach sähe nur noch, was hier gespeichert ist.

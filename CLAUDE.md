@@ -1079,7 +1079,10 @@ nicht übernommen.
   steht, sagt `prepStand()` – „reicht“ statt Zählern, mitgezählt wird, was bei den Geschichten
   im Spiel bereitliegt (`readyAtStories`); der nächste sinnvolle Schritt ist `prepNext()`
   („Fang hier an“). **Zwei Blätter:** Läuft ein Abend, gibt es seines (`now`) und das offene für
-  den nächsten (`next`, `sessionId: null`); `startSession` hängt das offene an. Gelesen wird
+  den nächsten (`next`, `sessionId: null`); `startSession` hängt das offene an. Auf `next` wird
+  ins Spiel Nehmen nur vorgemerkt (`prep.inPlayNext` über `setInPlayOnSheet`, gelesen mit
+  `storiesInPlay(data, content)`/`inPlayOn`/`plannedWorld`) – am Tisch schaltet erst
+  `startSession` um (`plannedSwitches`); nie vom Blatt aus `setInPlay` rufen. Gelesen wird
   über `prepView(data, which)` – nie `prep.scenes` direkt: Die Haken gelten erst nach
   `resolveContent`. **Abend und Geschichte sind eine Welt:** Eine Szene der Geschichte liegt
   über `takeStoryScene` auf dem Abend (`scene.from`), ein Hinweis über `takeHint`

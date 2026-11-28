@@ -10,7 +10,7 @@ import { useData, useDb } from '../../data/hooks';
 import { activeParty, entityName } from '../../domain/derive';
 import { openWishes } from '../../domain/heroArc';
 import { LOOSE_REASON_SHORT, looseEnds, sinceText } from '../../domain/looseEnds';
-import { partyUncovered, planLines } from '../../domain/prep';
+import { inPlayOn, partyUncovered, planLines } from '../../domain/prep';
 import { recap as recapOf } from '../../domain/recap';
 import { storiesOfHero } from '../../domain/story';
 import { Button, Select, Written, cx, entityHref } from '../../ui';
@@ -144,7 +144,7 @@ export function PartyBody() {
   const db = useDb();
   const data = useData();
   const [, navigate] = useLocation();
-  const { content } = useSheet();
+  const { which, content } = useSheet();
   const party = activeParty(data);
   const uncovered = useMemo(
     () => new Set(partyUncovered(data, content).map((character) => character.id)),
@@ -193,13 +193,20 @@ export function PartyBody() {
                   <Link
                     key={tie.story.id}
                     href={`/geschichte/${tie.story.id}`}
-                    className={cx('wf-abend-tie', !tie.story.inPlay && 'wf-abend-tie--idle')}
-                    title={[tie.why, !tie.story.inPlay && 'Diese Geschichte ist nicht im Spiel.']
+                    className={cx(
+                      'wf-abend-tie',
+                      !inPlayOn(tie.story, 'story', content) && 'wf-abend-tie--idle',
+                    )}
+                    title={[
+                      tie.why,
+                      !inPlayOn(tie.story, 'story', content) &&
+                        'Diese Geschichte ist nicht im Spiel.',
+                    ]
                       .filter(Boolean)
                       .join('\n')}
                   >
                     {tie.story.title}
-                    {!tie.story.inPlay && ' (nicht im Spiel)'}
+                    {!inPlayOn(tie.story, 'story', content) && ' (nicht im Spiel)'}
                   </Link>
                 ))}
                 <Select
@@ -209,7 +216,7 @@ export function PartyBody() {
                   onChange={(event) => {
                     const choice = event.target.value;
                     if (choice === NEW_STORY)
-                      navigate(`/geschichte/${newStoryForHero(db, character.id).id}`);
+                      navigate(`/geschichte/${newStoryForHero(db, character.id, which).id}`);
                     else if (choice) tieHero(db, choice, character.id);
                   }}
                 >

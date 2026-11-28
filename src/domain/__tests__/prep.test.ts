@@ -17,7 +17,9 @@ import {
   ensurePrep,
   keepAllLeftovers,
   newStoryForHero,
+  newStoryOnSheet,
   patchPrep,
+  setInPlayOnSheet,
   removeSecret,
   setOnSheet,
   setSceneDone,
@@ -61,7 +63,9 @@ import {
   secretOfText,
   sheetOf,
   stepLine,
+  storiesInPlay,
   suggestedWhich,
+  threadsInPlay,
   withoutLines,
 } from '../prep';
 import {
@@ -73,6 +77,7 @@ import {
   type PrepScene,
   type PrepSecret,
 } from '../schema';
+import { playView } from '../play';
 import { storiesOfHero } from '../story';
 
 /** Ein Spielstand ohne laufende Session – der nächste Abend ist noch nicht vorbereitet. */
@@ -952,10 +957,96 @@ describe('Eine neue Geschichte für einen Gefährten', () => {
     );
     const story = newStoryForHero(db, mate.id);
     const saved = data().stories[story.id]!;
-    expect(saved.inPlay).toBe(true);
+    // Ohne laufenden Abend gilt das Blatt dem nächsten: vorgemerkt, am Tisch noch nicht umgeschaltet.
+    expect(saved.inPlay).toBe(false);
+    expect(storiesInPlay(data(), prepView(data()).content).map((s) => s.id)).toEqual([story.id]);
+    startSession(db);
+    expect(data().stories[story.id]!.inPlay).toBe(true);
     expect(saved.title).toBe('Neue Geschichte');
     expect(saved.summary).toBe('');
     expect(saved.heroes.map((hero) => hero.characterId)).toEqual([mate.id]);
     expect(storiesOfHero(data(), mate.id).map((tie) => tie.story.id)).toEqual([story.id]);
+  });
+});
+
+describe('Vormerken für den nächsten Abend', () => {
+  /** Ein laufender Abend – daneben das offene Blatt für den nächsten. */
+  async function running() {
+    const base = await setup();
+    startSession(base.db);
+    return base;
+  }
+  const playing = (data: ReturnType<Awaited<ReturnType<typeof setup>>['data']>) =>
+    playView(data)
+      .cards.map((card) => card.card.key)
+      .sort();
+
+  it('nimmt eine Geschichte auf „Nächster Abend“ dazu, ohne am Tisch umzuschalten', async () => {
+    const { db, data } = await running();
+    const story = newStory(db, { title: 'Der stille Turm' });
+    const before = playing(data());
+    setInPlayOnSheet(db, `story:${story.id}`, true, 'next');
+    expect(data().stories[story.id]!.inPlay).toBe(false);
+    expect(playing(data())).toEqual(before);
+    // Auf dem offenen Blatt steht sie im Spiel, auf dem des laufenden Abends nicht.
+    expect(storiesInPlay(data(), prepView(data(), 'next').content).map((s) => s.id)).toContain(
+      story.id,
+    );
+    expect(storiesInPlay(data(), prepView(data(), 'now').content).map((s) => s.id)).not.toContain(
+      story.id,
+    );
+    startSession(db);
+    expect(data().stories[story.id]!.inPlay).toBe(true);
+    expect(prepView(data(), 'now').prep?.inPlayNext).toEqual({});
+  });
+
+  it('nimmt eine Geschichte heraus genauso erst mit dem nächsten Abend', async () => {
+    const { db, data } = await running();
+    const story = newStory(db, { title: 'Die Schuld des Fährmanns', inPlay: true });
+    const before = playing(data());
+    setInPlayOnSheet(db, `story:${story.id}`, false, 'next');
+    expect(data().stories[story.id]!.inPlay).toBe(true);
+    expect(playing(data())).toEqual(before);
+    expect(storiesInPlay(data(), prepView(data(), 'next').content).map((s) => s.id)).not.toContain(
+      story.id,
+    );
+    startSession(db);
+    expect(data().stories[story.id]!.inPlay).toBe(false);
+  });
+
+  it('merkt lose Fäden ebenso vor und vergisst, was sich zurücknimmt', async () => {
+    const { db, data } = await running();
+    const thread = saveThread(db, {
+      title: 'Wer hat die Glocke gestohlen?',
+      truth: '',
+      state: 'open',
+      storyId: null,
+      refs: [],
+      known: false,
+      hints: [],
+    });
+    setInPlayOnSheet(db, `thread:${thread.id}`, true, 'next');
+    expect(data().threads[thread.id]!.inPlay).toBe(false);
+    expect(threadsInPlay(data(), prepView(data(), 'next').content).map((t) => t.id)).toEqual([
+      thread.id,
+    ]);
+    // Wieder heraus: Es gibt nichts mehr umzuschalten.
+    setInPlayOnSheet(db, `thread:${thread.id}`, false, 'next');
+    expect(prepView(data(), 'next').content.inPlayNext).toEqual({});
+    setInPlayOnSheet(db, `thread:${thread.id}`, true, 'next');
+    startSession(db);
+    expect(data().threads[thread.id]!.inPlay).toBe(true);
+  });
+
+  it('schaltet auf dem Blatt des laufenden Abends sofort um', async () => {
+    const { db, data } = await running();
+    const story = newStory(db, { title: 'Das Lied der Weiden' });
+    setInPlayOnSheet(db, `story:${story.id}`, true, 'now');
+    expect(data().stories[story.id]!.inPlay).toBe(true);
+    const fresh = newStoryOnSheet(db, 'now');
+    expect(data().stories[fresh.id]!.inPlay).toBe(true);
+    const later = newStoryOnSheet(db, 'next');
+    expect(data().stories[later.id]!.inPlay).toBe(false);
+    expect(prepView(data(), 'next').content.inPlayNext).toEqual({ [`story:${later.id}`]: true });
   });
 });

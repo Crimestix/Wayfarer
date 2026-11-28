@@ -14,6 +14,7 @@ import { partyTravel } from './mounts';
 import {
   hasLine,
   hintOnSheet,
+  inPlayOn,
   openScenes,
   openSecrets,
   prepView,
@@ -149,7 +150,7 @@ export function prepStoryCards(
   number: number,
 ): PrepStoryCard[] {
   const last = sessionBelow(data, number);
-  return storiesInPlay(data).map((story) => {
+  return storiesInPlay(data, content).map((story) => {
     const { view } = storyClock(data, story);
     const step = view?.next ?? null;
     const line = step ? stepLine(step.step) : '';
@@ -215,7 +216,7 @@ export function prepStoryCards(
 
 /** Lose Fäden im Spiel – mit den Hinweisen, die die Gruppe noch nicht hat. */
 export function prepThreadCards(data: CampaignData, content: PrepContent): CardQuestion[] {
-  return threadsInPlay(data).map((thread) => questionOf(content, thread));
+  return threadsInPlay(data, content).map((thread) => questionOf(content, thread));
 }
 
 // ── Starker Einstieg ───────────────────────────────────────────────────────
@@ -257,7 +258,11 @@ export function startOffers(
       const step = clock?.steps.find((item) => item.id === entry.stepId);
       const story = Object.values(data.stories).find((item) => item.clockId === entry.clockId);
       if (!clock || !step || step.skipped) continue;
-      if (!(story?.inPlay && !story.closed) && !isNear(data, clock.placeId)) continue;
+      if (
+        !(story && inPlayOn(story, 'story', content) && !story.closed) &&
+        !isNear(data, clock.placeId)
+      )
+        continue;
       const line = stepLine(step);
       if (!line) continue;
       offers.push({
@@ -305,7 +310,7 @@ export interface StoryStartOffer {
  */
 export function storyStartOffers(data: CampaignData, content: PrepContent): StoryStartOffer[] {
   const offers: StoryStartOffer[] = [];
-  for (const story of storiesInPlay(data))
+  for (const story of storiesInPlay(data, content))
     for (const entry of story.entries) {
       const line = entry.text.trim();
       if (!line) continue;
@@ -360,11 +365,11 @@ export function sceneOffers(data: CampaignData, content: PrepContent): SceneOffe
       encounterId: scene.encounterId,
       from: { storyId: story.id, sceneId: scene.id },
     });
-  for (const story of storiesInPlay(data))
+  for (const story of storiesInPlay(data, content))
     for (const scene of story.scenes) if (!scene.done) ofStory(story, scene, story.title);
   // Was am Ort der Gruppe bereitliegt, auch aus Geschichten, die nicht im Spiel sind.
   for (const story of Object.values(data.stories)) {
-    if (story.closed || story.inPlay) continue;
+    if (story.closed || inPlayOn(story, 'story', content)) continue;
     for (const scene of story.scenes)
       if (!scene.done && isNear(data, scene.placeId))
         ofStory(story, scene, `${story.title} · liegt am Ort der Gruppe bereit`);
@@ -512,7 +517,7 @@ export function placeOffers(data: CampaignData, content: PrepContent): PlaceOffe
       );
     }
   for (const scene of openScenes(content)) add(scene.placeId, 'Ort einer Szene');
-  for (const story of storiesInPlay(data))
+  for (const story of storiesInPlay(data, content))
     for (const row of storyPlaces(data, story))
       add(
         row.place.id,
@@ -572,7 +577,7 @@ export function personOffers(data: CampaignData, content: PrepContent): PersonOf
     offers.set(entity.id, { entity, why });
   };
   // Wer die Geschichten trägt, zuerst – dann, wem die Gruppe etwas schuldet, dann wer einfach da ist.
-  for (const story of storiesInPlay(data)) {
+  for (const story of storiesInPlay(data, content)) {
     add(story.ownerId, `${story.title} · treibt sie an`);
     for (const id of story.refs) {
       const role = story.roles[id]?.role.trim();
@@ -637,7 +642,7 @@ export function encounterOffers(data: CampaignData, content: PrepContent): Encou
     offers.set(encounter.id, { encounter, why });
   };
   for (const scene of openScenes(content)) add(scene.encounterId, 'an einer Szene des Abends');
-  for (const story of storiesInPlay(data))
+  for (const story of storiesInPlay(data, content))
     for (const scene of story.scenes)
       if (!scene.done) add(scene.encounterId, `Szene · ${story.title}`);
   const party = data.state.placeId;

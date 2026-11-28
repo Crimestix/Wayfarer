@@ -13,8 +13,8 @@ export const PARTY_ID = 'party';
  * Felder wegspeichert, die er nicht kennt. `DATA_SHAPE` ist der Fingerabdruck der Gestalt – der
  * Test `dataVersion.test.ts` sagt, wann beides neu zu setzen ist.
  */
-export const DATA_VERSION = 46;
-export const DATA_SHAPE = '60d81cc6c9bba6ee';
+export const DATA_VERSION = 47;
+export const DATA_SHAPE = 'dbb2388b2e8eb495';
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 
@@ -1863,6 +1863,11 @@ export const PrepSchema = z.object({
   notMeant: z.array(z.string()).default([]),
   /** Freie Vorbereitung in eigener Reihenfolge – ohne Fächer (F21). */
   text: z.string().default(''),
+  /**
+   * Vorgemerkt für den nächsten Abend (`story:<id>`, `thread:<id>` → herein oder heraus): Auf
+   * dem offenen Blatt wird nichts am Tisch umgeschaltet; `startSession` wendet es an.
+   */
+  inPlayNext: z.record(z.string(), z.boolean()).default({}),
 });
 export type Prep = z.infer<typeof PrepSchema>;
 

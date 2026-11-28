@@ -63,6 +63,7 @@ export type PrepContent = Pick<
   | 'namesRound'
   | 'notMeant'
   | 'text'
+  | 'inPlayNext'
 >;
 
 /** Ein leeres Blatt. */
@@ -82,6 +83,7 @@ export const EMPTY_PREP: PrepContent = {
   namesRound: 0,
   notMeant: [],
   text: '',
+  inPlayNext: {},
 };
 
 export interface PrepView {
@@ -870,7 +872,7 @@ export function sectionFilled(data: CampaignData, content: PrepContent, key: Pre
     case 'party':
       return activeParty(data).length > 0;
     case 'stories':
-      return storiesInPlay(data).length + threadsInPlay(data).length > 0;
+      return storiesInPlay(data, content).length + threadsInPlay(data, content).length > 0;
     case 'start':
       return !!content.start.trim();
     case 'scenes':
@@ -937,9 +939,13 @@ export const withoutGoal = (data: CampaignData): Character[] =>
   activeParty(data).filter((character) => !character.character.goal.trim());
 
 /** Gefährten, die keine Geschichte im Spiel persönlich betrifft. */
-export const withoutHook = (data: CampaignData): Character[] =>
+export const withoutHook = (
+  data: CampaignData,
+  plan?: Pick<PrepContent, 'inPlayNext'>,
+): Character[] =>
   activeParty(data).filter(
-    (character) => !storiesOfHero(data, character.id).some((tie) => tie.story.inPlay),
+    (character) =>
+      !storiesOfHero(data, character.id).some((tie) => inPlayOn(tie.story, 'story', plan)),
   );
 
 /** Alles, was auf dem Blatt geschrieben steht. */
@@ -963,25 +969,95 @@ export function prepTexts(
 export function partyUncovered(data: CampaignData, content: PrepContent): Character[] {
   const named = new Set(prepTexts(content).flatMap((text) => namesInText(data, text)));
   const gifted = new Set(readyLoot(data).map((loot) => loot.toId));
-  const unhooked = new Set(withoutHook(data).map((character) => character.id));
+  const unhooked = new Set(withoutHook(data, content).map((character) => character.id));
   return activeParty(data).filter(
     (character) =>
       unhooked.has(character.id) && !named.has(character.id) && !gifted.has(character.id),
   );
 }
 
-/** Die offenen Geschichten im Spiel, nach ihrem Namen. */
-export const storiesInPlay = (data: Pick<CampaignData, 'stories'>): Story[] =>
+// ── Vormerkung für den nächsten Abend ─────────────────────────────────────
+
+/**
+ * Ist eine Geschichte oder ein loser Faden im Spiel – so, wie das Blatt es sieht? Auf dem offenen
+ * Blatt für den nächsten Abend gilt die Vormerkung (`prep.inPlayNext`), sonst, was am Tisch gilt.
+ */
+export const inPlayOn = (
+  doc: { id: string; inPlay: boolean },
+  sort: 'story' | 'thread',
+  plan?: Pick<PrepContent, 'inPlayNext'>,
+): boolean => plan?.inPlayNext[`${sort}:${doc.id}`] ?? doc.inPlay;
+
+/**
+ * Merkt auf dem Blatt vor, ob etwas am nächsten Abend im Spiel ist. Entspricht es dem, was am
+ * Tisch gilt, fällt die Vormerkung weg – es gibt dann nichts umzuschalten.
+ */
+export function planInPlay(
+  data: Pick<CampaignData, 'stories' | 'threads'>,
+  plan: Pick<PrepContent, 'inPlayNext'>,
+  cardKey: string,
+  on: boolean,
+): Record<string, boolean> {
+  const [sort, id] = cardKey.split(':') as [string, string];
+  const doc = sort === 'story' ? data.stories[id] : sort === 'thread' ? data.threads[id] : null;
+  const next = { ...plan.inPlayNext };
+  delete next[cardKey];
+  if (doc && doc.inPlay !== on) next[cardKey] = on;
+  return next;
+}
+
+/** Was beim Beginn des Abends umzuschalten ist – nur, was es noch gibt und was abweicht. */
+export function plannedSwitches(
+  data: Pick<CampaignData, 'stories' | 'threads'>,
+  plan: Pick<PrepContent, 'inPlayNext'>,
+): { key: string; on: boolean }[] {
+  return Object.entries(plan.inPlayNext)
+    .filter(([key, on]) => {
+      const [sort, id] = key.split(':') as [string, string];
+      const doc = sort === 'story' ? data.stories[id] : sort === 'thread' ? data.threads[id] : null;
+      return !!doc && doc.inPlay !== on;
+    })
+    .map(([key, on]) => ({ key, on }));
+}
+
+/**
+ * Die Welt, wie das Blatt sie sieht: Geschichten und lose Fäden mit der Vormerkung des Blatts.
+ * Ohne Vormerkung dieselbe Welt.
+ */
+export function plannedWorld<T extends Pick<CampaignData, 'stories' | 'threads'>>(
+  data: T,
+  plan: Pick<PrepContent, 'inPlayNext'>,
+): T {
+  const switches = plannedSwitches(data, plan);
+  if (switches.length === 0) return data;
+  const stories = { ...data.stories };
+  const threads = { ...data.threads };
+  for (const { key, on } of switches) {
+    const [sort, id] = key.split(':') as [string, string];
+    if (sort === 'story') stories[id] = { ...stories[id]!, inPlay: on };
+    else threads[id] = { ...threads[id]!, inPlay: on };
+  }
+  return { ...data, stories, threads };
+}
+
+/** Die offenen Geschichten im Spiel, nach ihrem Namen – mit `plan` so, wie das Blatt sie sieht. */
+export const storiesInPlay = (
+  data: Pick<CampaignData, 'stories'>,
+  plan?: Pick<PrepContent, 'inPlayNext'>,
+): Story[] =>
   Object.values(data.stories)
-    .filter((story) => story.inPlay && !story.closed)
+    .filter((story) => inPlayOn(story, 'story', plan) && !story.closed)
     .sort((a, b) => a.title.localeCompare(b.title, 'de') || a.id.localeCompare(b.id));
 
-/** Lose Fäden, die der Spielleiter ins Spiel genommen hat. */
-export const threadsInPlay = (data: Pick<CampaignData, 'threads' | 'stories'>): Thread[] =>
+/** Lose Fäden, die der Spielleiter ins Spiel genommen hat – mit `plan` so, wie das Blatt sie sieht. */
+export const threadsInPlay = (
+  data: Pick<CampaignData, 'threads' | 'stories'>,
+  plan?: Pick<PrepContent, 'inPlayNext'>,
+): Thread[] =>
   Object.values(data.threads)
     .filter(
       (thread) =>
-        thread.inPlay &&
+        inPlayOn(thread, 'thread', plan) &&
         threadLive(thread) &&
         (thread.storyId === null || !data.stories[thread.storyId]),
     )
@@ -1003,7 +1079,7 @@ export function readyAtStories(
     thread.hints.filter(
       (hint) => !hint.found && hint.text.trim() && !hintOnSheet(content, thread.id, hint.id),
     ).length;
-  for (const story of storiesInPlay(data)) {
+  for (const story of storiesInPlay(data, content)) {
     for (const scene of story.scenes) {
       if (scene.done || !(scene.text.trim() || scene.encounterId)) continue;
       if (!sceneOnSheet(content, story.id, scene.id)) scenes++;
@@ -1012,7 +1088,7 @@ export function readyAtStories(
     }
     for (const thread of threadsOf(data, story.id).filter(threadLive)) hints += openHints(thread);
   }
-  for (const thread of threadsInPlay(data)) hints += openHints(thread);
+  for (const thread of threadsInPlay(data, content)) hints += openHints(thread);
   for (const id of content.encounterIds) encounters.delete(id);
   return { scenes, hints, encounters: encounters.size };
 }
@@ -1030,7 +1106,7 @@ export function prepStand(data: CampaignData, content: PrepContent): PrepStand[]
   const party = activeParty(data);
   const uncovered = partyUncovered(data, content);
   const aimless = withoutGoal(data);
-  const playing = storiesInPlay(data).length + threadsInPlay(data).length;
+  const playing = storiesInPlay(data, content).length + threadsInPlay(data, content).length;
   const atStories = readyAtStories(data, content);
   const own = {
     scenes: openScenes(content).length,
