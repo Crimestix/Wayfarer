@@ -92,6 +92,10 @@ export function relate(db: CampaignDb, input: RelateInput): RelateResult | null 
     type: input.type,
     label: input.type === 'custom' ? (input.label ?? existing?.label ?? '').trim() : '',
   };
+  // Ändert der Spielleiter die Art einer Beziehung aus dem Steckbrief, gehört sie danach ihm:
+  // Ein späteres Lesen des Artikels nimmt sie nicht mehr weg (`planFacts`).
+  if (existing?.articleId && (existing.type !== fields.type || existing.label !== fields.label))
+    fields.articleId = null;
   if (input.note !== undefined) fields.note = input.note.trim();
   if (input.secret !== undefined) fields.secret = input.secret;
   if (input.ended !== undefined) fields.ended = input.ended;
@@ -126,6 +130,7 @@ export function relate(db: CampaignDb, input: RelateInput): RelateResult | null 
               secret: existing.secret,
               ended: existing.ended,
               attitude: existing.attitude,
+              articleId: existing.articleId,
             });
           else db.remove('relations', relation.id);
         }

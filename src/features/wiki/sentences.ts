@@ -9,7 +9,8 @@
  * mehrdeutig, und was in der Welt gilt, entscheidet er. Sätze mit „nicht“, „kein“, „früher“,
  * „war“ und Ähnlichem werden gar nicht erst gelesen.
  */
-import type { Article, CampaignData, Entity, EntityKind } from '../../domain/schema';
+import { findRelation } from '../../domain/derive';
+import type { Article, CampaignData, Entity, EntityKind, Relation } from '../../domain/schema';
 import type { ArticleNode, Inline } from '../legendkeeper/model';
 import { worldIndex, type WorldIndex } from './facts';
 import { articleNodes } from './text';
@@ -179,7 +180,15 @@ const PATTERNS: Pattern[] = [
 ];
 
 /** Beziehungen, die in beide Richtungen dasselbe sagen. */
-const SYMMETRIC = new Set(['family', 'lover', 'friend', 'ally', 'enemy', 'rival']);
+/** Beziehungen, die in beide Richtungen gelten („verwandt mit“). */
+export const SYMMETRIC: ReadonlySet<string> = new Set([
+  'family',
+  'lover',
+  'friend',
+  'ally',
+  'enemy',
+  'rival',
+]);
 
 /** Wörter, die eine Aussage verneinen, in die Vergangenheit rücken oder nur vermuten. */
 const UNSURE =
@@ -306,16 +315,20 @@ function sentenceEnds(passage: Passage): number[] {
 const hintKey = (type: string, from: string, to: string) =>
   SYMMETRIC.has(type) && from > to ? `${type}:${to}>${from}` : `${type}:${from}>${to}`;
 
-/** Steht das schon in der Welt? */
+/**
+ * Steht das schon in der Welt? Zwischen zweien gibt es je Richtung höchstens eine Beziehung
+ * (`relate`) – gefragt wird sie über `findRelation`, bei wechselseitigen in beiden Richtungen.
+ */
 function known(data: CampaignData, type: string, from: Entity, to: Entity, label = ''): boolean {
   if (type === 'home') return from.kind === 'person' && from.person.homeId !== null;
-  return Object.values(data.relations).some(
-    (r) =>
-      !r.ended &&
-      r.type === type &&
-      (type !== 'custom' || r.label.trim().toLowerCase() === label) &&
-      ((r.from === from.id && r.to === to.id) ||
-        (SYMMETRIC.has(type) && r.from === to.id && r.to === from.id)),
+  const fits = (r: Relation | undefined) =>
+    !!r &&
+    !r.ended &&
+    r.type === type &&
+    (type !== 'custom' || r.label.trim().toLowerCase() === label);
+  return (
+    fits(findRelation(data, from.id, to.id)) ||
+    (SYMMETRIC.has(type) && fits(findRelation(data, to.id, from.id)))
   );
 }
 

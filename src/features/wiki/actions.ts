@@ -6,7 +6,6 @@ import { pruneVersions, shouldKeepVersion } from '../../domain/versions';
 import {
   ArticleSchema,
   createEntity,
-  createRelation,
   createVersion,
   newId,
   nowIso,
@@ -17,12 +16,14 @@ import {
   type EntityKind,
 } from '../../domain/schema';
 import type { ImportSections } from '../import/v157';
-import { adoptFamilies, type FamilyAdoption } from '../welt/actions';
+import { adoptFamilies, relate, type FamilyAdoption } from '../welt/actions';
+import { setKin } from '../welt/kin';
 import { planLkImport, type LkImportCounts, type LkImportPlan } from './apply';
 import { articleFacts, entryForTitle, planFacts, statedKind, twins } from './facts';
 import { addBlankFactLines } from './factLines';
 import { scaffoldOf, scaffoldText, withScaffold, type ScaffoldKind } from './scaffold';
-import type { RelationHint } from './sentences';
+import { SYMMETRIC, type RelationHint } from './sentences';
+import { findRelation } from '../../domain/derive';
 import {
   articleAsText,
   linkIndex,
@@ -764,6 +765,7 @@ export function syncFacts(
   const touchedEntities = new Set<string>();
   const addedRelations: string[] = [];
   const removedRelations = new Set<string>();
+  const patchedRelations = new Set<string>();
 
   db.batch(() => {
     // Was es unter diesem Namen schon gibt, wird verbunden – nie ein zweites Mal angelegt.
@@ -798,10 +800,16 @@ export function syncFacts(
           removedRelations.add(relationId);
           db.remove('relations', relationId);
         }
-        for (const wish of plan.addRelations)
-          addedRelations.push(
-            db.put('relations', createRelation({ ...wish, articleId: article.id })).id,
-          );
+        // Angelegt wird über `relate`: je Richtung höchstens eine Beziehung. Danach gehört sie
+        // diesem Artikel – bis der Spielleiter ihre Art von Hand ändert.
+        for (const wish of plan.addRelations) {
+          const result = relate(db, { from: wish.from, to: wish.to, type: wish.type });
+          if (!result?.relation) continue;
+          const id = result.relation.id;
+          if (result.created) addedRelations.push(id);
+          else if (!patchedRelations.has(id) && before.relations[id]) patchedRelations.add(id);
+          db.patch('relations', id, { articleId: article.id });
+        }
         if (plan.changes.length)
           out.changed.push({
             entity: db.getSnapshot().entities[owner.id] ?? plan.entity,
@@ -815,6 +823,10 @@ export function syncFacts(
     db.batch(() => {
       const now = db.getSnapshot();
       for (const id of addedRelations) if (now.relations[id]) db.remove('relations', id);
+      for (const id of patchedRelations) {
+        const relation = before.relations[id];
+        if (relation && now.relations[id]) db.put('relations', relation);
+      }
       for (const id of removedRelations) {
         const relation = before.relations[id];
         if (relation && !now.relations[id]) db.put('relations', relation);
@@ -884,20 +896,34 @@ export function acceptHint(db: CampaignDb, hint: RelationHint): () => void {
         db.put('entities', { ...now, person: { ...now.person, homeId: before } });
     };
   }
-  const relation = db.put(
-    'relations',
-    createRelation({
-      from: hint.from.id,
-      to: hint.to.id,
-      type: hint.type,
-      label: hint.label ?? '',
-      // „Schwester von Odo“: Das Wort sagt, welche Verwandtschaft es ist.
-      kin: hint.type === 'family' ? (kinInSentence(hint.sentence)?.kin ?? null) : null,
-    }),
-  );
-  return () => {
-    if (db.getSnapshot().relations[relation.id]) db.remove('relations', relation.id);
-  };
+  // Über `relate`: Steht zwischen beiden schon eine Beziehung („kennt“), bekommt sie die neue
+  // Art – es entsteht keine zweite. Bei Verwandtschaft sagt das Wort, welche („Schwester von“).
+  const between = (now: CampaignData) =>
+    Object.values(now.relations).filter(
+      (r) =>
+        (r.from === hint.from.id && r.to === hint.to.id) ||
+        (r.from === hint.to.id && r.to === hint.from.id),
+    );
+  const was = new Map(between(data).map((r) => [r.id, r]));
+  const reverse =
+    SYMMETRIC.has(hint.type) &&
+    !findRelation(data, hint.from.id, hint.to.id) &&
+    findRelation(data, hint.to.id, hint.from.id);
+  const [from, to] = reverse ? [hint.to.id, hint.from.id] : [hint.from.id, hint.to.id];
+  db.batch(() => {
+    const result = relate(db, { from, to, type: hint.type, label: hint.label ?? '' });
+    if (!result?.relation || hint.type !== 'family') return;
+    const kin = kinInSentence(hint.sentence)?.kin;
+    if (kin) setKin(db, hint.from.id, hint.to.id, kin);
+  });
+  return () =>
+    db.batch(() => {
+      for (const relation of between(db.getSnapshot())) {
+        const old = was.get(relation.id);
+        if (!old) db.remove('relations', relation.id);
+        else if (old !== relation) db.put('relations', old);
+      }
+    });
 }
 
 /** Merkt sich, dass ein Vorschlag aus diesem Artikel nicht stimmt – er kommt nicht wieder. */
