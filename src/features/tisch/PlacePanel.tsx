@@ -279,20 +279,24 @@ function InView({ order }: { order: string[] }) {
         Im Blick
         <span className="wf-tisch-count">{rows.length}</span>
         <span className="wf-grow" />
-        <button
-          type="button"
-          className="wf-tisch-inview__clear"
-          title="Alle aus „Im Blick“ nehmen – etwa, wenn die Szene vorbei ist"
-          onClick={() => {
-            const undo = clearInView(db);
-            toast({
-              title: '„Im Blick“ ist leer',
-              action: { label: 'Rückgängig', run: undo },
-            });
-          }}
-        >
-          leeren
-        </button>
+        {data.state.inView.length > 0 && (
+          <button
+            type="button"
+            className="wf-tisch-inview__clear"
+            title="Alle aus „Im Blick“ nehmen, die du angeheftet hast – etwa, wenn die Szene vorbei ist. Wer auf dem Blatt des Abends steht, bleibt."
+            onClick={() => {
+              const undo = clearInView(db);
+              const left = inViewIds(db.getSnapshot()).length;
+              toast({
+                title: left ? 'Angeheftete herausgenommen' : '„Im Blick“ ist leer',
+                ...(left ? { body: 'Wer auf dem Blatt des Abends steht, bleibt im Blick.' } : {}),
+                action: { label: 'Rückgängig', run: undo },
+              });
+            }}
+          >
+            leeren
+          </button>
+        )}
       </SectionTitle>
       <div className="wf-tisch-castlist">
         {rows.map((row) => (

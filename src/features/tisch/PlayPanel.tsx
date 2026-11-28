@@ -10,6 +10,7 @@ import { Link, useLocation } from 'wouter';
 import { Check, ChevronDown, ChevronRight, Plus, TriangleAlert, Waypoints, X } from 'lucide-react';
 import { logEntry, setPromiseOutcome } from '../../data/actions';
 import { useData, useDb } from '../../data/hooks';
+import { HANDOUT_KIND_LABEL } from '../../domain/handout';
 import { lootLine, lootRecipient } from '../../domain/loot';
 import { playChoices, playView, type PlayCard } from '../../domain/play';
 import { tableRecap } from '../../domain/recap';
@@ -38,6 +39,7 @@ import {
 } from '../../ui';
 import { RecapBox } from '../abend/RecapBox';
 import { useGiveLoot } from '../beute/useGive';
+import { giveHandout } from '../handouts/actions';
 import { newStory, setHintFound, setInPlay, setSceneDone, setStoryMemo } from '../faeden/actions';
 import { leadNote } from '../../domain/threadWeb';
 import { dismissRecap } from './commands';
@@ -555,6 +557,40 @@ function PlayStory({
                   onClick={() => give(loot)}
                 >
                   ausgeben
+                </button>
+              </span>
+            </Row>
+          ))}
+          {play.handouts.map((handout) => (
+            <Row key={handout.id} label="Handout">
+              <span>
+                <button
+                  type="button"
+                  className="wf-tisch-dazu__link wf-tisch-brett__name"
+                  title="Das Handout öffnen"
+                  onClick={() => {
+                    focusOn({ type: 'handout', id: handout.id });
+                    navigate('/handouts');
+                  }}
+                >
+                  {handout.title.trim() || HANDOUT_KIND_LABEL[handout.kind]}
+                </button>
+                <em> – {HANDOUT_KIND_LABEL[handout.kind]}</em>
+                <button
+                  type="button"
+                  className="wf-tisch-dazu__link"
+                  title="Die Gruppe bekommt es – steht danach in der Mitschrift"
+                  onClick={() => {
+                    const undo = giveHandout(db, handout.id);
+                    if (undo)
+                      toast({
+                        title: 'Übergeben',
+                        body: 'Steht in der Mitschrift.',
+                        action: { label: 'Rückgängig', run: undo },
+                      });
+                  }}
+                >
+                  übergeben
                 </button>
               </span>
             </Row>

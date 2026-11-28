@@ -839,7 +839,9 @@ export function prepHasContent(data: CampaignData, content: PrepContent): boolea
     content.treasure.trim() !== '' ||
     openScenes(content).length > 0 ||
     openSecrets(content).length > 0 ||
-    readyEncounters(data, content).length > 0
+    readyEncounters(data, content).length > 0 ||
+    content.placeIds.some((id) => !!data.entities[id]) ||
+    content.personIds.some((id) => !!data.entities[id])
   );
 }
 

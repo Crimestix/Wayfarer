@@ -18,6 +18,7 @@ import {
   placeRows,
   stocksNear,
 } from '../../domain/prepOffers';
+import { dungeonsOfPlace, hexSpotLine, hexSpotsOf } from '../../domain/hexSpots';
 import { stockSummary } from '../../domain/stock';
 import {
   Button,
@@ -56,11 +57,14 @@ export function PlacesBody() {
           <Link href={entityHref(row.place)} className="wf-abend-name wf-clamp-1">
             <KindIcon kind="place" /> {row.place.name}
           </Link>
-          <span className="wf-abend-ref__line wf-clamp-2">
-            {row.here && <b>Die Gruppe ist hier. </b>}
-            {row.line || (row.path !== row.place.name ? row.path : '')}
-            {row.unwritten && <em className="wf-abend-ref__blank"> noch ohne Text</em>}
-          </span>
+          <div className="wf-abend-ref__mid">
+            <span className="wf-abend-ref__line wf-clamp-2">
+              {row.here && <b>Die Gruppe ist hier. </b>}
+              {row.line || (row.path !== row.place.name ? row.path : '')}
+              {row.unwritten && <em className="wf-abend-ref__blank"> noch ohne Text</em>}
+            </span>
+            <PlaceMaps placeId={row.place.id} />
+          </div>
           <IconButton
             label={`${row.place.name} vom Blatt nehmen`}
             size="sm"
@@ -100,6 +104,38 @@ export function PlacesBody() {
         </div>
       )}
     </>
+  );
+}
+
+/** Hexkarten und Dungeons eines Ortes – als Sprünge hinter seiner Zeile. */
+function PlaceMaps({ placeId }: { placeId: string }) {
+  const data = useData();
+  const spots = useMemo(() => hexSpotsOf(data, placeId), [data, placeId]);
+  const dungeons = useMemo(() => dungeonsOfPlace(data, placeId), [data, placeId]);
+  if (!spots.length && !dungeons.length) return null;
+  return (
+    <span className="wf-abend-ref__maps">
+      {spots.map((spot) => (
+        <Link
+          key={`${spot.areaId}:${spot.as}:${spot.at.q},${spot.at.r},${spot.at.level}`}
+          href={`/erkundung/${spot.areaId}`}
+          className="wf-abend-link"
+          title="Die Hexkarte öffnen"
+        >
+          {hexSpotLine(spot)}
+        </Link>
+      ))}
+      {dungeons.map((dungeon) => (
+        <Link
+          key={dungeon.id}
+          href={`/dungeons/${dungeon.id}`}
+          className="wf-abend-link"
+          title="Den Dungeon öffnen"
+        >
+          Dungeon {dungeon.name}
+        </Link>
+      ))}
+    </span>
   );
 }
 

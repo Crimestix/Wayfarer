@@ -2306,3 +2306,16 @@ button.wf-tisch-cast__who:focus-visible {
   font-size: var(--text-sm);
   white-space: pre-wrap;
 }
+
+/* „Dieser Abend“: Personen, Orte und Notfall-Namen als Verweise in einer Zeile. */
+.wf-tisch-dazu__link.wf-tisch-abend__name {
+  margin-left: 0;
+  color: var(--ink);
+  font-size: inherit;
+}
+.wf-tisch-dazu__link.wf-tisch-abend__name:hover {
+  color: var(--gold-bright);
+}
+.wf-tisch-abend__spare em {
+  color: var(--ink-mute);
+}

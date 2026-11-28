@@ -1114,7 +1114,13 @@ nicht übernommen.
   aus zu lesen (`PrepSheetDialog`), dasselbe schlichte Blatt wird gedruckt (`PrepPaper`); die Suche findet,
   was auf Blättern steht. Am Spieltisch klappt „Dieser Abend“ zu, sobald der Einstieg gespielt
   ist (`prep.startDone`); Szenen mit Ort stehen nur links, Szenen einer Geschichte im Spiel und
-  Hinweise, die dort als „liegt hier“ stehen, nur bei ihr (`playClaims`). Eine Szene (Abend
+  Hinweise, die dort als „liegt hier“ stehen, nur bei ihr (`playClaims`). Personen und Orte des
+  Blatts zählen als Inhalt (`prepHasContent`) und stehen dort als Verweise in den Kurzblick,
+  darunter die Notfall-Namen – ein Klick macht über `spareToTable` (`tisch/commands.ts`) eine
+  Platzhalter-Person am Ort der Gruppe, im Blick, mit Rückgängig. „Im Blick“ ist `state.inView`
+  plus die Personen des laufenden Blatts (`inViewIds`) – gelesen, nie kopiert. Handouts einer
+  Geschichte im Spiel stehen bei ihr zum Übergeben (`playView().handouts`, `readyHandouts`); auf
+  dem Blatt zeigt eine Geschichte ihre Mappe und Handouts, ein Ort seine Hexkarten und Dungeons. Eine Szene (Abend
   oder Geschichte) kann an einen Ort geheftet sein (`scene.placeId`); am Spieltisch zeigt
   `scenesHere()` sie unter „Was hier passieren kann“, sobald die Gruppe dort ist. Unter „Starker
   Einstieg“ stehen die letzten Einträge der vorigen Session zum Übernehmen (`lastSessionLines`)

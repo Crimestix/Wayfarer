@@ -23,6 +23,9 @@ import {
 import { namePieces } from '../../domain/written';
 import { EntityLink, cx, toast } from '../../ui';
 import { setSceneDone, setSecretRevealed, setStartDone } from '../abend/actions';
+import { spareNames } from '../abend/model';
+import { spareToTable } from './commands';
+import { openPeek } from './peek';
 import { LootDialog } from '../beute/LootDialog';
 import { useGiveLoot } from '../beute/useGive';
 
@@ -53,6 +56,12 @@ export function EveningBlock() {
   );
   const hintsElsewhere = allSecrets.length - secrets.length;
   const encounters = readyEncounters(data, content);
+  const people = content.personIds.filter((id) => !!data.entities[id]);
+  const places = content.placeIds.filter((id) => !!data.entities[id]);
+  const spare = useMemo(
+    () => spareNames(data, view.number, content.namesRound),
+    [data, view.number, content.namesRound],
+  );
   /** Beute, die bereitliegt und zu keiner Geschichte im Spiel gehört – die steht dort. */
   const loot = eveningLoot(data);
   const give = useGiveLoot();
@@ -78,6 +87,8 @@ export function EveningBlock() {
     all.length > 0 && count(all.length, 'Szene', 'Szenen'),
     allSecrets.length > 0 && count(allSecrets.length, 'Geheimnis', 'Geheimnisse'),
     encounters.length > 0 && count(encounters.length, 'Begegnung', 'Begegnungen'),
+    people.length > 0 && count(people.length, 'Person', 'Personen'),
+    places.length > 0 && count(places.length, 'Ort', 'Orte'),
     loot.length > 0 ? `${loot.length}× Beute` : content.treasure.trim() !== '' && 'Beute',
   ]
     .filter(Boolean)
@@ -97,6 +108,18 @@ export function EveningBlock() {
       title: 'Einstieg gespielt',
       body: 'Der Abend läuft – das Blatt klappt zu.',
       action: { label: 'Rückgängig', run: () => setStartDone(db, false) },
+    });
+  };
+  const named = (name: string, role: string) => {
+    const result = spareToTable(db, name, role);
+    if (!result) return;
+    toast({
+      title: result.created ? `„${result.entity.name}“ angelegt` : `„${result.entity.name}“ gibt es schon`,
+      body: result.created
+        ? 'Als Person am Ort der Gruppe und im Blick – ein Platzhalter, noch zu schreiben.'
+        : 'Der vorhandene Eintrag steht jetzt im Blick.',
+      action: { label: 'Rückgängig', run: result.undo },
+      duration: 8000,
     });
   };
   const revealed = (id: string, text: string) => {
@@ -214,6 +237,36 @@ export function EveningBlock() {
               </div>
             </>
           )}
+          {people.length > 0 && (
+            <Line label="Personen">
+              <Peeks ids={people} />
+            </Line>
+          )}
+          {places.length > 0 && (
+            <Line label="Orte">
+              <Peeks ids={places} />
+            </Line>
+          )}
+          {spare.length > 0 && (
+            <Line label="Notfall">
+              <span className="wf-tisch-abend__spare">
+                {spare.map((entry, index) => (
+                  <span key={entry.name}>
+                    {index > 0 && ' · '}
+                    <button
+                      type="button"
+                      className="wf-tisch-dazu__link wf-tisch-abend__name"
+                      title={`„${entry.name}“ (${entry.role}) als Person am Ort der Gruppe anlegen – ein Platzhalter, noch zu schreiben`}
+                      onClick={() => named(entry.name, entry.role)}
+                    >
+                      {entry.name}
+                    </button>
+                    <em> {entry.role}</em>
+                  </span>
+                ))}
+              </span>
+            </Line>
+          )}
           {encounters.map((encounter) => (
             <Line key={encounter.id} label="Begegnung">
               <span>
@@ -283,6 +336,28 @@ function Named({ text }: { text: string }) {
         ),
       )}
     </>
+  );
+}
+
+/** Einträge des Blatts als Verweise, die den Kurzblick öffnen – ↑ ↓ blättert in dieser Reihe. */
+function Peeks({ ids }: { ids: string[] }) {
+  const data = useData();
+  return (
+    <span>
+      {ids.map((id, index) => (
+        <span key={id}>
+          {index > 0 && ' · '}
+          <button
+            type="button"
+            className="wf-tisch-dazu__link wf-tisch-abend__name"
+            title="Im Kurzblick zeigen"
+            onClick={() => openPeek(id, ids)}
+          >
+            {data.entities[id]!.name}
+          </button>
+        </span>
+      ))}
+    </span>
   );
 }
 

@@ -32,7 +32,7 @@ import {
 } from '../../ui';
 import { toggleInView } from './commands';
 import { nameIntoJournal } from './journalInsert';
-import { closePeek, peekView, stepPeek, usePeek } from './peek';
+import { closePeek, inViewFromSheet, peekView, stepPeek, usePeek } from './peek';
 
 export function PeekPanel() {
   const db = useDb();
@@ -50,7 +50,8 @@ export function PeekPanel() {
   }, [peek.id, view]);
   if (!view) return null;
   const { entity } = view;
-  const inView = data.state.inView.includes(entity.id);
+  const fromSheet = inViewFromSheet(data, entity.id);
+  const inView = fromSheet || data.state.inView.includes(entity.id);
   const many = peek.list.length > 1;
   const at = peek.list.indexOf(entity.id);
   const neighbour = (step: 1 | -1) => {
@@ -149,10 +150,13 @@ export function PeekPanel() {
                   size="sm"
                   icon={inView ? <PinOff /> : <Pin />}
                   aria-pressed={inView}
+                  disabled={fromSheet}
                   title={
-                    inView
-                      ? 'Aus „Im Blick“ nehmen'
-                      : 'Oben über „Wer hier ist“ halten – auch an anderen Orten'
+                    fromSheet
+                      ? 'Steht auf dem Blatt des Abends – dort vom Blatt nehmen'
+                      : inView
+                        ? 'Aus „Im Blick“ nehmen'
+                        : 'Oben über „Wer hier ist“ halten – auch an anderen Orten'
                   }
                   onClick={() => toggleInView(db, entity.id)}
                 >

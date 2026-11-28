@@ -9,7 +9,8 @@ import { entityName } from '../../domain/derive';
 import { placeOfWho, touches, whoOf, withPlace } from '../../domain/party';
 import { followOnMap, partyArea } from '../../domain/partyMap';
 import { sameHex } from '../../domain/hex';
-import { createTimer, type ChronicleEntry, type Timer } from '../../domain/schema';
+import { createTimer, type ChronicleEntry, type Entity, type Timer } from '../../domain/schema';
+import { addFromWriting } from '../welt/writing';
 import { formatDuration } from '../../domain/time/calendar';
 import { concentrationOf } from './spells';
 import { MAX_EXHAUSTION, type AgendaItem } from './model';
@@ -216,4 +217,39 @@ export function clearInView(db: CampaignDb): () => void {
   const before = db.getSnapshot().state.inView;
   db.setState({ inView: [] });
   return () => db.setState({ inView: before });
+}
+
+/**
+ * Ein Name für den Notfall wird am Tisch eine Person: ein Platzhalter (`addFromWriting`) mit der
+ * Tätigkeit als Satz, am Ort der Gruppe und „Im Blick“. Gibt es den Namen schon, wird der
+ * vorhandene Eintrag nur in den Blick genommen. `undo` nimmt alles zurück.
+ */
+export function spareToTable(
+  db: CampaignDb,
+  name: string,
+  role: string,
+): { entity: Entity; created: boolean; undo: () => void } | null {
+  const before = db.getSnapshot().state.inView;
+  const result = db.batch(() => {
+    const made = addFromWriting(db, { name, kind: 'person', line: role });
+    if (!made) return null;
+    const data = db.getSnapshot();
+    const now = data.entities[made.entity.id];
+    const placeId = data.state.placeId;
+    if (made.created && now?.kind === 'person' && placeId && data.entities[placeId])
+      db.patch('entities', now.id, { person: { ...now.person, placeId } });
+    if (!data.state.inView.includes(made.entity.id))
+      db.setState({ inView: [...data.state.inView, made.entity.id] });
+    return made;
+  });
+  if (!result) return null;
+  return {
+    entity: db.getSnapshot().entities[result.entity.id] ?? result.entity,
+    created: result.created,
+    undo: () =>
+      db.batch(() => {
+        if (result.created) result.undo();
+        db.setState({ inView: before });
+      }),
+  };
 }

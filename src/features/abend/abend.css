@@ -920,3 +920,14 @@ button.wf-abend-story__toggle:hover .wf-abend-name {
 .wf-abend-more button:hover {
   text-decoration: underline;
 }
+
+/* Hexkarten und Dungeons eines Ortes auf dem Blatt – Sprünge unter seiner Zeile. */
+.wf-abend-ref__mid {
+  min-width: 0;
+}
+.wf-abend-ref__maps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--s-3);
+  font-size: var(--text-sm);
+}

@@ -9,6 +9,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
 import { ChevronDown, ChevronRight, Plus, X } from 'lucide-react';
 import { useData, useDb } from '../../data/hooks';
+import { HANDOUT_KIND_LABEL } from '../../domain/handout';
 import { lootLine, lootRecipient } from '../../domain/loot';
 import { playChoices } from '../../domain/play';
 import { plannedWorld, secretOfText } from '../../domain/prep';
@@ -19,7 +20,10 @@ import {
   type PrepStoryCard,
 } from '../../domain/prepOffers';
 import { PACE_LABEL, STAGE_LABEL, boardCards, untilText } from '../../domain/story';
+import { storyHangs } from '../../domain/storySheet';
 import { formatDayMonth } from '../../domain/time/calendar';
+import { focusOn } from '../../shell/focus';
+import { materialOf } from '../welt/material';
 import { Button, IconButton, Select, cx, toast } from '../../ui';
 import {
   addSecret,
@@ -101,6 +105,15 @@ function StoryCard({
   const data = useData();
   const { which, content, patch } = useSheet();
   const { story, next } = card;
+  const [, navigate] = useLocation();
+  const material = useMemo(
+    () => (open ? materialOf(data, { type: 'story', id: story.id }) : []),
+    [data, open, story.id],
+  );
+  const handouts = useMemo(
+    () => (open ? storyHangs(data, story).handouts : []),
+    [data, open, story],
+  );
   const cal = data.campaign.calendar;
   const now = data.state.now;
   const when = next
@@ -291,6 +304,38 @@ function StoryCard({
               );
             })}
           </Part>
+          {(material.length > 0 || handouts.length > 0) && (
+            <Part label="Mappe">
+              {material.map((item) => (
+                <span key={`${item.ref.type}:${item.ref.id}`} className="wf-abend-dazu__line">
+                  <Link href={item.href} className="wf-abend-link">
+                    {item.title}
+                  </Link>
+                  <em> – {item.label}</em>
+                </span>
+              ))}
+              {handouts.map((handout) => (
+                <span key={handout.id} className="wf-abend-dazu__line">
+                  <button
+                    type="button"
+                    className="wf-abend-link"
+                    title="Das Handout öffnen"
+                    onClick={() => {
+                      focusOn({ type: 'handout', id: handout.id });
+                      navigate('/handouts');
+                    }}
+                  >
+                    {handout.title.trim() || HANDOUT_KIND_LABEL[handout.kind]}
+                  </button>
+                  <em>
+                    {' – '}
+                    {HANDOUT_KIND_LABEL[handout.kind]}
+                    {handout.givenAt !== null && ', schon übergeben'}
+                  </em>
+                </span>
+              ))}
+            </Part>
+          )}
           {card.loot.length > 0 && (
             <Part label="Beute">
               {card.loot.map((entry) => (

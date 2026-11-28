@@ -17,6 +17,7 @@ import type {
   Character,
   ChronicleEntry,
   Entity,
+  Handout,
   Loot,
   StoryEntry,
   StoryScene,
@@ -77,6 +78,8 @@ export interface PlayCard {
   scenes: StoryScene[];
   /** Beute, die für diese Geschichte bereitliegt. */
   loot: Loot[];
+  /** Handouts der Geschichte, die die Gruppe noch nicht bekommen hat – zum Übergeben. */
+  handouts: Handout[];
   /** Was zuletzt zu ihr notiert wurde, das Neueste zuerst. */
   notes: ChronicleEntry[];
   /** Der Merkzettel des Spielleiters – nur Geschichten haben einen. */
@@ -210,6 +213,7 @@ function playCard(data: CampaignData, card: BoardCard): PlayCard {
       .filter((scene) => !scene.done)
       .sort((a, b) => SCENE_ODDS.indexOf(a.odds) - SCENE_ODDS.indexOf(b.odds)),
     loot: story ? readyLoot(data, story.id) : [],
+    handouts: story ? readyHandouts(data, story.id) : [],
     notes: story
       ? Object.values(data.chronicle)
           .filter((entry) => entry.storyId === story.id && entry.kind !== 'promise')
@@ -224,6 +228,13 @@ function playCard(data: CampaignData, card: BoardCard): PlayCard {
         })
       : [],
   };
+}
+
+/** Die Handouts einer Geschichte, die noch nicht übergeben sind – nach Titel. */
+export function readyHandouts(data: Pick<CampaignData, 'handouts'>, storyId: string): Handout[] {
+  return Object.values(data.handouts)
+    .filter((handout) => handout.storyId === storyId && handout.givenAt === null)
+    .sort((a, b) => a.title.localeCompare(b.title, 'de') || a.id.localeCompare(b.id));
 }
 
 const NEAR_ORDER = ['here', 'reachable', 'far'] as const;

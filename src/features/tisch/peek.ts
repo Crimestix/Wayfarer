@@ -16,6 +16,7 @@ import {
   relationPairs,
 } from '../../domain/derive';
 import { memoryOf, type MemoryFact } from '../../domain/memory';
+import { prepView } from '../../domain/prep';
 import { relationLabel, showsAttitude } from '../../domain/relations';
 import { PARTY_ID, type CampaignData, type ChronicleEntry, type Entity } from '../../domain/schema';
 import type { CastRow } from './model';
@@ -85,9 +86,20 @@ export function peekView(data: CampaignData, id: string): PeekView | null {
 
 // ── Im Blick ───────────────────────────────────────────────────────────────
 
-/** Wer „Im Blick“ steht und den es noch gibt – in der Reihenfolge, in der er dazukam. */
+/**
+ * Wer „Im Blick“ steht und den es noch gibt – in der Reihenfolge, in der er dazukam. Dazu die
+ * Personen auf dem Blatt des laufenden Abends (`prep.personIds`): gelesen, nie in `state.inView`
+ * kopiert – nimmt der Spielleiter sie vom Blatt, stehen sie auch hier nicht mehr.
+ */
 export function inViewIds(data: CampaignData): string[] {
-  return data.state.inView.filter((id) => !!data.entities[id]);
+  return [...new Set([...data.state.inView, ...prepView(data).content.personIds])].filter(
+    (id) => !!data.entities[id],
+  );
+}
+
+/** Steht der Eintrag nur über das Blatt des Abends „Im Blick“ (nicht von Hand angeheftet)? */
+export function inViewFromSheet(data: CampaignData, id: string): boolean {
+  return !data.state.inView.includes(id) && prepView(data).content.personIds.includes(id);
 }
 
 // ── Große Orte ─────────────────────────────────────────────────────────────
