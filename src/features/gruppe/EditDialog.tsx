@@ -5,6 +5,7 @@ import { ImagePlus, Trash2, X } from 'lucide-react';
 import { deleteEntity } from '../../data/actions';
 import { useData, useDb } from '../../data/hooks';
 import { entitiesOfKind } from '../../domain/derive';
+import { awayPlaceOf } from '../../domain/party';
 import { createEntity, type Character } from '../../domain/schema';
 import {
   Button,
@@ -54,8 +55,11 @@ export function EditDialog({
   const formId = useId();
   const listId = useId();
   const fileInput = useRef<HTMLInputElement>(null);
+  // Der Aufenthaltsort im Dialog ist der Ort seiner Teilgruppe (`awayPlaceOf`), nie ein eigenes Feld.
   const [draft, setDraft] = useState<CharacterDraft>(() =>
-    character ? draftFromCharacter(character) : emptyDraft(),
+    character
+      ? { ...draftFromCharacter(character), placeId: awayPlaceOf(data, character.id) }
+      : emptyDraft(),
   );
   const [language, setLanguage] = useState('');
   const [showErrors, setShowErrors] = useState(false);
@@ -93,7 +97,16 @@ export function EditDialog({
       setShowErrors(true);
       return;
     }
-    saveCharacter(db, character?.id ?? null, checked.value);
+    saveCharacter(db, character?.id ?? null, checked.value, (outcome) => {
+      if (!outcome) return;
+      if ('problem' in outcome) toast({ title: 'Aufenthalt bleibt', body: outcome.problem });
+      else
+        toast({
+          title: 'In der Chronik festgehalten',
+          body: outcome.text,
+          action: { label: 'Rückgängig', run: outcome.undo },
+        });
+    });
     onClose();
   };
 
@@ -356,7 +369,7 @@ export function EditDialog({
               </Field>
               <Field
                 label="Aufenthaltsort"
-                hint="Leer lassen, solange der Gefährte bei der Gruppe ist."
+                hint="Leer lassen, solange der Gefährte bei der Gruppe ist. Ein anderer Ort macht ihn zu einer eigenen Teilgruppe."
               >
                 <EntityPicker
                   value={draft.placeId}

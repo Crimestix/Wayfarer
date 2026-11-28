@@ -3,7 +3,7 @@ import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ExternalLink, MapPin, Plus, Repeat2, Users, X } from 'lucide-react';
 import { bodyPartner } from '../../domain/body';
 import './gruppe.css';
-import { groupOf } from '../../domain/party';
+import { awayPlaceOf } from '../../domain/party';
 import { useData, useDb } from '../../data/hooks';
 import { entitiesOfKind, entityName, placePath } from '../../domain/derive';
 import { createEntity, type Character } from '../../domain/schema';
@@ -348,13 +348,13 @@ export function LocationControl({
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   // Getrennte Wege: Wer in einer anderen Teilgruppe ist, steht an deren Ort.
-  const group = groupOf(data, character.id);
-  const own = character.character.placeId ?? (group && !group.led ? group.placeId : null);
+  const own = awayPlaceOf(data, character.id);
   const partyPlace = data.state.placeId;
   const move = (placeId: string | null) => {
     closeToAnchor(anchor.current, setOpen);
     const result = moveCharacter(db, character.id, placeId);
-    if (result)
+    if (result && 'problem' in result) toast({ title: 'Aufenthalt bleibt', body: result.problem });
+    else if (result)
       toast({
         title: 'In der Chronik festgehalten',
         body: result.text,

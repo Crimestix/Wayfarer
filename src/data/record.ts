@@ -42,6 +42,7 @@ import {
   type RumorTruth,
 } from '../domain/schema';
 import { formatDateTime } from '../domain/time/calendar';
+import { placeMember } from './actions';
 import type { CampaignDb } from './db';
 import { isUnmetPerson } from '../domain/known';
 
@@ -779,10 +780,10 @@ export function revealEntriesOf(
     .map((entry) => ({ entry, holds: secretHolds(data, entry) }));
 }
 
+/** Setzt den Aufenthalt einer Person. Gefährten haben keinen: Ihren Ort sagt die Teilgruppe. */
 function setWhereabouts(db: CampaignDb, id: string, placeId: string | null): void {
   const entity = db.getSnapshot().entities[id];
   if (entity?.kind === 'person') patchPerson(db, id, { placeId });
-  else if (entity?.kind === 'character') patchCharacter(db, id, { placeId });
 }
 
 // ── Befehle ────────────────────────────────────────────────────────────────
@@ -800,6 +801,14 @@ function record(db: CampaignDb, input: RecordInput, strictOrder: boolean): Recor
   const before = db.getSnapshot();
   const prepared = prepare(before, input, strictOrder);
   if ('problem' in prepared) return prepared;
+  // Wo ein Gefährte jetzt ist, sagt nur seine Teilgruppe (`placeMember`).
+  const stay = prepared.entry.whereabouts;
+  if (
+    stay &&
+    before.entities[stay.entityId]?.kind === 'character' &&
+    prepared.entry.at === before.state.now
+  )
+    return memberStay(db, prepared.entry);
   const entry = db.batch(() => {
     db.put('chronicle', prepared.entry);
     applyEffect(db, prepared.entry);
@@ -821,6 +830,35 @@ function record(db: CampaignDb, input: RecordInput, strictOrder: boolean): Recor
         if (removeRecorded(db, entry.id) && untouched) db.remove('relations', made!.id);
       }),
   };
+}
+
+/**
+ * „Aufenthalt“ eines Gefährten zur Weltzeit: Er geht für sich an den Ort oder kehrt zur Gruppe
+ * zurück (`placeMember`). Steht dabei ein Ortswechsel in der Chronik, ist er der Eintrag (mit dem
+ * Text des Spielleiters); sonst steht der Aufenthalt als Geschichte da, ohne eigene Wirkung.
+ */
+function memberStay(db: CampaignDb, prepared: ChronicleEntry): RecordResult {
+  const w = prepared.whereabouts!;
+  return db.batch((): RecordResult => {
+    const moved = placeMember(db, w.entityId, w.placeId, prepared.text);
+    if (moved && 'problem' in moved) return moved;
+    const travel = moved?.entries.find((entry) => entry.kind === 'travel');
+    if (moved && travel) {
+      if (prepared.text && !travel.text)
+        db.patch('chronicle', travel.id, { text: prepared.text });
+      return { entry: db.getSnapshot().chronicle[travel.id]!, undo: moved.undo };
+    }
+    db.put('chronicle', prepared);
+    const entry = db.getSnapshot().chronicle[prepared.id]!;
+    return {
+      entry,
+      undo: () =>
+        db.batch(() => {
+          if (db.getSnapshot().chronicle[entry.id]) db.remove('chronicle', entry.id);
+          moved?.undo();
+        }),
+    };
+  });
 }
 
 /**
@@ -913,13 +951,9 @@ export function effectHolds(data: CampaignData, entry: ChronicleEntry): boolean 
         statusOf(data, entry.fate.entityId) === entry.fate.status
       );
     case 'whereabouts': {
+      // Ein Aufenthalt eines Gefährten ist nur Geschichte (seinen Ort sagt die Teilgruppe).
       const entity = entry.whereabouts ? data.entities[entry.whereabouts.entityId] : undefined;
-      const current =
-        entity?.kind === 'person'
-          ? entity.person.placeId
-          : entity?.kind === 'character'
-            ? entity.character.placeId
-            : undefined;
+      const current = entity?.kind === 'person' ? entity.person.placeId : undefined;
       return (
         current !== undefined &&
         isNewestOfSort(data, entry) &&
@@ -1131,11 +1165,6 @@ export function removeRecorded(db: CampaignDb, entryId: string): (() => void) | 
         const entity = data.entities[w.entityId];
         if (holds && entity?.kind === 'person')
           changes.put('entities', { ...entity, person: { ...entity.person, placeId: w.before } });
-        if (holds && entity?.kind === 'character')
-          changes.put('entities', {
-            ...entity,
-            character: { ...entity.character, placeId: w.before },
-          });
         if (next?.whereabouts)
           changes.patch('chronicle', next.id, {
             whereabouts: { ...next.whereabouts, before: w.before },

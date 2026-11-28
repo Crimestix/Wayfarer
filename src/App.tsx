@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Router } from 'wouter';
 import { useHashLocation } from 'wouter/use-hash-location';
+import { adoptOldStays } from './data/actions';
 import { CampaignDb, CampaignMissingError } from './data/db';
 import { DbContext } from './data/hooks';
 import { loadLocalMedia } from './data/media';
@@ -112,6 +113,8 @@ export function App() {
   useEffect(() => {
     if (phase.kind !== 'ready' || checked !== phase.db) return;
     const { db } = phase;
+    // Aufenthalte von Gefährten aus früheren Ständen werden Teilgruppen (fest je Stand, vor dem Abgleich).
+    adoptOldStays(db);
     // Welche Bilder schon auf diesem Rechner liegen (nur in der installierten App).
     void loadLocalMedia(db.store.location);
     // Die offene Adresse merkt sich die App auf diesem Rechner, nie im Spielstand.

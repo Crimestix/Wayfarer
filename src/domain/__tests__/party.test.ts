@@ -14,7 +14,7 @@ import { recordEntry, removeRecorded } from '../../data/record';
 import { CampaignDb } from '../../data/db';
 import { elarisCampaign } from '../../data/seed';
 import { MemoryStore } from '../../data/store';
-import { moveCharacter } from '../../features/gruppe/actions';
+import { moveCharacter, type PlaceChangeResult } from '../../features/gruppe/actions';
 import { walk } from '../../features/wege/actions';
 import { partyPlaceAt } from '../history';
 import {
@@ -400,7 +400,7 @@ describe('Getrennte Wege: Teilgruppen mit eigener Uhr', () => {
 
   it('„Abseits“ ist eine Teilgruppe aus einer Person – und zurück führt sie zusammen', async () => {
     const w = await setup();
-    const away = moveCharacter(w.db, w.cyd.id, w.castle.id)!;
+    const away = moveCharacter(w.db, w.cyd.id, w.castle.id) as PlaceChangeResult;
     let data = w.db.getSnapshot();
     expect(groupOf(data, w.cyd.id)).toMatchObject({ memberIds: [w.cyd.id], placeId: w.castle.id });
     expect(ledMembers(data)).not.toContain(w.cyd.id);

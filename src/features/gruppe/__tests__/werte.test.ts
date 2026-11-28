@@ -148,7 +148,9 @@ describe('Trennen und Zurückkehren', () => {
   it('steht auch dann in der Chronik, wenn es im Bearbeiten-Dialog geschieht', async () => {
     const db = await demoDb();
     const corrin = hero(db, 'Corrin');
-    const place = Object.values(db.getSnapshot().entities).find((e) => e.kind === 'place')!;
+    const place = Object.values(db.getSnapshot().entities).find(
+      (e) => e.kind === 'place' && e.id !== db.getSnapshot().state.placeId,
+    )!;
     const before = chronicleFor(db.getSnapshot(), corrin.id).length;
     const save = (placeId: string | null, tagline = corrin.tagline) =>
       saveCharacter(db, corrin.id, {
@@ -158,15 +160,15 @@ describe('Trennen und Zurückkehren', () => {
         character: { ...corrin.character, placeId },
       });
     save(place.id);
-    const texts = () => chronicleFor(db.getSnapshot(), corrin.id).map((e) => e.text);
-    expect(texts()).toHaveLength(before + 1);
-    expect(texts()).toContain(`Corrin ist abseits der Gruppe unterwegs: ${place.name}.`);
+    const kinds = () => chronicleFor(db.getSnapshot(), corrin.id).map((e) => e.kind);
+    expect(kinds()).toHaveLength(before + 1);
+    expect(kinds()).toContain('travel');
+    // Ein Aufenthalt am Gefährten entsteht nie – er ist eine Teilgruppe aus einer Person.
+    expect(hero(db, 'Corrin').character.placeId).toBeNull();
+    // Derselbe Ort noch einmal ändert nichts.
+    save(place.id, 'neu');
+    expect(kinds()).toHaveLength(before + 1);
     save(null);
-    const after = texts();
-    expect(after).toHaveLength(before + 2);
-    expect(after).toContain('Corrin ist wieder bei der Gruppe.');
-    // Ohne Ortswechsel entsteht kein Eintrag.
-    save(null, 'neu');
-    expect(chronicleFor(db.getSnapshot(), corrin.id)).toHaveLength(after.length);
+    expect(db.getSnapshot().state.groups).toEqual([]);
   });
 });

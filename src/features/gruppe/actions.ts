@@ -1,10 +1,10 @@
 /** Befehle des Bereichs „Gefährten“. Alles, was mehrere Dokumente ändert, läuft hierüber. */
-import { logEntry, mergeGroups, sendOff, setAttitude } from '../../data/actions';
+import { logEntry, placeMember, setAttitude } from '../../data/actions';
 import { switchPlan } from '../../domain/body';
-import { frontOf, groupOf, isSplit, ledMembers, settleGroups, syncedGroups } from '../../domain/party';
+import { awayPlaceOf, frontOf, groupOf, isSplit, settleGroups, syncedGroups } from '../../domain/party';
 import type { CampaignDb } from '../../data/db';
 import type { AttitudeMode } from '../../domain/attitudeSetting';
-import { entityName, findRelation } from '../../domain/derive';
+import { findRelation } from '../../domain/derive';
 import {
   createEntity,
   createRelation,
@@ -200,11 +200,9 @@ export function removeOwnCondition(db: CampaignDb, name: string): void {
   db.setCampaign({ customConditions: campaign.customConditions.filter((c) => c.name !== name) });
 }
 
-/** Satz für die Chronik, wenn ein Gefährte die Gruppe verlässt oder zu ihr zurückkehrt. */
-function placeChangeText(db: CampaignDb, name: string, placeId: string | null): string {
-  return placeId
-    ? `${name} ist abseits der Gruppe unterwegs: ${entityName(db.getSnapshot(), placeId)}.`
-    : `${name} ist wieder bei der Gruppe.`;
+/** Satz für die Chronik, wenn ein Gefährte mit altem Aufenthalt zur Gruppe zurückkehrt. */
+function placeChangeText(name: string): string {
+  return `${name} ist wieder bei der Gruppe.`;
 }
 
 export interface PlaceChangeResult {
@@ -214,30 +212,26 @@ export interface PlaceChangeResult {
 }
 
 /**
- * Ein Gefährte trennt sich von der Gruppe (placeId) oder stößt wieder zu ihr (null). Getrennte
- * Wege: Er wird eine Teilgruppe aus einer Person mit eigener Uhr (`sendOff`, ein Ortswechsel mit
- * ihm allein); zurück führt seine Teilgruppe mit der geleiteten zusammen (`mergeGroups`). Ein
- * Aufenthalt aus früheren Ständen (`character.placeId`) wird wie bisher zurückgesetzt.
+ * Ein Gefährte trennt sich von der Gruppe (placeId) oder stößt wieder zu ihr (null). Wo er ist,
+ * sagt nur seine Teilgruppe (`placeMember`): eine Teilgruppe aus einer Person mit eigener Uhr,
+ * zurück führt sie mit der geleiteten zusammen. Ein Aufenthalt aus einem früheren Stand
+ * (`character.placeId`, bei einem, der nicht dabei ist) wird nur noch geleert, nie gesetzt.
+ * null, wenn sich nichts ändert; `problem`, wenn es nicht geht.
  */
 export function moveCharacter(
   db: CampaignDb,
   id: string,
   placeId: string | null,
-): PlaceChangeResult | null {
+): PlaceChangeResult | { problem: string } | null {
   const current = getCharacter(db, id);
   if (!current) return null;
-  const data = db.getSnapshot();
   const before = current.character.placeId;
-  if (before !== null) {
-    // Aus einem früheren Stand: zuerst der alte Aufenthalt, wie bisher mit Notiz.
-    const text = placeChangeText(db, current.name, placeId);
+  if (before !== null && placeId === null) {
+    const text = placeChangeText(current.name);
+    const data = db.getSnapshot();
     const entry = db.batch(() => {
-      patchCharacter(db, id, { placeId });
-      return logEntry(db, {
-        text,
-        refs: [id, placeId ?? before].filter((ref): ref is string => !!ref),
-        placeId: placeId ?? data.state.placeId,
-      });
+      patchCharacter(db, id, { placeId: null });
+      return logEntry(db, { text, refs: [id, before], placeId: data.state.placeId });
     });
     return {
       text,
@@ -248,33 +242,29 @@ export function moveCharacter(
         }),
     };
   }
-  const group = groupOf(data, id);
-  if (placeId === null) {
-    if (!group || group.led || !data.state.leadId) return null;
-    const result = mergeGroups(db, [group.id, data.state.leadId]);
-    return result
-      ? { text: `${current.name} ist wieder bei der Gruppe.`, undo: result.undo }
-      : null;
-  }
-  if (group && !group.led) return null;
-  if (ledMembers(data).length < 2) return null;
-  const result = sendOff(db, [id], placeId, 0);
-  return {
-    text: `${current.name} ist für sich unterwegs: ${entityName(data, placeId)} – eine eigene Teilgruppe.`,
-    undo: result.undo,
-  };
+  const moved = placeMember(db, id, placeId);
+  if (!moved || 'problem' in moved) return moved;
+  return { text: moved.text, undo: moved.undo };
 }
 
-/** Legt einen Gefährten an (id = null) oder speichert die Eingaben des Dialogs. Gibt die ID zurück. */
+/** Was beim Speichern des Dialogs mit dem Aufenthaltsort geschah (für eine Meldung). */
+export type PlaceOutcome = PlaceChangeResult | { problem: string } | null;
+
+/**
+ * Legt einen Gefährten an (id = null) oder speichert die Eingaben des Dialogs. Gibt die ID zurück.
+ * Der Aufenthaltsort des Dialogs (`character.placeId` der Eingabe) wird nie am Gefährten
+ * gespeichert, sondern geht über `moveCharacter` – was dabei geschah, erfährt `onPlace`.
+ */
 export function saveCharacter(
   db: CampaignDb,
   id: string | null,
   value: NonNullable<DraftResult['value']>,
+  onPlace?: (outcome: PlaceOutcome) => void,
 ): string {
   const current = id ? getCharacter(db, id) : null;
+  const wanted = value.character.placeId;
   if (current) {
-    const before = current.character.placeId;
-    const after = value.character.placeId;
+    const shown = awayPlaceOf(db.getSnapshot(), current.id);
     db.batch(() => {
       db.put('entities', {
         ...current,
@@ -283,30 +273,34 @@ export function saveCharacter(
         image: value.image,
         character: {
           ...value.character,
+          placeId: current.character.placeId,
           bodyWith: current.character.bodyWith,
           resting: current.character.resting,
         },
       });
       // Trennen und Zurückkehren steht immer in der Chronik – auch wenn es im Dialog geschieht.
-      if (before !== after)
-        logEntry(db, {
-          text: placeChangeText(db, value.name, after),
-          refs: [current.id, after ?? before].filter((ref): ref is string => !!ref),
-          placeId: after ?? db.getSnapshot().state.placeId,
-        });
+      if (wanted !== shown) {
+        const outcome = moveCharacter(db, current.id, wanted);
+        onPlace?.(outcome);
+      }
     });
     return current.id;
   }
-  return db.put(
+  const made = db.put(
     'entities',
     createEntity({
       kind: 'character',
       name: value.name,
       tagline: value.tagline,
       image: value.image,
-      character: value.character,
+      character: { ...value.character, placeId: null },
     }),
   ).id;
+  if (wanted !== null) {
+    const outcome = moveCharacter(db, made, wanted);
+    onPlace?.(outcome);
+  }
+  return made;
 }
 
 export interface BondInput {

@@ -261,7 +261,7 @@ describe('Festhalten: der jüngste Eintrag zählt', () => {
     expect(now.attitude?.before).toBe(-1);
   });
 
-  it('Aufenthalt gilt für Personen und Gefährten und lässt sich zurücknehmen', async () => {
+  it('Aufenthalt gilt für Personen; bei Gefährten sagt ihn die Teilgruppe', async () => {
     const { db, mira, brann, grotte } = await setup();
     ok(
       recordEntry(db, {
@@ -270,15 +270,28 @@ describe('Festhalten: der jüngste Eintrag zählt', () => {
       }),
     );
     expect(person(db, mira.id).placeId).toBe(grotte.id);
-    const { undo } = ok(
+    // Allein in der Gruppe kann Brann nicht abseits sein – dann zöge die Gruppe um.
+    expect(
+      recordEntry(db, { kind: 'whereabouts', whereabouts: { entityId: brann.id, placeId: grotte.id } }),
+    ).toHaveProperty('problem');
+    db.put('entities', createEntity({ kind: 'character', name: 'Ilka Rohr' }));
+    const { entry, undo } = ok(
       recordEntry(db, {
         kind: 'whereabouts',
+        text: 'Sucht nach Salz.',
         whereabouts: { entityId: brann.id, placeId: grotte.id },
       }),
     );
-    expect(character(db, brann.id).placeId).toBe(grotte.id);
-    undo();
+    // Ein Ortswechsel mit ihm allein – sein Feld am Gefährten bleibt leer.
+    expect(entry).toMatchObject({ kind: 'travel', text: 'Sucht nach Salz.' });
+    expect(entry.travel?.who).toEqual([brann.id]);
     expect(character(db, brann.id).placeId).toBeNull();
+    expect(data(db).state.groups.find((g) => g.memberIds.includes(brann.id))?.placeId).toBe(
+      grotte.id,
+    );
+    undo();
+    expect(data(db).state.groups).toEqual([]);
+    expect(data(db).chronicle[entry.id]).toBeUndefined();
   });
 
   it('Meilenstein setzt die Stufe, Löschen nimmt sie zurück', async () => {

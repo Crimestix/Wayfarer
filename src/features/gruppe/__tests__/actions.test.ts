@@ -14,6 +14,7 @@ import {
   clickExhaustion,
   moveCharacter,
   removeBond,
+  type PlaceChangeResult,
   saveBond,
   saveCharacter,
   toggleCharacterCondition,
@@ -50,7 +51,7 @@ describe('Gefährten am Tisch', () => {
     const neil = hero(db, 'Neil');
     const hafen = byName(db, 'Dornhafen');
     const before = Object.keys(db.getSnapshot().chronicle).length;
-    const result = moveCharacter(db, neil.id, hafen.id)!;
+    const result = moveCharacter(db, neil.id, hafen.id) as PlaceChangeResult;
     // Kein Aufenthalt am Gefährten mehr, sondern eine Teilgruppe mit eigener Uhr.
     expect(hero(db, 'Neil').character.placeId).toBeNull();
     expect(groupOf(db.getSnapshot(), neil.id)).toMatchObject({
@@ -64,7 +65,7 @@ describe('Gefährten am Tisch', () => {
     expect(entries[0]!.travel?.who).toEqual([neil.id]);
     expect(moveCharacter(db, neil.id, hafen.id)).toBeNull();
 
-    const back = moveCharacter(db, neil.id, null)!;
+    const back = moveCharacter(db, neil.id, null) as PlaceChangeResult;
     expect(back.text).toBe('Neil ist wieder bei der Gruppe.');
     expect(isSplit(db.getSnapshot())).toBe(false);
     back.undo();

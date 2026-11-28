@@ -16,6 +16,7 @@ import { activeParty, chronicleSorted, entityName } from './derive';
 import {
   newId,
   type CampaignData,
+  type Character,
   type ChronicleEntry,
   type PartyGroup,
   type PlayState,
@@ -332,4 +333,82 @@ export function isWholeLed(data: CampaignData, who: readonly string[]): boolean 
   if (!who.length) return true;
   const led = ledMembers(data);
   return led.length === who.length && led.every((id) => who.includes(id));
+}
+
+/**
+ * Wo ein Gefährte abseits der geleiteten Teilgruppe steht: der Ort seiner Teilgruppe, wenn sie
+ * nicht geleitet wird; sonst ein Aufenthalt aus einem früheren Stand (`character.placeId`, nur
+ * noch gelesen). null = bei der Gruppe.
+ */
+export function awayPlaceOf(
+  data: Pick<CampaignData, 'state' | 'entities'>,
+  memberId: string,
+): string | null {
+  const mate = data.entities[memberId];
+  const old = mate?.kind === 'character' ? mate.character.placeId : null;
+  if (old !== null) return old;
+  const group = groupOf(data, memberId);
+  return group && !group.led ? group.placeId : null;
+}
+
+/** Kennung der geleiteten Teilgruppe, die beim Übernehmen alter Aufenthalte entsteht. */
+const ADOPTED_LEAD = 'gruppe';
+
+/**
+ * Aufenthalte aus früheren Ständen (`character.placeId`) werden Teilgruppen aus einer Person:
+ * Wer dabei ist und abseits steht, steht danach in seiner eigenen Teilgruppe an diesem Ort, mit
+ * der Uhr der Teilgruppe, in der er war. Die Kennungen sind fest (`abseits-<Gefährte>`), damit
+ * zwei Rechner, die denselben Stand öffnen, dasselbe Ergebnis schreiben. Wer als Letzter in der
+ * geleiteten Teilgruppe steht, bleibt dort (sonst stünde niemand mehr am Tisch). Gibt den neuen
+ * Stand und die Gefährten, deren altes Feld leer werden darf; null, wenn es nichts zu tun gibt.
+ */
+export function adoptStays(
+  data: CampaignData,
+): { state: Pick<PlayState, 'groups' | 'leadId' | 'now' | 'placeId'>; adopted: string[] } | null {
+  const present = activeParty(data).map((mate) => mate.id);
+  const here = new Set(present);
+  const away = present
+    .map((id) => data.entities[id])
+    .filter(
+      (mate): mate is Character =>
+        mate?.kind === 'character' && mate.character.placeId !== null && here.has(mate.id),
+    )
+    .sort((a, b) => a.id.localeCompare(b.id));
+  if (!away.length) return null;
+  const split = isSplit(data) && !!data.state.leadId;
+  const leadId = split ? data.state.leadId! : ADOPTED_LEAD;
+  let groups: PartyGroup[] = split
+    ? presentGroups(data)
+    : [
+        {
+          id: ADOPTED_LEAD,
+          memberIds: present,
+          placeId: data.state.placeId,
+          now: data.state.now,
+          doing: null,
+        },
+      ];
+  const adopted: string[] = [];
+  for (const mate of away) {
+    const from = groups.find((group) => group.memberIds.includes(mate.id));
+    if (!from) continue;
+    const placeId = data.entities[mate.character.placeId!] ? mate.character.placeId : null;
+    // Allein in einer anderen Teilgruppe oder schon an ihrem Ort: Ihr Ort gilt, das alte Feld geht.
+    if ((from.memberIds.length === 1 && from.id !== leadId) || from.placeId === placeId) {
+      adopted.push(mate.id);
+      continue;
+    }
+    if (from.memberIds.length === 1) continue;
+    const own: PartyGroup = {
+      id: `abseits-${mate.id}`.slice(0, 64),
+      memberIds: [mate.id],
+      placeId,
+      now: from.now,
+      doing: null,
+    };
+    groups = detach(groups, own);
+    adopted.push(mate.id);
+  }
+  if (!adopted.length) return null;
+  return { state: settleGroups(groups, leadId, data.state), adopted };
 }

@@ -1685,7 +1685,12 @@ nicht übernommen.
   (`joins` in `STATE_RULES`); `settleTime` öffnet erst hinter der vordersten Uhr. Ortswechsel tragen `travel.who`, alle Einträge
   `entry.party` (von selbst in `db.put`, `partyStamp`); welcher Ortswechsel zählt, sagt
   `touches` (in `neighboursOfSort`, `partyPlaceAt(…, who)`, `memberPlaceAt`), den Ort setzt
-  `withPlace`. „Abseits“ ist eine Teilgruppe aus einer Person. Wie andere zur Zeit der
+  `withPlace`. „Abseits“ ist eine Teilgruppe aus einer Person. **Wo ein Gefährte ist, sagt nur seine
+  Teilgruppe:** Dialog („Aufenthaltsort“, `saveCharacter`), Festhalten → Aufenthalt (zur
+  Weltzeit, `memberStay` in `record.ts`) und die Feder gehen über `placeMember` (`sendOff`,
+  weiterziehen, `mergeGroups`); gelesen über `awayPlaceOf`. `character.placeId` wird nie gesetzt –
+  alte Werte macht `adoptOldStays` beim Öffnen (App, vor dem Abgleich; feste Kennung
+  `abseits-<id>`) zu Teilgruppen. `deleteEntity` leert auch den Ort von Teilgruppen. Wie andere zur Zeit der
   geleiteten stehen (beschäftigt bis, voraus, zurück, fertig seit): `groupStanding`,
   `partyOverview`. Leser über alle Teilgruppen (Abend, Rückblick, Zeitleiste, `worldAt`, Karten,
   Besuche) sind Schritt 2 (`docs/getrennte-wege-entwurf.md`).

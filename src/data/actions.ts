@@ -5,6 +5,7 @@
 import { attitudeModeChoice, type AttitudeMode } from '../domain/attitudeSetting';
 import { clockView, dueSteps, type ClockOccurrence } from '../domain/clock';
 import {
+  activeParty,
   entityName,
   findRelation,
   linksTo,
@@ -17,6 +18,7 @@ import { neighboursOfSort } from '../domain/history';
 import { journeyGroup } from '../domain/journey';
 import { followOnMap, partyArea } from '../domain/partyMap';
 import {
+  adoptStays,
   detach,
   fireFrom,
   frontOf,
@@ -764,6 +766,104 @@ export function sendOff(
   });
 }
 
+/** Ergebnis von `placeMember`: was geschah, oder warum es nicht geht. */
+export type MemberMove =
+  | { entries: ChronicleEntry[]; undo: () => void; text: string }
+  | { problem: string };
+
+/**
+ * Wo ein Gefährte ist, sagt nur seine Teilgruppe: Ein Gefährte geht für sich an einen Ort
+ * (`toId`) oder kehrt zur geleiteten Teilgruppe zurück (null). Aus der geleiteten trennt er sich
+ * (`sendOff`); steht er schon abseits, zieht er von dort weiter (ein Ortswechsel mit ihm allein,
+ * zur Zeit seiner Teilgruppe); zurück führt `mergeGroups`. Nie über `character.placeId`. null,
+ * wenn er schon dort ist.
+ */
+export function placeMember(
+  db: CampaignDb,
+  memberId: string,
+  toId: string | null,
+  text = '',
+): MemberMove | null {
+  const data = db.getSnapshot();
+  const name = entityName(data, memberId);
+  if (!activeParty(data).some((mate) => mate.id === memberId))
+    return {
+      problem: `${name} ist gerade nicht dabei – abseits der Gruppe kann nur sein, wer mitspielt.`,
+    };
+  const groups = presentGroups(data);
+  const group = groups.find((g) => g.memberIds.includes(memberId)) ?? null;
+  const led = !group || group.id === data.state.leadId;
+  if (toId === null) {
+    if (led || !data.state.leadId) return null;
+    const merged = mergeGroups(db, [group.id, data.state.leadId]);
+    return merged ? { ...merged, text: `${name} ist wieder bei der Gruppe.` } : null;
+  }
+  const place = entityName(data, toId);
+  if (led) {
+    if (toId === data.state.placeId) return null;
+    if (ledMembers(data).length < 2)
+      return {
+        problem: `${name} ist allein in der geleiteten Gruppe – dann ist das ein Ortswechsel der Gruppe.`,
+      };
+    const sent = sendOff(db, [memberId], toId, 0, text);
+    return { ...sent, text: `${name} ist für sich unterwegs: ${place} – eine eigene Teilgruppe.` };
+  }
+  if (group.placeId === toId) return null;
+  const before = partyBefore(db);
+  return db.batch(() => {
+    const entry = db.put(
+      'chronicle',
+      createChronicleEntry({
+        kind: 'travel',
+        at: group.now,
+        sessionId: data.state.sessionId,
+        text,
+        placeId: toId,
+        refs: [toId, group.placeId, memberId].filter((id): id is string => !!id),
+        travel: { fromId: group.placeId, toId, who: [memberId] },
+        party: [memberId],
+      }),
+    );
+    const own: PartyGroup = {
+      id: newId(),
+      memberIds: [memberId],
+      placeId: toId,
+      now: group.now,
+      doing: null,
+    };
+    const next =
+      group.memberIds.length === 1
+        ? groups.map((g) => (g.id === group.id ? { ...g, placeId: toId, doing: null } : g))
+        : detach(groups, own);
+    db.setState({ ...settleGroups(next, data.state.leadId, data.state), previousNow: null });
+    return {
+      entries: [entry],
+      undo: partyUndo(db, before, [entry.id]),
+      text: `${name} ist für sich unterwegs: ${place}.`,
+    };
+  });
+}
+
+/**
+ * Beim Öffnen: Aufenthalte aus früheren Ständen (`character.placeId`) werden Teilgruppen aus
+ * einer Person (`adoptStays`), das alte Feld wird leer und danach nur noch gelesen. Nichts steht
+ * in der Chronik (der Aufenthalt stand schon dort). Gibt zurück, ob sich etwas geändert hat.
+ */
+export function adoptOldStays(db: CampaignDb): boolean {
+  const data = db.getSnapshot();
+  const plan = adoptStays(data);
+  if (!plan) return false;
+  db.batch(() => {
+    for (const id of plan.adopted) {
+      const mate = db.getSnapshot().entities[id];
+      if (mate?.kind === 'character')
+        db.put('entities', { ...mate, character: { ...mate.character, placeId: null } });
+    }
+    db.setState(plan.state);
+  });
+  return true;
+}
+
 /**
  * Leitet eine andere Teilgruppe: Ort und Zeit am Tisch werden ihre. Nichts steht in der Chronik,
  * nichts tritt ein und nichts wird zurückgenommen – die Uhren bleiben, wie sie sind.
@@ -1192,6 +1292,15 @@ export function deleteEntity(db: CampaignDb, entityId: string): void {
       if (track.downtime?.itemId === entityId)
         db.patch('tracks', track.id, { downtime: { ...track.downtime, itemId: null } });
     if (data.state.placeId === entityId) db.setState({ placeId: null });
+    // Getrennte Wege: Eine Teilgruppe an diesem Ort steht danach an keinem.
+    if (data.state.groups.some((group) => group.placeId === entityId))
+      db.setState({
+        groups: db
+          .getSnapshot()
+          .state.groups.map((group) =>
+            group.placeId === entityId ? { ...group, placeId: null } : group,
+          ),
+      });
     db.remove('entities', entityId);
   });
 }
