@@ -105,8 +105,19 @@ export function Portrait({
   );
 }
 
-/** Verweis auf einen Eintrag; führt zu seiner Seite. Kennt auch „Die Gruppe“. */
-export function EntityLink({ id, icon = true }: { id: string | null | undefined; icon?: boolean }) {
+/**
+ * Verweis auf einen Eintrag; führt zu seiner Seite. Kennt auch „Die Gruppe“. Mit `children` steht
+ * statt des Namens das da – etwa der Name, wie er in einem Text geschrieben steht.
+ */
+export function EntityLink({
+  id,
+  icon = true,
+  children,
+}: {
+  id: string | null | undefined;
+  icon?: boolean;
+  children?: ReactNode;
+}) {
   const data = useData();
   const [location] = useLocation();
   if (!id) return null;
@@ -134,7 +145,7 @@ export function EntityLink({ id, icon = true }: { id: string | null | undefined;
       }}
     >
       {icon && <KindIcon kind={entity.kind} />}
-      {entity.name}
+      {children ?? entity.name}
     </Link>
   );
 }

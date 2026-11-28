@@ -948,11 +948,12 @@ export const withoutHook = (
       !storiesOfHero(data, character.id).some((tie) => inPlayOn(tie.story, 'story', plan)),
   );
 
-/** Alles, was auf dem Blatt geschrieben steht. */
+/** Alles, was auf dem Blatt geschrieben steht – auch der freie Text „Deine Vorbereitung“. */
 export function prepTexts(
-  content: Pick<PrepContent, 'plan' | 'start' | 'scenes' | 'secrets' | 'treasure'>,
+  content: Pick<PrepContent, 'text' | 'plan' | 'start' | 'scenes' | 'secrets' | 'treasure'>,
 ): string[] {
   return [
+    content.text,
     content.plan,
     content.start,
     ...content.scenes.map((scene) => scene.text),

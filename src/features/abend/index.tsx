@@ -25,7 +25,7 @@ import {
 import { useFocus } from '../../shell/focus';
 import { Button, Checkbox, SheetAdvice, Tabs, Written, focusSheetSection } from '../../ui';
 import { usePrint } from '../handouts/print';
-import { patchPrep, setSkipped } from './actions';
+import { setSkipped } from './actions';
 import { Fach } from './Fach';
 import { Leftovers } from './Leftovers';
 import { spareNames } from './model';
@@ -33,8 +33,8 @@ import { PrepPaper } from './PrepPaper';
 import { StoriesAction, StoriesBody } from './PrepStories';
 import { PartyBody, WhereBody } from './PrepWhere';
 import { EncountersAction, EncountersBody, LootBody, PeopleBody, PlacesBody } from './PrepWorld';
-import { ScenesBody, SecretsBody, StartBody } from './PrepWriting';
-import { SheetCtx } from './sheet';
+import { ScenesBody, SecretsBody, SheetNames, StartBody } from './PrepWriting';
+import { SheetCtx, useSheet, useSheetMention } from './sheet';
 import './abend.css';
 
 /** Das Datum von heute, wie es an einer Session steht (JJJJ-MM-TT). */
@@ -159,14 +159,7 @@ function PrepSheet({ view, onWhich }: { view: PrepView; onWhich: (which: PrepWhi
             aria-label="Deine Vorbereitung"
             data-with-faecher={shown.some((entry) => entry.key !== 'party') ? '' : undefined}
           >
-            <Written
-              className="wf-abend-free__text"
-              label="Deine Vorbereitung"
-              grow
-              value={content.text}
-              placeholder="Was du für den Abend im Kopf hast – in deinen Worten, in deiner Reihenfolge. Szenen, Namen, Geheimnisse, ein starker Einstieg: Alles darf hier stehen."
-              onSave={(text) => patchPrep(db, { text }, which)}
-            />
+            <FreeText />
           </section>
 
           <Leftovers />
@@ -275,5 +268,28 @@ function PrepSheet({ view, onWhich }: { view: PrepView; onWhich: (which: PrepWhi
         {layer}
       </div>
     </SheetCtx.Provider>
+  );
+}
+
+/**
+ * „Deine Vorbereitung“: der freie Text des Abends. „@“ legt an oder nimmt dazu, genannte Namen
+ * stehen darunter zum Dazunehmen – wie in den Fächern; der Text bleibt, wie er geschrieben wurde.
+ */
+function FreeText() {
+  const { content, patch } = useSheet();
+  const mention = useSheetMention();
+  return (
+    <>
+      <Written
+        className="wf-abend-free__text"
+        label="Deine Vorbereitung"
+        grow
+        value={content.text}
+        mention={mention}
+        placeholder="Was du für den Abend im Kopf hast – in deinen Worten, in deiner Reihenfolge. Szenen, Namen, Geheimnisse, ein starker Einstieg: Alles darf hier stehen."
+        onSave={(text) => patch({ text })}
+      />
+      <SheetNames texts={[content.text, content.start]} />
+    </>
   );
 }

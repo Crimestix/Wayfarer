@@ -50,7 +50,7 @@ import { useSheet, useSheetMention } from './sheet';
 const NEW_ENCOUNTER = '+';
 
 /** Namen im Text des Blatts: dazunehmen, anlegen oder wegklicken – nichts geschieht von selbst. */
-function SheetNames({ texts }: { texts: readonly string[] }) {
+export function SheetNames({ texts }: { texts: readonly string[] }) {
   const db = useDb();
   const { which, content } = useSheet();
   const attached = useMemo(

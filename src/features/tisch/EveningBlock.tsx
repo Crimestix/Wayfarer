@@ -20,7 +20,8 @@ import {
   prepView,
   readyEncounters,
 } from '../../domain/prep';
-import { cx, toast } from '../../ui';
+import { namePieces } from '../../domain/written';
+import { EntityLink, cx, toast } from '../../ui';
 import { setSceneDone, setSecretRevealed, setStartDone } from '../abend/actions';
 import { LootDialog } from '../beute/LootDialog';
 import { useGiveLoot } from '../beute/useGive';
@@ -129,7 +130,9 @@ export function EveningBlock() {
             <>
               <span className="wf-tisch-dazu__label">Vorbereitung</span>
               <div className="wf-tisch-dazu__row">
-                <span className="wf-tisch-abend__text">{free}</span>
+                <span className="wf-tisch-abend__text">
+                  <Named text={free} />
+                </span>
               </div>
             </>
           )}
@@ -146,7 +149,9 @@ export function EveningBlock() {
                   aria-label="Einstieg gespielt"
                   onClick={began}
                 />
-                <span className="wf-tisch-abend__text">{start}</span>
+                <span className="wf-tisch-abend__text">
+                  <Named text={start} />
+                </span>
               </div>
             </>
           )}
@@ -259,6 +264,25 @@ export function EveningBlock() {
       )}
       {handOut}
     </section>
+  );
+}
+
+/** Der Text, wie er geschrieben wurde – genannte Namen darin als Verweise (`namePieces`). */
+function Named({ text }: { text: string }) {
+  const data = useData();
+  const pieces = useMemo(() => namePieces(data, text), [data, text]);
+  return (
+    <>
+      {pieces.map((piece, index) =>
+        piece.id ? (
+          <EntityLink key={index} id={piece.id} icon={false}>
+            {piece.text}
+          </EntityLink>
+        ) : (
+          piece.text
+        ),
+      )}
+    </>
   );
 }
 

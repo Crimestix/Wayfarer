@@ -1082,7 +1082,10 @@ nicht übernommen.
   den nächsten (`next`, `sessionId: null`); `startSession` hängt das offene an. Auf `next` wird
   ins Spiel Nehmen nur vorgemerkt (`prep.inPlayNext` über `setInPlayOnSheet`, gelesen mit
   `storiesInPlay(data, content)`/`inPlayOn`/`plannedWorld`) – am Tisch schaltet erst
-  `startSession` um (`plannedSwitches`); nie vom Blatt aus `setInPlay` rufen. Gelesen wird
+  `startSession` um (`plannedSwitches`); nie vom Blatt aus `setInPlay` rufen. Der freie Text
+  „Deine Vorbereitung“ (`prep.text`) zählt wie jedes Fach: in `prepTexts` (Suche, Gefährten),
+  mit „@“ und `SheetNames`; am Tisch stehen Namen darin als Verweise (`namePieces` in
+  `domain/written.ts`, nur eine Sicht). Gelesen wird
   über `prepView(data, which)` – nie `prep.scenes` direkt: Die Haken gelten erst nach
   `resolveContent`. **Abend und Geschichte sind eine Welt:** Eine Szene der Geschichte liegt
   über `takeStoryScene` auf dem Abend (`scene.from`), ein Hinweis über `takeHint`

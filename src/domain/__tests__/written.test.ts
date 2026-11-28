@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { emptyCampaign } from '../../data/seed';
 import { createEntity, type CampaignData, type Entity } from '../schema';
 import { ELARIS_CALENDAR } from '../time/elaris';
-import { writtenNames } from '../written';
+import { namePieces, writtenNames } from '../written';
 
 function world() {
   const entities: Record<string, Entity> = {};
@@ -115,5 +115,21 @@ describe('Noch unbekannt', () => {
     const first = writtenNames(world().data, texts, []).unknown;
     expect(first).toHaveLength(1);
     expect(unknown(texts, [first[0]!.key])).toEqual([]);
+  });
+});
+
+describe('Namen im Text als Verweise', () => {
+  it('teilt den Text so, dass er unverändert bleibt und Namen ihren Eintrag tragen', () => {
+    const w = world();
+    const text = 'Mira Tannhaus wartet in Hohenfurt auf den Fährmann.';
+    const pieces = namePieces(w.data, text);
+    expect(pieces.map((piece) => piece.text).join('')).toBe(text);
+    expect(pieces.filter((piece) => piece.id)).toEqual([
+      { text: 'Mira Tannhaus', id: w.mira.id },
+      { text: 'Hohenfurt', id: w.hohenfurt.id },
+    ]);
+    // Mehrdeutiges bleibt Text: „Tannhaus“ allein könnte Mira oder Odo sein.
+    expect(namePieces(w.data, 'Tannhaus lacht.').every((piece) => piece.id === null)).toBe(true);
+    expect(namePieces(w.data, '')).toEqual([]);
   });
 });

@@ -54,8 +54,10 @@ import {
   planLines,
   prepAdvice,
   prepHasContent,
+  partyUncovered,
   prepNext,
   prepStand,
+  prepTexts,
   prepView,
   readyEncounters,
   sceneOfText,
@@ -1048,5 +1050,25 @@ describe('Vormerken für den nächsten Abend', () => {
     const later = newStoryOnSheet(db, 'next');
     expect(data().stories[later.id]!.inPlay).toBe(false);
     expect(prepView(data(), 'next').content.inPlayNext).toEqual({ [`story:${later.id}`]: true });
+  });
+});
+
+describe('Der freie Text des Abends', () => {
+  it('zählt mit: in allem Geschriebenen und für die Gefährten', async () => {
+    const { db, data } = await setup();
+    for (const entity of Object.values(data().entities))
+      if (entity.kind === 'character') db.remove('entities', entity.id);
+    const mate = db.put(
+      'entities',
+      createEntity({ kind: 'character', name: 'Corrin', character: { goal: '' } }),
+    );
+    const uncovered = () =>
+      partyUncovered(data(), prepView(data()).content).map((character) => character.id);
+    expect(uncovered()).toEqual([mate.id]);
+    patchPrep(db, { text: 'Corrin trifft am Steg seinen alten Lehrmeister.' });
+    expect(prepTexts(prepView(data()).content)).toContain(
+      'Corrin trifft am Steg seinen alten Lehrmeister.',
+    );
+    expect(uncovered()).toEqual([]);
   });
 });

@@ -77,3 +77,27 @@ export function writtenNames(
 
   return { known: known.slice(0, WRITTEN_KNOWN), unknown };
 }
+
+/** Ein Stück geschriebener Text – mit dem Eintrag, wenn das Stück sein Name ist. */
+export interface TextPiece {
+  text: string;
+  id: string | null;
+}
+
+/**
+ * Ein Text in Stücke, damit genannte Namen als Verweise stehen können – nur eine Sicht: Die
+ * Stücke ergeben zusammen genau den Text, wie er geschrieben wurde. Namen findet `namesIn`;
+ * mehrdeutige Namen und gelöschte Einträge bleiben gewöhnlicher Text.
+ */
+export function namePieces(data: CampaignData, text: string): TextPiece[] {
+  const pieces: TextPiece[] = [];
+  let at = 0;
+  for (const hit of namesIn(data, text)) {
+    if (!hit.id || !data.entities[hit.id] || hit.from < at) continue;
+    if (hit.from > at) pieces.push({ text: text.slice(at, hit.from), id: null });
+    pieces.push({ text: text.slice(hit.from, hit.to), id: hit.id });
+    at = hit.to;
+  }
+  if (at < text.length) pieces.push({ text: text.slice(at), id: null });
+  return pieces;
+}

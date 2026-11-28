@@ -338,6 +338,25 @@ describe('Die Suche', () => {
       focus: { type: 'sheet', sessionId: running },
     });
   });
+
+  it('findet ein Wort, das nur im freien Text „Deine Vorbereitung“ steht', async () => {
+    const world = await setup();
+    const { db } = world;
+    patchPrep(
+      db,
+      {
+        text: ['Erst Markt, dann die Fähre.', 'Der Kesselflicker lügt über die Glocke.'].join('\n'),
+      },
+      'next',
+    );
+    expect(searchWorld(world.data(), 'kesselflicker').find((h) => h.sort === 'prep')).toMatchObject(
+      {
+        label: 'Der Kesselflicker lügt über die Glocke.',
+        sub: 'Abend-Blatt · nächster Abend',
+        href: '/abend',
+      },
+    );
+  });
 });
 
 describe('Die Suche im Text', () => {
