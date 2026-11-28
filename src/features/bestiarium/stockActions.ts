@@ -101,6 +101,7 @@ export function fieldFromStock(
       name: creature.kind === 'individual' ? creature.name : nextFoeName(foes, creature.name),
       // Ein Einzelner trägt seine Trefferpunkte selbst (`creature.hpNow`), nie das Exemplar.
       hp: null,
+      struck: false,
       note: '',
       stockId,
       booked: false,

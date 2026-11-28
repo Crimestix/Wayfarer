@@ -13,8 +13,8 @@ export const PARTY_ID = 'party';
  * Felder wegspeichert, die er nicht kennt. `DATA_SHAPE` ist der Fingerabdruck der Gestalt – der
  * Test `dataVersion.test.ts` sagt, wann beides neu zu setzen ist.
  */
-export const DATA_VERSION = 48;
-export const DATA_SHAPE = 'a6799519d6d9045e';
+export const DATA_VERSION = 49;
+export const DATA_SHAPE = '1364a24839c5318c';
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 
@@ -2146,8 +2146,14 @@ export const EncounterFoeSchema = z.object({
   creatureId: id,
   /** „Grubenschleicher 2“ */
   name: z.string(),
-  /** Aktuelle Trefferpunkte; null = unverletzt. */
+  /**
+   * Aktuelle Trefferpunkte; null = unverletzt. Ein Einzelner trägt sie an sich (`creature.hpNow`,
+   * gelesen über `foeHpOf`) – ältere Stände haben sie noch hier, bis sie zum ersten Mal neu gesetzt
+   * werden.
+   */
   hp: z.number().int().nonnegative().nullable().default(null),
+  /** Wurde in dieser Begegnung getroffen (bei Einzelnen, deren Trefferpunkte nicht hier stehen). */
+  struck: z.boolean().default(false),
   note: z.string().default(''),
   /** Der Bestand, aus dem das Exemplar stammt (`domain/stock.ts`). */
   stockId: id.nullable().default(null),

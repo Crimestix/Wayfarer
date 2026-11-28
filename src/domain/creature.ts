@@ -709,14 +709,16 @@ export interface EncounterView {
 /**
  * Die gespeicherten Trefferpunkte eines Exemplars (null = unverletzt). Ein Einzelner hat sie an
  * einer Stelle – `creature.hpNow` –, so kommt er verletzt in die nächste Begegnung; `foe.hp`
- * gilt nur für Exemplare einer Vorlage oder Variante.
+ * gilt sonst nur für Exemplare einer Vorlage oder Variante. Ältere Stände führten auch die Wunden
+ * eines Einzelnen am Exemplar: Steht an ihm selbst nichts, gelten sie, bis sie neu gesetzt werden
+ * (`setCreatureHp` räumt sie dann weg).
  */
 export function foeHpOf(
   creatures: Creatures,
   foe: Pick<EncounterFoe, 'creatureId' | 'hp'>,
 ): number | null {
   const creature = creatures[foe.creatureId];
-  return creature?.kind === 'individual' ? creature.hpNow : foe.hp;
+  return creature?.kind === 'individual' ? (creature.hpNow ?? foe.hp) : foe.hp;
 }
 
 /** Eine Begegnung zum Ansehen: jedes Exemplar mit seinen Trefferpunkten, dazu EP und Schwierigkeit. */

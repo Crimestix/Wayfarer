@@ -290,7 +290,7 @@ describe('Was ist hier? – am Feld', () => {
     expect(fieldFromStock(db, fight.id, lair.id, moth.id, 2)).toBe(0);
     const withFoe = {
       ...fight,
-      foes: [{ id: 'f', creatureId: moth.id, name: 'Motte', hp: null, note: '', stockId: null, booked: false }],
+      foes: [{ id: 'f', creatureId: moth.id, name: 'Motte', hp: null, struck: false, note: '', stockId: null, booked: false }],
     };
     expect(encounterView(db.getSnapshot(), withFoe).xp).toBe(0);
     // In keiner Landschaft lebt es.

@@ -72,6 +72,7 @@ export function addFoes(
       creatureId,
       name: single ? creature.name : nextFoeName(foes, creature.name),
       hp: null,
+      struck: false,
       note: '',
       stockId: null,
       booked: false,
@@ -108,7 +109,15 @@ export function setFoeHp(db: CampaignDb, id: string, foeId: string, hp: number):
   const resolved = foe ? resolveCreature(data.creatures, foe.creatureId) : null;
   if (!encounter || !foe || !resolved) return;
   if (data.creatures[foe.creatureId]?.kind === 'individual') {
-    setCreatureHp(db, foe.creatureId, hp);
+    db.batch(() => {
+      setCreatureHp(db, foe.creatureId, hp);
+      // Hier getroffen: Die Begegnung gilt als ausgetragen (`encounterFought`).
+      const now = db.getSnapshot().encounters[id];
+      if (now)
+        db.patch('encounters', id, {
+          foes: now.foes.map((entry) => (entry.id === foeId ? { ...entry, struck: true } : entry)),
+        });
+    });
     return;
   }
   const max = statsOf(resolved.block).hp;
@@ -134,7 +143,9 @@ export function resetEncounter(db: CampaignDb, id: string): void {
       if (!foe.booked && data.creatures[foe.creatureId]?.kind === 'individual')
         db.patch('creatures', foe.creatureId, { hpNow: null });
     db.patch('encounters', id, {
-      foes: encounter.foes.map((foe) => (foe.booked ? foe : { ...foe, hp: null })),
+      foes: encounter.foes.map((foe) =>
+        foe.booked ? foe : { ...foe, hp: null, struck: false },
+      ),
     });
   });
 }

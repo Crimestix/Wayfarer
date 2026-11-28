@@ -233,6 +233,7 @@ describe('Das Blatt eines Abends', () => {
             creatureId: newId(),
             name: 'Raufbold 1',
             hp: 3,
+            struck: false,
             note: '',
             stockId: null,
             booked: false,

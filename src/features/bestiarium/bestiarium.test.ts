@@ -25,6 +25,7 @@ import {
 import { addFoes, newEncounter, removeFoe, resetEncounter, setFoeHp } from './encounterActions';
 import { fielded, lossPlan, stockSummary, stockView, stocksHere } from '../../domain/stock';
 import { createEntity } from '../../domain/schema';
+import { encounterFought } from '../../domain/prep';
 import { animalsOfCreature, creatureOfAnimal } from '../../domain/nature';
 import { animalPreset } from './draft';
 import {
@@ -280,6 +281,37 @@ describe('Begegnungen', () => {
     setFoeHp(db, first.id, foe.id, 3);
     resetEncounter(db, first.id);
     expect(data().creatures[tooth.id]!.hpNow).toBeNull();
+  });
+
+  it('2.3: eine Begegnung nur mit einem Einzelnen gilt als ausgetragen, sobald er dort getroffen wurde', async () => {
+    const { db, data, tooth } = await setup();
+    // Verletzt aus einer früheren Begegnung: Das allein ist kein Gefecht in dieser.
+    setCreatureHp(db, tooth.id, 7);
+    const fight = newEncounter(db, 'Am Kai');
+    addFoes(db, fight.id, tooth.id);
+    expect(encounterFought(data().encounters[fight.id]!)).toBe(false);
+    const foe = data().encounters[fight.id]!.foes[0]!;
+    setFoeHp(db, fight.id, foe.id, 4);
+    expect(data().encounters[fight.id]!.foes[0]).toMatchObject({ hp: null, struck: true });
+    expect(encounterFought(data().encounters[fight.id]!)).toBe(true);
+    // „Von vorn“ nimmt auch das zurück.
+    resetEncounter(db, fight.id);
+    expect(encounterFought(data().encounters[fight.id]!)).toBe(false);
+  });
+
+  it('2.3: ältere Stände – Wunden eines Einzelnen am Exemplar gelten, bis sie neu gesetzt werden', async () => {
+    const { db, data, tooth } = await setup();
+    const fight = newEncounter(db, 'Am Kai');
+    addFoes(db, fight.id, tooth.id);
+    const foe = data().encounters[fight.id]!.foes[0]!;
+    // So schrieb es eine ältere Fassung: die Trefferpunkte am Exemplar.
+    db.patch('encounters', fight.id, { foes: [{ ...foe, hp: 6 }] });
+    expect(encounterView(data(), data().encounters[fight.id]!).foes[0]!.hp).toBe(6);
+    expect(encounterFought(data().encounters[fight.id]!)).toBe(true);
+    // Neu gesetzt (auch im Bestiarium): Sie stehen am Einzelnen, das Exemplar merkt nur den Treffer.
+    setCreatureHp(db, tooth.id, 18);
+    expect(data().encounters[fight.id]!.foes[0]).toMatchObject({ hp: null, struck: true });
+    expect(encounterView(data(), data().encounters[fight.id]!).foes[0]!.hp).toBe(18);
   });
 
   it('2.3: ein Einzelner aus einem Bestand zählt als Verlust, wenn er selbst bei 0 steht', async () => {

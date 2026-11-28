@@ -335,6 +335,8 @@ nicht übernommen.
   Ein Einzelner hat seine Trefferpunkte nur an sich (`creature.hpNow`): `setFoeHp` schreibt dort
   hin, sein Exemplar trägt `hp: null`, gelesen über `foeHpOf` – so kommt er verletzt in die
   nächste Begegnung. Steht er schon in einer anderen, meldet `addFoes` das als Hinweis (`hint`).
+  Dass er hier getroffen wurde, merkt `foe.struck` (dafür zählt `encounterFought`); Wunden alter
+  Stände am Exemplar liest `foeHpOf`, bis `setCreatureHp` sie an ihn holt.
   Bestände (`stocks/`, `domain/stock.ts`) sind Baue und Horte an Orten; Verluste kommen nur
   über `loseFromGroup` oder `bookLosses` hinein, Bewohner nur über `fieldFromStock` in eine
   Begegnung – so wird niemand doppelt gezählt.

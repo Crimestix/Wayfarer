@@ -322,11 +322,12 @@ export const sceneWritten = (content: Pick<PrepContent, 'scenes'>, text: string)
 // ── Vom letzten Abend übrig ────────────────────────────────────────────────
 
 /**
- * Wurde eine Begegnung ausgetragen? Sobald ein Exemplar Trefferpunkte verloren hat. Ein Einzelner
- * zählt hier nicht: Seine Wunden (`creature.hpNow`) kann er aus einer früheren Begegnung haben.
+ * Wurde eine Begegnung ausgetragen? Sobald ein Exemplar hier Trefferpunkte verloren hat. Bei einem
+ * Einzelnen zählt nur, dass er hier getroffen wurde (`foe.struck`) – seine Wunden
+ * (`creature.hpNow`) kann er aus einer früheren Begegnung haben.
  */
 export const encounterFought = (encounter: Pick<Encounter, 'foes'>): boolean =>
-  encounter.foes.some((foe) => foe.hp !== null);
+  encounter.foes.some((foe) => foe.hp !== null || foe.struck);
 
 /**
  * Das Blatt, von dem etwas herüberkommt: das des jüngsten früheren Abends. Solange ein Abend

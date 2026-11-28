@@ -91,7 +91,18 @@ export function setCreatureHp(db: CampaignDb, id: string, hp: number): void {
   if (!resolved) return;
   const max = statsOf(resolved.block).hp;
   const next = Math.max(0, Math.min(max, Math.round(hp)));
-  db.patch('creatures', id, { hpNow: next >= max ? null : next });
+  db.batch(() => {
+    db.patch('creatures', id, { hpNow: next >= max ? null : next });
+    // Ältere Stände führten seine Wunden am Exemplar: Jetzt stehen sie an ihm, das Exemplar
+    // behält nur, dass es getroffen wurde.
+    for (const encounter of Object.values(db.getSnapshot().encounters))
+      if (encounter.foes.some((foe) => foe.creatureId === id && foe.hp !== null))
+        db.patch('encounters', encounter.id, {
+          foes: encounter.foes.map((foe) =>
+            foe.creatureId === id && foe.hp !== null ? { ...foe, hp: null, struck: true } : foe,
+          ),
+        });
+  });
 }
 
 /**
