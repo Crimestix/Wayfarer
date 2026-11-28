@@ -571,6 +571,9 @@
   stroke: var(--bg-0);
   stroke-width: 1.5;
 }
+.wf-hexmap__party[data-quiet] {
+  opacity: 0.45;
+}
 .wf-hexmap__chosen {
   fill: none;
   stroke: var(--gold-bright);

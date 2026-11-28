@@ -12,6 +12,7 @@ import { marchRule, marchedMinutes } from '../../domain/march';
 import { senseLine } from '../../domain/senses';
 import { sightingLine } from '../../domain/afar';
 import { sameHex } from '../../domain/hex';
+import { figureOwners, isLedFigure } from '../../domain/partyMap';
 import { PACES, type Area, type CampaignData, type Hex, type Pace } from '../../domain/schema';
 import { PACE_LABEL, TERRAIN_LABEL } from '../../domain/terrain';
 import { formatClock, formatDuration } from '../../domain/time/calendar';
@@ -229,6 +230,33 @@ export function TravelPanel({
               : `Klick dazu auf ${where} und wähle darunter „Gruppe hier aufstellen“.`}
           </p>
         </div>
+      </Panel>
+    );
+  }
+
+  // Getrennte Wege: Die Figur gehört einer anderen Teilgruppe – sie steht leise da.
+  if (!isLedFigure(data, area)) {
+    const owners = figureOwners(data, area).map((id) => entityName(data, id));
+    return (
+      <Panel
+        title="Reise"
+        actions={
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => placeParty(db, area.id, null)}
+            title="Die andere Teilgruppe ist nicht mehr auf dieser Karte unterwegs"
+          >
+            Von der Karte nehmen
+          </Button>
+        }
+      >
+        <p className="wf-erk-detail__where">
+          Hier steht die Figur einer anderen Teilgruppe
+          {owners.length ? ` (${owners.join(', ')})` : ''}. Schalte am Spieltisch auf sie um, dann
+          zieht sie weiter. Klick auf ein Feld und „Gruppe hierher setzen“, um die geleitete
+          Teilgruppe hier aufzustellen.
+        </p>
       </Panel>
     );
   }

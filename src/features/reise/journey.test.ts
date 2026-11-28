@@ -270,6 +270,7 @@ describe('Unterwegs', () => {
           trail: [{ q: 0, r: 0, level: 0 }],
           level: 0,
           legs: [{ at, minutes: 60 }],
+          groupId: null,
         },
       });
     step(data().state.now + 60);

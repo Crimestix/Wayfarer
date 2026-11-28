@@ -209,6 +209,7 @@ describe('Vorschläge am Feld', () => {
       minutes: 0,
       trail: [],
       legs: [],
+      groupId: null,
     };
     expect(planSearch(data, { ...map, party }, 0)?.found ?? null).toBeNull();
   });

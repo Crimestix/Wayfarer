@@ -9,6 +9,7 @@ import {
 } from '../../data/actions';
 import { journeyUnderway } from '../../domain/journey';
 import { undoMove } from '../tisch/commands';
+import { figureGroup, ledFigureGroup } from '../../domain/partyMap';
 import { markSighted } from '../../domain/afar';
 import type { CampaignDb } from '../../data/db';
 import { hexKey, hexNeighbors, sameHex, type HexCoord } from '../../domain/hex';
@@ -384,39 +385,79 @@ export function removeArea(db: CampaignDb, areaId: string): (() => void) | null 
 
 // ── Reisen ─────────────────────────────────────────────────────────────────
 
+/** Was „Gruppe hierher setzen“ getan hat. */
+export interface Placed {
+  /** Der Ort, an dem die Gruppe dabei ankam (ein Ortswechsel ohne Zeit); null = keiner. */
+  arrivedAt: string | null;
+  /** Nimmt das Aufstellen zurück: Stellung, Ortswechsel und dabei Entdecktes. */
+  undo: () => void;
+}
+
 /**
  * Stellt die Gruppe auf ein Feld der Karte (oder nimmt sie mit `null` von der Karte). Dabei
- * vergeht keine Zeit; das Feld und seine Nachbarn gelten als entdeckt. Der bisherige Weg und die
- * Reisezeit des Tages beginnen neu.
+ * vergeht keine Zeit; das Feld und seine Nachbarn gelten als entdeckt. Der bisherige Weg beginnt
+ * neu, die Schritte (Gewaltmarsch) bleiben – solange die Figur derselben Teilgruppe gehört.
+ *
+ * Eine Stellung: Liegt auf dem Feld ein anderer Ort als der der Gruppe, kommt sie dort an – über
+ * `moveParty`, ohne Zeit. Getrennte Wege: Die Figur gehört danach der geleiteten Teilgruppe.
  */
-export function placeParty(db: CampaignDb, areaId: string, coord: HexCoord | null): void {
-  const area = db.getSnapshot().areas[areaId];
-  if (!area) return;
+export function placeParty(db: CampaignDb, areaId: string, coord: HexCoord | null): Placed | null {
+  const data = db.getSnapshot();
+  const area = data.areas[areaId];
+  if (!area) return null;
   if (!coord) {
     db.patch('areas', areaId, { party: null });
-    return;
+    return { arrivedAt: null, undo: () => db.patch('areas', areaId, { party: area.party }) };
   }
   const here = area.hexes.find((hex) => sameHex(hex, coord));
-  if (!here || isRock(here)) return;
-  const seen = new Set([hexKey(here), ...seenFrom(db.getSnapshot(), area, here)]);
-  db.patch('areas', areaId, {
-    hexes: markSighted(
-      area.hexes.map((hex) =>
-        hex.discovered || !seen.has(hexKey(hex)) ? hex : { ...hex, discovered: true },
-      ),
-      [here],
+  if (!here || isRock(here)) return null;
+  const seen = new Set([hexKey(here), ...seenFrom(data, area, here)]);
+  const groupId = ledFigureGroup(data);
+  const same = !!area.party && figureGroup(data, area.party) === groupId;
+  const placed = markSighted(
+    area.hexes.map((hex) =>
+      hex.discovered || !seen.has(hexKey(hex)) ? hex : { ...hex, discovered: true },
     ),
-    party: {
-      q: coord.q,
-      r: coord.r,
-      level: here.level,
-      pace: area.party?.pace ?? 'normal',
-      day: dayIndexOf(db.getSnapshot().state.now),
-      minutes: 0,
-      trail: [],
-      legs: [],
-    },
+    [here],
+  );
+  const arrival = db.batch(() => {
+    // Erst der Ortswechsel (er zieht eine Figur am Ausgangsort mit), dann die Stellung hier.
+    const entry =
+      here.placeId && here.placeId !== data.state.placeId && data.entities[here.placeId]
+        ? moveParty(db, here.placeId, area.name ? `über die Hexkarte ${area.name}` : '')
+        : null;
+    db.patch('areas', areaId, {
+      hexes: placed,
+      party: {
+        q: coord.q,
+        r: coord.r,
+        level: here.level,
+        pace: area.party?.pace ?? 'normal',
+        day: same ? area.party!.day : dayIndexOf(data.state.now),
+        minutes: same ? area.party!.minutes : 0,
+        trail: [],
+        legs: same ? area.party!.legs : [],
+        groupId,
+      },
+    });
+    return entry;
   });
+  return {
+    arrivedAt: arrival ? here.placeId : null,
+    undo: () =>
+      db.batch(() => {
+        const now = db.getSnapshot().areas[areaId]?.party;
+        if (arrival) undoMove(db, arrival.id);
+        const map = db.getSnapshot().areas[areaId];
+        if (!map) return;
+        // Die Stellung kommt zurück, solange die Figur noch hier steht; Entdecktes nur, was
+        // seither niemand anders geändert hat.
+        db.patch('areas', areaId, {
+          hexes: revertStepHexes(map.hexes, area.hexes, placed),
+          ...(now && sameHex(now, coord) ? { party: area.party } : {}),
+        });
+      }),
+  };
 }
 
 /** Ändert das Reisetempo der Gruppe auf dieser Karte. */

@@ -8,7 +8,54 @@
 import { markSighted } from './afar';
 import { sameHex } from './hex';
 import { partyBetween } from './journey';
+import { presentGroups } from './party';
 import type { Area, CampaignData } from './schema';
+
+/**
+ * Getrennte Wege: Eine Figur auf der Hexkarte gehört einer Teilgruppe (`area.party.groupId`).
+ * Gezogen wird nur die der geleiteten; die anderen stehen leise da. Die Teilgruppe, deren Figur
+ * jetzt gezogen wird: die geleitete, zusammen null.
+ */
+export const ledFigureGroup = (data: Pick<CampaignData, 'state'>): string | null =>
+  data.state.groups.length ? data.state.leadId : null;
+
+/**
+ * Zu welcher Teilgruppe eine Figur gehört: ihre `groupId`, solange es die Teilgruppe gibt – sonst
+ * null (alle zusammen; auch ältere Figuren ohne das Feld und die einer aufgelösten Teilgruppe).
+ */
+export function figureGroup(
+  data: Pick<CampaignData, 'state'>,
+  party: { groupId?: string | null } | null | undefined,
+): string | null {
+  const id = party?.groupId ?? null;
+  return id && data.state.groups.some((group) => group.id === id) ? id : null;
+}
+
+/**
+ * Gehört die Figur dieser Karte der geleiteten Gruppe? Eine Figur aller (null) zieht, wer gerade
+ * geleitet wird. false, wenn keine Figur dasteht oder sie einer anderen Teilgruppe gehört.
+ */
+export function isLedFigure(
+  data: Pick<CampaignData, 'state'>,
+  area: Pick<Area, 'party'>,
+): boolean {
+  if (!area.party) return false;
+  const group = figureGroup(data, area.party);
+  return group === null || group === ledFigureGroup(data);
+}
+
+/**
+ * Wem die Figur einer anderen Teilgruppe gehört: deren Mitglieder (zum Nennen). Leer, wenn die
+ * Figur der geleiteten Gruppe gehört oder keine dasteht.
+ */
+export function figureOwners(
+  data: Pick<CampaignData, 'state' | 'entities'>,
+  area: Pick<Area, 'party'>,
+): string[] {
+  if (!area.party || isLedFigure(data, area)) return [];
+  const group = figureGroup(data, area.party);
+  return presentGroups(data).find((each) => each.id === group)?.memberIds ?? [];
+}
 
 type MapData = Pick<CampaignData, 'journeys' | 'areas' | 'entities' | 'state' | 'chronicle'>;
 
@@ -24,12 +71,13 @@ const lastStepAt = (area: Area) =>
 export function partyArea(data: MapData): Area | null {
   const between = partyBetween(data);
   const walking = between?.areaId ? data.areas[between.areaId] : undefined;
-  if (walking?.party) return walking;
+  if (walking?.party && isLedFigure(data, walking)) return walking;
   const here = data.state.placeId;
   if (!here) return null;
   return (
     Object.values(data.areas)
       .filter((area) =>
+        isLedFigure(data, area) &&
         area.hexes.some((hex) => hex.placeId === here && !!area.party && sameHex(hex, area.party)),
       )
       .sort((a, b) => lastStepAt(b) - lastStepAt(a) || b.updated.localeCompare(a.updated))[0] ??

@@ -19,6 +19,7 @@ import { CAVE_GROUND, CaveDefs, CaveLayer, LineLayer, isSolid, isUnderground } f
 import { GroundDefs, GroundLayer, landGroundOf } from './HexGround';
 import { SymbolLayer } from './HexSymbols';
 import { partyMeans } from '../../domain/mounts';
+import { isLedFigure } from '../../domain/partyMap';
 import { hexMinutes } from './travel';
 import { hasAnyProposal } from './proposals';
 import type { PressKeys } from './press';
@@ -664,8 +665,10 @@ export function HexMap({
   const trails = party && party.trail.length ? runs([...party.trail, party]) : [];
   const plans = party && plan?.length ? runs([party, ...plan]) : [];
   const partyCell = party ? area.hexes.find((hex) => sameHex(hex, party)) : undefined;
+  // Getrennte Wege: Die Figur einer anderen Teilgruppe steht leise da, ohne Reichweite.
+  const quiet = !!party && !isLedFigure(data, area);
   const reach =
-    party && partyCell
+    party && partyCell && !quiet
       ? passagesFrom(indexHexes(area.hexes), partyCell)
           .filter((p) => p.to.level === level)
           .map((p) => layout.cells.find((c) => c.hex === p.to))
@@ -930,7 +933,7 @@ export function HexMap({
         <polyline key={`p${points}`} className="wf-hexmap__plan" points={points} />
       ))}
       {here && (
-        <g className="wf-hexmap__party">
+        <g className="wf-hexmap__party" data-quiet={quiet || undefined}>
           <circle cx={here.x * size} cy={here.y * size} r={Math.max(6, size * 0.3)} />
           <circle
             className="wf-hexmap__party-core"
@@ -938,7 +941,7 @@ export function HexMap({
             cy={here.y * size}
             r={Math.max(3, size * 0.14)}
           />
-          <title>Hier ist die Gruppe</title>
+          <title>{quiet ? 'Hier steht eine andere Teilgruppe' : 'Hier ist die Gruppe'}</title>
         </g>
       )}
       {markedCells.map((cell) => (

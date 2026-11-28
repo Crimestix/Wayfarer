@@ -55,6 +55,7 @@ describe('Hexkarten unter der Erde', () => {
       minutes: 0,
       trail: [],
       legs: [],
+      groupId: null,
     };
     expect(routeTo({ ...area, party }, goal)?.steps.length).toBeGreaterThan(3);
   });

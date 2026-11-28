@@ -37,6 +37,7 @@ import {
 } from '../../domain/schema';
 import { walk } from '../wege/actions';
 import { presentGroups } from '../../domain/party';
+import { ledFigureGroup } from '../../domain/partyMap';
 import { addFoes, newEncounter } from '../bestiarium/encounterActions';
 import { hasStatBlock } from '../../domain/creature';
 import { markSighted } from '../../domain/afar';
@@ -480,6 +481,8 @@ function syncArea(db: CampaignDb, leg: Journey['legs'][number], minutes: number)
       minutes: before?.minutes ?? 0,
       trail,
       legs: before?.legs ?? [],
+      // Die Reise zieht die Figur ihrer Teilgruppe (zusammen: aller).
+      groupId: ledFigureGroup(db.getSnapshot()),
     },
     // Was dabei in der Ferne auftauchte, gilt als gesehen (`hex.sighted`).
     hexes: markSighted(

@@ -5,7 +5,9 @@
  * `travel.minutes`) und Schritte auf Hexkarten (`area.party.legs`). Nie über Mitternacht.
  */
 import { lastLongRestEnd } from './rest';
+import { journeyGroup } from './journey';
 import { ledMembers, touches, whoOf } from './party';
+import { isLedFigure, ledFigureGroup } from './partyMap';
 import type { Area, CampaignData } from './schema';
 import { MINUTES_PER_DAY, dayIndexOf, type WorldTime } from './time/calendar';
 
@@ -76,15 +78,20 @@ export function marchedMinutes(data: MarchData, at: WorldTime, area?: Area): num
   const areas = { ...data.areas, ...(area ? { [area.id]: area } : {}) };
   for (const each of Object.values(areas)) {
     const party = each.party;
-    if (!party) continue;
+    // Getrennte Wege: Schritte zählen nur für die Teilgruppe, deren Figur es ist.
+    if (!party || !isLedFigure(data, each)) continue;
     if (party.legs.length)
       for (const leg of party.legs) total += within(leg.at, leg.minutes, from, at);
     // Ältere Stände kennen nur die Reisezeit des Tages.
     else if (party.minutes && party.day === dayIndexOf(at)) total += party.minutes;
   }
   // Reisen „bis zur nächsten Entscheidung“: Stücke mitten auf einem Abschnitt (`journey.steps`).
-  for (const journey of Object.values(data.journeys ?? {}))
+  const ledGroup = ledFigureGroup(data);
+  for (const journey of Object.values(data.journeys ?? {})) {
+    const group = journeyGroup(data, journey);
+    if (group !== null && group !== ledGroup) continue;
     for (const step of journey.steps) total += within(step.at, step.minutes, from, at);
+  }
   return total;
 }
 

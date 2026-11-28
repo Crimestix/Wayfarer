@@ -92,6 +92,7 @@ import { focusHexAddLine } from './HexAddLine';
 import { endPlaceDrag, pendingDropNow, placeDragNow, setPendingDrop } from './placeDrag';
 import { dropPlaceOnField } from './quickAddActions';
 import { partyMeans } from '../../domain/mounts';
+import { isLedFigure } from '../../domain/partyMap';
 import {
   STEP_PROBLEM,
   hexOfPlace,
@@ -516,10 +517,12 @@ function AreaView({
     if (next === 'play') editor.clearHistory();
   };
   /** Was ein Schritt auf das gewählte Feld kostet – oder warum er nicht geht. */
-  const problem = hex ? stepProblem(area, hex, by) : null;
+  // Getrennte Wege: Die Figur einer anderen Teilgruppe zieht nur, wer sie leitet.
+  const foreign = !!area.party && !isLedFigure(data, area);
+  const problem = hex ? (foreign && area.party ? 'other-group' : stepProblem(area, hex, by)) : null;
   // Genau die Zeit, die der Schritt danach verbraucht – mit Straße, Gegend und Gangart.
   const stepMinutes = hex && !problem ? stepMinutesTo(data, area, hex) : null;
-  const partyHere = !!hex && !!area.party && sameHex(area.party, hex);
+  const partyHere = !!hex && !!area.party && !foreign && sameHex(area.party, hex);
   // Schächte vom Feld der Gruppe aus: hinauf oder hinab – mit der Zeit, die sie kosten.
   const shafts =
     partyHere && hex
@@ -883,8 +886,15 @@ function AreaView({
                         size="sm"
                         icon={<Footprints />}
                         onClick={() => {
-                          placeParty(db, area.id, hex);
+                          const placed = placeParty(db, area.id, hex);
                           setLast(null);
+                          // Am Ort angekommen (ohne Zeit): ein Ortswechsel – mit Rückgängig.
+                          if (placed?.arrivedAt)
+                            toast({
+                              slot: 'hexkarte',
+                              title: `Die Gruppe ist in ${entityName(data, placed.arrivedAt)}`,
+                              action: { label: 'Rückgängig', run: placed.undo },
+                            });
                         }}
                         title="Stellt die Gruppe auf dieses Feld, ohne dass Zeit vergeht"
                       >

@@ -30,6 +30,7 @@ import { sensesAt, type Sense } from '../../domain/senses';
 import { markSighted, newSightings, type Sighting } from '../../domain/afar';
 import { isNightAt, meetingLine, meetingOf, pickRow } from '../../domain/roaming';
 import type { Area, CampaignData, Hex, Mount, Pace, RollTable, Terrain } from '../../domain/schema';
+import { isLedFigure, ledFigureGroup } from '../../domain/partyMap';
 import { DAY_KM } from '../../domain/terrain';
 import { dayIndexOf } from '../../domain/time/calendar';
 import {
@@ -199,10 +200,18 @@ export function passageMinutes(
   return base === null ? null : base * PASSAGE_FACTOR[passage.kind];
 }
 
-export type StepProblem = 'no-party' | 'not-adjacent' | 'off-map' | 'impassable' | 'wall';
+export type StepProblem =
+  | 'no-party'
+  | 'other-group'
+  | 'not-adjacent'
+  | 'off-map'
+  | 'impassable'
+  | 'wall';
 
 export const STEP_PROBLEM: Record<StepProblem, string> = {
   'no-party': 'Die Gruppe steht noch nicht auf dieser Karte.',
+  'other-group':
+    'Hier steht die Figur einer anderen Teilgruppe. Schalte am Spieltisch auf sie um, dann zieht sie weiter – „Gruppe hierher setzen“ stellt die geleitete auf.',
   'not-adjacent':
     'Gereist wird Feld für Feld: Wähl ein Feld neben der Gruppe. „Gruppe hierher setzen“ stellt sie ohne Zeit hierher.',
   'off-map': 'Dort endet die Karte.',
@@ -386,6 +395,8 @@ export function planStep(
   const by = partyMeans(data);
   const problem = stepProblem(area, wanted, by);
   if (problem) return problem;
+  // Getrennte Wege: Die Figur einer anderen Teilgruppe zieht nur, wer sie leitet.
+  if (!isLedFigure(data, area)) return 'other-group';
   const { to, veered } = landing(area, wanted, now, by);
   const party = area.party!;
   const target = find(area, to)!;
@@ -419,6 +430,8 @@ export function planStep(
       minutes: (today ? party.minutes : 0) + minutes,
       trail,
       legs,
+      // Wer zieht, dem gehört die Figur: die geleitete Teilgruppe (zusammen alle).
+      groupId: ledFigureGroup(data),
     },
   };
   // Seit der letzten Langen Rast gereist – über Wege und alle Hexkarten, mit diesem Schritt.
