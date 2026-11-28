@@ -64,6 +64,48 @@ const CAMPAIGN_PATH = 'campaign.json';
 /** Wartezeit bis zum nächsten Speicherversuch nach einem Fehler. */
 const RETRY_MS = 5000;
 const STATE_PATH = 'state.json';
+/** Scheitern so viele Dateien gleich zu Beginn eines Speicherlaufs, endet er bis zum nächsten Versuch. */
+const GIVE_UP_AFTER = 5;
+
+/** Satz, wenn `campaign.json` da ist, `state.json` aber fehlt. */
+export const STATE_MISSING =
+  'Im Kampagnenordner fehlt die Datei „state.json“ mit dem Stand am Spieltisch (Weltzeit, Ort der Gruppe). Wayfarer öffnet die Kampagne nicht, damit die Welt nicht still zurückgesetzt wird. Bitte die Datei aus einer Sicherung zurücklegen.';
+
+/** Kurz und lesbar: die Meldung eines Fehlers, höchstens 300 Zeichen. */
+const reasonOf = (error: unknown) =>
+  (error instanceof Error ? error.message : String(error)).slice(0, 300);
+
+/** Liest `campaign.json` oder `state.json` und wirft einen deutschen Satz, wenn es nicht geht. */
+function readCore<T>(path: string, raw: string, schema: { parse: (value: unknown) => T }): T {
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch (error) {
+    throw new Error(
+      `„${path}“ lässt sich nicht lesen: Die Datei ist beschädigt oder unvollständig (${reasonOf(error)}).`,
+    );
+  }
+  try {
+    return schema.parse(value);
+  } catch (error) {
+    throw new Error(
+      `„${path}“ lässt sich nicht lesen: Der Inhalt hat nicht die erwartete Form – etwa von Hand geändert oder von einer neueren Wayfarer-Version geschrieben. Genauer: ${reasonOf(error)}`,
+    );
+  }
+}
+
+/** „Nicht gespeichert: „a.json“, „b.json“ – Grund der ersten“; bei vielen nur die ersten drei. */
+function failedText(failed: ReadonlyMap<string, string>): string {
+  const paths = [...failed.keys()];
+  const named = paths
+    .slice(0, 3)
+    .map((p) => `„${p}“`)
+    .join(', ');
+  const more = paths.length > 3 ? ` und ${paths.length - 3} weitere` : '';
+  const first = failed.values().next().value ?? '';
+  return `Nicht gespeichert: ${named}${more} – ${first}`;
+}
+
 const docPath = (collection: CollectionName, id: string) => `${collection}/${id}.json`;
 const serialize = (doc: unknown) => JSON.stringify(doc, null, 1) + '\n';
 
@@ -106,9 +148,11 @@ export class CampaignDb {
     const byPath = new Map(files.map((f) => [f.path, f.content]));
     const campaignRaw = byPath.get(CAMPAIGN_PATH);
     if (campaignRaw === undefined) throw new CampaignMissingError();
-    const campaign = CampaignMetaSchema.parse(JSON.parse(campaignRaw));
     const stateRaw = byPath.get(STATE_PATH);
-    const state = PlayStateSchema.parse(stateRaw ? JSON.parse(stateRaw) : { id: 'state', now: 0 });
+    // Ohne Spielstand nie mit einer zurückgesetzten Welt öffnen (Weltzeit 0, kein Ort).
+    if (stateRaw === undefined) throw new Error(STATE_MISSING);
+    const campaign = readCore(CAMPAIGN_PATH, campaignRaw, CampaignMetaSchema);
+    const state = readCore(STATE_PATH, stateRaw, PlayStateSchema);
     const data: CampaignData = { campaign, state, ...emptyCollections() };
     const db = new CampaignDb(store, data);
     const next = { ...data } as Record<string, unknown>;
@@ -243,6 +287,7 @@ export class CampaignDb {
 
   setState(change: Partial<Omit<PlayState, 'id'>>): void {
     this.assertOpen();
+    this.assertWritable(STATE_PATH);
     const state = PlayStateSchema.parse({
       ...this.data.state,
       ...change,
@@ -255,6 +300,7 @@ export class CampaignDb {
 
   setCampaign(change: Partial<Omit<CampaignMeta, 'id' | 'schema'>>): void {
     this.assertOpen();
+    this.assertWritable(CAMPAIGN_PATH);
     const campaign = CampaignMetaSchema.parse({
       ...this.data.campaign,
       ...change,
@@ -323,11 +369,40 @@ export class CampaignDb {
     return { campaign, state, collections, unreadable };
   }
 
-  /** Fasst mehrere Änderungen zu einer Benachrichtigung zusammen. */
+  /**
+   * Fasst mehrere Änderungen zu einer Benachrichtigung zusammen – alles oder nichts: Wirft etwas,
+   * stellt die äußerste Ebene den Stand von vorher wieder her (Abbild, Warteschlange, Zähler,
+   * Ladeprobleme, Zustand des Speicherns) und wirft den Fehler weiter. Das ist sicher, weil ein
+   * Speicherlauf nur über einen Zeitgeber beginnt, nie mitten in einem synchronen `batch`.
+   * Nur der synchrone Teil von `fn` zählt dazu.
+   */
   batch<T>(fn: () => T): T {
+    const outer = this.batchDepth === 0;
+    const saved = outer
+      ? {
+          data: this.data,
+          pending: new Map(this.pending),
+          changes: this.changes,
+          problems: this.problems,
+          status: this.status,
+          lastError: this.lastError,
+          dirty: this.dirty,
+        }
+      : null;
     this.batchDepth++;
     try {
       return fn();
+    } catch (error) {
+      if (saved) {
+        this.data = saved.data;
+        this.pending.clear();
+        for (const [path, content] of saved.pending) this.pending.set(path, content);
+        this.changes = saved.changes;
+        this.problems = saved.problems;
+        this.dirty = saved.dirty;
+        this.setStatus(saved.status, saved.lastError);
+      }
+      throw error;
     } finally {
       this.batchDepth--;
       if (this.batchDepth === 0 && this.dirty) this.notify();
@@ -437,11 +512,25 @@ export class CampaignDb {
     await run;
   }
 
-  /** Ein Speicherlauf: schreibt der Reihe nach, bis nichts mehr wartet oder etwas scheitert. */
+  /**
+   * Ein Speicherlauf: schreibt der Reihe nach, bis nichts mehr wartet. Lässt sich eine Datei nicht
+   * schreiben (gesperrt, keine Rechte), bleibt nur sie in der Warteschlange; die übrigen werden
+   * geschrieben, und die Meldung nennt, was fehlt. Scheitert schon der Anfang ganz (Laufwerk weg),
+   * endet der Lauf früh, statt jede Datei einzeln zu versuchen.
+   */
   private async writePending(): Promise<void> {
-    try {
-      while (this.pending.size) {
-        const [path, content] = this.pending.entries().next().value as [string, string | null];
+    const failed = new Map<string, string>();
+    let written = 0;
+    for (;;) {
+      let next: [string, string | null] | null = null;
+      for (const entry of this.pending)
+        if (!failed.has(entry[0])) {
+          next = entry;
+          break;
+        }
+      if (!next) break;
+      const [path, content] = next;
+      try {
         if (content === null) {
           await this.store.remove(path);
           this.lastWritten.delete(path);
@@ -449,14 +538,24 @@ export class CampaignDb {
           await this.store.write(path, content);
           this.lastWritten.set(path, content);
         }
-        if (this.pending.get(path) === content) this.pending.delete(path);
+      } catch (error) {
+        failed.set(path, reasonOf(error));
+        if (!written && failed.size >= GIVE_UP_AFTER) break;
+        continue;
       }
-      this.setStatus('saved');
-    } catch (error) {
-      this.setStatus('error', error instanceof Error ? error.message : String(error));
-      // Von selbst erneut versuchen (z. B. wenn ein Laufwerk kurz nicht erreichbar war).
-      if (!this.flushTimer) this.flushTimer = setTimeout(() => void this.flush(), RETRY_MS);
+      written++;
+      // Neu geschrieben (etwa eine Sicherung über einen beschädigten Spielstand): Die Meldung zu
+      // dieser Datei gilt nicht mehr.
+      if (this.problems.some((p) => p.path === path)) this.setProblem(path, null);
+      if (this.pending.get(path) === content) this.pending.delete(path);
     }
+    if (!failed.size) {
+      this.setStatus('saved');
+      return;
+    }
+    this.setStatus('error', failedText(failed));
+    // Von selbst erneut versuchen (z. B. wenn ein Laufwerk kurz nicht erreichbar war).
+    if (!this.flushTimer) this.flushTimer = setTimeout(() => void this.flush(), RETRY_MS);
   }
 
   hasUnsavedChanges(): boolean {
@@ -497,17 +596,30 @@ export class CampaignDb {
   }
 
   private applyExternal(path: string, content: string | null): boolean {
-    try {
-      if (path === CAMPAIGN_PATH && content !== null) {
-        this.data = { ...this.data, campaign: CampaignMetaSchema.parse(JSON.parse(content)) };
-        return true;
+    if (path === CAMPAIGN_PATH || path === STATE_PATH) {
+      // Von außen gelöscht: Der Stand im Speicher gilt weiter und wird gleich wieder geschrieben.
+      if (content === null) {
+        this.setProblem(path, null);
+        this.pending.set(
+          path,
+          serialize(path === CAMPAIGN_PATH ? this.data.campaign : this.data.state),
+        );
+        this.setStatus('saving');
+        if (this.flushTimer) clearTimeout(this.flushTimer);
+        this.flushTimer = setTimeout(() => void this.flush(), 250);
+        return false;
       }
-      if (path === STATE_PATH && content !== null) {
-        this.data = { ...this.data, state: PlayStateSchema.parse(JSON.parse(content)) };
-        return true;
+      try {
+        if (path === CAMPAIGN_PATH)
+          this.data = { ...this.data, campaign: CampaignMetaSchema.parse(JSON.parse(content)) };
+        else this.data = { ...this.data, state: PlayStateSchema.parse(JSON.parse(content)) };
+        this.setProblem(path, null);
+      } catch (error) {
+        // Beschädigt oder in fremder Form: Der bisherige Stand bleibt, die Datei wird nicht
+        // überschrieben (`assertWritable` in setState/setCampaign), bis sie wieder lesbar ist.
+        this.setProblem(path, reasonOf(error));
       }
-    } catch {
-      return false;
+      return true;
     }
     const match = /^([a-z]+)\/([^/]+)\.json$/.exec(path);
     if (!match) return false;

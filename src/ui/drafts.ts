@@ -52,6 +52,27 @@ export function saveOpenDrafts(): void {
   for (const save of [...savers]) save();
 }
 
+/** Was `leaveFocusedField` vom Dokument braucht – im Test ein Ersatz ohne Browser. */
+export interface FocusHolder {
+  readonly activeElement: object | null;
+  readonly body?: unknown;
+}
+
+/**
+ * Verlässt das Feld, in dem die Schreibmarke steht – so schreiben Felder, die erst beim Verlassen
+ * schreiben (`onBlur`), ihren Text sofort. Gehört vor das Speichern beim Schließen und Neuladen;
+ * nie beim bloßen Wechsel in ein anderes Fenster (sonst sprünge die Schreibmarke heraus).
+ */
+export function leaveFocusedField(
+  doc: FocusHolder | undefined = typeof document === 'undefined' ? undefined : document,
+): void {
+  if (!doc) return;
+  const active = doc.activeElement;
+  if (!active || active === doc.body) return;
+  const blur = (active as { blur?: unknown }).blur;
+  if (typeof blur === 'function') blur.call(active);
+}
+
 /**
  * Hält einen Entwurf, solange `active` wahr ist. Mit `save` kann die App ihn vor dem Schließen
  * selbst schreiben lassen.

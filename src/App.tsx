@@ -11,6 +11,7 @@ import { BrowserStore } from './data/store';
 import { detectTestMode, useTestMode } from './data/testMode';
 import { AppShell } from './shell/AppShell';
 import { Welcome, type WelcomeEnv } from './shell/Welcome';
+import { saveBeforeClosing, settleOpenWork } from './shell/closing';
 import { startSync, stopSync } from './features/abgleich';
 import type { Probe } from './features/abgleich/probe';
 import { flushEdits } from './features/wiki/editing';
@@ -110,15 +111,16 @@ export function App() {
       saveOpenDrafts();
       void db.flush();
     };
-    window.addEventListener('beforeunload', flush);
+    // Neuladen und Schließen verlassen zuerst das Feld mit der Schreibmarke: Was erst beim
+    // Verlassen schreibt, schreibt dann sofort. Beim bloßen Fensterwechsel bleibt sie stehen.
+    const unload = () => {
+      settleOpenWork();
+      void db.flush();
+    };
+    window.addEventListener('beforeunload', unload);
     window.addEventListener('blur', flush);
     // Installierte App: Das Fenster schließt erst, wenn alles geschrieben ist.
-    const offClosing = onAppClosing(async () => {
-      flushEdits();
-      saveOpenDrafts();
-      await db.flush();
-      return !db.hasUnsavedChanges();
-    });
+    const offClosing = onAppClosing(() => saveBeforeClosing(db));
     // Abgleich (nur installierte App, nur mit Verbindung für diesen Ordner; sonst tut er nichts).
     // Im Testmodus ruht er: Nichts davon darf den anderen Rechner erreichen.
     const sync = testing
@@ -157,7 +159,7 @@ export function App() {
       document.removeEventListener('visibilitychange', visibility);
       window.clearInterval(clock);
       stopSync();
-      window.removeEventListener('beforeunload', flush);
+      window.removeEventListener('beforeunload', unload);
       window.removeEventListener('blur', flush);
       // Nicht schließen: Die Kampagne bleibt geöffnet, solange die App läuft. React führt diesen
       // Effekt im Entwicklungsmodus doppelt aus; ein close() hier würde die Dateiüberwachung beenden.

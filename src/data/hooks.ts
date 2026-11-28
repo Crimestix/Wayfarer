@@ -42,5 +42,7 @@ export function useEntitiesOfKind<K extends EntityKind>(kind: K): EntityOf<K>[] 
 export function useSaveStatus(): { status: SaveStatus; error: string } {
   const db = useDb();
   const status = useSyncExternalStore(db.subscribeStatus, db.getStatus);
-  return { status, error: db.getLastError() };
+  // Eigens abonniert: Ändert sich nur die Meldung (andere Dateien gescheitert), zeigt die Leiste sie.
+  const error = useSyncExternalStore(db.subscribeStatus, db.getLastError);
+  return { status, error };
 }

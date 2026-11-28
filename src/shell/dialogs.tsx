@@ -230,7 +230,8 @@ export function walkAndReport(
   toId?: string,
 ) {
   try {
-    const result = go();
+    // Alles oder nichts: Scheitert ein Schritt (auch das Merken des Weges), steht nichts Halbes da.
+    const result = db.batch(go);
     const data = db.getSnapshot();
     const name = entityName(data, goers ? (toId ?? null) : data.state.placeId);
     // Seit der letzten Langen Rast über acht Stunden unterwegs: nur ein Hinweis, nie ein Halt.
@@ -997,7 +998,11 @@ function MovePartyDialog({
     closeShellRequest();
     onSaved?.();
     if (!placeId) {
-      moveParty(db, placeId, text, part ? goers : []);
+      try {
+        moveParty(db, placeId, text, part ? goers : []);
+      } catch (error) {
+        toast({ title: 'Ort nicht gewechselt', body: (error as Error).message, tone: 'danger' });
+      }
       return;
     }
     const means = route ? routeMeans(route) : travel.by ? [travel.by] : [];

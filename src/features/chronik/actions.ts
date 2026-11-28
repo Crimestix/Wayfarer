@@ -20,6 +20,16 @@ export const FIXED_KINDS = ['travel', 'attitude', 'event', 'trade'] as const;
 export const isFixedKind = (kind: ChronicleEntry['kind']): boolean =>
   (FIXED_KINDS as readonly string[]).includes(kind);
 
+/**
+ * Ein Fehler beim Schreiben (etwa eine unlesbare Datei, die Wayfarer nicht überschreibt) als
+ * Satz: `db.batch` hat dann schon alles zurückgenommen, es steht nichts Halbes da.
+ */
+export function failedWrite(error: unknown, what = 'festgehalten'): string {
+  const reason = error instanceof Error ? error.message : String(error);
+  const short = reason.length > 240 ? `${reason.slice(0, 239).trimEnd()}…` : reason;
+  return `Es wurde nichts ${what}. ${short}`.trim();
+}
+
 /** Ist der Eintrag die Zeile einer Ausgabe im Beute-Buch? */
 export const isLootLine = (data: CampaignData, entryId: string): boolean =>
   Object.values(data.loot).some((loot) => loot.given && loot.chronicleId === entryId);
@@ -111,40 +121,44 @@ export function reviseRecorded(db: CampaignDb, entryId: string, input: RecordInp
   if (!entry) return 'Diesen Eintrag gibt es nicht mehr.';
   if (isFixedKind(entry.kind) || isLootLine(db.getSnapshot(), entryId))
     return 'Bei diesem Eintrag lässt sich die Art nicht ändern.';
-  return db.batch(() => {
-    const undo = removeRecorded(db, entryId);
-    if (!undo) return 'Bei diesem Eintrag lässt sich die Art nicht ändern.';
-    const result = recordEntry(db, {
-      ...input,
-      backfilled: input.backfilled ?? entry.backfilled,
-      storyId: input.storyId === undefined ? entry.storyId : input.storyId,
+  try {
+    return db.batch(() => {
+      const undo = removeRecorded(db, entryId);
+      if (!undo) return 'Bei diesem Eintrag lässt sich die Art nicht ändern.';
+      const result = recordEntry(db, {
+        ...input,
+        backfilled: input.backfilled ?? entry.backfilled,
+        storyId: input.storyId === undefined ? entry.storyId : input.storyId,
+      });
+      if ('problem' in result) {
+        undo();
+        return result.problem;
+      }
+      const fresh = db.getSnapshot().chronicle[result.entry.id]!;
+      // Das Schriftstück bleibt der Artikel, als den es abgelegt wurde.
+      if (fresh.writing && entry.writing?.articleId && !fresh.writing.articleId)
+        fresh.writing = { ...fresh.writing, articleId: entry.writing.articleId };
+      // Der Eintrag behält seinen Platz unter den Einträgen derselben Minute – außer, er stünde dann
+      // vor einem Eintrag seiner Sorte, nach dem seine Wirkung eben berechnet wurde.
+      const reorders = sameSort(db.getSnapshot(), fresh).some(
+        (other) => other.id !== fresh.id && other.at === fresh.at && other.created > entry.created,
+      );
+      db.remove('chronicle', fresh.id);
+      db.put('chronicle', {
+        ...fresh,
+        id: entry.id,
+        created: reorders ? fresh.created : entry.created,
+        // Angeheftet oder erledigt („Noch offen“) bleibt, was es war.
+        loose: entry.loose,
+        rev: Math.max(entry.rev, fresh.rev),
+      });
+      if (input.writing?.createArticle && !db.getSnapshot().chronicle[entry.id]?.writing?.articleId)
+        fileWriting(db, entry.id);
+      return '';
     });
-    if ('problem' in result) {
-      undo();
-      return result.problem;
-    }
-    const fresh = db.getSnapshot().chronicle[result.entry.id]!;
-    // Das Schriftstück bleibt der Artikel, als den es abgelegt wurde.
-    if (fresh.writing && entry.writing?.articleId && !fresh.writing.articleId)
-      fresh.writing = { ...fresh.writing, articleId: entry.writing.articleId };
-    // Der Eintrag behält seinen Platz unter den Einträgen derselben Minute – außer, er stünde dann
-    // vor einem Eintrag seiner Sorte, nach dem seine Wirkung eben berechnet wurde.
-    const reorders = sameSort(db.getSnapshot(), fresh).some(
-      (other) => other.id !== fresh.id && other.at === fresh.at && other.created > entry.created,
-    );
-    db.remove('chronicle', fresh.id);
-    db.put('chronicle', {
-      ...fresh,
-      id: entry.id,
-      created: reorders ? fresh.created : entry.created,
-      // Angeheftet oder erledigt („Noch offen“) bleibt, was es war.
-      loose: entry.loose,
-      rev: Math.max(entry.rev, fresh.rev),
-    });
-    if (input.writing?.createArticle && !db.getSnapshot().chronicle[entry.id]?.writing?.articleId)
-      fileWriting(db, entry.id);
-    return '';
-  });
+  } catch (error) {
+    return failedWrite(error, 'gespeichert');
+  }
 }
 
 // ── Schriftstücke ──────────────────────────────────────────────────────────
@@ -212,6 +226,18 @@ export function recordFiled(
   inputs: RecordInput[],
 ): { entries: ChronicleEntry[]; undo: () => void } | { problem: string } {
   if (!inputs.length) return { problem: 'Es gibt nichts festzuhalten.' };
+  try {
+    return recordFiledNow(db, inputs);
+  } catch (error) {
+    // `db.batch` hat schon alles zurückgenommen: Es steht kein Eintrag ohne seine Wirkung da.
+    return { problem: failedWrite(error) };
+  }
+}
+
+function recordFiledNow(
+  db: CampaignDb,
+  inputs: RecordInput[],
+): { entries: ChronicleEntry[]; undo: () => void } | { problem: string } {
   return db.batch(() => {
     const single = inputs.length === 1 ? recordEntry(db, inputs[0]!) : null;
     const result = single

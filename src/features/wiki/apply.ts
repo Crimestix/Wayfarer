@@ -53,6 +53,13 @@ export interface LkImportPlan {
   counts: LkImportCounts;
   /** Personen, die neu sind oder jetzt ihren Namen tragen – für die Familien aus Nachnamen. */
   personIds: string[];
+  /**
+   * Der Stand, gegen den gerechnet wurde. Steht beim Übernehmen ein anderer da (inzwischen
+   * geschrieben, vom anderen Rechner übernommen), wird aus `conversion` neu gerechnet.
+   */
+  base: CampaignData;
+  conversion: LkConversion;
+  options: LkImportOptions;
 }
 
 const KIND_WORD: Record<RecognizedKind, [string, string]> = {
@@ -562,5 +569,8 @@ export function planLkImport(
     sections: { adopted, hints, omitted, skipped },
     counts,
     personIds: [...personIds],
+    base: data,
+    conversion,
+    options,
   };
 }

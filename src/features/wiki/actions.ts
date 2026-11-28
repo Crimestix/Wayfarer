@@ -18,7 +18,7 @@ import {
 } from '../../domain/schema';
 import type { ImportSections } from '../import/v157';
 import { adoptFamilies, type FamilyAdoption } from '../welt/actions';
-import type { LkImportPlan } from './apply';
+import { planLkImport, type LkImportCounts, type LkImportPlan } from './apply';
 import { articleFacts, entryForTitle, planFacts, statedKind, twins } from './facts';
 import { addBlankFactLines } from './factLines';
 import { scaffoldOf, scaffoldText, withScaffold, type ScaffoldKind } from './scaffold';
@@ -32,12 +32,14 @@ import {
   titleKey,
   withFirstWords,
 } from './text';
-import { requestFocusEnd } from './editing';
+import { flushEdits, requestFocusEnd } from './editing';
 
 export interface AppliedLkImport {
   at: string;
   fileName: string;
   sections: ImportSections;
+  /** Was wirklich übernommen wurde – aus dem angewandten Plan, auch wenn neu gerechnet wurde. */
+  counts: LkImportCounts;
   /** Der Stand vor der Übernahme – zum Zurücknehmen. */
   before: CampaignData;
   /** Der Stand direkt danach. Solange er unverändert ist, lässt sich die Übernahme zurücknehmen. */
@@ -53,15 +55,20 @@ export const lastLkImport = (): AppliedLkImport | null => last;
 
 /**
  * Schreibt eine geplante Übernahme in den Spielstand und legt Familien aus gemeinsamen Nachnamen
- * an. Wirft, wenn der Stand nicht geschrieben werden darf.
+ * an. Ein offener Editor speichert vorher; steht danach nicht mehr der Stand da, gegen den der
+ * Plan gerechnet wurde, wird gegen den jetzigen neu gerechnet – so geht nichts verloren, was
+ * seither geschrieben oder übernommen wurde. Wirft, wenn der Stand nicht geschrieben werden darf.
  */
 export function applyLkImport(
   db: CampaignDb,
-  plan: LkImportPlan,
+  planned: LkImportPlan,
   fileName: string,
   options: { facts?: boolean } = {},
 ): FamilyAdoption | null {
+  flushEdits();
   const before = db.getSnapshot();
+  const plan =
+    before === planned.base ? planned : planLkImport(before, planned.conversion, planned.options);
   db.replaceAll(plan.data);
   // Bei so vielen neuen Personen entsteht eine Familie erst ab zwei Trägern des Nachnamens.
   const families = plan.personIds.length ? adoptFamilies(db, undefined, 2) : null;
@@ -74,6 +81,7 @@ export function applyLkImport(
     at: nowIso(),
     fileName,
     sections: plan.sections,
+    counts: plan.counts,
     before,
     after: db.getSnapshot(),
     facts: { created: sync?.created.length ?? 0, changed: sync?.changed.length ?? 0 },

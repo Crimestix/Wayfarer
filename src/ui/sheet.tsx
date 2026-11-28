@@ -9,7 +9,7 @@ import { Check, Circle, Minus, X } from 'lucide-react';
 import { Input, TextArea } from './components';
 import { useHoldDraft } from './drafts';
 import { useMention, type MentionOptions } from './mention';
-import { isUnwritten } from './writtenDraft';
+import { isUnwritten, writtenHandOver } from './writtenDraft';
 import './sheet.css';
 
 /** Der Browser hält ein Textfeld von selbst so hoch wie seinen Inhalt (`field-sizing`). */
@@ -72,22 +72,38 @@ export function Written({
   const [text, setText] = useState(value);
   /** Was zuletzt zum Schreiben übergeben wurde – das Blatt speichert es vielleicht bereinigt. */
   const [handedOver, setHandedOver] = useState<string | null>(null);
+  /** Übergibt denselben Text nur einmal – auch wenn Verlassen, Schließen und Abbau zusammenfallen. */
+  const [handOver] = useState(writtenHandOver);
   // Ändert sich der Wert woanders (ein anderes Fenster, ein anderes Blatt), gilt der neue.
   useEffect(() => {
     setText(value);
     setHandedOver(null);
-  }, [value]);
+    handOver.reset();
+  }, [value, handOver]);
   // Ungeschriebener Text: Der Abgleich wartet mit dem Übernehmen, bis er geschrieben ist.
   const input = useRef<HTMLInputElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const unwritten = isUnwritten(text, value, handedOver);
   const commit = () => {
-    if (!unwritten) return;
-    setHandedOver(text);
-    onSave(text);
+    if (handOver.commit(text, value, onSave)) setHandedOver(text);
   };
   // Vor dem Schließen schreibt die App, was hier noch steht – auch ohne Verlassen des Feldes.
   useHoldDraft(unwritten, 'written', commit);
+  // Verschwindet das Feld (Seite gewechselt, Fach zugeklappt), schreibt es, was noch darin steht.
+  const latestCommit = useRef(commit);
+  latestCommit.current = commit;
+  useEffect(
+    () => () => {
+      // Ist das Ding inzwischen weg (gelöscht, zurückgenommen), gibt es nichts mehr zu schreiben –
+      // ein Fehler im Abbau risse sonst die ganze Seite mit.
+      try {
+        latestCommit.current();
+      } catch {
+        /* nichts mehr zu schreiben */
+      }
+    },
+    [],
+  );
   const fit = !!grow || !!wrap;
   const multi = !!rows || fit;
   useLayoutEffect(() => {

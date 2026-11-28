@@ -80,7 +80,7 @@ export function WikiImportSection() {
       toast({
         title: 'LegendKeeper übernommen',
         body: [
-          `${plan.counts.articles} Artikel und ${plan.counts.maps} Karten liegen jetzt in Wayfarer.`,
+          `${(applied ?? plan).counts.articles} Artikel und ${(applied ?? plan).counts.maps} Karten liegen jetzt in Wayfarer.`,
           applied && applied.facts.changed + applied.facts.created > 0
             ? ` Aus den Steckbriefen kamen Angaben zu ${
                 applied.facts.changed === 1 ? 'einem Eintrag' : `${applied.facts.changed} Einträgen`

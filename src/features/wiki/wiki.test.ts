@@ -15,7 +15,13 @@ import {
 } from '../../domain/schema';
 import { MISSING_NAME_TAG, placeholderName } from '../import/v157';
 import { lkExportFixture } from './__fixtures__/lkExport';
-import { adoptArticle, applyLkImport, canUndoLkImport, undoLkImport } from './actions';
+import {
+  adoptArticle,
+  applyLkImport,
+  canUndoLkImport,
+  undoLkImport,
+  lastLkImport,
+} from './actions';
 import { planLkImport } from './apply';
 import { readLkFile } from './files';
 import { convertLkExport, pinScale, pinToPixel, resourceOfUri } from './lkexport';
@@ -467,6 +473,25 @@ describe('Übernahme in den Spielstand', () => {
     expect(canUndoLkImport(db)).toBe(false);
     expect(undoLkImport(db)).toBe(false);
     expect(entitiesOfArticle(db.getSnapshot(), 'entwurf1')).toHaveLength(1);
+  });
+
+  it('rechnet neu, wenn seit dem Plan etwas geschrieben wurde – nichts davon geht verloren', async () => {
+    const db = await CampaignDb.create(new MemoryStore(), elarisCampaign());
+    const plan = planLkImport(db.getSnapshot(), conversion());
+    expect(plan.base).toBe(db.getSnapshot());
+    // Während der Bericht offen ist, kommt ein Eintrag dazu (geschrieben oder übernommen).
+    const late = createEntity({ kind: 'place', name: 'Spätes Dorf' });
+    db.put('entities', late);
+    applyLkImport(db, plan, 'welt.lk');
+    expect(db.getSnapshot().entities[late.id]?.name).toBe('Spätes Dorf');
+    expect(Object.keys(db.getSnapshot().articles)).toHaveLength(
+      Object.keys(plan.data.articles).length,
+    );
+    // Die Zahlen der Meldung stammen aus dem wirklich angewandten Plan.
+    expect(lastLkImport()?.counts.articles).toBe(plan.counts.articles);
+    // Zurücknehmen führt zum Stand mit dem späten Eintrag, nicht zum Stand des Plans.
+    expect(undoLkImport(db)).toBe(true);
+    expect(db.getSnapshot().entities[late.id]?.name).toBe('Spätes Dorf');
   });
 });
 

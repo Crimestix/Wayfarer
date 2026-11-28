@@ -8,6 +8,7 @@ export * from './create';
 export * from './mention';
 export * from './names';
 export { useHoldDraft } from './drafts';
+export { BlurInput, BlurTextArea, blurChanged, fieldKey, useBlurField } from './blurField';
 export { DismissButton } from './dismiss';
 export { HoverCard, HOVER_DELAY } from './hover';
 export { FrequencySelect } from './frequency';

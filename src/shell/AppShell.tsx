@@ -1,6 +1,6 @@
 /** Gerüst der App: Navigation, Weltleiste und die Arbeitsfläche mit den Bereichen. */
 import { WORK_VIEW_LABEL, setWorkView, useWorkView } from './workView';
-import { shortcutOwner } from './shortcuts';
+import { areaKeyLabel, handleAreaKey, isMacAgent, shortcutOwner } from './shortcuts';
 import { useEffect, useRef, useState, type ComponentType } from 'react';
 import { Link, Route, Switch, useLocation } from 'wouter';
 import {
@@ -182,7 +182,7 @@ function NavRail() {
               <span className="wf-nav__label">{area.label}</span>
               <span className="wf-nav__hint">{area.hint}</span>
             </span>
-            <span className="wf-nav__key">Alt {i + 1}</span>
+            <span className="wf-nav__key">{areaKeyLabel(i + 1, ON_MAC)}</span>
           </Link>
         ))}
       </div>
@@ -439,6 +439,9 @@ function WorldBar() {
   );
 }
 
+const ON_MAC = typeof navigator !== 'undefined' && isMacAgent(navigator.userAgent);
+const AREA_PATHS = AREAS.map((area) => area.path);
+
 function useShortcuts() {
   const [, navigate] = useLocation();
   useEffect(() => {
@@ -453,12 +456,9 @@ function useShortcuts() {
         if (!shortcutMayOpen()) return;
         // Genau eine Aktion: die Arbeitsfläche, die das Kürzel beansprucht, sonst Festhalten (F17).
         (shortcutOwner('e') ?? openQuickLog)();
-      } else if (e.altKey && !mod && /^Digit[1-9]$/.test(e.code)) {
-        const area = AREAS[Number(e.code.slice(5)) - 1];
-        if (area) {
-          e.preventDefault();
-          navigate(area.path);
-        }
+      } else {
+        // Seitenwechsel: Alt+Ziffer, am Mac Ctrl+Ziffer – nie aus einem Textfeld heraus (5.1).
+        handleAreaKey(e, ON_MAC, AREA_PATHS, navigate);
       }
     };
     window.addEventListener('keydown', onKey);

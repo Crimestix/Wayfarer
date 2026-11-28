@@ -20,6 +20,8 @@ import { trackView } from '../../domain/track';
 import { formatDayMonth } from '../../domain/time/calendar';
 import {
   Badge,
+  BlurInput,
+  BlurTextArea,
   Button,
   EmptyState,
   EntityLink,
@@ -27,7 +29,6 @@ import {
   Field,
   Input,
   Panel,
-  TextArea,
   cx,
   entityHref,
 } from '../../ui';
@@ -288,32 +289,35 @@ function BastionView({
                   label={`Deine Tabelle (W${bastion.eventDie})`}
                   hint="Eine Zeile je Ergebnis: „1–50: Alles ruhig“. Gewürfelt wird beim Instandhalten."
                 >
-                  <TextArea
+                  <BlurTextArea
                     rows={6}
-                    defaultValue={bastion.events}
+                    docId={bastion.id}
+                    value={bastion.events}
                     placeholder={'1–50: Alles ruhig\n51–55: …'}
-                    onBlur={(e) => patchBastion(db, bastion.id, { events: e.target.value })}
+                    onWrite={(events) => patchBastion(db, bastion.id, { events })}
                   />
                 </Field>
                 <div className="wf-form-grid">
                   <Field label="Würfel">
-                    <Input
+                    <BlurInput
                       inputMode="numeric"
-                      defaultValue={String(bastion.eventDie)}
-                      onBlur={(e) =>
+                      docId={bastion.id}
+                      value={String(bastion.eventDie)}
+                      onWrite={(text) =>
                         patchBastion(db, bastion.id, {
-                          eventDie: Math.max(2, Math.floor(Number(e.target.value)) || 100),
+                          eventDie: Math.max(2, Math.floor(Number(text)) || 100),
                         })
                       }
                     />
                   </Field>
                   <Field label="Verteidiger">
-                    <Input
+                    <BlurInput
                       inputMode="numeric"
-                      defaultValue={String(bastion.defenders)}
-                      onBlur={(e) =>
+                      docId={bastion.id}
+                      value={String(bastion.defenders)}
+                      onWrite={(text) =>
                         patchBastion(db, bastion.id, {
-                          defenders: Math.max(0, Math.floor(Number(e.target.value)) || 0),
+                          defenders: Math.max(0, Math.floor(Number(text)) || 0),
                         })
                       }
                     />

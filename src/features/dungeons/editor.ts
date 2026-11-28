@@ -24,7 +24,15 @@ import type {
   DungeonTile,
 } from '../../domain/schema';
 import type { Stamp } from '../../domain/dungeonTerrain';
-import { saveLevels } from './actions';
+import {
+  canRedoAt,
+  canUndoAt,
+  emptyHistory,
+  recordStep,
+  redoStep,
+  undoStep,
+  type DungeonHistory,
+} from './history';
 
 export const TOOLS = [
   'select',
@@ -162,23 +170,17 @@ export interface ViewCommand {
   nonce: number;
 }
 
-/** So viele Schritte lassen sich zurücknehmen. */
-export const HISTORY_STEPS = 80;
-
-interface History {
-  past: DungeonLevel[][];
-  future: DungeonLevel[][];
-}
+export { HISTORY_STEPS } from './history';
 
 /** Die Zwischenablage: ein Ausschnitt, der sich auf jeder Ebene jedes Dungeons einfügen lässt. */
 let clipboard: Stamp | null = null;
 
 /** Der Verlauf je Dungeon – er übersteht den Wechsel der Seite, nicht den Neustart. */
-const histories = new Map<string, History>();
-const historyOf = (id: string): History => {
+const histories = new Map<string, DungeonHistory>();
+const historyOf = (id: string): DungeonHistory => {
   let history = histories.get(id);
   if (!history) {
-    history = { past: [], future: [] };
+    history = emptyHistory();
     histories.set(id, history);
   }
   return history;
@@ -234,11 +236,6 @@ export function useDungeonEditor(db: CampaignDb, stored: Dungeon) {
 
   const history = historyOf(stored.id);
 
-  const write = useCallback(
-    (levels: DungeonLevel[]) => saveLevels(db, stored.id, levels),
-    [db, stored.id],
-  );
-
   /** Ein Schritt: ändert den Dungeon, merkt den Stand davor, speichert. */
   const apply = useCallback(
     (change: (dungeon: Dungeon) => Dungeon) => {
@@ -250,13 +247,11 @@ export function useDungeonEditor(db: CampaignDb, stored: Dungeon) {
         setDraft(next.levels);
         return;
       }
-      history.past = [...history.past, before.levels].slice(-HISTORY_STEPS);
-      history.future = [];
       latest.current = next;
-      write(next.levels);
+      recordStep(db, stored.id, history, before.levels, next.levels);
       bump((n) => n + 1);
     },
-    [history, write],
+    [db, stored.id, history],
   );
 
   /** Ändert die Ebene, die gerade offen ist. */
@@ -278,27 +273,21 @@ export function useDungeonEditor(db: CampaignDb, stored: Dungeon) {
     const now = latest.current.levels;
     setDraft(null);
     if (now === base) return;
-    history.past = [...history.past, base].slice(-HISTORY_STEPS);
-    history.future = [];
-    write(now);
-  }, [history, write]);
+    recordStep(db, stored.id, history, base, now);
+  }, [db, stored.id, history]);
 
+  // Rückgängig und Wiederholen nur auf dem Stand, den der Verlauf hinterlassen hat – sonst ist
+  // er leer, und eine Änderung von außen (anderer Rechner) bleibt stehen.
   const undo = useCallback(() => {
-    const restore = history.past[history.past.length - 1];
-    if (!restore || strokeBase.current) return;
-    history.past = history.past.slice(0, -1);
-    history.future = [...history.future, latest.current.levels];
-    write(restore);
+    if (strokeBase.current) return;
+    undoStep(db, stored.id, history);
     bump((n) => n + 1);
-  }, [history, write]);
+  }, [db, stored.id, history]);
   const redo = useCallback(() => {
-    const restore = history.future[history.future.length - 1];
-    if (!restore || strokeBase.current) return;
-    history.future = history.future.slice(0, -1);
-    history.past = [...history.past, latest.current.levels];
-    write(restore);
+    if (strokeBase.current) return;
+    redoStep(db, stored.id, history);
     bump((n) => n + 1);
-  }, [history, write]);
+  }, [db, stored.id, history]);
 
   const setTool = useCallback((next: Tool) => {
     setToolState(next);
@@ -374,8 +363,8 @@ export function useDungeonEditor(db: CampaignDb, stored: Dungeon) {
     endStroke,
     undo,
     redo,
-    canUndo: history.past.length > 0,
-    canRedo: history.future.length > 0,
+    canUndo: canUndoAt(history, stored.levels),
+    canRedo: canRedoAt(history, stored.levels),
     viewCommand,
     fit,
     centerOn,

@@ -1868,6 +1868,19 @@ nicht übernommen.
   „Schwester von X“ zu Vorschlägen für Beziehungen (`wiki/sentences.ts`). Das sind Sichten auf
   den Text – der Text bleibt, wie er geschrieben wurde, und Vorschläge trägt nur der Spielleiter
   ein.
+- **Ablage ohne Datenverlust** (Vision, Punkt 0, `docs/VISION-UMSETZUNG.md`): `db.batch` ist
+  alles oder nichts – wirft etwas, steht der Stand von vorher wieder da; Befehle über mehrere
+  Dokumente laufen darin (`recordFiled`, `reviseRecorded`, `walkAndReport`), Fehler werden zum
+  Satz (`failedWrite`). Ohne `state.json` öffnet keine Kampagne (`STATE_MISSING`), beschädigte
+  `campaign.json`/`state.json` sind ein Problem in `db.problems` und werden nicht überschrieben.
+  Eine Datei, die sich nicht schreiben lässt, hält nur sich selbst an (`failedText`). Schließen
+  und Neuladen verlassen zuerst das Feld mit der Schreibmarke (`settleOpenWork`,
+  `saveBeforeClosing` in `shell/closing.ts`); `Written` schreibt auch beim Abbau. Felder mit
+  `defaultValue` immer als `BlurInput`/`BlurTextArea` (`ui/blurField.tsx`): schreiben nur
+  Geändertes, zeigen eine Fassung von außen. Rückgängig im Dungeon nur auf dem Stand, den der
+  Verlauf hinterließ (`dungeons/history.ts`); die LegendKeeper-Übernahme rechnet neu, wenn
+  seither etwas geschrieben wurde (`plan.base`). Seitenwechsel per Taste: Alt+Ziffer, am Mac
+  Ctrl+Ziffer, nie aus einem Textfeld (`handleAreaKey`).
 - **Regeln aus der Prüfung vom 27. 11. 2026** (`docs/PRUEFUNG-27-11.md`, alle behoben):
   - Daten und Abgleich: Wer den ganzen Stand austauscht, nimmt `replaceAllForSync(db, data)`
     (erst `db.checkReplace`, dann `syncBeforeRestore`, dann `replaceAll`) – nie getrennt. Der

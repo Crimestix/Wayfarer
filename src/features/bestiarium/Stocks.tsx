@@ -9,6 +9,8 @@ import { useData, useDb } from '../../data/hooks';
 import { isLairProposal, stockSummary, stockView } from '../../domain/stock';
 import { focusOn } from '../../shell/focus';
 import {
+  BlurInput,
+  BlurTextArea,
   Button,
   EmptyState,
   EntityPicker,
@@ -16,7 +18,6 @@ import {
   IconButton,
   Input,
   Select,
-  TextArea,
   confirmDialog,
   cx,
 } from '../../ui';
@@ -140,15 +141,14 @@ export default function StocksPage() {
         ) : (
           <>
             <div className="wf-best-bar wf-best-enc__bar">
-              <Input
-                key={stock.id}
+              <BlurInput
                 className="wf-best-enc__name"
-                defaultValue={stock.name}
+                docId={stock.id}
+                value={stock.name}
                 aria-label="Name des Bestands"
-                onBlur={(event) =>
-                  event.target.value.trim() &&
-                  updateStock(db, stock.id, { name: event.target.value.trim() })
-                }
+                onWrite={(text) => {
+                  if (text.trim()) updateStock(db, stock.id, { name: text.trim() });
+                }}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') event.currentTarget.blur();
                 }}
@@ -297,37 +297,37 @@ export default function StocksPage() {
                 </div>
                 <div className="wf-best-form__row">
                   <Field label="Vorräte">
-                    <TextArea
-                      key={stock.id}
-                      defaultValue={stock.stores}
+                    <BlurTextArea
+                      docId={stock.id}
+                      value={stock.stores}
                       rows={2}
-                      onBlur={(event) => updateStock(db, stock.id, { stores: event.target.value })}
+                      onWrite={(stores) => updateStock(db, stock.id, { stores })}
                     />
                   </Field>
                   <Field label="Beute">
-                    <TextArea
-                      key={stock.id}
-                      defaultValue={stock.loot}
+                    <BlurTextArea
+                      docId={stock.id}
+                      value={stock.loot}
                       rows={2}
-                      onBlur={(event) => updateStock(db, stock.id, { loot: event.target.value })}
+                      onWrite={(loot) => updateStock(db, stock.id, { loot })}
                     />
                   </Field>
                 </div>
                 <div className="wf-best-form__row">
                   <Field label="Revier" hint="Wie weit sie streifen und was sie dort tun.">
-                    <TextArea
-                      key={stock.id}
-                      defaultValue={stock.range}
+                    <BlurTextArea
+                      docId={stock.id}
+                      value={stock.range}
                       rows={2}
-                      onBlur={(event) => updateStock(db, stock.id, { range: event.target.value })}
+                      onWrite={(range) => updateStock(db, stock.id, { range })}
                     />
                   </Field>
                   <Field label="Notizen">
-                    <TextArea
-                      key={stock.id}
-                      defaultValue={stock.notes}
+                    <BlurTextArea
+                      docId={stock.id}
+                      value={stock.notes}
                       rows={2}
-                      onBlur={(event) => updateStock(db, stock.id, { notes: event.target.value })}
+                      onWrite={(notes) => updateStock(db, stock.id, { notes })}
                     />
                   </Field>
                 </div>

@@ -40,6 +40,7 @@ import {
   confirmDialog,
   cx,
   toast,
+  useHoldDraft,
 } from '../../ui';
 import { WorldTimeFields } from './WorldTimeFields';
 import { Caps } from './parts';
@@ -94,6 +95,8 @@ function useAutosave(value: string, save: (value: string) => void, delay = 600) 
   }, [value]);
   // Beim Verlassen der Ansicht nichts verlieren.
   useEffect(() => flush, [flush]);
+  // Vor dem Schließen der App schreibt sie sofort, was noch wartet – und der Abgleich wartet so lange.
+  useHoldDraft(pending, 'session', flush);
   useEffect(() => {
     window.addEventListener('beforeunload', flush);
     return () => window.removeEventListener('beforeunload', flush);

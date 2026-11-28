@@ -56,6 +56,8 @@ export interface ExplainedProblem {
 }
 
 const FOLDER_LABEL: Record<string, string> = {
+  'campaign.json': 'Angaben zur Kampagne',
+  'state.json': 'Stand am Spieltisch',
   entities: 'Eintrag der Welt',
   relations: 'Beziehung',
   chronicle: 'Chronikeintrag',
