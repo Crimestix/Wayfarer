@@ -59,6 +59,9 @@ import type { DungeonEditor } from './editor';
 import { hasPast, rememberPast, takePast } from './pasts';
 import { enterDungeon, heroesOf, syncDungeon, writeHeroHp } from './playWorld';
 import { toast } from '../../ui';
+import { fightOnBoard } from '../../domain/fightLinks';
+import { nextFightTurn } from '../kampf/actions';
+import { report } from '../kampf/report';
 
 export { heroesOf } from './playWorld';
 
@@ -228,7 +231,12 @@ export function usePlay(db: CampaignDb, dungeon: Dungeon, editor: DungeonEditor)
         const first = movers[0];
         if (!first || placing) return null;
         const from = { x: first.x, y: first.y };
-        const route = (playerView ? playerRoute : routeBetween)(latest.current, level.id, from, cell);
+        const route = (playerView ? playerRoute : routeBetween)(
+          latest.current,
+          level.id,
+          from,
+          cell,
+        );
         return route && route.cells.length > 1 ? route : null;
       },
       onToken: (id, add) => {
@@ -418,6 +426,12 @@ export function usePlay(db: CampaignDb, dungeon: Dungeon, editor: DungeonEditor)
   const endTurn = useCallback(() => {
     const now = latest.current.play;
     if (!now) return;
+    // Läuft ein Kampf auf diesem Brett, führt er: der nächste Zug ist der des Kampfes.
+    const fight = fightOnBoard(db.getSnapshot(), 'dungeon', dungeon.id);
+    if (fight) {
+      report(nextFightTurn(db, fight.id));
+      return;
+    }
     const result = nextTurn(now, new Set(latest.current.levels.map((l) => l.id)));
     write(result.play);
     setHalt(
@@ -435,7 +449,7 @@ export function usePlay(db: CampaignDb, dungeon: Dungeon, editor: DungeonEditor)
     // Wer am Zug ist, steht im Bild.
     const turn = result.play.tokens.find((t) => t.id === result.play.rounds?.turn);
     if (turn && turn.levelId !== levelId) editor.openLevel(turn.levelId);
-  }, [write, levelId, editor]);
+  }, [db, dungeon.id, write, levelId, editor]);
 
   /** Jemand benutzt einen Hebel oder ein anderes Ding mit Wirkung. */
   const useThing = useCallback(

@@ -63,6 +63,7 @@ export type ShellRequest =
   | { type: 'rest'; kind: RestMode | null; disturbed?: RestDisturbance }
   | { type: 'downtime' }
   | { type: 'shop'; shopId: string | null; direction: 'buy' | 'sell' }
+  | { type: 'fightLog'; fightId: string }
   | null;
 
 let current: ShellRequest = null;
@@ -115,6 +116,8 @@ export const openDowntime = () => set({ type: 'downtime' });
  */
 export const openShop = (shopId: string | null = null, direction: 'buy' | 'sell' = 'buy') =>
   set({ type: 'shop', shopId, direction });
+/** Öffnet das Logbuch eines Kampfes zum Nachlesen (von seiner Zeile in der Chronik). */
+export const openFightLog = (fightId: string) => set({ type: 'fightLog', fightId });
 export const closeShellRequest = () => set(null);
 
 /**

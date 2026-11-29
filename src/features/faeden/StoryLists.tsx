@@ -37,6 +37,7 @@ import {
 import { newEncounter } from '../bestiarium/encounterActions';
 import { patchStory, tieHero, untieHero } from './actions';
 import { useStoryMention } from './storyMention';
+import { StartFightIcon } from '../kampf/useStartFight';
 
 const SCENE_ODDS_LABEL: Record<SceneOdds, string> = {
   sure: 'kommt sicher',
@@ -309,6 +310,12 @@ export function StoryScenes({ story }: { story: Story }) {
               >
                 <Swords />
               </IconButton>
+            )}
+            {scene.encounterId && data.encounters[scene.encounterId] && (
+              <StartFightIcon
+                encounterId={scene.encounterId}
+                name={data.encounters[scene.encounterId]!.name}
+              />
             )}
           </div>
           {onEvening.has(scene.id) && (

@@ -14,6 +14,7 @@ import { scenesHere } from '../../domain/scenesHere';
 import { chronicleEntryLabel, toast } from '../../ui';
 import { setSceneDone } from '../abend/actions';
 import { entryHeadline } from '../chronik/model';
+import { StartFightLink } from '../kampf/useStartFight';
 
 export function ScenesHere() {
   const db = useDb();
@@ -81,6 +82,9 @@ export function ScenesHere() {
               >
                 Begegnung öffnen
               </button>
+            )}
+            {scene.encounterId && (
+              <StartFightLink encounterId={scene.encounterId} className="wf-tisch-stories__link" />
             )}
           </div>
         </div>

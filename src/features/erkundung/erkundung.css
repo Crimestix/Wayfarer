@@ -2102,3 +2102,9 @@
   outline: none;
   box-shadow: var(--focus);
 }
+/* Begegnung aus dem Feld: öffnen und gleich kämpfen. */
+.wf-erk-meet {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+}

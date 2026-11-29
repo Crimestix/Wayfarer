@@ -28,6 +28,7 @@ import { foldAfterStartPlayed } from './foldView';
 import { openPeek } from './peek';
 import { LootDialog } from '../beute/LootDialog';
 import { useGiveLoot } from '../beute/useGive';
+import { StartFightLink } from '../kampf/useStartFight';
 
 export function EveningBlock() {
   const db = useDb();
@@ -252,6 +253,7 @@ export function EveningBlock() {
               >
                 öffnen
               </button>
+              <StartFightLink encounterId={encounter.id} className="wf-tisch-dazu__link" />
             </span>
           </Line>
         ))}

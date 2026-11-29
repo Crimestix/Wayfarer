@@ -338,6 +338,33 @@ Platz für Zusatzangaben). Abweichend bzw. dazu:
 - Tasten: N, Strg+Z, Escape außerhalb von Feldern (`fightKey`), Eingabe/Umschalt+Eingabe in der
   Zahl der Leiste; nicht, solange ein Fenster offen ist.
 
+## Stand nach K3 (30. 11. 2026) – Abweichungen vom Plan oben
+
+Gebaut: `domain/fightLinks.ts` (`fightLine`, `fightLineTitle`, `fightFromDungeon`,
+`dungeonAfterFight`, `fightOnBoard`, `lingeringConditions`) mit Tests; in `kampf/actions.ts`
+`followBoard`, `beginDungeonFight`, `fightFromLine`, `recordLingering`; `kampf/useStartFight.tsx`
+(der eine Weg zum Kampf, Bausteine `StartFightButton`/`StartFightLink`/`StartFightIcon`),
+`kampf/DungeonFight.tsx`, `kampf/FightLogDialog.tsx` (über `openFightLog` aus der Chronik).
+Schema: `combatant.tokenId` (`DATA_VERSION` 55). Abschnitt „Kampf“ in `CLAUDE.md`.
+
+- **Eingänge**: Seite der Begegnung (jetzt über `StartFightButton`), Abend-Blatt (bereitgelegte
+  Begegnung und Szene), Blatt der Geschichte (Szene), Spieltisch (Abend-Block, Szenen einer
+  Geschichte im Spiel, „Was hier passieren kann“), Halt unterwegs mit Begegnung, Fund auf der
+  Hexkarte (sobald die Begegnung angelegt ist), Dungeon, „/kampf …“.
+- **Unterwegs**: Der Halt bleibt stehen, bis der Spielleiter ihn wegnimmt – kein eigenes Sperren
+  der Reise während des Kampfes (nie einschränken).
+- **Hexkarte**: nur „Kampf beginnen“ am Fund; keine Figuren auf der Hexkarte (`board.kind = 'hex'`
+  bleibt im Schema, wird nicht gesetzt).
+- **Dungeon**: Der Kampf entsteht mit einer eigenen, leeren Begegnung „Kampf in …“; die Figuren
+  sind freie Zeilen (Gegner mit den TP ihrer Figur) bzw. Gefährten. Während des Kampfes läuft die
+  Uhr des Dungeons nicht mit (die Zeit hat der Kampf, übernommen nur auf Klick) – Lichter auf dem
+  Brett brennen so lange nicht herunter. Wer im Kampf dran ist, zieht auf dem Brett; „Zug
+  beenden“ (auch die Eingabetaste) ist der nächste Zug des Kampfes. Ein Ebenenwechsel zum Zug
+  folgt nicht von selbst.
+- **Ende**: Zustände ohne Ende stehen im Fenster „Kampf beenden“ als Kästchen (vorgewählt, je
+  einer abwählbar), festgehalten als Eintrag „Zustand“; Rückgängig der Meldung nimmt sie mit.
+- **Gefährten / Konzentration**: wie in K1 (`concentration.timerId`); kein weiterer Anschluss.
+
 ## 6. Risiken und offene Fragen
 
 - **Platzhalter-Wesen in Begegnungen**: Entscheidung vom 28. 11. – ein Platzhalter wird „nie in

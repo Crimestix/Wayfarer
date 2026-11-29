@@ -437,6 +437,7 @@ function baseCombatant(): Omit<Combatant, 'ref' | 'side' | 'name'> {
     legendary: null,
     recharge: {},
     reaction: false,
+    tokenId: null,
     note: '',
   };
 }

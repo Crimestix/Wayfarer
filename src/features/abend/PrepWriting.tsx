@@ -46,6 +46,7 @@ import { OfferHead, OfferRow } from './Fach';
 import { lastLinesView } from './model';
 import { TakeLines } from './PrepWhere';
 import { useSheet, useSheetMention } from './sheet';
+import { StartFightIcon } from '../kampf/useStartFight';
 
 const NEW_ENCOUNTER = '+';
 
@@ -267,6 +268,12 @@ export function ScenesBody() {
                 >
                   <Swords />
                 </IconButton>
+              )}
+              {scene.encounterId && data.encounters[scene.encounterId] && (
+                <StartFightIcon
+                  encounterId={scene.encounterId}
+                  name={data.encounters[scene.encounterId]!.name}
+                />
               )}
               {note && <span className="wf-abend-carried">{note}</span>}
             </div>

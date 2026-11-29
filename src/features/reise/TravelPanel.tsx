@@ -46,6 +46,7 @@ import {
 } from './actions';
 import { HEADING_LABEL } from '../../domain/journey';
 import './reise.css';
+import { StartFightButton } from '../kampf/useStartFight';
 
 export function TravelPanel({ journey }: { journey: Journey }) {
   const db = useDb();
@@ -262,6 +263,11 @@ export function TravelPanel({ journey }: { journey: Journey }) {
                 >
                   Begegnung öffnen
                 </Button>
+              )}
+            {(halt.kind === 'encounter' || halt.kind === 'prepared') &&
+              halt.encounterId &&
+              data.encounters[halt.encounterId] && (
+                <StartFightButton encounterId={halt.encounterId} />
               )}
             {(halt.kind === 'encounter' ||
               halt.kind === 'discovery' ||

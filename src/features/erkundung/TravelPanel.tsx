@@ -46,6 +46,7 @@ import {
   stepMinutesTo,
   type Route,
 } from './travel';
+import { StartFightButton } from '../kampf/useStartFight';
 
 /** Wie ein Feld in einem Satz heißt: der Ort, die Besonderheit, sonst die Art des Geländes. */
 function spotName(data: CampaignData, hex: Hex | undefined): string {
@@ -173,15 +174,17 @@ function LastStep({ area, last, onUndo }: { area: Area; last: TravelResult; onUn
         const id = made[found.table.id];
         const name = data.creatures[found.creatureId!]!.name;
         return id && data.encounters[id] ? (
-          <Button
-            key={`meet-${found.table.id}`}
-            size="sm"
-            className="wf-erk-wrap"
-            icon={<Swords />}
-            onClick={() => navigate(`/begegnungen/${id}`)}
-          >
-            Begegnung öffnen: {name}
-          </Button>
+          <span key={`meet-${found.table.id}`} className="wf-erk-meet">
+            <Button
+              size="sm"
+              className="wf-erk-wrap"
+              icon={<Swords />}
+              onClick={() => navigate(`/begegnungen/${id}`)}
+            >
+              Begegnung öffnen: {name}
+            </Button>
+            <StartFightButton encounterId={id} />
+          </span>
         ) : (
           <Button
             key={`meet-${found.table.id}`}

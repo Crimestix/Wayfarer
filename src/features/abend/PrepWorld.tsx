@@ -38,6 +38,7 @@ import { detachFromSheet, rerollNames, setOnSheet } from './actions';
 import { OfferHead, OfferRow } from './Fach';
 import { spareNames } from './model';
 import { useSheet } from './sheet';
+import { StartFightIcon } from '../kampf/useStartFight';
 
 // ── Orte ───────────────────────────────────────────────────────────────────
 
@@ -290,7 +291,7 @@ export function EncountersBody() {
     <>
       {ready.length === 0 && <p className="wf-sheet__none">Noch keine Begegnung bereitgelegt.</p>}
       {ready.map((encounter) => (
-        <div key={encounter.id} className="wf-abend-ref">
+        <div key={encounter.id} className="wf-abend-ref wf-abend-ref--fight">
           <Link href={`/begegnungen/${encounter.id}`} className="wf-abend-name wf-clamp-1">
             <Swords aria-hidden /> {encounter.name}
           </Link>
@@ -300,14 +301,17 @@ export function EncountersBody() {
               ? ` · ${data.entities[encounter.placeId]!.name}`
               : ''}
           </span>
-          <IconButton
-            label={`„${encounter.name}“ vom Blatt nehmen`}
-            size="sm"
-            variant="ghost"
-            onClick={() => patch({ encounterIds: ids.filter((id) => id !== encounter.id) })}
-          >
-            <X />
-          </IconButton>
+          <span className="wf-abend-ref__tools">
+            <StartFightIcon encounterId={encounter.id} name={encounter.name} />
+            <IconButton
+              label={`„${encounter.name}“ vom Blatt nehmen`}
+              size="sm"
+              variant="ghost"
+              onClick={() => patch({ encounterIds: ids.filter((id) => id !== encounter.id) })}
+            >
+              <X />
+            </IconButton>
+          </span>
         </div>
       ))}
       {others.length > 0 && (

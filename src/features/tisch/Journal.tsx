@@ -63,6 +63,8 @@ import {
   type QuickChoice,
   type QuickOption,
 } from './quick';
+import { fightLine } from '../../domain/fightLinks';
+import { useStartFight } from '../kampf/useStartFight';
 
 // ── Eingabezeile mit @-Verweisen ───────────────────────────────────────────
 
@@ -456,6 +458,7 @@ export function MentionInput({
  */
 function useQuickRun() {
   const db = useDb();
+  const startFight = useStartFight();
   return (action: QuickAction, clear: () => void, keep: (text: string) => void) => {
     const data = db.getSnapshot();
     const { text, refs } = action;
@@ -501,6 +504,14 @@ function useQuickRun() {
         openSpell({ text, refs: namedIn(data, text, refs), onSaved: clear });
         return;
       case 'record': {
+        // „/kampf 3 Duergar und 1 Basilisk“: Begegnung und Kampf am Tisch. Ohne Anzahl bleibt
+        // „/kampf …“ das gewöhnliche Festhalten.
+        if (choice === 'fight' && action.type === 'choice' && fightLine(text)) {
+          void startFight.line(text).then((fight) => {
+            if (fight && fight !== 'none') clear();
+          });
+          return;
+        }
         // Ein Name, den es noch nicht gibt: anlegen und die Begegnung festhalten – in einem Zug.
         if (action.type === 'recognized' && action.item.newName) {
           const met = meetNewName(db, action.item, { text, refs });

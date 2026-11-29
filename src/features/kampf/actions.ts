@@ -48,17 +48,28 @@ import {
   type StartOptions,
 } from '../../domain/fight';
 import { delay, nextTurn, resumeHere } from '../../domain/fightTurn';
+import {
+  dungeonAfterFight,
+  fightFromDungeon,
+  fightLine,
+  fightLineTitle,
+  type LingeringCondition,
+} from '../../domain/fightLinks';
+import { recordEntry } from '../../data/record';
 import { sessionAt } from '../../domain/history';
-import type {
-  CampaignData,
-  Combatant,
-  Fight,
-  FightCondition,
-  FightEnds,
-  FightWorld,
+import {
+  createCreature,
+  createEncounter,
+  type CampaignData,
+  type Combatant,
+  type Fight,
+  type FightCondition,
+  type FightEnds,
+  type FightWorld,
 } from '../../domain/schema';
 import { encounterStoryId, fairDie } from '../bestiarium/model';
-import { setFoeHp } from '../bestiarium/encounterActions';
+import { addFoes, setFoeHp } from '../bestiarium/encounterActions';
+import { creatureByName } from '../erkundung/dwellers';
 import { patchCharacter } from '../gruppe/actions';
 
 export type FightOutcomeOf = { notes: FightNote[]; text: string } | { problem: string };
@@ -86,8 +97,23 @@ function commit(
   db.batch(() => {
     applyWorld(db, fight.encounterId, result.world);
     db.put('fights', next);
+    followBoard(db, fightId);
   });
   return { notes: result.notes, text: result.text };
+}
+
+/**
+ * Das Brett folgt dem Kampf (`dungeonAfterFight`): wer am Zug ist, Runde, Initiative und
+ * Trefferpunkte der Figuren. Nur in diese Richtung – der Kampf führt.
+ */
+export function followBoard(db: CampaignDb, fightId: string): void {
+  const data = db.getSnapshot();
+  const fight = data.fights[fightId];
+  if (fight?.board?.kind !== 'dungeon') return;
+  const dungeon = data.dungeons[fight.board.id];
+  if (!dungeon?.play) return;
+  const play = dungeonAfterFight(data, dungeon.play, fight);
+  if (play !== dungeon.play) db.patch('dungeons', dungeon.id, { play });
 }
 
 /**
@@ -297,6 +323,7 @@ export function undoFightStep(
   db.batch(() => {
     applyWorld(db, fight.encounterId, plan.world);
     db.put('fights', plan.fight);
+    followBoard(db, fightId);
   });
   return { text: plan.text };
 }
@@ -316,7 +343,11 @@ export function takeFightTime(db: CampaignDb, fightId: string): number {
 /** Beendet den Kampf (das Logbuch bleibt). Festgehalten wird über „Begegnung beenden“. */
 export function endFight(db: CampaignDb, fightId: string): void {
   const fight = db.getSnapshot().fights[fightId];
-  if (fight && fight.status === 'running') db.patch('fights', fightId, { status: 'ended' });
+  if (!fight || fight.status !== 'running') return;
+  db.batch(() => {
+    db.patch('fights', fightId, { status: 'ended' });
+    followBoard(db, fightId);
+  });
 }
 
 /**
@@ -342,8 +373,10 @@ export function finishFight(
     undo: () =>
       db.batch(() => {
         options.undoLine?.();
-        if (db.getSnapshot().fights[fightId]?.status === 'ended')
+        if (db.getSnapshot().fights[fightId]?.status === 'ended') {
           db.patch('fights', fightId, { status: 'running' });
+          followBoard(db, fightId);
+        }
       }),
   };
 }
@@ -368,3 +401,128 @@ export function runningFightOf(data: CampaignData, encounterId: string): Fight |
 
 /** Der laufende Kampf (für Bühne und Fach). */
 export const currentFight = (data: CampaignData): Fight | null => runningFight(data);
+
+// ── Anschlüsse (K3) ────────────────────────────────────────────────────────
+
+/**
+ * Ein Kampf auf dem Brett eines Dungeons: eine Begegnung „Kampf in …“ (ohne Exemplare – die
+ * Figuren stehen als freie Zeilen oder Gefährten im Kampf, `fightFromDungeon`), der Kampf mit
+ * `board`, danach folgt das Brett. Läuft dort schon einer, ist es dieser. Mit Rückgängig.
+ */
+export function beginDungeonFight(
+  db: CampaignDb,
+  dungeonId: string,
+): { fight: Fight; undo: () => void } | { problem: string } {
+  const data = db.getSnapshot();
+  const dungeon = data.dungeons[dungeonId];
+  if (!dungeon) return { problem: 'Diesen Dungeon gibt es nicht mehr.' };
+  const already = Object.values(data.fights).find(
+    (fight) =>
+      fight.status === 'running' && fight.board?.kind === 'dungeon' && fight.board.id === dungeonId,
+  );
+  if (already) return { fight: already, undo: () => undefined };
+  const encounter = createEncounter({
+    name: `Kampf in ${dungeon.name.trim() || 'dem Dungeon'}`,
+    placeId: dungeon.placeId ?? data.state.placeId,
+  });
+  const fight = fightFromDungeon(data, dungeon, {
+    encounterId: encounter.id,
+    at: data.state.now,
+    sessionId: sessionAt(data, data.state.now)?.id ?? null,
+  });
+  if ('problem' in fight) return fight;
+  const before = dungeon.play;
+  db.batch(() => {
+    db.put('encounters', encounter);
+    db.put('fights', fight);
+    followBoard(db, fight.id);
+  });
+  return {
+    fight,
+    undo: () =>
+      db.batch(() => {
+        const now = db.getSnapshot();
+        if (now.fights[fight.id]) db.remove('fights', fight.id);
+        if (now.encounters[encounter.id]) db.remove('encounters', encounter.id);
+        if (now.dungeons[dungeonId]) db.patch('dungeons', dungeonId, { play: before });
+      }),
+  };
+}
+
+/**
+ * „/kampf 3 Duergar und 1 Basilisk“: Wesen gleichen Namens aus dem Bestiarium (auch in der
+ * Mehrzahl), sonst ein neues Platzhalter-Wesen nur mit Namen (im Kampf erlaubt, Trefferpunkte frei);
+ * daraus eine Begegnung am Ort der Gruppe und der Kampf. Null, wenn die Zeile keine Anzahl nennt –
+ * dann bleibt „/kampf“ das gewöhnliche Festhalten. Rückgängig nimmt alles Neue wieder weg.
+ */
+export function fightFromLine(
+  db: CampaignDb,
+  text: string,
+): { fight: Fight; created: string[]; undo: () => void } | { problem: string } | null {
+  const groups = fightLine(text);
+  if (!groups) return null;
+  const data = db.getSnapshot();
+  const made: string[] = [];
+  return db.batch(() => {
+    const encounter = db.put(
+      'encounters',
+      createEncounter({ name: fightLineTitle(groups), placeId: data.state.placeId }),
+    );
+    for (const group of groups) {
+      let creature = creatureByName(db.getSnapshot(), group.name);
+      if (!creature) {
+        creature = db.put('creatures', createCreature({ name: group.name }));
+        made.push(creature.id);
+      }
+      addFoes(db, encounter.id, creature.id, group.count);
+    }
+    const undoMade = () =>
+      db.batch(() => {
+        if (db.getSnapshot().encounters[encounter.id]) db.remove('encounters', encounter.id);
+        for (const id of made) if (db.getSnapshot().creatures[id]) db.remove('creatures', id);
+      });
+    const fight = beginFight(db, encounter.id);
+    if ('problem' in fight) {
+      undoMade();
+      return fight;
+    }
+    return {
+      fight,
+      created: made.map((id) => db.getSnapshot().creatures[id]?.name ?? '').filter(Boolean),
+      undo: () =>
+        db.batch(() => {
+          if (db.getSnapshot().fights[fight.id]) db.remove('fights', fight.id);
+          undoMade();
+        }),
+    };
+  });
+}
+
+/**
+ * Hält Zustände fest, die über den Kampf hinaus bleiben („Neil bleibt vergiftet“) – je einer ein
+ * Eintrag der Art „Zustand“ über `recordEntry`, nur die angekreuzten. Mit Rückgängig.
+ */
+export function recordLingering(
+  db: CampaignDb,
+  fightId: string,
+  conditions: readonly LingeringCondition[],
+): { count: number; undo: () => void } {
+  const fight = db.getSnapshot().fights[fightId];
+  const undos: (() => void)[] = [];
+  db.batch(() => {
+    for (const condition of conditions) {
+      const done = recordEntry(db, {
+        kind: 'condition',
+        text: condition.label,
+        refs: [condition.characterId],
+        storyId: fight?.storyId ?? null,
+        condition: { entityId: condition.characterId },
+      });
+      if (!('problem' in done)) undos.push(done.undo);
+    }
+  });
+  return {
+    count: undos.length,
+    undo: () => db.batch(() => [...undos].reverse().forEach((undo) => undo())),
+  };
+}

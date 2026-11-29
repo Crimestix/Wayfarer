@@ -931,3 +931,13 @@ button.wf-abend-story__toggle:hover .wf-abend-name {
   gap: 2px var(--s-3);
   font-size: var(--text-sm);
 }
+
+/* Begegnung auf dem Blatt: „Kampf beginnen“ und „vom Blatt nehmen“ nebeneinander. */
+.wf-abend-ref--fight {
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.6fr) auto;
+}
+.wf-abend-ref__tools {
+  display: inline-flex;
+  gap: var(--s-1);
+  align-items: center;
+}

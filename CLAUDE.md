@@ -166,6 +166,8 @@ nicht übernommen.
   Startbildschirm; die Rechnung steht in `domain/sync.ts` und `domain/syncMerge.ts`),
   `dungeons` (Dungeons auf dem Raster bauen: Zeichenfläche `DungeonCanvas`, Zeichner `draw.ts`,
   Zustand `editor.ts`, rechts `Inspector.tsx`; die Rechnung steht in `domain/dungeon.ts`),
+  `kampf` (der Kampf am Spieltisch, Reiter „Kampf“ der Bühne; die Rechnung steht in
+  `domain/fight.ts`, `domain/fightTurn.ts`, `domain/damage.ts`, `domain/fightLinks.ts`),
   `einstellungen`, `import`, `legendkeeper`. `index.tsx` exportiert die Seite als default.
 - `src-tauri/` – Rust-Seite: Dateizugriff auf den Kampagnenordner, Dateiüberwachung,
   LegendKeeper-Abruf, Anfragen an Claude (`ai.rs`), Abgleich (`sync/`), Schlüsselbund (`keys.rs`), Bilder (`media/` im Kampagnenordner, Schema `wfmedia`). Die Befehle stehen als Vertrag in `src/data/platform.ts`.
@@ -396,6 +398,52 @@ nicht übernommen.
   weg, was dort gerade entstanden ist (`addToWorld` sagt `created`), nie einen Eintrag, den es
   schon gab. Zahlen hält `clampNumber` in den Grenzen des Schemas, `draftProblem` prüft Art
   gegen die Erben; wird eine Variante zur Vorlage, schreibt `switchKind` ihr das Geerbte ein.
+- **Kampf** (Station 5, Entscheidungen des Spielleiters 29. 11. 2026, Bauplan `docs/KAMPF.md`,
+  Probe `docs/proben/kampf.html`; Regeln D&D 2024 nur als Mechanik): Ein Kampf (`fights/`) ist
+  **ein Lauf einer Begegnung** (`fight.encounterId`, immer gesetzt) und hält nur, was im Kampf
+  gilt – Reihe, Runde, wer dran ist (`fight.turn`, `acted`, `begun`), Zustände mit Dauer
+  (`FightCondition.ends`), Konzentration, Todesrettungswürfe, temporäre TP, legendäre Aktionen,
+  Aufladen, Hortaktion (Zeile bei 20, `LAIR`), offene Hinweise (`fight.pending`) und das
+  Logbuch. Welcher läuft, sagt `runningFight()` – kein Feld im Spielstand. **Trefferpunkte nie
+  doppelt:** Sie bleiben am Exemplar (`setFoeHp`/`foeHpOf`), am Einzelnen (`creature.hpNow`) und
+  am Gefährten (`character.hp`); nur wer sonst keinen Platz hat (freie Figur, Gefährte ohne Wert,
+  Platzhalter-Wesen – „TP hier führen“, `holdHpHere`), trägt sie im Kampf (`combatant.own` je
+  Kopf); gelesen wird jeder Kopf über `headsOf`. Ein Gefährte ohne TP kämpft trotzdem mit.
+  Gerechnet wird rein in `domain/fight.ts` (Aufstellen `startFight`, Truppen `formTroop`/
+  `splitTroop` – ein Zug, TP je Kopf –, Initiative `rollMissing`/`setInit`/`turnOrder`, Schaden
+  `planDamage`, Ansicht `fightView`/`turnBlock`/`fightHints`), `domain/fightTurn.ts` (`nextTurn`,
+  `delay`, `resumeHere` – die Reihe zählt nach Zügen, nie nach Stelle) und `domain/damage.ts`
+  (Abwehr je Schadensart aus dem Werteblock, ½/×2 je Ziel, `concentrationDc` = max(10, halber
+  Schaden), höchstens 30, massiver Schaden, `deathSave`); gewürfelt wird mit `fairDie`, im Test
+  mit festem Würfel. Geschrieben wird nur über `features/kampf/actions.ts` (je Befehl ein
+  `db.batch`: Trefferpunkte dorthin, wo sie stehen, dazu ein `FightStep` mit `before`/`after`);
+  „Zug zurück“ (`undoFightStep`/`undoPlan`) nimmt den jüngsten Schritt nur zurück, solange
+  draußen noch steht, was er schrieb – sonst ein Hinweis, nichts geschieht. **Wayfarer entscheidet
+  nie:** Aufladen, Todesrettungswurf, massiver Schaden, Tod, Ende eines Zustands sind Meldungen
+  mit einem Klick; alles ist von Hand überschreibbar. Die Worte der Oberfläche stehen in
+  `kampf/model.ts`, Meldungen in `kampf/report.ts`; die Bühne zeigt `FightStage` (Reiter
+  „Kampf“, vorn solange er läuft), rechts das Fach „Kampf“ (`FightLog`).
+  **Ein Kampf beginnt immer über `useStartFight`** (`kampf/useStartFight.tsx`: fragt einmal, wenn
+  schon ein anderer läuft – `endOtherFight` –, stellt die Bühne auf „Kampf“ und geht zum
+  Spieltisch); Bausteine `StartFightButton`, `StartFightLink`, `StartFightIcon` an jeder
+  Begegnung (Seite der Begegnung, Abend-Blatt, Blatt der Geschichte, Szenen am Spieltisch, Halt
+  unterwegs, Fund auf der Hexkarte). „/kampf 3 Duergar und 1 Basilisk“ in der Mitschrift liest
+  `fightLine` (jede Gruppe braucht eine Anzahl, sonst bleibt es Festhalten); `fightFromLine`
+  nimmt Wesen über `creatureByName`, legt Unbekanntes als Platzhalter-Wesen an (im Kampf
+  erlaubt, ohne Werte) und stellt eine Begegnung am Ort der Gruppe auf – mit Rückgängig.
+  **Dungeon:** „Kampf am Tisch“ auf dem Brett (`beginDungeonFight`, `fightFromDungeon`: Figuren,
+  die stehen, auf den Ebenen der Gruppe, `combatant.tokenId`, `fight.board`); danach **führt der
+  Kampf**: Nach jedem Befehl lässt `followBoard` das Brett folgen (`dungeonAfterFight`: wer am
+  Zug ist, Runde, Initiative, Trefferpunkte; ein beendeter Kampf beendet die Runden), „Zug
+  beenden“ auf dem Brett ist `nextFightTurn`. Nie das Brett in den Kampf zurückschreiben; die
+  Runden des Dungeons (`startRounds`) gelten nur ohne Kampf. Im Probelauf gibt es keinen Kampf.
+  **Ende:** „Kampf beenden …“ ist das Fenster `bestiarium/FightDialog` (`recordFight` mit
+  `fightId`, Verluste, Beute); Zustände der Gefährten ohne Ende bietet es an
+  (`lingeringConditions`, festgehalten über `recordLingering` → `recordEntry`, nie still).
+  Die Zeit des Kampfes (6 Sekunden je Runde) kommt nur auf Klick in die Weltzeit
+  (`takeFightTime`, `advanceAndReport`). In der Chronik steht nur die eine Zeile „Kampf“; ihr
+  Logbuch öffnet `openFightLog` (`FightLogDialog`). Nicht in der Suche. Ein neuer Eingang zum
+  Kampf nimmt `useStartFight`, ein neuer Schritt bekommt seinen `FightStep` mit `before`.
 - Hexkarte und Weg (Prüfung 27. 11., `erkundung/wayLink.ts`): Eine Hexkarte zwischen zwei Orten
   ist das Gelände des Weges zwischen ihnen. „Zwischen zwei Orten …“ legt sie über
   `addAreaWithWay` an (ein Schritt, ein Rückgängig): `wayLinkPlan` sagt, was geschieht – ein Weg

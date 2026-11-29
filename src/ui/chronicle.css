@@ -308,3 +308,24 @@
 .wf-chron-conditions li:hover .wf-btn {
   opacity: 1;
 }
+/* Zeile eines Kampfes: zum Logbuch. */
+.wf-chron__log {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 5px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--gold-bright);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.wf-chron__log:hover {
+  text-decoration: underline;
+}
+.wf-chron__log svg {
+  width: 15px;
+  height: 15px;
+}

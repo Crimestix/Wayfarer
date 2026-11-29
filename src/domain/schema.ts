@@ -13,8 +13,8 @@ export const PARTY_ID = 'party';
  * Felder wegspeichert, die er nicht kennt. `DATA_SHAPE` ist der Fingerabdruck der Gestalt – der
  * Test `dataVersion.test.ts` sagt, wann beides neu zu setzen ist.
  */
-export const DATA_VERSION = 54;
-export const DATA_SHAPE = '57935ecfef8e5b18';
+export const DATA_VERSION = 55;
+export const DATA_SHAPE = '1fffa0fa2d4d4bd7';
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 
@@ -4023,6 +4023,8 @@ export const CombatantSchema = z.object({
   /** Reaktion verbraucht – nur ein Hinweis, bis zu seinem nächsten Zug. */
   reaction: z.boolean().default(false),
   note: z.string().default(''),
+  /** Die Figur auf der Karte des Kampfes (`fight.board`, im Dungeon `DungeonToken.id`). */
+  tokenId: id.nullable().default(null),
 });
 export type Combatant = z.infer<typeof CombatantSchema>;
 

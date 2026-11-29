@@ -19,17 +19,10 @@ const labels = (list: { label: string }[]) => list.map((grip) => grip.label);
 
 describe('Die Suche findet jeden Handgriff', () => {
   it('jedes Fenster, das das Gerüst öffnen kann, ist ein Handgriff', () => {
-    // Haltung braucht eine Person, die Suche ist sie selbst – alles andere muss sich finden lassen.
-    const needed: Exclude<NonNullable<ShellRequest>['type'], 'search' | 'attitude'>[] = [
-      'log',
-      'move',
-      'spell',
-      'time',
-      'rest',
-      'downtime',
-      'shop',
-      'journey',
-    ];
+    // Haltung braucht eine Person, das Logbuch einen Kampf, die Suche ist sie selbst – alles
+    // andere muss sich finden lassen.
+    const needed: Exclude<NonNullable<ShellRequest>['type'], 'search' | 'attitude' | 'fightLog'>[] =
+      ['log', 'move', 'spell', 'time', 'rest', 'downtime', 'shop', 'journey'];
     const runs = new Set<GripRun['type']>(HANDGRIPS.map((grip) => grip.run.type));
     for (const type of needed) expect(runs.has(type), type).toBe(true);
   });

@@ -122,6 +122,7 @@ import { DowntimeDialog } from '../features/gruppe/DowntimeDialog';
 import { LootDialog } from '../features/beute/LootDialog';
 import { GuessDialog } from '../features/spielerbuch/GuessDialog';
 import { TradeDialog } from '../features/laden/TradeDialog';
+import { FightLogDialog } from '../features/kampf/FightLogDialog';
 import { SpellDialog } from '../features/tisch/SpellDialog';
 import { RecordFields } from '../features/chronik/RecordFields';
 import { WorldTimeFields } from '../features/chronik/WorldTimeFields';
@@ -1644,6 +1645,8 @@ export function ShellDialogs() {
       );
     case 'search':
       return <SearchDialog />;
+    case 'fightLog':
+      return <FightLogDialog fightId={request.fightId} onClose={closeShellRequest} />;
     case 'journey':
       return <JourneyDialog initialTo={request.toId} onClose={closeShellRequest} />;
   }

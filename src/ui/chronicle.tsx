@@ -38,6 +38,7 @@ import {
   X,
 } from 'lucide-react';
 import { setPromiseOutcome } from '../data/actions';
+import { openFightLog } from '../shell/commands';
 import { endCondition, setRumorTruth } from '../data/record';
 import {
   FATE_LABEL,
@@ -563,6 +564,18 @@ export function ChronicleItem({
           </ul>
         )}
         {entry.kind === 'rumor' && <RumorTruthSwitch entry={entry} />}
+        {entry.kind === 'fight' &&
+          entry.fight?.fightId &&
+          data.fights[entry.fight.fightId] &&
+          data.fights[entry.fight.fightId]!.log.length > 0 && (
+            <button
+              type="button"
+              className="wf-chron__log"
+              onClick={() => openFightLog(entry.fight!.fightId!)}
+            >
+              <ScrollText aria-hidden /> Logbuch des Kampfes
+            </button>
+          )}
         {conditionStart && <ConditionState entry={entry} />}
         {promise && (
           <div className="wf-chron__promise">

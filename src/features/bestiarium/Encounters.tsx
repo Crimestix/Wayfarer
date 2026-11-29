@@ -8,7 +8,6 @@ import { useLocation, useParams } from 'wouter';
 import {
   BookCheck,
   Coins,
-  Flame,
   Footprints,
   Minus,
   Plus,
@@ -33,8 +32,8 @@ import {
   toast,
 } from '../../ui';
 import { LootDialog } from '../beute/LootDialog';
-import { beginFight, endFight, otherRunningFight, runningFightOf } from '../kampf/actions';
-import { chooseStage } from '../tisch/stageView';
+import { endFight, runningFightOf } from '../kampf/actions';
+import { StartFightButton } from '../kampf/useStartFight';
 import { FightDialog } from './FightDialog';
 import {
   addFoes,
@@ -230,40 +229,7 @@ export default function EncountersPage() {
                   Zurück zur Reise
                 </Button>
               )}
-              <Button
-                size="sm"
-                icon={<Flame aria-hidden />}
-                title={
-                  Object.values(data.fights).some(
-                    (fight) => fight.status === 'running' && fight.encounterId === encounter.id,
-                  )
-                    ? 'Der Kampf läuft am Spieltisch – dorthin'
-                    : 'Am Spieltisch: Initiative, Züge, Schaden und Logbuch'
-                }
-                onClick={async () => {
-                  const other = otherRunningFight(data, encounter.id);
-                  if (other) {
-                    const name =
-                      data.encounters[other.encounterId]?.name ?? 'eine andere Begegnung';
-                    const ok = await confirmDialog({
-                      title: `Am Spieltisch läuft noch der Kampf „${name}“`,
-                      body: 'Er wird beendet (ohne Zeile in der Chronik, das Logbuch bleibt), und dieser beginnt. Festhalten lässt er sich vorher am Spieltisch über „Kampf beenden …“.',
-                      confirmLabel: 'Beenden und hier beginnen',
-                    });
-                    if (!ok) return;
-                    endFight(db, other.id);
-                  }
-                  const fight = beginFight(db, encounter.id);
-                  if ('problem' in fight) {
-                    toast({ title: 'Kein Kampf', body: fight.problem, tone: 'danger' });
-                    return;
-                  }
-                  chooseStage('fight');
-                  navigate('/');
-                }}
-              >
-                Kampf am Tisch
-              </Button>
+              <StartFightButton encounterId={encounter.id} label="Kampf am Tisch" />
               <Button
                 size="sm"
                 icon={<Swords aria-hidden />}

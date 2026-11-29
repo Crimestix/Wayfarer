@@ -25,7 +25,14 @@ import { Button, Checkbox, toast } from '../../ui';
 import { LootDialog } from '../beute/LootDialog';
 import { FightDialog } from '../bestiarium/FightDialog';
 import { encounterStoryId } from '../bestiarium/model';
-import { finishFight, nextFightTurn, takeFightTime, undoFightStep } from './actions';
+import { lingeringConditions } from '../../domain/fightLinks';
+import {
+  finishFight,
+  nextFightTurn,
+  recordLingering,
+  takeFightTime,
+  undoFightStep,
+} from './actions';
 import { DamageDock } from './DamageDock';
 import { InitiativeRail } from './InitiativeRail';
 import { fightKey, isTyping, roundProgress, undoTitle } from './model';
@@ -50,6 +57,8 @@ export function FightStage({ fightId }: { fightId: string }) {
   const [dock, setDock] = useState<DockState>({ amount: '', type: null, crit: false });
   const [ending, setEnding] = useState<'fight' | 'loot' | null>(null);
   const [takeTime, setTakeTime] = useState(true);
+  /** Zustände ohne Ende, die beim Ende nicht festgehalten werden sollen (Vorgabe: alle festhalten). */
+  const [dropKeys, setDropKeys] = useState<string[]>([]);
 
   // Ziele, deren Zeile es nicht mehr gibt, fallen weg.
   const targets = useMemo(
@@ -93,7 +102,14 @@ export function FightStage({ fightId }: { fightId: string }) {
     return taken;
   };
 
+  const lingering = ending === 'fight' && fight ? lingeringConditions(data, fight) : [];
   const finish = (undoLine: (() => void) | null, withTime = takeTime) => {
+    // Angeboten sind sie nur im Fenster „Kampf beenden“ – ohne Fenster bleibt alles, wie es ist.
+    const keep =
+      fight && ending === 'fight'
+        ? lingeringConditions(db.getSnapshot(), fight).filter((c) => !dropKeys.includes(c.key))
+        : [];
+    const kept = keep.length ? recordLingering(db, fightId, keep) : null;
     const done = finishFight(db, fightId, { takeTime: withTime, advance, undoLine });
     toast({
       slot: 'kampf',
@@ -102,13 +118,23 @@ export function FightStage({ fightId }: { fightId: string }) {
         undoLine
           ? 'Die Zeile steht in der Chronik; das Logbuch liest man von dort.'
           : 'Das Logbuch bleibt.',
+        kept?.count
+          ? `${kept.count === 1 ? 'Ein Zustand bleibt' : `${kept.count} Zustände bleiben`} und steht in der Chronik.`
+          : '',
         done.taken
           ? `${formatDuration(done.taken)} in die Weltzeit übernommen – „Rückgängig“ hier lässt den Kampf weiterlaufen, die Weltzeit nimmt ihre eigene Meldung zurück.`
           : '',
       ]
         .filter(Boolean)
         .join(' '),
-      action: { label: 'Rückgängig', run: done.undo },
+      action: {
+        label: 'Rückgängig',
+        run: () =>
+          db.batch(() => {
+            done.undo();
+            kept?.undo();
+          }),
+      },
     });
   };
 
@@ -224,6 +250,17 @@ export function FightStage({ fightId }: { fightId: string }) {
           onLoot={() => setEnding('loot')}
           onSaved={(undoLine) => finish(undoLine)}
         >
+          {lingering.map((c) => (
+            <Checkbox
+              key={c.key}
+              checked={!dropKeys.includes(c.key)}
+              onChange={(on) =>
+                setDropKeys((keys) => (on ? keys.filter((k) => k !== c.key) : [...keys, c.key]))
+              }
+            >
+              {`${c.name} bleibt „${c.label}“ – als Zustand festhalten`}
+            </Checkbox>
+          ))}
           {minutes >= 1 && (
             <Checkbox checked={takeTime} onChange={setTakeTime}>
               {`Die Zeit des Kampfes übernehmen (${formatDuration(minutes)})`}

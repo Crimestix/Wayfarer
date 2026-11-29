@@ -45,6 +45,7 @@ import { dismissRecap } from './commands';
 import { BoardNowBox } from './BoardNowBox';
 import { setOpenStory, useFoldMemo } from './foldView';
 import { whenLabel } from './model';
+import { StartFightLink } from '../kampf/useStartFight';
 
 const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 /** So hoch, dass der Merkzettel ohne Rollen zu lesen ist – bis zu einer Grenze. */
@@ -510,6 +511,9 @@ function PlayStory({
                   >
                     Begegnung öffnen
                   </button>
+                )}
+                {scene.encounterId && data.encounters[scene.encounterId] && (
+                  <StartFightLink encounterId={scene.encounterId} className="wf-tisch-dazu__link" />
                 )}
                 {story && (
                   <button

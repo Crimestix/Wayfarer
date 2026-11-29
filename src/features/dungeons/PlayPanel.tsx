@@ -52,6 +52,7 @@ import {
   Written,
   confirmDialog,
 } from '../../ui';
+import { DungeonFightButton, DungeonFightTurn, useBoardFight } from '../kampf/DungeonFight';
 import type { DungeonEditor } from './editor';
 import type { DungeonPlayer } from './usePlay';
 
@@ -96,7 +97,15 @@ function NumberLine({
 
 // ── Der Halt ───────────────────────────────────────────────────────────────
 
-function HaltCard({ player }: { player: DungeonPlayer }) {
+function HaltCard({
+  player,
+  dungeonId,
+  trial,
+}: {
+  player: DungeonPlayer;
+  dungeonId: string;
+  trial: boolean;
+}) {
   const halt = player.halt;
   if (!halt) return null;
   return (
@@ -109,6 +118,7 @@ function HaltCard({ player }: { player: DungeonPlayer }) {
             Runden beginnen
           </Button>
         )}
+        {halt.type === 'foe' && <DungeonFightButton dungeonId={dungeonId} trial={trial} />}
         <Button size="sm" variant="ghost" onClick={() => player.setHalt(null)}>
           Zur Kenntnis
         </Button>
@@ -580,6 +590,8 @@ function GroupPanel({
 }) {
   const play = player.play!;
   const rounds = play.rounds;
+  // Läuft ein Kampf auf diesem Brett, führt er: Zug und Reihe kommen aus ihm.
+  const fight = useBoardFight(editor.dungeon.id);
   const list = rounds ? turnOrder(play) : play.tokens;
   const moving = new Set(player.movers.map((t) => t.id));
   const levelName = (id: string) =>
@@ -643,9 +655,13 @@ function GroupPanel({
         )}
         {rounds && (
           <div className="wf-dungeon-actions">
-            <Button size="sm" variant="primary" onClick={player.endTurn}>
-              Zug beenden
-            </Button>
+            {fight ? (
+              <DungeonFightTurn fight={fight} />
+            ) : (
+              <Button size="sm" variant="primary" onClick={player.endTurn}>
+                Zug beenden
+              </Button>
+            )}
             {play.tokens.find((t) => t.id === rounds.turn)?.kind === 'foe' && (
               <Button
                 size="sm"
@@ -655,14 +671,18 @@ function GroupPanel({
                 Auf die Gruppe zu
               </Button>
             )}
-            {play.tokens.some((t) => t.init === null) && (
+            {!fight && play.tokens.some((t) => t.init === null) && (
               <Button size="sm" onClick={player.rollInit}>
                 Initiative würfeln
               </Button>
             )}
-            <Button size="sm" onClick={() => player.rounds(false)}>
-              Runden beenden
-            </Button>
+            {fight ? (
+              <DungeonFightButton dungeonId={editor.dungeon.id} trial={trial} />
+            ) : (
+              <Button size="sm" onClick={() => player.rounds(false)}>
+                Runden beenden
+              </Button>
+            )}
           </div>
         )}
         {rounds &&
@@ -751,9 +771,12 @@ function GroupPanel({
         )}
         {!rounds && (
           <div className="wf-dungeon-actions">
-            <Button size="sm" icon={<Swords />} onClick={() => player.rounds(true)}>
-              Runden
-            </Button>
+            {!fight && (
+              <Button size="sm" icon={<Swords />} onClick={() => player.rounds(true)}>
+                Runden
+              </Button>
+            )}
+            <DungeonFightButton dungeonId={editor.dungeon.id} trial={trial} />
             <Button
               size="sm"
               icon={<UserPlus />}
@@ -900,7 +923,7 @@ export function PlayPanel({
   };
   return (
     <>
-      <HaltCard player={player} />
+      <HaltCard player={player} dungeonId={editor.dungeon.id} trial={trial} />
       <GroupPanel player={player} editor={editor} trial={trial} />
       <SearchBox player={player} />
       <PickBox player={player} level={level} editor={editor} />
@@ -911,10 +934,7 @@ export function PlayPanel({
             <Eye aria-hidden className="wf-dungeon-inline" /> Sicht der Spieler – nur, was die
             Gruppe kennt
           </Checkbox>
-          <Checkbox
-            checked={levelLit(level, play)}
-            onChange={player.setLit}
-          >
+          <Checkbox checked={levelLit(level, play)} onChange={player.setLit}>
             <Flame aria-hidden className="wf-dungeon-inline" /> Auf dieser Ebene ist es hell
           </Checkbox>
           <div className="wf-dungeon-actions">
