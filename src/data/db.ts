@@ -30,6 +30,7 @@ import { partyStamp } from '../domain/party';
 import { NEVER_DELETED, isSyncedPath } from '../domain/sync';
 import { checkIncoming } from '../domain/syncMerge';
 import { isMachineFile } from '../domain/cloudFolder';
+import { CORE_COPY_MESSAGE, coreCopyOf, isDiscarded } from '../domain/conflictCopy';
 import type { CampaignStore, StoredFile } from './store';
 
 export type SaveStatus = 'saved' | 'saving' | 'error';
@@ -118,6 +119,7 @@ export class CampaignDb {
   private data: CampaignData;
   private listeners = new Set<Listener>();
   private statusListeners = new Set<Listener>();
+  private problemListeners = new Set<Listener>();
   private pending = new Map<string, string | null>();
   private lastWritten = new Map<string, string>();
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -165,6 +167,11 @@ export class CampaignDb {
     for (const file of files) {
       // Das Zeichen eines Rechners (`domain/cloudFolder.ts`) gehört nicht zum Spielstand.
       if (isMachineFile(file.path)) continue;
+      // Eine Konfliktkopie von campaign.json / state.json (`domain/conflictCopy.ts`): melden.
+      if (coreCopyOf(file.path)) {
+        db.setProblem(file.path, CORE_COPY_MESSAGE);
+        continue;
+      }
       if (!file.problem) db.lastWritten.set(file.path, file.content);
       const parsed = db.parseDoc(file);
       if (parsed) (next[parsed.collection] as Record<string, unknown>)[parsed.doc.id] = parsed.doc;
@@ -227,8 +234,55 @@ export class CampaignDb {
 
   /** Merkt ein Ladeproblem je Datei genau einmal; null entfernt es (Datei inzwischen in Ordnung). */
   private setProblem(path: string, message: string | null) {
+    const before = this.problems.find((p) => p.path === path);
+    if (message === null ? !before : before?.message === message) return;
     const rest = this.problems.filter((p) => p.path !== path);
     this.problems = message === null ? rest : [...rest, { path, message }];
+    this.emitProblems();
+  }
+
+  private emitProblems() {
+    for (const listener of this.problemListeners) listener();
+  }
+
+  /** Die Ladeprobleme – als Abbild für `useSyncExternalStore` (eine neue Liste je Änderung). */
+  getProblems = (): readonly LoadProblem[] => this.problems;
+
+  subscribeProblems = (listener: Listener) => {
+    this.problemListeners.add(listener);
+    return () => {
+      this.problemListeners.delete(listener);
+    };
+  };
+
+  /**
+   * Legt eine Datei, die nicht zum Spielstand gehört (eine Konfliktkopie), an eine andere Stelle
+   * im Ordner – nie gelöscht: erst geschrieben, dann am alten Ort entfernt. Nur für Dateien, die
+   * als Problem gemeldet sind oder bei den verworfenen Kopien liegen; nie über eine vorhandene
+   * Datei. Danach gilt für beide Pfade, was jetzt dort liegt (die Meldung zieht mit).
+   */
+  async setAside(from: string, to: string): Promise<void> {
+    this.assertOpen();
+    const reported = (path: string) => this.problems.some((p) => p.path === path);
+    const loaded = (path: string) => {
+      if (path === CAMPAIGN_PATH || path === STATE_PATH || isMachineFile(path)) return true;
+      const match = /^([a-z]+)\/([^/]+)\.json$/.exec(path);
+      if (!match || !COLLECTION_NAMES.includes(match[1] as CollectionName)) return false;
+      return match[2]! in this.data[match[1] as CollectionName];
+    };
+    const fromOk = reported(from) || isDiscarded(from);
+    const toOk = reported(to) || !loaded(to);
+    if (!fromOk || !toOk || this.pending.has(from) || this.pending.has(to))
+      throw new Error('Diese Datei gehört zum Spielstand und wird nicht verschoben.');
+    if (from === to) return;
+    const content = await this.store.read(from);
+    if (content === null) throw new Error('Die Kopie liegt nicht mehr im Kampagnenordner.');
+    if ((await this.store.read(to)) !== null)
+      throw new Error('An der Stelle liegt schon eine Datei gleichen Namens.');
+    await this.store.write(to, content);
+    await this.store.remove(from);
+    this.applyExternal(from, null);
+    this.applyExternal(to, content);
   }
 
   // ── Lesen ────────────────────────────────────────────────────────────────
@@ -405,7 +459,10 @@ export class CampaignDb {
         this.pending.clear();
         for (const [path, content] of saved.pending) this.pending.set(path, content);
         this.changes = saved.changes;
-        this.problems = saved.problems;
+        if (this.problems !== saved.problems) {
+          this.problems = saved.problems;
+          this.emitProblems();
+        }
         this.dirty = saved.dirty;
         this.setStatus(saved.status, saved.lastError);
       }
@@ -630,6 +687,10 @@ export class CampaignDb {
   }
 
   private applyExternal(path: string, content: string | null): boolean {
+    if (coreCopyOf(path)) {
+      this.setProblem(path, content === null ? null : CORE_COPY_MESSAGE);
+      return false;
+    }
     if (path === CAMPAIGN_PATH || path === STATE_PATH) {
       // Von außen gelöscht: Der Stand im Speicher gilt weiter und wird gleich wieder geschrieben.
       if (content === null) {

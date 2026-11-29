@@ -3,7 +3,20 @@
  * die lesbare Beschreibung des Kalenders. Reine Funktionen ohne React.
  */
 import type { LoadProblem } from '../../data/db';
-import type { CampaignData } from '../../domain/schema';
+import type { CampaignData, CollectionName } from '../../domain/schema';
+import {
+  changedAt,
+  copyAge,
+  copyAgeText,
+  copyContent,
+  copyDifferences,
+  copyTarget,
+  copyTitle,
+  isConflictProblem,
+  parsedCopy,
+  type CopyAge,
+  type CopyDifference,
+} from '../../domain/conflictCopy';
 import { cleanSeasons, computedSeasons, seasonsFromComputed } from '../../domain/seasons';
 import { warmestMonth } from '../../domain/weatherZone';
 import {
@@ -103,7 +116,7 @@ export function explainProblem(problem: LoadProblem): ExplainedProblem {
   const folder = problem.path.split('/')[0] ?? '';
   const what = FOLDER_LABEL[folder] ?? 'Datei';
   const base = { path: problem.path, what, detail: problem.message };
-  if (/Konfliktkopie/.test(problem.message) || CONFLICT_NAME.test(problem.path))
+  if (isConflictProblem(problem) || CONFLICT_NAME.test(problem.path))
     return {
       ...base,
       kind: 'conflict',
@@ -318,4 +331,83 @@ export function moonRows(cal: CalendarDef, now: WorldTime): MoonRow[] {
 /** Länge des laufenden Jahres in Tagen. */
 export function currentYearLength(cal: CalendarDef, now: WorldTime): number {
   return yearLength(cal, fromTime(cal, now).year);
+}
+
+// ── Konfliktkopien (Plan Cloud-Ordner, Schritt C6) ────────────────────────────
+
+/** Die Konfliktkopien unter den Ladeproblemen, je Datei einmal, nach Pfad. */
+export function conflictPaths(problems: readonly LoadProblem[]): string[] {
+  return explainProblems(problems)
+    .filter((p) => p.kind === 'conflict')
+    .map((p) => p.path);
+}
+
+/** Alle anderen Ladeprobleme (beschädigt, unerwartete Form). */
+export function otherProblems(problems: readonly LoadProblem[]): ExplainedProblem[] {
+  return explainProblems(problems).filter((p) => p.kind !== 'conflict');
+}
+
+/** Was „Welche Fassung gilt?“ zu einer Kopie zeigt. */
+export interface CopyView {
+  path: string;
+  /** Um was für ein Dokument es geht: „Eintrag der Welt“ … */
+  what: string;
+  /** Wie der Eintrag heißt (sonst `what`). */
+  title: string;
+  /** Gibt es eine geltende Fassung? */
+  hasCurrent: boolean;
+  /** Lässt sich die Kopie übernehmen („Diese Fassung nehmen“)? */
+  takeable: boolean;
+  age: CopyAge;
+  /** Ein Satz, wie die beiden zueinander stehen. */
+  ageText: string;
+  differences: CopyDifference[];
+  /** Zuletzt geändert (ISO) – geltende Fassung und Kopie; null = unbekannt. */
+  currentWhen: string | null;
+  copyWhen: string | null;
+}
+
+function currentOf(
+  data: CampaignData,
+  kind: CollectionName | 'campaign' | 'state',
+  id: string | null,
+) {
+  if (kind === 'campaign') return data.campaign;
+  if (kind === 'state') return data.state;
+  return id === null ? undefined : (data[kind] as Record<string, unknown>)[id];
+}
+
+/** Die Kopie neben der geltenden Fassung – `content` ist der Text der Kopie (null = weg). */
+export function copyView(data: CampaignData, path: string, content: string | null): CopyView {
+  const folder = path.split('/')[0] ?? '';
+  const target = copyTarget(path, content);
+  const what =
+    FOLDER_LABEL[
+      target?.kind === 'campaign'
+        ? 'campaign.json'
+        : target?.kind === 'state'
+          ? 'state.json'
+          : folder
+    ] ?? 'Datei';
+  const copy = copyContent(content);
+  const current = target ? currentOf(data, target.kind, target.id) : undefined;
+  const hasCurrent = current !== undefined;
+  const age = copyAge(current, copy);
+  return {
+    path,
+    what,
+    title: copyTitle(current ?? copy, what),
+    hasCurrent,
+    takeable: !!target && parsedCopy(target, content) !== null && age !== 'same',
+    age,
+    ageText:
+      copy === undefined
+        ? 'Die Kopie ist unvollständig oder beschädigt – sie lässt sich nur verwerfen.'
+        : !target
+          ? 'Zu welcher Datei die Kopie gehört, lässt sich nicht sagen.'
+          : copyAgeText(age, hasCurrent),
+    differences: copy === undefined ? [] : copyDifferences(current, copy),
+    currentWhen: changedAt(current),
+    copyWhen: changedAt(copy),
+  };
 }

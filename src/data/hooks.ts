@@ -3,7 +3,7 @@ import { createContext, useContext, useMemo, useSyncExternalStore } from 'react'
 import { entitiesOfKind } from '../domain/derive';
 import type { CampaignData, Entity, EntityKind, EntityOf } from '../domain/schema';
 import type { CalendarDef, WorldTime } from '../domain/time/calendar';
-import type { CampaignDb, SaveStatus } from './db';
+import type { CampaignDb, LoadProblem, SaveStatus } from './db';
 
 export const DbContext = createContext<CampaignDb | null>(null);
 
@@ -18,6 +18,12 @@ export function useDb(): CampaignDb {
 export function useData(): CampaignData {
   const db = useDb();
   return useSyncExternalStore(db.subscribe, db.getSnapshot);
+}
+
+/** Die Ladeprobleme (unlesbare Dateien, Konfliktkopien); rendert neu, sobald sich eines ändert. */
+export function useProblems(): readonly LoadProblem[] {
+  const db = useDb();
+  return useSyncExternalStore(db.subscribeProblems, db.getProblems);
 }
 
 export function useCalendar(): CalendarDef {

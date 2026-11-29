@@ -9,7 +9,7 @@ import {
   type SettingsGroupId,
   type SettingsSectionId,
 } from './sections';
-import { useDb } from '../../data/hooks';
+import { useProblems } from '../../data/hooks';
 import { isDesktopApp } from '../../data/platform';
 import { useTestMode } from '../../data/testMode';
 import { EmptyState } from '../../ui';
@@ -19,8 +19,9 @@ import { CalendarSection } from './CalendarSection';
 import { CampaignSection } from './CampaignSection';
 import { LegacySection } from './LegacySection';
 import { Boundary, Notice, Section } from './parts';
-import { explainProblems } from './model';
+import { conflictPaths, otherProblems } from './model';
 import { ProblemsSection } from './ProblemsSection';
+import { CopiesSection } from './CopiesSection';
 import { AiSection } from './AiSection';
 import { AtlasSection } from './AtlasSection';
 import { WikiImportSection } from './WikiImportSection';
@@ -38,8 +39,9 @@ import './einstellungen.css';
 const NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII'];
 
 export default function Page() {
-  const db = useDb();
-  const problems = explainProblems(db.problems).length;
+  const loadProblems = useProblems();
+  const problems = otherProblems(loadProblems).length;
+  const copies = conflictPaths(loadProblems).length;
   const desktop = isDesktopApp();
   const [group, setGroup] = useState<SettingsGroupId>('kampagne');
   const [jumpTo, setJumpTo] = useState<SettingsSectionId | null>(null);
@@ -86,6 +88,20 @@ export default function Page() {
             ))}
           </nav>
           <div className="wf-einstellungen">
+            {copies > 0 && (
+              <Section
+                numeral="!"
+                anchor="copies"
+                title="Welche Fassung gilt?"
+                lead={
+                  copies === 1
+                    ? 'Neben einer Datei liegt eine zweite Fassung. Wayfarer lädt sie nicht – sieh sie dir an und entscheide.'
+                    : `Neben ${copies} Dateien liegt eine zweite Fassung. Wayfarer lädt sie nicht – sieh sie dir an und entscheide.`
+                }
+              >
+                <CopiesSection />
+              </Section>
+            )}
             {problems > 0 && (
               <Section
                 numeral="!"

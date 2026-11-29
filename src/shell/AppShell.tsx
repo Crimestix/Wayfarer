@@ -19,6 +19,7 @@ import { endSession, startSession, undoTimeAdvance } from '../data/actions';
 import { useData, useDb, useSaveStatus } from '../data/hooks';
 import { useTestMode } from '../data/testMode';
 import { MachineSign } from './MachineSign';
+import { CopySign } from './CopySign';
 import { TestModeSign } from './TestModeSign';
 import { partyBetween } from '../domain/journey';
 import { currentSession, placeAncestors } from '../domain/derive';
@@ -222,6 +223,7 @@ function NavRail() {
         </div>
         <SyncSign />
         <MachineSign />
+        <CopySign />
         <TestModeSign />
       </div>
     </nav>

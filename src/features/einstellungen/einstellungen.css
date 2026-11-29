@@ -892,3 +892,75 @@ td.wf-einstellungen-rolltable__nr {
   grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
   gap: var(--s-6);
 }
+
+/* Konfliktkopien („Welche Fassung gilt?“): ruhig, Messing statt Rot – es ist keine Gefahr. */
+.wf-einstellungen-copies {
+  border: 1px solid var(--gold-deep);
+}
+.wf-einstellungen-copy {
+  display: flex;
+  gap: var(--s-4);
+  padding: var(--s-4) var(--s-5);
+}
+.wf-einstellungen-copy + .wf-einstellungen-copy {
+  border-top: 1px solid var(--line-faint);
+}
+.wf-einstellungen-copy__icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--gold);
+}
+.wf-einstellungen-copy__icon svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.4;
+}
+.wf-einstellungen-copy__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+  margin-bottom: 2px;
+}
+.wf-einstellungen-copy__title {
+  color: var(--ink);
+  font-weight: 600;
+}
+.wf-einstellungen-copy__when {
+  margin-top: var(--s-1);
+  color: var(--ink-mute);
+  font-size: var(--text-sm);
+}
+.wf-einstellungen-copy__diff {
+  margin-top: var(--s-2);
+  font-size: var(--text-sm);
+}
+.wf-einstellungen-copy__diff summary {
+  width: fit-content;
+  color: var(--ink-mute);
+  cursor: pointer;
+}
+.wf-einstellungen-copy__diff table {
+  width: 100%;
+  margin-top: var(--s-2);
+  border-collapse: collapse;
+}
+.wf-einstellungen-copy__diff th,
+.wf-einstellungen-copy__diff td {
+  padding: var(--s-1) var(--s-2);
+  border-bottom: 1px solid var(--line-faint);
+  text-align: left;
+  vertical-align: top;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.wf-einstellungen-copy__diff thead th {
+  color: var(--ink-mute);
+  font-weight: 400;
+}
+.wf-einstellungen-copy__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin-top: var(--s-3);
+}
