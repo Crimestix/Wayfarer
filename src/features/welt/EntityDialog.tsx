@@ -692,6 +692,7 @@ function EntityDialog({ request }: { request: EntityDialogRequest }) {
                 kinds={['place', 'person', 'faction', 'character']}
                 exclude={entityId ? [entityId] : undefined}
                 placeholder="Ort oder Besitzer wählen …"
+                create={draftCreate}
               />
             </Field>
           )}

@@ -1302,7 +1302,9 @@ nicht übernommen.
   jedes `EntityPicker`/`EntityRefsEditor`/`Picker` bekommt `create` – mit festen Arten
   `{ onlyKinds: true }` bzw. `fieldCreate(kinds)` (nur Gefährten: nichts); den alten Weg
   `onCreate` gibt es nicht mehr. Wer Angelegtes beim Abbrechen wegräumt, nimmt nur, was
-  `onCreated(entity, created)` als neu meldet. Ausnahmen (reine Filter) stehen in `FILTERS` von
+  `onCreated(entity, created)` als neu meldet – ebenso, wer ihm etwas einschreibt (eine Rolle); wer
+  ihn in `onChange` liest, nimmt `db.getSnapshot()`, `data` kennt ihn noch nicht. Der Test prüft
+  auch jedes `<Picker`. Ausnahmen (reine Filter) stehen in `FILTERS` von
   `ui/pickerCreate.test.ts`. In der Mitschrift bietet `quickSuggestions` für eindeutig neue Namen
   (`unknownNames` mit `clear`) „„X“ neu anlegen als Begegnung“ an (`newName`, `meetNewName`).
   „@“ im Text: `useMention` (`ui/mention.tsx`, Regeln in `domain/mention.ts`) – genutzt von der

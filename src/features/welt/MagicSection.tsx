@@ -138,6 +138,7 @@ export function MagicSection({ item }: { item: Item }) {
                 onChange={(attunedTo) => save({ attunedTo })}
                 kinds={['character', 'person']}
                 placeholder="Niemand – auswählen …"
+                create={{ onlyKinds: true }}
               />
             </Field>
           )}

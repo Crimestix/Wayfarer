@@ -204,6 +204,7 @@ function Ingredients({
   onChange: (next: Ingredient[]) => void;
 }) {
   const data = useData();
+  const db = useDb();
   const [word, setWord] = useState('');
   const add = (ingredient: Ingredient) => onChange([...ingredients, ingredient]);
   const addWord = () => {
@@ -254,12 +255,14 @@ function Ingredients({
         <Picker
           value={null}
           onChange={(id) => {
-            const entity = id ? data.entities[id] : undefined;
+            // Der jüngste Stand: Ein eben angelegter Eintrag steht noch nicht in `data`.
+            const entity = id ? db.getSnapshot().entities[id] : undefined;
             if (entity) add({ entityId: entity.id, text: entity.name, qty: '' });
           }}
           kinds={INGREDIENT_KINDS}
           exclude={[itemId, ...taken]}
           placeholder="Pflanze, Gestein, Tier oder Gegenstand …"
+          create={{ onlyKinds: true }}
         />
         <Input
           value={word}

@@ -30,13 +30,13 @@ interface PickerTag {
   tag: string;
 }
 
-/** Alle Stellen `<EntityPicker …>` / `<EntityRefsEditor …>` mit ihren Eigenschaften. */
+/** Alle Stellen `<EntityPicker …>` / `<EntityRefsEditor …>` / `<Picker …>` mit ihren Eigenschaften. */
 function pickerTags(): PickerTag[] {
   const out: PickerTag[] = [];
   for (const path of sourceFiles(SRC)) {
     const text = readFileSync(path, 'utf8');
     const file = relative(SRC, path).replace(/\\/g, '/');
-    for (const match of text.matchAll(/<(EntityPicker|EntityRefsEditor)\b/g)) {
+    for (const match of text.matchAll(/<(EntityPicker|EntityRefsEditor|Picker)\b/g)) {
       let depth = 0;
       let end = match.index;
       for (; end < text.length; end++) {
@@ -70,8 +70,13 @@ const FILTERS: Record<string, string[]> = {
   'features/geschehen/index.tsx': ['setWatch('],
   // Ein gelesener Name wird einem vorhandenen Eintrag zugeordnet – Anlegen hat dort einen eigenen Knopf.
   'features/nachtragen/SessionReview.tsx': ['Jemand anderes'],
-  // Die Hülle reicht `create` des Aufrufers weiter.
+  // Die Hülle reicht `create` des Aufrufers weiter – geprüft wird jeder Aufruf von `<Picker`.
   'features/welt/parts.tsx': ['{...props}'],
+  // Filter der Kacheln und des Lexikons: zeigen, was es schon gibt.
+  'features/welt/Gallery.tsx': ['placeholder="Überall"'],
+  'features/welt/LexiconView.tsx': ['placeholder="Jede Gegend"'],
+  // Zusammenlegen: nur mit einem Eintrag, den es schon gibt.
+  'features/welt/MergeDialog.tsx': ['Den anderen Eintrag wählen'],
 };
 
 const exempt = (tag: PickerTag): boolean =>

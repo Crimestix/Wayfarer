@@ -145,6 +145,7 @@ export function BookSection({ item }: { item: Item }) {
               onChange={(authorId) => patchBook(db, item.id, { authorId })}
               kinds={['person', 'character', 'faction', 'family']}
               placeholder="Wer hat es geschrieben?"
+              create={{ onlyKinds: true }}
             />
             {!book.authorId && (
               <Written

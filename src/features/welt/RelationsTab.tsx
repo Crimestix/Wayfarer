@@ -427,6 +427,7 @@ function RelationDialog({
                   allowParty={asMember ? false : holdsAttitude(self.kind) ? true : 'named'}
                   kinds={asMember ? ['person', 'character'] : undefined}
                   exclude={[self.id]}
+                  create={asMember ? { onlyKinds: true } : {}}
                   autoFocus
                   openOnMount
                   placeholder={

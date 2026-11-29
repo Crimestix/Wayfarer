@@ -97,7 +97,11 @@ export function RecordFields({
   );
 
   /** Das Feld „Wer“; welche Einträge passen, sagt `WHO_KINDS`. */
-  const who = (label: string, placeholder = 'Wählen …', onCreated?: (entity: Entity) => void) => (
+  const who = (
+    label: string,
+    placeholder = 'Wählen …',
+    onCreated?: (entity: Entity, created: boolean) => void,
+  ) => (
     <Field label={label}>
       <EntityPicker
         value={draft.whoId}
@@ -638,8 +642,8 @@ export function RecordFields({
             'Tier oder Wesen',
             'Wählen oder neu anlegen …',
             // Ein neuer Begleiter trägt gleich seine Rolle – ein vorhandener behält seine.
-            (entity) => {
-              if (entity.kind === 'person' && entity.stub && !entity.person.role)
+            (entity, made) => {
+              if (made && entity.kind === 'person' && entity.stub && !entity.person.role)
                 db.patch('entities', entity.id, { person: { ...entity.person, role: 'Begleiter' } });
             },
           )}

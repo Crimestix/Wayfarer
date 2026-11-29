@@ -1106,6 +1106,7 @@ export function HolderSection({ item, inBox }: { item: Item; inBox: boolean }) {
           onChange={(holderId) => patchDetails(db, item, { holderId })}
           kinds={['place', 'person', 'faction', 'character']}
           placeholder="Unbekannt – auswählen …"
+          create={{ onlyKinds: true }}
         />
       )}
     </Section>
