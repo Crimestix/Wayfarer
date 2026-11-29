@@ -212,6 +212,30 @@ der Reiter da ist.
   („Leg den Ort mit dem Werkzeug ‚Ort‘ darauf“) und nach dem Anlegen dorthin führen.
 - Leistung: nur ein Reiter gemountet; das Brett mit vielen Karten nie im Hintergrund zeichnen.
 
+
+### Gebaut (29. 11. 2026) – Abweichungen vom Plan
+
+- **`stagePlan.ts` statt `stage.ts`** (Test `__tests__/stagePlan.test.ts`): Windows unterscheidet
+  `stage.ts` und `Stage.tsx` nicht. Dazu `stageTabs` (Etikett und Unterzeile je Reiter) und
+  `stageAvailable`. `stageShown(plan, memo)` gibt den neuen Stand zum Merken mit zurück.
+- **Hexkarte auf einer Reise**: Hat der laufende Abschnitt eine Hexkarte (`leg.areaId`), gilt sie
+  als Karte der Gruppe, auch bevor die Figur den ersten Schritt tat.
+- **`hereSummary` steht schon in `stagePlan.ts`** (S3 nimmt es von dort). Das Schild „hier“ führt
+  bis S3 zum Reiter „Ort“ (das Fach „Hier“ gibt es noch nicht).
+- **Rechte Spalte bis S3**: Mitschrift, „Im Spiel“ (`PlayPanel`, unverändert) und „Sonst noch“
+  untereinander in `--tisch-side`. `BoardNowBox` steht weiter in „Im Spiel“ und zusätzlich oben
+  mittig über dem Brett.
+- **„Weiterziehen …“** steht in der Reiterzeile nur über Hexkarte, Netz und Brett – am Ort steht
+  es schon in seinem Kopf.
+- **Ohne Wegenetz**: „Wegenetz anlegen“ legt eines mit dem Ort der Gruppe als erstem Punkt an
+  (mit Rückgängig) – so steht es gleich auf der Bühne.
+- **„Karte“** im Kopf des Ortes (die Karte aus dem Wiki) bleibt ihr Fenster; sie ist kein Reiter.
+- **Dungeon-Reiter**: „Übernehmen“ ruft `syncDungeon` wie die Tafel des Dungeons.
+- Der Kurzblick liegt über der Fläche der Bühne; „Feld vorbereiten“ auf der Bühne führt zur Seite
+  der Hexkarte mit dem gewählten Feld.
+- Nicht in einem Browser geprüft – die Sichtprüfung bei 1440 × 820, 1280 × 800 und 1920 × 1080
+  steht aus (besonders: Breite der Reiterzeile mit „Weiterarbeiten“, Blätter über Karte und Netz).
+
 ---
 
 ## S3 – Rechte Spalte: Mitschrift oben, darunter Fächer, eines offen

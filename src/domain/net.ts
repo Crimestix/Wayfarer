@@ -307,3 +307,25 @@ export function freeSpot(
   while (taken(points, x, y)) y += NET_ROW;
   return { x, y };
 }
+
+/**
+ * Was die Bühne des Spieltischs vom Netz einpasst: der Punkt der Gruppe (oder ein Ort, in dem sie
+ * steht – `placeIds`) und seine direkten Nachbarn über die Wege des Netzes. Steht kein solcher
+ * Punkt im Netz, das ganze Netz.
+ */
+export function netFocus(
+  view: Pick<NetView, 'points' | 'links'>,
+  placeIds: readonly string[],
+): NetPointView[] {
+  const ids = new Set(placeIds);
+  const here = view.points.filter((point) => point.here || ids.has(point.place.id));
+  if (!here.length) return view.points;
+  const start = new Set(here.map((point) => point.place.id));
+  const keys = new Set(start);
+  for (const link of view.links)
+    if (start.has(link.from.place.id) || start.has(link.to.place.id)) {
+      keys.add(link.from.place.id);
+      keys.add(link.to.place.id);
+    }
+  return view.points.filter((point) => keys.has(point.place.id));
+}

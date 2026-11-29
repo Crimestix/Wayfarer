@@ -22,11 +22,13 @@ describe('Ein Brett behält, was man sah (Vision 5.3)', () => {
 
   it('das Fadenbrett merkt sich Ausschnitt, Auswahl und Rahmenansicht', () => {
     const board = source('../features/faeden/index.tsx');
-    expect(board).toMatch(/useBoard\(frame, undefined, BOARD_KEEP\)/);
+    // Die Seite merkt unter `fadenbrett`, die Bühne des Spieltischs getrennt davon.
+    expect(board).toMatch(/const keep = stage \? 'tisch:buehne:brett' : BOARD_KEEP;/);
+    expect(board).toMatch(/useBoard\(frame, undefined, keep\)/);
     for (const part of ['selected', 'picked', 'area', 'look'])
-      expect(board).toContain(`\`\${BOARD_KEEP}:${part}\``);
+      expect(board).toContain(`\`\${keep}:${part}\``);
     // Zurück auf dem Brett zeigt es nicht von selbst wieder alles.
-    expect(board).toMatch(/if \(!wall\.restored\) showAll/);
+    expect(board).toMatch(/if \(wall\.restored\) return;/);
   });
 
   it('Spieltisch und Kurzblick führen nicht mehr auf die Seite des Ortes', () => {

@@ -82,14 +82,7 @@ import {
 } from './HexEditor';
 import { HexInspector } from './HexInspector';
 import { CAVE_STATE_NOTE, caveState } from './inspect';
-import {
-  keptLevel,
-  keptPicked,
-  mapViews,
-  markSelection,
-  scrollAt,
-  toggleSelection,
-} from './prep';
+import { keptLevel, keptPicked, mapViews, markSelection, scrollAt, toggleSelection } from './prep';
 import { regionCoords } from './mapLabels';
 import { HexHoverLine } from './HexHoverLine';
 import { keyActionOf } from './press';
@@ -109,8 +102,11 @@ import {
   stepProblem,
 } from './travel';
 import { TravelPanel } from './TravelPanel';
+import { TravelPanel as JourneyPanel } from '../reise/TravelPanel';
+import { journeyUnderway } from '../../domain/journey';
+import { focusOn } from '../../shell/focus';
+import { ExternalLink, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import './erkundung.css';
-
 
 /** Feldgrößen in Bildpunkten, von „ganze Karte im Blick“ bis „jedes Feld lesbar“. */
 const SIZES = [9, 13, 18, 26, 36, 48, 64];
@@ -152,6 +148,7 @@ export function AreaView({
   onNew,
   target,
   onTargetShown,
+  stage = false,
 }: {
   area: Area;
   /** Alle Karten – beim Vorbereiten ist die Liste weggeklappt, dann wählt man oben. */
@@ -163,12 +160,23 @@ export function AreaView({
   /** Ein angesprungenes Feld dieser Karte – es wird gewählt, dann gilt es als gezeigt. */
   target: HexTarget | null;
   onTargetShown: () => void;
+  /**
+   * Auf der Bühne des Spieltischs: immer „Spielen“ (mit Nebel), ohne Kartenliste und Werkzeuge; im
+   * Kopf nur Ebenen, Größe und „Vorbereiten“ (führt zur Seite der Hexkarte). Die Angaben rechts
+   * liegen als einklappbares Blatt über der Karte; läuft eine Reise, steht dort die Reise.
+   */
+  stage?: boolean;
 }) {
   const db = useDb();
   const data = useData();
   const [, navigate] = useLocation();
   // Wie die Karte zuletzt dastand (Größe, Rollstelle, Ebene, Auswahl) – bis zum Neustart.
-  const [kept] = useState(() => mapViews.get(area.id));
+  // Die Bühne des Spieltischs merkt sich ihre eigene Lage – getrennt von der Seite der Hexkarten.
+  const keepKey = stage ? `tisch:buehne:${area.id}` : area.id;
+  const [kept] = useState(() => mapViews.get(keepKey));
+  /** Auf der Bühne: liegt das Blatt mit den Angaben offen über der Karte? */
+  const [detailOpen, setDetailOpen] = useState(true);
+  const journey = stage ? journeyUnderway(data) : null;
   const [zoom, setZoom] = useState(() => kept.zoom ?? fitZoom(area));
   const [selected, setSelected] = useState<HexCoord | null>(null);
   // Die gezeigte Ebene folgt der Gruppe, wenn sie einen Schacht nimmt.
@@ -187,8 +195,10 @@ export function AreaView({
   /** Vorbereiten (Editor) oder Spielen (Reise mit Nebel). Eine neue Karte beginnt beim Vorbereiten. */
   // Beginnt passend zur Arbeitsansicht: Spielen nur beim Spielen und mit Gruppe auf der Karte (F13)
   // – außer der Spielleiter hat hier schon selbst gewählt: Dann bleibt es bei seiner Wahl.
-  const [mode, setModeState] = useState<View>(
-    () => view ?? localWorkView(currentWorkView(currentSession(data) !== null), !!area.party),
+  const [mode, setModeState] = useState<View>(() =>
+    stage
+      ? 'play'
+      : (view ?? localWorkView(currentWorkView(currentSession(data) !== null), !!area.party)),
   );
   const editing = mode === 'prep';
   // Die Karte füllt die Fläche, die sie hat: Beim Vorbereiten klappt die Liste weg, dann passt
@@ -252,18 +262,18 @@ export function AreaView({
   }, []);
   const keepScroll = (event: UIEvent<HTMLDivElement>) => {
     const el = event.currentTarget;
-    mapViews.keep(area.id, {
+    mapViews.keep(keepKey, {
       scroll: { left: el.scrollLeft, top: el.scrollTop, zoom: zoomNow.current },
     });
   };
   useEffect(() => {
-    mapViews.keep(area.id, { zoom, handZoom: zoomedByHand.current });
-  }, [area.id, zoom]);
+    mapViews.keep(keepKey, { zoom, handZoom: zoomedByHand.current });
+  }, [keepKey, zoom]);
   /** Die gewählten Felder beim Vorbereiten – eins oder mehrere. */
   const [picked, setPicked] = useState<HexCoord[]>(() => keptPicked(area, kept.picked ?? []));
   useEffect(() => {
-    mapViews.keep(area.id, { picked, level, partyLevel });
-  }, [area.id, picked, level, partyLevel]);
+    mapViews.keep(keepKey, { picked, level, partyLevel });
+  }, [keepKey, picked, level, partyLevel]);
   // Malen und Auswählen sind getrennt (29. 11.): Nur „Auswählen“ (V) öffnet Felder und nimmt sie
   // mit Strg-Klick oder Umschalt + Ziehen dazu; ein Pinsel malt nur.
   /** Umschalt + Ziehen: nimmt der laufende Strich Felder dazu oder heraus? */
@@ -582,56 +592,12 @@ export function AreaView({
   return (
     <>
       <section className="wf-erk-stage">
-        <header className="wf-erk-head">
-          <div className="wf-erk-head__main">
-            <AreaName area={area} />
-            <div className="wf-erk-head__facts">
-              <PageBack />
-              <ZoomBack area={area} />
-              <AreaWay areaId={area.id} />
-              {area.fromId && area.toId && (
-                <span>
-                  <EntityLink id={area.fromId} icon={false} /> →{' '}
-                  <EntityLink id={area.toId} icon={false} />
-                </span>
-              )}
-              {area.distanceKm && <span>{km(area.distanceKm)}</span>}
-              <span>{scaleWords(area.hexKm)}</span>
-              <MaterialBack refTo={{ type: 'area', id: area.id }} />
-              {area.distanceKm && (
-                <span
-                  title={PACES.map(
-                    (p) => `${PACE_LABEL[p]}: ${formatDays(travelDays(area.distanceKm!, p))}`,
-                  ).join('\n')}
-                >
-                  zu Fuß etwa {formatDays(travelDays(area.distanceKm))}
-                </span>
-              )}
-            </div>
-          </div>
-          <div className="wf-erk-head__tools">
-            {/* Beim Vorbereiten ist die Kartenliste weggeklappt: Hier wählt man eine andere Karte
-                oder legt eine neue an. */}
-            {editing && areas.length > 1 && (
-              <Select
-                className="wf-erk-head__pick"
-                value={area.id}
-                aria-label="Andere Karte öffnen"
-                title="Andere Karte öffnen"
-                onChange={(event) => navigate(`/erkundung/${event.target.value}`)}
-              >
-                {areas.map((entry) => (
-                  <option key={entry.id} value={entry.id}>
-                    {entry.name}
-                  </option>
-                ))}
-              </Select>
-            )}
-            {editing && (
-              <Button size="sm" icon={<Plus />} onClick={onNew} title="Eine neue Hexkarte anlegen">
-                Neu
-              </Button>
-            )}
+        {stage ? (
+          <header className="wf-erk-head wf-erk-head--stage">
+            <span className="wf-erk-head__title wf-clamp-1" title={area.name}>
+              {area.name}
+            </span>
+            <span className="wf-grow" />
             {levels > 1 && (
               <span className="wf-btn-group" role="group" aria-label="Ebene">
                 {Array.from({ length: levels }, (_, i) => (
@@ -640,11 +606,6 @@ export function AreaView({
                     type="button"
                     className="wf-btn wf-btn--sm"
                     aria-pressed={level === i}
-                    title={
-                      i === 0
-                        ? 'Die oberste Ebene: Start und Ziel'
-                        : `${i} ${i === 1 ? 'Ebene' : 'Ebenen'} tiefer`
-                    }
                     onClick={() => {
                       setLevel(i);
                       setSelected(null);
@@ -678,55 +639,175 @@ export function AreaView({
             >
               <Plus />
             </IconButton>
-            <span className="wf-btn-group" role="group" aria-label="Ansicht">
-              <button
-                type="button"
-                className="wf-btn wf-btn--sm"
-                aria-pressed={editing}
-                title="Der Editor: malen, ziehen, Felder füllen – alles sichtbar"
-                onClick={() => {
-                  setMode('prep');
-                  setPicked(selected ? [selected] : []);
-                }}
-              >
-                <Pencil aria-hidden /> Vorbereiten
-              </button>
-              <button
-                type="button"
-                className="wf-btn wf-btn--sm"
-                aria-pressed={!editing}
-                title="Die Reise am Tisch: Gruppe ziehen, Nebel über Unentdecktem"
-                onClick={() => {
-                  setMode('play');
-                  setSelected(null);
-                }}
-              >
-                <Play aria-hidden /> Spielen
-              </button>
-            </span>
-            {/* Neu würfeln und Löschen gehören zum Bearbeiten, nicht an den Tisch (F13). */}
-            {editing && <FillMap area={area} editor={editor} />}
-            {editing && canReroll(area) && (
-              <Button
+            <Button
+              size="sm"
+              icon={<ExternalLink />}
+              onClick={() => navigate(`/erkundung/${area.id}`)}
+              title="Die Karte auf ihrer Seite vorbereiten – malen, Felder füllen"
+            >
+              Vorbereiten
+            </Button>
+            <IconButton
+              label={detailOpen ? 'Angaben einklappen' : 'Angaben zeigen'}
+              size="sm"
+              aria-pressed={detailOpen}
+              onClick={() => setDetailOpen((on) => !on)}
+            >
+              {detailOpen ? <PanelRightClose /> : <PanelRightOpen />}
+            </IconButton>
+          </header>
+        ) : (
+          <header className="wf-erk-head">
+            <div className="wf-erk-head__main">
+              <AreaName area={area} />
+              <div className="wf-erk-head__facts">
+                <PageBack />
+                <ZoomBack area={area} />
+                <AreaWay areaId={area.id} />
+                {area.fromId && area.toId && (
+                  <span>
+                    <EntityLink id={area.fromId} icon={false} /> →{' '}
+                    <EntityLink id={area.toId} icon={false} />
+                  </span>
+                )}
+                {area.distanceKm && <span>{km(area.distanceKm)}</span>}
+                <span>{scaleWords(area.hexKm)}</span>
+                <MaterialBack refTo={{ type: 'area', id: area.id }} />
+                {area.distanceKm && (
+                  <span
+                    title={PACES.map(
+                      (p) => `${PACE_LABEL[p]}: ${formatDays(travelDays(area.distanceKm!, p))}`,
+                    ).join('\n')}
+                  >
+                    zu Fuß etwa {formatDays(travelDays(area.distanceKm))}
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="wf-erk-head__tools">
+              {/* Beim Vorbereiten ist die Kartenliste weggeklappt: Hier wählt man eine andere Karte
+                oder legt eine neue an. */}
+              {editing && areas.length > 1 && (
+                <Select
+                  className="wf-erk-head__pick"
+                  value={area.id}
+                  aria-label="Andere Karte öffnen"
+                  title="Andere Karte öffnen"
+                  onChange={(event) => navigate(`/erkundung/${event.target.value}`)}
+                >
+                  {areas.map((entry) => (
+                    <option key={entry.id} value={entry.id}>
+                      {entry.name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+              {editing && (
+                <Button
+                  size="sm"
+                  icon={<Plus />}
+                  onClick={onNew}
+                  title="Eine neue Hexkarte anlegen"
+                >
+                  Neu
+                </Button>
+              )}
+              {levels > 1 && (
+                <span className="wf-btn-group" role="group" aria-label="Ebene">
+                  {Array.from({ length: levels }, (_, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      className="wf-btn wf-btn--sm"
+                      aria-pressed={level === i}
+                      title={
+                        i === 0
+                          ? 'Die oberste Ebene: Start und Ziel'
+                          : `${i} ${i === 1 ? 'Ebene' : 'Ebenen'} tiefer`
+                      }
+                      onClick={() => {
+                        setLevel(i);
+                        setSelected(null);
+                      }}
+                    >
+                      Ebene {i + 1}
+                      {area.party?.level === i ? ' ●' : ''}
+                    </button>
+                  ))}
+                </span>
+              )}
+              <IconButton
+                label="Kleiner"
                 size="sm"
-                icon={<Dices />}
-                onClick={reroll}
-                title={
-                  isFreeCaveMap(area)
-                    ? 'Das Gangnetz neu entstehen lassen'
-                    : 'Die Landschaft neu entstehen lassen'
-                }
+                disabled={zoom === 0}
+                onClick={() => {
+                  zoomedByHand.current = true;
+                  setZoom((z) => Math.max(0, z - 1));
+                }}
               >
-                Neu würfeln
-              </Button>
-            )}
-            {editing && (
-              <IconButton label="Karte löschen" size="sm" variant="danger" onClick={remove}>
-                <Trash2 />
+                <Minus />
               </IconButton>
-            )}
-          </div>
-        </header>
+              <IconButton
+                label="Größer"
+                size="sm"
+                disabled={zoom === SIZES.length - 1}
+                onClick={() => {
+                  zoomedByHand.current = true;
+                  setZoom((z) => Math.min(SIZES.length - 1, z + 1));
+                }}
+              >
+                <Plus />
+              </IconButton>
+              <span className="wf-btn-group" role="group" aria-label="Ansicht">
+                <button
+                  type="button"
+                  className="wf-btn wf-btn--sm"
+                  aria-pressed={editing}
+                  title="Der Editor: malen, ziehen, Felder füllen – alles sichtbar"
+                  onClick={() => {
+                    setMode('prep');
+                    setPicked(selected ? [selected] : []);
+                  }}
+                >
+                  <Pencil aria-hidden /> Vorbereiten
+                </button>
+                <button
+                  type="button"
+                  className="wf-btn wf-btn--sm"
+                  aria-pressed={!editing}
+                  title="Die Reise am Tisch: Gruppe ziehen, Nebel über Unentdecktem"
+                  onClick={() => {
+                    setMode('play');
+                    setSelected(null);
+                  }}
+                >
+                  <Play aria-hidden /> Spielen
+                </button>
+              </span>
+              {/* Neu würfeln und Löschen gehören zum Bearbeiten, nicht an den Tisch (F13). */}
+              {editing && <FillMap area={area} editor={editor} />}
+              {editing && canReroll(area) && (
+                <Button
+                  size="sm"
+                  icon={<Dices />}
+                  onClick={reroll}
+                  title={
+                    isFreeCaveMap(area)
+                      ? 'Das Gangnetz neu entstehen lassen'
+                      : 'Die Landschaft neu entstehen lassen'
+                  }
+                >
+                  Neu würfeln
+                </Button>
+              )}
+              {editing && (
+                <IconButton label="Karte löschen" size="sm" variant="danger" onClick={remove}>
+                  <Trash2 />
+                </IconButton>
+              )}
+            </div>
+          </header>
+        )}
         {editing ? (
           <div className="wf-erk-prep">
             <aside className="wf-erk-prep__rail" aria-label="Werkzeuge">
@@ -774,229 +855,257 @@ export function AreaView({
         {!editing && <HexHoverLine target={mapRef} area={area} data={data} prep={false} />}
       </section>
 
-      <aside className="wf-erk-detail">
-        {/* Auswählen (V): das geöffnete Feld (oder ohne Auswahl die Übersicht). Ein Pinsel: nur
+      {(!stage || detailOpen) && (
+        <aside
+          className={cx('wf-erk-detail', stage && 'wf-erk-detail--float')}
+          aria-label="Angaben"
+        >
+          {/* Auswählen (V): das geöffnete Feld (oder ohne Auswahl die Übersicht). Ein Pinsel: nur
             seine Tafel – Malen und Auswählen sind getrennt (29. 11.). */}
-        {editing && editor.tool !== 'select' ? (
-          <HexToolPanel editor={editor} />
-        ) : editing ? (
-          <HexInspector
-            area={area}
-            selection={picked}
-            editor={editor}
-            onSelect={setPicked}
-            onNextProposal={() => goNextProposal.current()}
-          />
-        ) : (
-          <>
-            <TravelPanel area={area} route={route} last={last} onMove={move} onUndo={undoLast} />
-            {hex ? (
-              <Panel
-                title={hex.placeId ? entityName(data, hex.placeId) : hex.feature || 'Feld'}
-                actions={
-                  <Button size="sm" variant="ghost" onClick={() => setSelected(null)}>
-                    Zur Übersicht
-                  </Button>
-                }
-              >
-                <div className="wf-col" style={{ gap: 'var(--s-3)' }}>
-                  {partyHere ? (
-                    <>
-                      <p className="wf-erk-travel__here">
-                        <Footprints aria-hidden /> Hier steht die Gruppe.
-                      </p>
-                      {shafts.map((shaft) => (
-                        <Button
-                          key={shaft.dir}
-                          icon={<Footprints />}
-                          onClick={() => move(across(hex, shaft.dir))}
-                          title={PASSAGE_LABEL[shaft.kind]}
-                        >
-                          {shaft.dir === DIR_DOWN ? 'Hinab' : 'Hinauf'} – Ebene {shaft.to.level + 1}
-                          {shaft.minutes !== null && ` · ${formatDuration(shaft.minutes)}`}
-                        </Button>
-                      ))}
-                      {senses.length > 0 && (
-                        <div className="wf-erk-senses">
-                          <span className="wf-caps">Ringsum</span>
-                          {senses.map((sense) => (
-                            <p key={sense.dir}>{senseLine(sense)}</p>
-                          ))}
-                        </div>
-                      )}
-                      {far.length > 0 && (
-                        <div className="wf-erk-senses">
-                          <span className="wf-caps">In der Ferne</span>
-                          {far.map((sight) => (
-                            <p key={`${sight.hex.q},${sight.hex.r}`}>{sightingLine(sight)}</p>
-                          ))}
-                        </div>
-                      )}
-                      {searchTime !== null && (
-                        <Button
-                          icon={<Search />}
-                          onClick={search}
-                          title="Die Gruppe sucht das Feld ab – es dauert so lange wie das Durchqueren, und einmal wird auf Begegnungen gewürfelt"
-                        >
-                          {hex.searched ? 'Noch einmal durchsuchen' : 'Durchsuchen'} ·{' '}
-                          {formatDuration(searchTime)}
-                        </Button>
-                      )}
-                    </>
-                  ) : caveState(hex) !== 'open' ? (
-                    // Eine gemalte Höhle ohne Gang ist kein Fels, sondern eine geschlossene Kammer.
-                    <p className="wf-erk-detail__where">
-                      {caveState(hex) === 'closed'
-                        ? `${CAVE_STATE_NOTE.closed} Zieh beim Vorbereiten einen Gang hierher.`
-                        : CAVE_STATE_NOTE.rock}
-                    </p>
-                  ) : stepMinutes !== null ? (
-                    <Button variant="primary" icon={<Footprints />} onClick={() => move(hex)}>
-                      Hierher ziehen · {formatDuration(stepMinutes)}
+          {editing && editor.tool !== 'select' ? (
+            <HexToolPanel editor={editor} />
+          ) : editing ? (
+            <HexInspector
+              area={area}
+              selection={picked}
+              editor={editor}
+              onSelect={setPicked}
+              onNextProposal={() => goNextProposal.current()}
+            />
+          ) : (
+            <>
+              {journey ? (
+                <JourneyPanel journey={journey} />
+              ) : (
+                <TravelPanel
+                  area={area}
+                  route={route}
+                  last={last}
+                  onMove={move}
+                  onUndo={undoLast}
+                />
+              )}
+              {hex ? (
+                <Panel
+                  title={hex.placeId ? entityName(data, hex.placeId) : hex.feature || 'Feld'}
+                  actions={
+                    <Button size="sm" variant="ghost" onClick={() => setSelected(null)}>
+                      Zur Übersicht
                     </Button>
-                  ) : (
-                    <div className="wf-erk-travel__set">
-                      {area.party && problem && problem !== 'no-party' && (
-                        <span className="wf-erk-detail__where">{STEP_PROBLEM[problem]}</span>
-                      )}
-                      <Button
-                        size="sm"
-                        icon={<Footprints />}
-                        onClick={() => {
-                          const placed = placeParty(db, area.id, hex);
-                          setLast(null);
-                          // Am Ort angekommen (ohne Zeit): ein Ortswechsel – mit Rückgängig.
-                          // Ging dabei die Figur einer anderen Teilgruppe von der Karte, ebenso.
-                          if (placed && (placed.arrivedAt || placed.replaced))
-                            toast({
-                              slot: 'hexkarte',
-                              title: placed.arrivedAt
-                                ? `Die Gruppe ist in ${entityName(data, placed.arrivedAt)}`
-                                : 'Die geleitete Teilgruppe steht hier',
-                              ...(placed.replaced
-                                ? {
-                                    body: replacedFigureText(
-                                      placed.replaced.map((id) => entityName(data, id)),
-                                    ),
-                                  }
-                                : {}),
-                              action: { label: 'Rückgängig', run: placed.undo },
-                            });
-                        }}
-                        title={
-                          foreign
-                            ? 'Stellt die geleitete Teilgruppe auf dieses Feld, ohne dass Zeit vergeht – die Figur der anderen Teilgruppe geht dabei von der Karte'
-                            : 'Stellt die Gruppe auf dieses Feld, ohne dass Zeit vergeht'
-                        }
-                      >
-                        {area.party ? 'Gruppe hierher setzen' : 'Gruppe hier aufstellen'}
+                  }
+                >
+                  <div className="wf-col" style={{ gap: 'var(--s-3)' }}>
+                    {partyHere ? (
+                      <>
+                        <p className="wf-erk-travel__here">
+                          <Footprints aria-hidden /> Hier steht die Gruppe.
+                        </p>
+                        {shafts.map((shaft) => (
+                          <Button
+                            key={shaft.dir}
+                            icon={<Footprints />}
+                            onClick={() => move(across(hex, shaft.dir))}
+                            title={PASSAGE_LABEL[shaft.kind]}
+                          >
+                            {shaft.dir === DIR_DOWN ? 'Hinab' : 'Hinauf'} – Ebene{' '}
+                            {shaft.to.level + 1}
+                            {shaft.minutes !== null && ` · ${formatDuration(shaft.minutes)}`}
+                          </Button>
+                        ))}
+                        {senses.length > 0 && (
+                          <div className="wf-erk-senses">
+                            <span className="wf-caps">Ringsum</span>
+                            {senses.map((sense) => (
+                              <p key={sense.dir}>{senseLine(sense)}</p>
+                            ))}
+                          </div>
+                        )}
+                        {far.length > 0 && (
+                          <div className="wf-erk-senses">
+                            <span className="wf-caps">In der Ferne</span>
+                            {far.map((sight) => (
+                              <p key={`${sight.hex.q},${sight.hex.r}`}>{sightingLine(sight)}</p>
+                            ))}
+                          </div>
+                        )}
+                        {searchTime !== null && (
+                          <Button
+                            icon={<Search />}
+                            onClick={search}
+                            title="Die Gruppe sucht das Feld ab – es dauert so lange wie das Durchqueren, und einmal wird auf Begegnungen gewürfelt"
+                          >
+                            {hex.searched ? 'Noch einmal durchsuchen' : 'Durchsuchen'} ·{' '}
+                            {formatDuration(searchTime)}
+                          </Button>
+                        )}
+                      </>
+                    ) : caveState(hex) !== 'open' ? (
+                      // Eine gemalte Höhle ohne Gang ist kein Fels, sondern eine geschlossene Kammer.
+                      <p className="wf-erk-detail__where">
+                        {caveState(hex) === 'closed'
+                          ? `${CAVE_STATE_NOTE.closed} Zieh beim Vorbereiten einen Gang hierher.`
+                          : CAVE_STATE_NOTE.rock}
+                      </p>
+                    ) : stepMinutes !== null ? (
+                      <Button variant="primary" icon={<Footprints />} onClick={() => move(hex)}>
+                        Hierher ziehen · {formatDuration(stepMinutes)}
                       </Button>
-                    </div>
-                  )}
-                  {start && (
-                    <p className="wf-erk-detail__where">
-                      {hexDistance(start, hex) === 0
-                        ? 'Hier beginnt der Weg.'
-                        : `${hexDistance(start, hex)} ${hexDistance(start, hex) === 1 ? 'Feld' : 'Felder'} vom Start · etwa ${km(hexDistance(start, hex) * area.hexKm)}`}
-                    </p>
-                  )}
-                  <HexFacts hex={hex} />
-                  <ZoomButton area={area} hex={hex} />
-                  <Button
-                    size="sm"
-                    icon={<Pencil />}
-                    onClick={() => {
-                      setPicked([hex]);
-                      // Das Feld steht danach rechts im Inspektor – also mit „Auswählen“.
-                      editor.setTool('select');
-                      setMode('prep');
-                    }}
-                    title="Dieses Feld in der Ansicht „Vorbereiten“ bearbeiten"
-                  >
-                    Feld vorbereiten
-                  </Button>
-                  <NatureFold spot={`feld:${area.id}`} hits={natureOnHex(data, area, hex)} />
-                </div>
-              </Panel>
-            ) : (
-              <Panel title="Die Karte">
-                <div className="wf-col" style={{ gap: 'var(--s-4)' }}>
-                  <p className="wf-erk-detail__where">
-                    {area.hexes.length} Felder, {features} mit einer Besonderheit. Klick auf ein
-                    Feld, um es anzusehen oder zu ändern.
-                  </p>
-                  {caves && (
-                    <p className="wf-erk-detail__where">
-                      {levels > 1 ? `${levels} Ebenen. ` : ''}
-                      Gänge sind hell gezeichnet, Höhlen als Kammer, Schächte als Dreieck.
-                      Gepunktet: verborgen, blau: Wasser, gestrichelt: Kletterei.
-                    </p>
-                  )}
-                  {!caves && (
-                    <div className="wf-erk-legend">
-                      {shares.map(({ terrain, count }) => (
-                        <div key={terrain} className="wf-erk-legend__row">
-                          <i data-terrain={terrain} />
-                          <span>{TERRAIN_LABEL[terrain]}</span>
-                          <em className="wf-num">
-                            {Math.round((count / area.hexes.length) * 100)} %
-                          </em>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  <div className="wf-erk-detail__found">
-                    <span>
-                      Entdeckt: <b className="wf-num">{discovered}</b> von {area.hexes.length}
-                    </span>
-                    <div className="wf-row" style={{ gap: 6 }}>
-                      {/* Danach nähme „Zurück“ des letzten Schritts das Aufdecken mit – der
-                          Schritt ist dann nicht mehr zurückzunehmen. */}
-                      <Button
-                        size="sm"
-                        icon={<Eye />}
-                        disabled={discovered === area.hexes.length}
-                        onClick={() => {
-                          setAllDiscovered(db, area.id, true);
-                          setLast(null);
-                        }}
-                      >
-                        Alles aufdecken
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        icon={<EyeOff />}
-                        disabled={discovered <= 1}
-                        onClick={() => {
-                          setAllDiscovered(db, area.id, false);
-                          setLast(null);
-                        }}
-                      >
-                        Zudecken
-                      </Button>
-                    </div>
-                  </div>
-                  <div className={cx('wf-erk-key')}>
-                    {/* Den direkten Weg gibt es nur auf einer Karte zwischen zwei Orten. */}
-                    {hasRoute && (
-                      <span>
-                        <i className="wf-erk-key__route" /> direkter Weg
-                      </span>
+                    ) : (
+                      <div className="wf-erk-travel__set">
+                        {area.party && problem && problem !== 'no-party' && (
+                          <span className="wf-erk-detail__where">{STEP_PROBLEM[problem]}</span>
+                        )}
+                        <Button
+                          size="sm"
+                          icon={<Footprints />}
+                          onClick={() => {
+                            const placed = placeParty(db, area.id, hex);
+                            setLast(null);
+                            // Am Ort angekommen (ohne Zeit): ein Ortswechsel – mit Rückgängig.
+                            // Ging dabei die Figur einer anderen Teilgruppe von der Karte, ebenso.
+                            if (placed && (placed.arrivedAt || placed.replaced))
+                              toast({
+                                slot: 'hexkarte',
+                                title: placed.arrivedAt
+                                  ? `Die Gruppe ist in ${entityName(data, placed.arrivedAt)}`
+                                  : 'Die geleitete Teilgruppe steht hier',
+                                ...(placed.replaced
+                                  ? {
+                                      body: replacedFigureText(
+                                        placed.replaced.map((id) => entityName(data, id)),
+                                      ),
+                                    }
+                                  : {}),
+                                action: { label: 'Rückgängig', run: placed.undo },
+                              });
+                          }}
+                          title={
+                            foreign
+                              ? 'Stellt die geleitete Teilgruppe auf dieses Feld, ohne dass Zeit vergeht – die Figur der anderen Teilgruppe geht dabei von der Karte'
+                              : 'Stellt die Gruppe auf dieses Feld, ohne dass Zeit vergeht'
+                          }
+                        >
+                          {area.party ? 'Gruppe hierher setzen' : 'Gruppe hier aufstellen'}
+                        </Button>
+                      </div>
                     )}
-                    <span>
-                      <i className="wf-erk-key__feature" /> Besonderheit
-                    </span>
-                    <span>
-                      <i className="wf-erk-key__note" /> eigener Eintrag
-                    </span>
+                    {start && (
+                      <p className="wf-erk-detail__where">
+                        {hexDistance(start, hex) === 0
+                          ? 'Hier beginnt der Weg.'
+                          : `${hexDistance(start, hex)} ${hexDistance(start, hex) === 1 ? 'Feld' : 'Felder'} vom Start · etwa ${km(hexDistance(start, hex) * area.hexKm)}`}
+                      </p>
+                    )}
+                    <HexFacts hex={hex} />
+                    <ZoomButton area={area} hex={hex} />
+                    <Button
+                      size="sm"
+                      icon={<Pencil />}
+                      onClick={() => {
+                        if (stage) {
+                          // Auf der Bühne: zur Seite der Hexkarte, das Feld ist dort gewählt.
+                          focusOn({
+                            type: 'hex',
+                            areaId: area.id,
+                            q: hex.q,
+                            r: hex.r,
+                            level: hex.level,
+                          });
+                          navigate(`/erkundung/${area.id}`);
+                          return;
+                        }
+                        setPicked([hex]);
+                        // Das Feld steht danach rechts im Inspektor – also mit „Auswählen“.
+                        editor.setTool('select');
+                        setMode('prep');
+                      }}
+                      title="Dieses Feld in der Ansicht „Vorbereiten“ bearbeiten"
+                    >
+                      Feld vorbereiten
+                    </Button>
+                    <NatureFold spot={`feld:${area.id}`} hits={natureOnHex(data, area, hex)} />
                   </div>
-                </div>
-              </Panel>
-            )}
-          </>
-        )}
-      </aside>
+                </Panel>
+              ) : (
+                <Panel title="Die Karte">
+                  <div className="wf-col" style={{ gap: 'var(--s-4)' }}>
+                    <p className="wf-erk-detail__where">
+                      {area.hexes.length} Felder, {features} mit einer Besonderheit. Klick auf ein
+                      Feld, um es anzusehen oder zu ändern.
+                    </p>
+                    {caves && (
+                      <p className="wf-erk-detail__where">
+                        {levels > 1 ? `${levels} Ebenen. ` : ''}
+                        Gänge sind hell gezeichnet, Höhlen als Kammer, Schächte als Dreieck.
+                        Gepunktet: verborgen, blau: Wasser, gestrichelt: Kletterei.
+                      </p>
+                    )}
+                    {!caves && (
+                      <div className="wf-erk-legend">
+                        {shares.map(({ terrain, count }) => (
+                          <div key={terrain} className="wf-erk-legend__row">
+                            <i data-terrain={terrain} />
+                            <span>{TERRAIN_LABEL[terrain]}</span>
+                            <em className="wf-num">
+                              {Math.round((count / area.hexes.length) * 100)} %
+                            </em>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <div className="wf-erk-detail__found">
+                      <span>
+                        Entdeckt: <b className="wf-num">{discovered}</b> von {area.hexes.length}
+                      </span>
+                      <div className="wf-row" style={{ gap: 6 }}>
+                        {/* Danach nähme „Zurück“ des letzten Schritts das Aufdecken mit – der
+                          Schritt ist dann nicht mehr zurückzunehmen. */}
+                        <Button
+                          size="sm"
+                          icon={<Eye />}
+                          disabled={discovered === area.hexes.length}
+                          onClick={() => {
+                            setAllDiscovered(db, area.id, true);
+                            setLast(null);
+                          }}
+                        >
+                          Alles aufdecken
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          icon={<EyeOff />}
+                          disabled={discovered <= 1}
+                          onClick={() => {
+                            setAllDiscovered(db, area.id, false);
+                            setLast(null);
+                          }}
+                        >
+                          Zudecken
+                        </Button>
+                      </div>
+                    </div>
+                    <div className={cx('wf-erk-key')}>
+                      {/* Den direkten Weg gibt es nur auf einer Karte zwischen zwei Orten. */}
+                      {hasRoute && (
+                        <span>
+                          <i className="wf-erk-key__route" /> direkter Weg
+                        </span>
+                      )}
+                      <span>
+                        <i className="wf-erk-key__feature" /> Besonderheit
+                      </span>
+                      <span>
+                        <i className="wf-erk-key__note" /> eigener Eintrag
+                      </span>
+                    </div>
+                  </div>
+                </Panel>
+              )}
+            </>
+          )}
+        </aside>
+      )}
       {findLoot && (
         <LootDialog
           give

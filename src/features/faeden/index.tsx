@@ -20,6 +20,8 @@ import {
 import { useLocation } from 'wouter';
 import {
   BookOpen,
+  PanelRightClose,
+  PanelRightOpen,
   Frame,
   Eye,
   EyeOff,
@@ -72,6 +74,7 @@ import {
 } from '../../domain/schema';
 import { dropSuggestions, pinExists, pinForParty } from '../../domain/threadWeb';
 import {
+  boardFocusKeys,
   boardPiece,
   cardNames,
   freeSpot,
@@ -194,14 +197,23 @@ type OpenDialog =
   | { type: 'attach'; ids: string[] }
   | null;
 
-export default function FaedenPage() {
+/**
+ * Das Fadenbrett. Mit `stage` steht es auf der Bühne des Spieltischs: ohne den Kopf der Seite,
+ * mit eigenem Gedächtnis (Ausschnitt, Auswahl), eingepasst auf die Karten, an denen die Gruppe
+ * steht oder die im Spiel sind (`boardFocusKeys`); der Seitenteil liegt erst bei gewählter Karte
+ * oder auf Knopf als Blatt rechts.
+ */
+export default function FaedenPage({ stage = false }: { stage?: boolean } = {}) {
   const db = useDb();
   const data = useData();
+  const keep = stage ? 'tisch:buehne:brett' : BOARD_KEEP;
+  /** Auf der Bühne: liegt der Seitenteil ohne gewählte Karte offen? */
+  const [sideOpen, setSideOpen] = useState(false);
   // Ansicht, Auswahl, Ausschnitt und Rahmenansicht behält das Brett, wenn man weggeht (Vision 5.3).
-  const [view, setView] = useKept<BoardView>(`${BOARD_KEEP}:look`, 'truth');
+  const [view, setView] = useKept<BoardView>(`${keep}:look`, 'truth');
   const truth = view === 'truth';
   /** Die gewählte Karte (`story:…`, `thread:…`) oder der gewählte Name (`node:…`, `article:…`). */
-  const [selected, setSelected] = useKept<string | null>(`${BOARD_KEEP}:selected`, null);
+  const [selected, setSelected] = useKept<string | null>(`${keep}:selected`, null);
   const [dialog, setDialog] = useState<OpenDialog>(null);
 
   const cards = useMemo(() => boardCards(data, view), [data, view]);
@@ -221,7 +233,7 @@ export default function FaedenPage() {
     cards.find((card) => card.key === selected) ??
     null;
   /** Der Seitenteil: die gewählte Karte – oder die Liste der losen Fäden. */
-  const [side, setSide] = useKept<'card' | 'loose'>(`${BOARD_KEEP}:side`, () =>
+  const [side, setSide] = useKept<'card' | 'loose'>(`${keep}:side`, () =>
     loose.length ? 'loose' : 'card',
   );
   const [looseFocus, setLooseFocus] = useState<string | null>(null);
@@ -252,11 +264,11 @@ export default function FaedenPage() {
 
   // Die Pinnwand: frei verschieben, vergrößern, Karten und Namen ziehen.
   const frame = useRef<HTMLDivElement>(null);
-  const wall = useBoard(frame, undefined, BOARD_KEEP);
+  const wall = useBoard(frame, undefined, keep);
   /** Was gerade gezogen wird – je Stück seine Stelle, bis es losgelassen wird. */
   const [moving, setMoving] = useState<Record<string, Spot> | null>(null);
   /** Mehrere gewählte Stücke (Umschalt-Klick, Rahmen) – sie ziehen gemeinsam. */
-  const [picked, setPicked] = useKept<ReadonlySet<string>>(`${BOARD_KEEP}:picked`, () => new Set());
+  const [picked, setPicked] = useKept<ReadonlySet<string>>(`${keep}:picked`, () => new Set());
   /** Die gewählte Schnur (`state.boardLinks`). */
   const [lineKey, setLineKey] = useState<string | null>(null);
   const [band, setBand] = useState<{ a: Spot; b: Spot } | null>(null);
@@ -270,7 +282,7 @@ export default function FaedenPage() {
   const [sizes, setSizes] = useState<Record<string, { w: number; h: number }>>({});
   const [areaSel, setAreaSel] = useState<string | null>(null);
   /** „Nur diesen Rahmen zeigen“: alles außerhalb tritt zurück (Ansicht, nie Spielstand). */
-  const [onlyArea, setOnlyArea] = useKept<string | null>(`${BOARD_KEEP}:area`, null);
+  const [onlyArea, setOnlyArea] = useKept<string | null>(`${keep}:area`, null);
   const [naming, setNaming] = useState<string | null>(null);
   const [areaMove, setAreaMove] = useState<BoardArea | null>(null);
   /** Eine Schnur ins Leere: Hier wird gesucht, was an ihr Ende kommt. */
@@ -389,9 +401,24 @@ export default function FaedenPage() {
       140,
       least,
     );
-  // Zurück auf dem Brett: dieselbe Stelle wie vorher – nur beim ersten Öffnen alles zeigen.
+  /** Auf der Bühne: die Karten, an denen die Gruppe steht oder die im Spiel sind. */
+  const showFocus = () => {
+    const keys = boardFocusKeys(data);
+    const spots = keys.flatMap((key) => {
+      const card = layout.cards[key];
+      if (card) return [card, { x: card.x, y: card.y + BOARD_CARD.height }];
+      const at = layout.pins.find((entry) => entry.key === key);
+      return at ? [at] : [];
+    });
+    if (spots.length) wall.fit(spots, 200, 0.62);
+    else showAll(0.62);
+  };
+  // Zurück auf dem Brett: dieselbe Stelle wie vorher – nur beim ersten Öffnen alles zeigen (auf
+  // der Bühne: was im Spiel ist).
   useLayoutEffect(() => {
-    if (!wall.restored) showAll(0.62);
+    if (wall.restored) return;
+    if (stage) showFocus();
+    else showAll(0.62);
   }, []);
   const [arriving, setArriving] = useState<string | null>(null);
   useLayoutEffect(() => {
@@ -711,47 +738,49 @@ export default function FaedenPage() {
   const isEmpty = view === 'party' && cards.length === 0 && free.length === 0;
 
   return (
-    <div className="wf-page wf-faden">
-      <header className="wf-page__head wf-faden-head">
-        <h1 className="wf-page__title">Fadenbrett</h1>
-        <span className="wf-faden-head__sub">
-          {count(open.filter((card) => card.story).length, 'Geschichte', 'Geschichten')} ·{' '}
-          {count(looseCount, 'loser Faden', 'lose Fäden')}
-        </span>
-        <span className="wf-grow" />
-        <div className="wf-btn-group" role="group" aria-label="Sicht">
+    <div className={cx('wf-page wf-faden', stage && 'wf-faden--stage')}>
+      {!stage && (
+        <header className="wf-page__head wf-faden-head">
+          <h1 className="wf-page__title">Fadenbrett</h1>
+          <span className="wf-faden-head__sub">
+            {count(open.filter((card) => card.story).length, 'Geschichte', 'Geschichten')} ·{' '}
+            {count(looseCount, 'loser Faden', 'lose Fäden')}
+          </span>
+          <span className="wf-grow" />
+          <div className="wf-btn-group" role="group" aria-label="Sicht">
+            <Button
+              icon={<Eye />}
+              aria-pressed={view === 'truth'}
+              title="Alles, was du weißt"
+              onClick={() => setView('truth')}
+            >
+              Wahrheit
+            </Button>
+            <Button
+              icon={<EyeOff />}
+              aria-pressed={view === 'party'}
+              title="Nur die Fäden, die die Gruppe kennt, und die Hinweise, die sie hat"
+              onClick={() => setView('party')}
+            >
+              Was die Gruppe weiß
+            </Button>
+          </div>
           <Button
-            icon={<Eye />}
-            aria-pressed={view === 'truth'}
-            title="Alles, was du weißt"
-            onClick={() => setView('truth')}
+            icon={<Plus />}
+            onClick={() => setDialog({ type: 'thread', thread: null, storyId: null })}
           >
-            Wahrheit
+            Faden
           </Button>
           <Button
-            icon={<EyeOff />}
-            aria-pressed={view === 'party'}
-            title="Nur die Fäden, die die Gruppe kennt, und die Hinweise, die sie hat"
-            onClick={() => setView('party')}
+            variant="primary"
+            icon={<Plus />}
+            onClick={write}
+            title="Eine neue Geschichte schreiben"
           >
-            Was die Gruppe weiß
+            Geschichte
           </Button>
-        </div>
-        <Button
-          icon={<Plus />}
-          onClick={() => setDialog({ type: 'thread', thread: null, storyId: null })}
-        >
-          Faden
-        </Button>
-        <Button
-          variant="primary"
-          icon={<Plus />}
-          onClick={write}
-          title="Eine neue Geschichte schreiben"
-        >
-          Geschichte
-        </Button>
-      </header>
+        </header>
+      )}
 
       {isEmpty ? (
         <div className="wf-faden-blank">
@@ -1116,9 +1145,28 @@ export default function FaedenPage() {
               <IconButton label="Kleiner" size="sm" onClick={() => wall.zoom(0.8)}>
                 <Minus />
               </IconButton>
+              {stage && (
+                <IconButton label="Was im Spiel ist zeigen" size="sm" onClick={showFocus}>
+                  <Flag />
+                </IconButton>
+              )}
               <IconButton label="Alles zeigen" size="sm" onClick={() => showAll()}>
                 <Maximize />
               </IconButton>
+              {stage && (
+                <IconButton
+                  label={
+                    sideOpen
+                      ? 'Seitenteil einklappen'
+                      : 'Seitenteil zeigen – gewählte Karte und lose Fäden'
+                  }
+                  size="sm"
+                  aria-pressed={sideOpen}
+                  onClick={() => setSideOpen((on) => !on)}
+                >
+                  {sideOpen ? <PanelRightClose /> : <PanelRightOpen />}
+                </IconButton>
+              )}
               <IconButton
                 label="Aufräumen – Wayfarer legt die Geschichten neu aus"
                 size="sm"
@@ -1175,83 +1223,87 @@ export default function FaedenPage() {
               )}
             </div>
           </div>
-          <div className="wf-faden-sidecol">
-            <div className="wf-btn-group wf-faden-sidetabs" role="group" aria-label="Seitenteil">
-              <Button
-                size="sm"
-                aria-pressed={side === 'card'}
-                title="Alles zur gewählten Karte des Bretts"
-                onClick={showCard}
-              >
-                Gewählte Karte
-              </Button>
-              <Button
-                size="sm"
-                aria-pressed={side === 'loose'}
-                title="Fäden, die zu keiner Geschichte gehören"
-                onClick={() => setSide('loose')}
-              >
-                Lose Fäden · {looseCount}
-              </Button>
+          {(!stage || sideOpen || selected !== null || picked.size > 1 || areaSel !== null) && (
+            <div className={cx('wf-faden-sidecol', stage && 'wf-faden-sidecol--float')}>
+              <div className="wf-btn-group wf-faden-sidetabs" role="group" aria-label="Seitenteil">
+                <Button
+                  size="sm"
+                  aria-pressed={side === 'card'}
+                  title="Alles zur gewählten Karte des Bretts"
+                  onClick={showCard}
+                >
+                  Gewählte Karte
+                </Button>
+                <Button
+                  size="sm"
+                  aria-pressed={side === 'loose'}
+                  title="Fäden, die zu keiner Geschichte gehören"
+                  onClick={() => setSide('loose')}
+                >
+                  Lose Fäden · {looseCount}
+                </Button>
+              </div>
+              {side === 'loose' ? (
+                <LooseDrawer
+                  rows={loose}
+                  twins={twins}
+                  view={view}
+                  focusId={looseFocus}
+                  query={looseQuery}
+                  onQuery={setLooseQuery}
+                  picked={loosePicked}
+                  onPicked={setLoosePicked}
+                  onEdit={(thread) =>
+                    setDialog({ type: 'thread', thread, storyId: thread.storyId })
+                  }
+                  onShow={setArriving}
+                />
+              ) : picked.size > 1 ? (
+                <PickedSide
+                  count={picked.size}
+                  loose={picked.size}
+                  onTakeOff={() => takeOff([...picked])}
+                  onArea={() => newArea([...picked])}
+                  onClear={clearPicks}
+                />
+              ) : areaSel &&
+                !selected &&
+                data.state.boardAreas.some((area) => area.id === areaSel) ? (
+                <AreaSide
+                  area={data.state.boardAreas.find((area) => area.id === areaSel)!}
+                  inside={insideArea(
+                    layout,
+                    data.state.boardAreas.find((area) => area.id === areaSel)!,
+                  )}
+                  only={onlyArea === areaSel}
+                  onOnly={(on) => {
+                    setOnlyArea(on ? areaSel : null);
+                    if (on) setArriving(null);
+                  }}
+                  onSelect={select}
+                  onName={() => setNaming(areaSel)}
+                  onDrop={() => dropArea(areaSel)}
+                />
+              ) : pin ? (
+                <PinSide
+                  pin={pin}
+                  cards={cards}
+                  onSelect={select}
+                  onTakeOff={() => takeOff([pin.key])}
+                />
+              ) : (
+                <Side
+                  card={current}
+                  view={view}
+                  links={links}
+                  cards={cards}
+                  onSelect={select}
+                  onEdit={setDialog}
+                  onPlace={(key) => bring(key)}
+                />
+              )}
             </div>
-            {side === 'loose' ? (
-              <LooseDrawer
-                rows={loose}
-                twins={twins}
-                view={view}
-                focusId={looseFocus}
-                query={looseQuery}
-                onQuery={setLooseQuery}
-                picked={loosePicked}
-                onPicked={setLoosePicked}
-                onEdit={(thread) => setDialog({ type: 'thread', thread, storyId: thread.storyId })}
-                onShow={setArriving}
-              />
-            ) : picked.size > 1 ? (
-              <PickedSide
-                count={picked.size}
-                loose={picked.size}
-                onTakeOff={() => takeOff([...picked])}
-                onArea={() => newArea([...picked])}
-                onClear={clearPicks}
-              />
-            ) : areaSel &&
-              !selected &&
-              data.state.boardAreas.some((area) => area.id === areaSel) ? (
-              <AreaSide
-                area={data.state.boardAreas.find((area) => area.id === areaSel)!}
-                inside={insideArea(
-                  layout,
-                  data.state.boardAreas.find((area) => area.id === areaSel)!,
-                )}
-                only={onlyArea === areaSel}
-                onOnly={(on) => {
-                  setOnlyArea(on ? areaSel : null);
-                  if (on) setArriving(null);
-                }}
-                onSelect={select}
-                onName={() => setNaming(areaSel)}
-                onDrop={() => dropArea(areaSel)}
-              />
-            ) : pin ? (
-              <PinSide
-                pin={pin}
-                cards={cards}
-                onSelect={select}
-                onTakeOff={() => takeOff([pin.key])}
-              />
-            ) : (
-              <Side
-                card={current}
-                view={view}
-                links={links}
-                cards={cards}
-                onSelect={select}
-                onEdit={setDialog}
-                onPlace={(key) => bring(key)}
-              />
-            )}
-          </div>
+          )}
         </div>
       )}
 

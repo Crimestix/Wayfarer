@@ -8,8 +8,11 @@ import { MaterialBack } from '../welt/MaterialBox';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useParams } from 'wouter';
 import {
+  ExternalLink,
   EyeOff,
   Footprints,
+  PanelRightClose,
+  PanelRightOpen,
   Maximize,
   Minus,
   PenLine,
@@ -18,7 +21,8 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import { useData, useDb } from '../../data/hooks';
-import { netView, type NetLinkView, type NetPointView } from '../../domain/net';
+import { netFocus, netView, type NetLinkView, type NetPointView } from '../../domain/net';
+import { placeAncestors } from '../../domain/derive';
 import { type Net } from '../../domain/schema';
 import { formatWayTime } from '../../domain/ways';
 import { Button, Dialog, EmptyState, EntityPicker, IconButton, Select, cx } from '../../ui';
@@ -91,13 +95,31 @@ interface Shape {
   angle: number;
 }
 
-function NetSheet({ net, nets, onCreate }: { net: Net; nets: Net[]; onCreate: () => void }) {
+/**
+ * Das Blatt eines Netzes. Mit `stage` steht es auf der Bühne des Spieltischs: ohne den Kopf zum
+ * Anlegen und Schreiben (das gehört zur Seite der Wegenetze), die Angaben als einklappbares Blatt
+ * rechts, eingepasst auf den Punkt der Gruppe und seine Nachbarn (`netFocus`). Seine Lage merkt es
+ * sich getrennt von der Seite.
+ */
+export function NetSheet({
+  net,
+  nets,
+  onCreate,
+  stage = false,
+}: {
+  net: Net;
+  nets: Net[];
+  onCreate: () => void;
+  stage?: boolean;
+}) {
   const [, navigate] = useLocation();
   const db = useDb();
   const data = useData();
   const view = useMemo(() => netView(data, net), [data, net]);
   const frame = useRef<HTMLDivElement>(null);
-  const board = useBoard(frame);
+  const board = useBoard(frame, undefined, stage ? `tisch:buehne:netz:${net.id}` : undefined);
+  /** Auf der Bühne: liegt das Blatt mit den Angaben offen? */
+  const [panelOpen, setPanelOpen] = useState(false);
   const [selected, setSelected] = useState<Selected>(null);
   /** Von diesem Punkt aus wird gerade ein Weg gezogen. */
   const [linking, setLinking] = useState<string | null>(null);
@@ -107,8 +129,18 @@ function NetSheet({ net, nets, onCreate }: { net: Net; nets: Net[]; onCreate: ()
 
   const at = (point: NetPointView) => (moving?.id === point.place.id ? moving : point);
   const showAll = () => board.fit(view.points, 80);
-  // Beim Öffnen liegt das ganze Netz im Bild.
-  useLayoutEffect(showAll, []);
+  /** Auf der Bühne: der Punkt der Gruppe und seine Nachbarn. */
+  const showHere = () => {
+    const here = data.state.placeId;
+    const ids = here ? [here, ...placeAncestors(data, here).map((place) => place.id)] : [];
+    board.fit(netFocus(view, ids), 120);
+  };
+  // Beim Öffnen liegt das ganze Netz im Bild – auf der Bühne die Stelle der Gruppe, außer sie
+  // hat sich ihren Ausschnitt gemerkt.
+  useLayoutEffect(() => {
+    if (!stage) showAll();
+    else if (!board.restored) showHere();
+  }, []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setLinking(null);
@@ -164,31 +196,60 @@ function NetSheet({ net, nets, onCreate }: { net: Net; nets: Net[]; onCreate: ()
   return (
     <>
       <section className="wf-netz-stage">
-        <header className="wf-netz-head">
-          <Select
-            className="wf-netz-pick"
-            value={net.id}
-            aria-label="Wegenetz wählen"
-            onChange={(event) => navigate(`/wegenetze/${event.target.value}`)}
-          >
-            {nets.map((entry) => (
-              <option key={entry.id} value={entry.id}>
-                {entry.name}
-              </option>
-            ))}
-          </Select>
-          <Button icon={<Plus />} onClick={onCreate} title="Ein weiteres Wegenetz anlegen">
-            Neues Netz
-          </Button>
-          <MaterialBack refTo={{ type: 'net', id: net.id }} />
-          <span className="wf-grow" />
-          <Button icon={<Plus />} onClick={() => setDialog({ type: 'add', at: null })}>
-            Ort hinzufügen
-          </Button>
-          <Button variant="primary" icon={<PenLine />} onClick={() => setDialog({ type: 'route' })}>
-            Strecke schreiben
-          </Button>
-        </header>
+        {stage ? (
+          <header className="wf-netz-head wf-netz-head--stage">
+            <span className="wf-netz-head__title wf-clamp-1" title={net.name}>
+              {net.name}
+            </span>
+            <span className="wf-grow" />
+            <Button
+              size="sm"
+              icon={<ExternalLink />}
+              onClick={() => navigate(`/wegenetze/${net.id}`)}
+              title="Das Netz auf seiner Seite vorbereiten – Strecke schreiben, Orte hinzufügen"
+            >
+              Vorbereiten
+            </Button>
+            <IconButton
+              label={panelOpen ? 'Angaben einklappen' : 'Angaben zeigen'}
+              size="sm"
+              aria-pressed={panelOpen}
+              onClick={() => setPanelOpen((on) => !on)}
+            >
+              {panelOpen ? <PanelRightClose /> : <PanelRightOpen />}
+            </IconButton>
+          </header>
+        ) : (
+          <header className="wf-netz-head">
+            <Select
+              className="wf-netz-pick"
+              value={net.id}
+              aria-label="Wegenetz wählen"
+              onChange={(event) => navigate(`/wegenetze/${event.target.value}`)}
+            >
+              {nets.map((entry) => (
+                <option key={entry.id} value={entry.id}>
+                  {entry.name}
+                </option>
+              ))}
+            </Select>
+            <Button icon={<Plus />} onClick={onCreate} title="Ein weiteres Wegenetz anlegen">
+              Neues Netz
+            </Button>
+            <MaterialBack refTo={{ type: 'net', id: net.id }} />
+            <span className="wf-grow" />
+            <Button icon={<Plus />} onClick={() => setDialog({ type: 'add', at: null })}>
+              Ort hinzufügen
+            </Button>
+            <Button
+              variant="primary"
+              icon={<PenLine />}
+              onClick={() => setDialog({ type: 'route' })}
+            >
+              Strecke schreiben
+            </Button>
+          </header>
+        )}
         <div
           ref={frame}
           className={cx('wf-netz-board', linking && 'wf-netz-board--linking')}
@@ -310,6 +371,11 @@ function NetSheet({ net, nets, onCreate }: { net: Net; nets: Net[]; onCreate: ()
             <IconButton label="Kleiner" size="sm" onClick={() => board.zoom(0.8)}>
               <Minus />
             </IconButton>
+            {stage && (
+              <IconButton label="Die Gruppe zeigen" size="sm" onClick={showHere}>
+                <Footprints />
+              </IconButton>
+            )}
             <IconButton label="Alles zeigen" size="sm" onClick={showAll}>
               <Maximize />
             </IconButton>
@@ -338,23 +404,28 @@ function NetSheet({ net, nets, onCreate }: { net: Net; nets: Net[]; onCreate: ()
         </div>
       </section>
 
-      <aside className="wf-netz-panel" aria-label="Angaben">
-        {point ? (
-          <PointPanel
-            key={point.place.id}
-            net={net}
-            point={point}
-            links={view.links.filter((l) => l.from === point || l.to === point)}
-            linking={linking === point.place.id}
-            onLink={() => setLinking(linking ? null : point.place.id)}
-            onSelect={setSelected}
-          />
-        ) : link ? (
-          <LinkPanel key={link.path.id} link={link} onGone={() => setSelected(null)} />
-        ) : (
-          <NetPanel key={net.id} net={net} view={view} />
-        )}
-      </aside>
+      {(!stage || panelOpen || point || link) && (
+        <aside
+          className={cx('wf-netz-panel', stage && 'wf-netz-panel--float')}
+          aria-label="Angaben"
+        >
+          {point ? (
+            <PointPanel
+              key={point.place.id}
+              net={net}
+              point={point}
+              links={view.links.filter((l) => l.from === point || l.to === point)}
+              linking={linking === point.place.id}
+              onLink={() => setLinking(linking ? null : point.place.id)}
+              onSelect={setSelected}
+            />
+          ) : link ? (
+            <LinkPanel key={link.path.id} link={link} onGone={() => setSelected(null)} />
+          ) : (
+            <NetPanel key={net.id} net={net} view={view} />
+          )}
+        </aside>
+      )}
 
       {dialog?.type === 'route' && (
         <RouteDialog

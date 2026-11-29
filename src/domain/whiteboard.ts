@@ -530,3 +530,23 @@ export function frameReadiness(data: CampaignData, storyId: string): FrameReadin
     missing: missing.slice(0, 3),
   };
 }
+
+/**
+ * Worauf die Bühne des Spieltischs das Fadenbrett einpasst: die Karten, an denen die Gruppe steht
+ * (`state.boardNow`), sonst die Geschichten im Spiel und die losen Fäden im Spiel. Leer = das
+ * ganze Brett. Was es nicht mehr gibt, zählt nicht.
+ */
+export function boardFocusKeys(data: CampaignData): string[] {
+  const now = data.state.boardNow.filter((key) => boardPiece(data, key) !== null);
+  if (now.length) return now;
+  return [
+    ...Object.values(data.stories)
+      .filter((story) => story.inPlay && !story.closed)
+      .sort((a, b) => a.title.localeCompare(b.title, 'de') || a.id.localeCompare(b.id))
+      .map((story) => `story:${story.id}`),
+    ...Object.values(data.threads)
+      .filter((thread) => thread.inPlay && !thread.storyId)
+      .sort((a, b) => a.title.localeCompare(b.title, 'de') || a.id.localeCompare(b.id))
+      .map((thread) => `thread:${thread.id}`),
+  ];
+}

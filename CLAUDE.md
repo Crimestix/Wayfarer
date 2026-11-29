@@ -1543,8 +1543,14 @@ nicht übernommen.
   einer Etage die des Hauses darüber, nie die einer Stadt für eine Schänke darin; bei mehreren
   eine kleine Wahl. Beides steht in `domain/hexSpots.ts`. Unterwegs springt „Auf der Hexkarte“
   (`reise/TravelPanel`) zum Feld der Gruppe (`hexAtProgress`), wenn der Abschnitt eine Hexkarte hat.
-- Spieltisch (`features/tisch`): drei Spalten – der Ort (wer hier ist, Wege, was hier ist), in
-  der Mitte **„Im Spiel“** (`PlayPanel`), rechts Mitschrift und „Sonst noch“. Im Spiel ist, was
+- Spieltisch (`features/tisch`, Bauplan `docs/SPIELTISCH-MACBOOK.md`): in der Mitte die
+  **Bühne** (`Stage.tsx`) – Reiter Ort (bei einer Reise „Unterwegs“), Hexkarte, Wegenetz,
+  Fadenbrett, Dungeon auf einer großen Fläche; was jeder zeigt, sagt `stagePlan()`, was von selbst
+  vorn liegt `stageFront()`, was gezeigt wird `stageShown()` (eigene Wahl, bis sich die Front
+  ändert; gemerkt nur im Arbeitsspeicher, `stageView.ts`). Nur der gewählte Reiter ist gemountet;
+  die Seiten sind mit `stage` eingebettet (`AreaView`, `NetSheet`, `FaedenPage`) und merken ihre
+  Lage unter `tisch:buehne:*`. Kurzblick und das Schild „hier“ (`hereSummary`) liegen über der
+  Bühne. Rechts Mitschrift, **„Im Spiel“** (`PlayPanel`) und „Sonst noch“. Im Spiel ist, was
   der Spielleiter hereinnimmt (`story.inPlay`, bei losen Fäden `thread.inPlay`, gesetzt über
   `setInPlay`) – nie von selbst. Was an einer Geschichte hängt (Uhr, was am Ort bereitliegt,
   wer hier ist, Fäden, Abmachungen, Termine, Notizen, Merkzettel `story.memo`), sammelt

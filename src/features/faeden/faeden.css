@@ -2285,3 +2285,33 @@
   color: var(--ink-mute);
   line-height: 1.35;
 }
+
+/* ── Auf der Bühne des Spieltischs ─────────────────────────────────────── */
+.wf-faden--stage {
+  height: 100%;
+}
+.wf-faden--stage .wf-faden-body {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+}
+.wf-faden--stage .wf-faden-blank {
+  padding: var(--s-5);
+}
+/* Der Seitenteil liegt als Blatt rechts über dem Brett. */
+.wf-faden-sidecol--float {
+  position: absolute;
+  top: var(--s-3);
+  right: var(--s-3);
+  bottom: var(--s-3);
+  z-index: 5;
+  width: min(380px, 48%);
+  padding: var(--s-2);
+  border: 1px solid var(--line-strong);
+  background: var(--bg-1);
+  box-shadow: var(--shadow-float);
+}
+/* Unten links steht auf der Bühne der Ort der Gruppe („hier“) – das Regal rückt darüber. */
+.wf-faden--stage .wf-faden-shelf {
+  bottom: 112px;
+}

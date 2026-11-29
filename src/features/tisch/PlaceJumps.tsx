@@ -1,15 +1,17 @@
 /**
- * Im Kopf des Ortes am Spieltisch: „Hexkarte“ springt zum Feld des Ortes (oder des nächsten Ortes
- * darüber, der auf einer Hexkarte steht – `tableHexSpot`), „Dungeon“ öffnet den Dungeon, der zum
- * Ort gehört (`tableDungeons`; bei mehreren eine kleine Wahl). Beides steht nur da, wenn es das
- * gibt. Gewöhnliche Knöpfe – der Messingknopf der Ansicht ist ein anderer.
+ * Im Kopf des Ortes am Spieltisch: „Hexkarte“ schaltet die Bühne auf die Hexkarte, das Feld des
+ * Ortes (oder des nächsten Ortes darüber, der auf einer Hexkarte steht – `tableHexSpot`) ist dort
+ * gewählt; „Dungeon“ schaltet auf den Reiter des Dungeons, wenn er am Tisch läuft, sonst öffnet es
+ * den Dungeon, der zum Ort gehört (`tableDungeons`; bei mehreren eine kleine Wahl). Beides steht
+ * nur da, wenn es das gibt. Gewöhnliche Knöpfe – der Messingknopf der Ansicht ist ein anderer.
  */
 import { useMemo, useRef, useState } from 'react';
 import { Castle, Hexagon } from 'lucide-react';
 import { useLocation } from 'wouter';
 import { useData } from '../../data/hooks';
 import { hexSpotLine, tableDungeons, tableHexSpot } from '../../domain/hexSpots';
-import { focusOn } from '../../shell/focus';
+import { inTrial } from '../../domain/dungeonPlay';
+import { chooseStage, showHexOnStage } from './stageView';
 import { Button, MenuItem, Popover } from '../../ui';
 
 export function PlaceJumps({ placeId }: { placeId: string }) {
@@ -22,7 +24,10 @@ export function PlaceJumps({ placeId }: { placeId: string }) {
 
   const openDungeon = (id: string) => {
     setChoosing(false);
-    navigate(`/dungeons/${id}`);
+    const dungeon = data.dungeons[id];
+    // Läuft er am Tisch, steht er als Reiter auf der Bühne.
+    if (dungeon?.play && !inTrial(dungeon) && dungeons[0]?.id === id) chooseStage('dungeon');
+    else navigate(`/dungeons/${id}`);
   };
   const above = hex && !hex.own ? data.entities[hex.placeId]?.name : null;
 
@@ -32,14 +37,11 @@ export function PlaceJumps({ placeId }: { placeId: string }) {
         <Button
           size="sm"
           icon={<Hexagon />}
-          onClick={() => {
-            focusOn({ type: 'hex', areaId: hex.spot.areaId, ...hex.spot.at });
-            navigate(`/erkundung/${hex.spot.areaId}`);
-          }}
+          onClick={showHexOnStage}
           title={
             above
-              ? `Die Hexkarte öffnen – gewählt ist ${above}: ${hexSpotLine(hex.spot)}`
-              : `Die Hexkarte öffnen – das Feld dieses Ortes ist gewählt: ${hexSpotLine(hex.spot)}`
+              ? `Die Hexkarte auf der Bühne zeigen – gewählt ist ${above}: ${hexSpotLine(hex.spot)}`
+              : `Die Hexkarte auf der Bühne zeigen – das Feld dieses Ortes ist gewählt: ${hexSpotLine(hex.spot)}`
           }
           aria-label="Hexkarte"
         >

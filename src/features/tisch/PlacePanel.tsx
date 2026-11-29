@@ -80,6 +80,7 @@ import { CrossingRow } from '../fortbewegung/CrossingRow';
 import { WayRow } from './WayRow';
 import { BoardHere } from './BoardHere';
 import { PlaceJumps } from './PlaceJumps';
+import { chooseStage } from './stageView';
 import { ArticleDialog, MapDialog } from './WikiPeek';
 
 /** Wie viele Veränderungen sofort zu sehen sind; der Rest klappt auf. In niedrigen Fenstern weniger. */
@@ -575,15 +576,15 @@ export function PlacePanel({ place }: { place: Place }) {
               </Button>
             )}
             {nets[0] && (
-              <Link
-                href={`/wegenetze/${nets[0].id}`}
-                className="wf-btn wf-btn--sm"
-                title={`Das Wegenetz „${nets[0].name}“: wo die Gruppe steht und wohin es von hier geht`}
+              <Button
+                size="sm"
+                icon={<RouteIcon />}
+                onClick={() => chooseStage('net')}
+                title="Das Wegenetz auf der Bühne zeigen: wo die Gruppe steht und wohin es von hier geht"
                 aria-label="Wegenetz"
               >
-                <RouteIcon />
                 <span className="wf-tisch-hero__label">Wegenetz</span>
-              </Link>
+              </Button>
             )}
             <PlaceJumps placeId={place.id} />
             <Button
@@ -692,7 +693,7 @@ export function PlacePanel({ place }: { place: Place }) {
 
         {bare && <InView order={order} />}
         {!bare && (
-          <div className="wf-tisch-cols">
+          <div className="wf-tisch-cols wf-tisch-cols--split">
             <InView order={order} />
             <section className="wf-col" aria-label="Wer hier ist">
               <SectionTitle>

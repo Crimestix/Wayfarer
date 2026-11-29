@@ -433,3 +433,27 @@
   color: var(--gold-bright);
   text-decoration: underline;
 }
+
+/* ── Auf der Bühne des Spieltischs ─────────────────────────────────────── */
+.wf-netz--stage {
+  grid-template-columns: minmax(0, 1fr);
+}
+.wf-netz-head--stage {
+  padding: var(--s-2) var(--s-3);
+}
+.wf-netz-head__title {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  color: var(--ink);
+}
+/* Die Angaben liegen als Blatt rechts über dem Netz. */
+.wf-netz-panel--float {
+  position: absolute;
+  top: 52px;
+  right: var(--s-3);
+  bottom: var(--s-3);
+  z-index: 3;
+  width: min(340px, 45%);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-float);
+}

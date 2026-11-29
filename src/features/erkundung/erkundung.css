@@ -2031,3 +2031,32 @@
   font-size: var(--text-2xs);
   color: var(--ink-faint);
 }
+
+/* ── Auf der Bühne des Spieltischs ─────────────────────────────────────── */
+.wf-erk.wf-erk--stage {
+  grid-template-columns: minmax(0, 1fr);
+}
+.wf-erk-head--stage {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+}
+.wf-erk-head__title {
+  min-width: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  color: var(--ink);
+}
+/* Die Angaben (Reise, Feld) liegen als Blatt rechts über der Karte. */
+.wf-erk-detail--float {
+  position: absolute;
+  top: 52px;
+  right: var(--s-3);
+  bottom: var(--s-3);
+  z-index: 3;
+  width: min(340px, 45%);
+  border: 1px solid var(--line-strong);
+  background: var(--bg-1);
+  box-shadow: var(--shadow-float);
+}
