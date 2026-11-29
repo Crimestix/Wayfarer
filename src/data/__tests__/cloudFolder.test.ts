@@ -2,9 +2,12 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { demoCampaign } from '../__fixtures__/demoWorld';
 import {
   MachineMarker,
+  activeMachineMarker,
   closingWithMark,
+  lookAtFolder,
   machineIdentity,
   markMachine,
+  readMachineMarks,
   renameMachine,
   type ConfigPort,
   type MarkerClock,
@@ -17,7 +20,9 @@ import { detectTestMode, endTestMode, realSnapshot, startTestMode } from '../tes
 import {
   HEARTBEAT_MS,
   SAVED_DELAY_MS,
+  machineMarkText,
   machinePath,
+  openedMark,
   readMachineMark,
 } from '../../domain/cloudFolder';
 import { createEntity, DATA_VERSION } from '../../domain/schema';
@@ -295,5 +300,67 @@ describe('Das Zeichen gehört nie zum Spielstand', () => {
     await endTestMode(db);
     expect(store.files.get(machinePath(ID))).toBe(before);
     expect(db.problems).toEqual([]);
+  });
+});
+
+describe('Die anderen Rechner im Blick (C2)', () => {
+  const mac = (over: { dataVersion?: number; open?: boolean; beat?: string } = {}) =>
+    machineMarkText({
+      ...openedMark(
+        null,
+        { id: OTHER, name: 'MacBook', dataVersion: over.dataVersion ?? DATA_VERSION },
+        '2026-11-29T20:10:00.000Z',
+      ),
+      heartbeat: over.beat ?? '2026-11-29T20:13:00.000Z',
+      openSince: over.open === false ? null : '2026-11-29T20:10:00.000Z',
+    });
+
+  it('liest nur die Zeichen, keine Spielstandsdateien', async () => {
+    const { store } = await setup();
+    await store.write(machinePath(OTHER), mac());
+    const reads: string[] = [];
+    const read = store.read.bind(store);
+    store.read = async (path) => {
+      reads.push(path);
+      return read(path);
+    };
+    expect((await readMachineMarks(store)).map((mark) => mark.id)).toEqual([OTHER]);
+    expect(reads).toEqual([]);
+  });
+
+  it('vor dem Öffnen: ein offener anderer Rechner, aus Sicht dieses Rechners', async () => {
+    const store = new MemoryStore();
+    await store.write(machinePath(OTHER), mac());
+    const news = await lookAtFolder(
+      store,
+      Promise.resolve({ id: ID, name: 'PC', ownName: null }),
+      Date.parse('2026-11-29T20:14:00.000Z'),
+    );
+    expect(news.openElsewhere.map((mark) => mark.name)).toEqual(['MacBook']);
+    expect(news.newerElsewhere).toBeNull();
+  });
+
+  it('meldet während des Arbeitens, wenn ein anderer Rechner aufmacht – und wenn er wieder geht', async () => {
+    const { store, db } = await setup();
+    const { clock, tick } = handClock();
+    const unmark = markMachine(db, Promise.resolve({ id: ID, name: 'PC', ownName: null }), clock);
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+    await settle();
+    const marker = activeMachineMarker()!;
+    expect(marker.news().openElsewhere).toEqual([]);
+    // Der MacBook öffnet: beim nächsten Herzschlag steht es da.
+    await store.write(machinePath(OTHER), mac({ beat: '2026-11-29T20:14:30.000Z' }));
+    tick(HEARTBEAT_MS);
+    await settle();
+    await settle();
+    expect(marker.news().openElsewhere.map((mark) => mark.name)).toEqual(['MacBook']);
+    // Er schließt: Das Zeichen verschwindet beim nächsten Blick.
+    await store.write(machinePath(OTHER), mac({ open: false }));
+    marker.beat();
+    await settle();
+    await settle();
+    expect(marker.news().openElsewhere).toEqual([]);
+    await unmark();
+    expect(activeMachineMarker()).toBeNull();
   });
 });

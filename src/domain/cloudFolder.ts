@@ -184,3 +184,172 @@ export const HEARTBEAT_MS = 60_000;
 
 /** So lange nach dem Speichern wartet das Zeichen, bevor es „zuletzt gespeichert“ schreibt. */
 export const SAVED_DELAY_MS = 5_000;
+
+// ── Schritt C2: Beim Öffnen und währenddessen ───────────────────────────────
+
+/**
+ * So lange nach seinem letzten Herzschlag gilt ein anderer Rechner noch als offen. Großzügig: Ein
+ * verdecktes oder minimiertes Fenster drosselt seine Zeitgeber (am Mac stark), dann kommt der
+ * Herzschlag seltener als jede Minute.
+ */
+export const OPEN_FRESH_MS = 10 * 60_000;
+
+/** Ein Herzschlag, der weiter als einen Tag in der Zukunft liegt, ist eine falsch gehende Uhr. */
+const FUTURE_SLACK_MS = 24 * 60 * 60_000;
+
+/**
+ * Die Zeichen aus den Dateien oben im Ordner – nur die echten (Kennung im Dateinamen = Kennung im
+ * Zeichen), keine Kopien. Je Rechner eines.
+ */
+export function marksOf(files: readonly { path: string; content: string }[]): MachineMark[] {
+  const byId = new Map<string, MachineMark>();
+  for (const file of files) {
+    const id = machineIdOfPath(file.path);
+    if (!id) continue;
+    const mark = readMachineMark(file.content);
+    if (mark && mark.id === id) byId.set(id, mark);
+  }
+  return [...byId.values()].sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/** Ist Wayfarer auf dem Rechner dieses Zeichens gerade offen (Herzschlag frisch)? */
+export function isOpenNow(mark: MachineMark, now: number): boolean {
+  if (!mark.openSince || !mark.heartbeat) return false;
+  const age = now - Date.parse(mark.heartbeat);
+  return age < OPEN_FRESH_MS && age > -FUTURE_SLACK_MS;
+}
+
+const timeOf = (iso: string | null): number => (iso ? Date.parse(iso) : Number.NEGATIVE_INFINITY);
+
+/** Was die Zeichen im Ordner sagen – aus Sicht dieses Rechners. */
+export interface FolderNews {
+  /** Andere Rechner, auf denen Wayfarer gerade offen ist. */
+  openElsewhere: MachineMark[];
+  /** Ein anderer Rechner hat mit einer neueren Datenversion gearbeitet (die neueste zuerst). */
+  newerElsewhere: MachineMark | null;
+  /** Wer zuletzt gespeichert hat – `self`, wenn es dieser Rechner war. */
+  lastSave: { mark: MachineMark; self: boolean } | null;
+}
+
+export function folderNews(
+  marks: readonly MachineMark[],
+  self: { id: string; dataVersion: number },
+  now: number,
+): FolderNews {
+  const others = marks.filter((mark) => mark.id !== self.id);
+  const openElsewhere = others.filter((mark) => isOpenNow(mark, now));
+  const newer = others
+    .filter((mark) => mark.dataVersion > self.dataVersion)
+    .sort((a, b) => b.dataVersion - a.dataVersion || timeOf(b.savedAt) - timeOf(a.savedAt));
+  let lastSave: FolderNews['lastSave'] = null;
+  for (const mark of marks) {
+    if (!mark.savedAt || Number.isNaN(Date.parse(mark.savedAt))) continue;
+    if (!lastSave || timeOf(mark.savedAt) > timeOf(lastSave.mark.savedAt))
+      lastSave = { mark, self: mark.id === self.id };
+  }
+  return { openElsewhere, newerElsewhere: newer[0] ?? null, lastSave };
+}
+
+/** Nichts Besonderes im Ordner. */
+export const QUIET_NEWS: FolderNews = { openElsewhere: [], newerElsewhere: null, lastSave: null };
+
+/**
+ * Darf dieser Rechner den Ordner öffnen? Eine neuere Datenversion woanders hält an (das ältere
+ * Wayfarer schriebe neue Angaben beim Speichern weg); ein offener anderer Rechner ist nur eine
+ * Frage – „Trotzdem öffnen“ geht immer.
+ */
+export type OpeningVerdict =
+  { kind: 'open' } | { kind: 'newer'; by: MachineMark } | { kind: 'busy'; by: MachineMark[] };
+
+export function openingVerdict(news: FolderNews): OpeningVerdict {
+  if (news.newerElsewhere) return { kind: 'newer', by: news.newerElsewhere };
+  if (news.openElsewhere.length) return { kind: 'busy', by: news.openElsewhere };
+  return { kind: 'open' };
+}
+
+// ── In Worten ───────────────────────────────────────────────────────────────
+
+const two = (n: number) => String(n).padStart(2, '0');
+const clockOf = (date: Date) => `${two(date.getHours())}:${two(date.getMinutes())}`;
+const dayStart = (date: Date) =>
+  new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+
+/** Wie weit der Tag zurückliegt: 0 = heute, 1 = gestern (in der Ortszeit dieses Rechners). */
+function daysBack(then: Date, now: Date): number {
+  return Math.round((dayStart(now) - dayStart(then)) / 86_400_000);
+}
+
+const dayOf = (then: Date, now: Date) =>
+  then.getFullYear() === now.getFullYear()
+    ? `${then.getDate()}. ${then.getMonth() + 1}.`
+    : `${then.getDate()}. ${then.getMonth() + 1}. ${then.getFullYear()}`;
+
+/** „heute 23:14“, „gestern 8:05“, „am 27. 11. um 23:14“. */
+export function whenWords(iso: string, now: Date): string {
+  const then = new Date(iso);
+  const back = daysBack(then, now);
+  if (back === 0) return `heute ${clockOf(then)}`;
+  if (back === 1) return `gestern ${clockOf(then)}`;
+  return `am ${dayOf(then, now)} um ${clockOf(then)}`;
+}
+
+/** „seit 20:14“, „seit gestern 20:14“, „seit dem 27. 11., 20:14“. */
+export function sinceWords(iso: string, now: Date): string {
+  const then = new Date(iso);
+  const back = daysBack(then, now);
+  if (back === 0) return `seit ${clockOf(then)}`;
+  if (back === 1) return `seit gestern ${clockOf(then)}`;
+  return `seit dem ${dayOf(then, now)}, ${clockOf(then)}`;
+}
+
+/** „dem MacBook“, „dem MacBook und dem PC“. */
+const onWhich = (marks: readonly MachineMark[]): string => {
+  const names = marks.map((mark) => `dem ${mark.name}`);
+  return names.length <= 1
+    ? (names[0] ?? '')
+    : `${names.slice(0, -1).join(', ')} und ${names[names.length - 1]}`;
+};
+
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** Beim Öffnen: Woanders wurde mit einer neueren Version gearbeitet. */
+export function newerText(by: MachineMark): string {
+  const did = by.savedAt ? 'gespeichert' : 'gearbeitet';
+  return `Auf dem ${by.name} wurde mit einer neueren Wayfarer-Version ${did} – bitte erst Wayfarer aktualisieren.`;
+}
+
+/** Beim Öffnen: Woanders ist Wayfarer noch offen. */
+export function busyText(by: readonly MachineMark[], now: Date): string {
+  const since =
+    by.length === 1 && by[0]!.openSince ? ` (${sinceWords(by[0]!.openSince, now)})` : '';
+  return `${capital(`auf ${onWhich(by)}`)} ist Wayfarer noch geöffnet${since}. Schließ es dort, sonst überschreibt ihr euch gegenseitig.`;
+}
+
+/** „Zuletzt gespeichert auf dem PC, heute 23:14“ – null, wenn noch niemand gespeichert hat. */
+export function lastSaveText(news: FolderNews, now: Date): string | null {
+  const last = news.lastSave;
+  if (!last?.mark.savedAt) return null;
+  const where = last.self ? `hier auf dem ${last.mark.name}` : `auf dem ${last.mark.name}`;
+  return `Zuletzt gespeichert ${where}, ${whenWords(last.mark.savedAt, now)}`;
+}
+
+/** Das ruhige Zeichen in der Leiste, solange Wayfarer offen ist – null, wenn nichts zu sagen ist. */
+export function machineSign(news: FolderNews, now: Date): { label: string; detail: string } | null {
+  if (news.newerElsewhere) {
+    const by = news.newerElsewhere;
+    return {
+      label: `Neuere Version auf dem ${by.name}`,
+      detail: `Auf dem ${by.name} wurde mit einer neueren Wayfarer-Version gearbeitet. Aktualisiere Wayfarer hier, bevor du weiterarbeitest – sonst gehen dort neue Angaben verloren.`,
+    };
+  }
+  if (news.openElsewhere.length) {
+    const by = news.openElsewhere;
+    const since =
+      by.length === 1 && by[0]!.openSince ? ` (${sinceWords(by[0]!.openSince, now)})` : '';
+    return {
+      label: `Auch auf ${onWhich(by)} geöffnet`,
+      detail: `${capital(`auf ${onWhich(by)}`)} ist Wayfarer gerade auch geöffnet${since}. Arbeite nur an einem Rechner, sonst überschreibt ihr euch gegenseitig.`,
+    };
+  }
+  return null;
+}

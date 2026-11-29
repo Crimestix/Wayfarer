@@ -3,7 +3,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { FlaskConical, FolderOpen, RotateCcw } from 'lucide-react';
 import { CampaignDb, CampaignMissingError } from '../../data/db';
 import { useData, useDb } from '../../data/hooks';
+import { useFolderNews } from '../../data/cloudFolder';
 import { FolderStore, isDesktopApp, pickFolder, setConfig } from '../../data/platform';
+import { lastSaveText, machineSign } from '../../domain/cloudFolder';
 import { elarisCampaign } from '../../data/seed';
 import { formatDate } from '../../domain/time/calendar';
 import { Button, Dialog, Field, Input, toast } from '../../ui';
@@ -201,6 +203,21 @@ function FolderSwitch() {
   );
 }
 
+/** Was die anderen Rechner im Ordner tun: wer zuletzt gespeichert hat, wer gerade offen ist. */
+function MachineLines() {
+  const news = useFolderNews();
+  const now = new Date();
+  const saved = lastSaveText(news, now);
+  const sign = machineSign(news, now);
+  if (!saved && !sign) return null;
+  return (
+    <div className="wf-col">
+      {saved && <p className="wf-mute">{saved}.</p>}
+      {sign && <p className="wf-soft">{sign.detail}</p>}
+    </div>
+  );
+}
+
 export function CampaignSection() {
   const db = useDb();
   const desktop = isDesktopApp();
@@ -232,6 +249,7 @@ export function CampaignSection() {
         <div className="wf-einstellungen-location">
           <span className="wf-einstellungen-path">{db.store.location}</span>
         </div>
+        {desktop && <MachineLines />}
       </div>
 
       {desktop ? (

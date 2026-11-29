@@ -4,6 +4,7 @@ const COMMANDS: &[&str] = &[
     "config_get",
     "config_set",
     "store_read_all",
+    "store_read_marks",
     "store_read",
     "store_write",
     "store_remove",

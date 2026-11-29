@@ -8,6 +8,7 @@
  *                                                           lastRoute fehlt = keine; machineId und
  *                                                           machineName fehlen = bleiben, Name "" = Vorgabe
  *   store_read_all({ root }) -> { path, content }[]        nur *.json, rekursiv
+ *   store_read_marks({ root }) -> { path, content }[]      nur rechner-*.json oben im Ordner
  *   store_read({ root, path }) -> string | null
  *   store_write({ root, path, content })                    atomar (temporäre Datei + Umbenennen)
  *   store_remove({ root, path })
@@ -107,6 +108,9 @@ export class FolderStore implements CampaignStore {
   }
   readAll() {
     return invoke<StoredFile[]>('store_read_all', { root: this.root });
+  }
+  readMarks() {
+    return invoke<StoredFile[]>('store_read_marks', { root: this.root });
   }
   read(path: string) {
     return invoke<string | null>('store_read', { root: this.root, path });

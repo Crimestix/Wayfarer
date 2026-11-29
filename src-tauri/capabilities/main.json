@@ -8,6 +8,7 @@
     "allow-config-get",
     "allow-config-set",
     "allow-store-read-all",
+    "allow-store-read-marks",
     "allow-store-read",
     "allow-store-write",
     "allow-store-remove",

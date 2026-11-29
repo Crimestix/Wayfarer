@@ -11,7 +11,7 @@ import {
   machineIdentity,
   markMachine,
 } from './data/cloudFolder';
-import { SyncInterruptedError, openCampaign } from './data/openCampaign';
+import { SyncInterruptedError, heldOpen, openCampaign, type HeldOpen } from './data/openCampaign';
 import {
   getConfig,
   isDesktopApp,
@@ -33,7 +33,13 @@ import { draftRegister, saveOpenDrafts } from './ui/drafts';
 
 type Phase =
   | { kind: 'loading' }
-  | { kind: 'welcome'; error?: string; interruptedDir?: string; env?: WelcomeEnv }
+  | {
+      kind: 'welcome';
+      error?: string;
+      interruptedDir?: string;
+      held?: HeldOpen;
+      env?: WelcomeEnv;
+    }
   | { kind: 'ready'; db: CampaignDb };
 
 /** Probe des Abgleichs in der Vorschau (`?abgleich`, nur während der Entwicklung). */
@@ -60,6 +66,9 @@ async function boot(): Promise<Phase> {
       // Ein unterbrochener Abgleich: nie still einen halben Stand öffnen – „Fortsetzen“ anbieten.
       if (error instanceof SyncInterruptedError)
         return { kind: 'welcome', interruptedDir: campaignDir };
+      // Ein anderer Rechner: neuere Version (erst aktualisieren) oder noch offen (Frage).
+      const held = heldOpen(campaignDir, error);
+      if (held) return { kind: 'welcome', held };
       return {
         kind: 'welcome',
         error:
@@ -209,6 +218,7 @@ export function App() {
       <Welcome
         initialError={phase.error}
         interruptedDir={phase.interruptedDir}
+        held={phase.held}
         env={phase.env}
         onOpen={(db) => setPhase({ kind: 'ready', db })}
       />

@@ -4,6 +4,8 @@
  * Cloud-Laufwerk.
  * Die App kennt nur diese Schnittstelle, nicht das Dateisystem.
  */
+import { isMachineFile } from '../domain/cloudFolder';
+
 export interface StoredFile {
   /** Relativer Pfad mit „/“, z. B. „entities/abc123.json“. */
   path: string;
@@ -22,6 +24,11 @@ export interface CampaignStore {
   read(path: string): Promise<string | null>;
   write(path: string, content: string): Promise<void>;
   remove(path: string): Promise<void>;
+  /**
+   * Nur die Zeichen der Rechner oben im Ordner (`rechner-*.json`, `domain/cloudFolder.ts`) – ohne
+   * den ganzen Spielstand zu lesen. Fehlt in der Vorschau.
+   */
+  readMarks?(): Promise<StoredFile[]>;
   /** Meldet Änderungen, die nicht von dieser App-Instanz stammen. */
   watch?(onChange: (paths: string[]) => void): () => void;
 }
@@ -45,6 +52,11 @@ export class MemoryStore implements CampaignStore {
       ...[...this.files].map(([path, content]) => ({ path, content })),
       ...[...this.unreadable].map(([path, problem]) => ({ path, content: '', problem })),
     ];
+  }
+  async readMarks(): Promise<StoredFile[]> {
+    return [...this.files]
+      .filter(([path]) => isMachineFile(path))
+      .map(([path, content]) => ({ path, content }));
   }
   async read(path: string) {
     const problem = this.unreadable.get(path);

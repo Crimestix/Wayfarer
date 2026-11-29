@@ -4,9 +4,68 @@
  * Ende (`sync_recover`, ohne Netz) – erst danach entsteht die Datenbank. Bleibt danach noch ein
  * Merkzettel liegen (eine Datei fehlt und muss mit Netz nachgeholt werden), öffnet Wayfarer
  * nicht still den halben Stand, sondern meldet `SyncInterruptedError`.
+ *
+ * Davor ein Blick auf die Zeichen der Rechner im Ordner (`domain/cloudFolder.ts`, Schritt C2):
+ * Hat ein anderer Rechner mit einer neueren Datenversion gearbeitet, öffnet Wayfarer nicht
+ * (`NewerElsewhereError`); ist Wayfarer dort noch offen, fragt es erst (`OpenElsewhereError`) –
+ * „Trotzdem öffnen“ (`despiteOpen`) geht immer.
  */
+import {
+  busyText,
+  lastSaveText,
+  newerText,
+  openingVerdict,
+  type FolderNews,
+  type MachineMark,
+} from '../domain/cloudFolder';
+import { lookAtFolder, machineIdentity } from './cloudFolder';
 import { CampaignDb } from './db';
-import { FolderStore, syncRecover, toSyncFailure } from './platform';
+import { FolderStore, getConfig, setConfig, syncRecover, toSyncFailure } from './platform';
+
+/** Auf einem anderen Rechner wurde mit einer neueren Wayfarer-Version gearbeitet. */
+export class NewerElsewhereError extends Error {
+  constructor(
+    readonly by: MachineMark,
+    readonly news: FolderNews,
+  ) {
+    super(newerText(by));
+  }
+}
+
+/** Auf einem anderen Rechner ist Wayfarer noch geöffnet. */
+export class OpenElsewhereError extends Error {
+  constructor(
+    readonly by: MachineMark[],
+    readonly news: FolderNews,
+    now: Date = new Date(),
+  ) {
+    super(busyText(by, now));
+  }
+}
+
+/** Was der Startbildschirm zeigt, wenn das Öffnen angehalten hat. */
+export interface HeldOpen {
+  dir: string;
+  /** `newer`: erst aktualisieren; `busy`: Frage mit „Trotzdem öffnen“. */
+  reason: 'newer' | 'busy';
+  text: string;
+  /** „Zuletzt gespeichert auf dem PC, heute 23:14“ – null, wenn es nichts zu sagen gibt. */
+  saved: string | null;
+}
+
+/** Hat das Öffnen wegen eines anderen Rechners angehalten? Sonst null. */
+export function heldOpen(dir: string, error: unknown, now: Date = new Date()): HeldOpen | null {
+  if (error instanceof NewerElsewhereError)
+    return { dir, reason: 'newer', text: error.message, saved: lastSaveText(error.news, now) };
+  if (error instanceof OpenElsewhereError)
+    return { dir, reason: 'busy', text: error.message, saved: lastSaveText(error.news, now) };
+  return null;
+}
+
+export interface OpenOptions {
+  /** „Trotzdem öffnen“: Ein anderer Rechner, der noch offen ist, hält nicht an. */
+  despiteOpen?: boolean;
+}
 
 /** Ein Abgleich wurde unterbrochen; „Fortsetzen“ (mit Netz) bringt ihn zu Ende. */
 export class SyncInterruptedError extends Error {
@@ -25,14 +84,29 @@ export class SyncInterruptedError extends Error {
 export interface OpenDeps {
   recover: (root: string) => Promise<{ finished: number; left: { path: string; sha: string }[] }>;
   open: (root: string) => Promise<CampaignDb>;
+  /** Was die Zeichen der Rechner im Ordner sagen; fehlt (Probe, Tests) = nichts. */
+  look?: (root: string) => Promise<FolderNews>;
 }
 
 const desktop: OpenDeps = {
+  look: (root) =>
+    lookAtFolder(new FolderStore(root), machineIdentity({ get: getConfig, set: setConfig })),
   recover: syncRecover,
   open: (root) => CampaignDb.open(new FolderStore(root)),
 };
 
-export async function openCampaign(dir: string, deps: OpenDeps = desktop): Promise<CampaignDb> {
+export async function openCampaign(
+  dir: string,
+  deps: OpenDeps = desktop,
+  options: OpenOptions = {},
+): Promise<CampaignDb> {
+  if (deps.look) {
+    const news = await deps.look(dir).catch(() => null);
+    const verdict = news ? openingVerdict(news) : { kind: 'open' as const };
+    if (verdict.kind === 'newer') throw new NewerElsewhereError(verdict.by, news!);
+    if (verdict.kind === 'busy' && !options.despiteOpen)
+      throw new OpenElsewhereError(verdict.by, news!);
+  }
   let left: { path: string; sha: string }[];
   try {
     ({ left } = await deps.recover(dir));

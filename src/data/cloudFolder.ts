@@ -8,8 +8,13 @@
  * - Das Zeichen schreibt nur dieser Rechner – so legt ein Cloud-Laufwerk nie Konfliktkopien an.
  * - Es stört nie: Lässt es sich nicht schreiben, geht alles weiter wie bisher.
  */
+import { useSyncExternalStore } from 'react';
 import {
   HEARTBEAT_MS,
+  QUIET_NEWS,
+  folderNews,
+  marksOf,
+  type FolderNews,
   SAVED_DELAY_MS,
   beatMark,
   cleanMachineName,
@@ -58,7 +63,11 @@ export async function machineIdentity(
     let id = config.machineId ?? null;
     if (!id) {
       id = newMachineId(random());
-      await port.set({ campaignDir: config.campaignDir, lastRoute: config.lastRoute, machineId: id });
+      await port.set({
+        campaignDir: config.campaignDir,
+        lastRoute: config.lastRoute,
+        machineId: id,
+      });
     }
     const ownName = cleanMachineName(config.machineName);
     return { id, name: machineNameOf(ownName, platform), ownName };
@@ -111,6 +120,9 @@ export class MachineMarker {
   private stopBeat: () => void;
   private stopSaved: (() => void) | null = null;
   private stopped = false;
+  private seen: FolderNews = QUIET_NEWS;
+  /** Wer hören will, was die anderen Rechner tun (`markMachine` → `useFolderNews`). */
+  onNews: ((news: FolderNews) => void) | null = null;
 
   private constructor(
     private readonly store: CampaignStore,
@@ -119,7 +131,7 @@ export class MachineMarker {
     private readonly clock: MarkerClock,
   ) {
     this.mark = mark;
-    this.stopBeat = clock.every(HEARTBEAT_MS, () => this.update(beatMark(this.mark, clock.now())));
+    this.stopBeat = clock.every(HEARTBEAT_MS, () => this.beat());
   }
 
   /** Beim Öffnen: liest das bisherige Zeichen dieses Rechners und schreibt „offen seit jetzt“. */
@@ -138,6 +150,7 @@ export class MachineMarker {
     const marker = new MachineMarker(store, path, openedMark(previous, self, clock.now()), clock);
     marker.write();
     await marker.settled();
+    await marker.look();
     return marker;
   }
 
@@ -154,6 +167,7 @@ export class MachineMarker {
     this.stopSaved = this.clock.after(SAVED_DELAY_MS, () => {
       this.stopSaved = null;
       this.write();
+      void this.settled().then(() => this.look());
     });
   }
 
@@ -162,7 +176,33 @@ export class MachineMarker {
    * oder minimiertes Fenster drosselt seine Zeitgeber (am Mac stark), dann bliebe er sonst aus.
    */
   beat(): void {
+    if (this.stopped) return;
     this.update(beatMark(this.mark, this.clock.now()));
+    // Mit jedem Herzschlag ein Blick auf die anderen Rechner – auf einem Cloud-Laufwerk verpasst
+    // die Dateiüberwachung manches, der Takt nicht.
+    void this.settled().then(() => this.look());
+  }
+
+  /** Was die Zeichen der anderen Rechner gerade sagen. */
+  news(): FolderNews {
+    return this.seen;
+  }
+
+  /** Liest die Zeichen im Ordner und meldet, was sie sagen (`useFolderNews`). */
+  async look(): Promise<FolderNews> {
+    if (this.stopped) return this.seen;
+    const marks = await readMachineMarks(this.store);
+    // Das eigene Zeichen gilt, wie es hier steht – nicht, wie es zuletzt auf der Platte lag.
+    const others = marks.filter((mark) => mark.id !== this.mark.id);
+    const next = folderNews(
+      [...others, this.mark],
+      { id: this.mark.id, dataVersion: this.mark.dataVersion },
+      Date.parse(this.clock.now()),
+    );
+    if (this.stopped) return this.seen;
+    this.seen = next;
+    this.onNews?.(next);
+    return next;
   }
 
   rename(name: string): void {
@@ -209,6 +249,55 @@ export interface SavingDb {
 
 let active: MachineMarker | null = null;
 
+// ── Was die anderen Rechner tun (für Leiste und Einstellungen) ──────────────
+
+let shownNews: FolderNews = QUIET_NEWS;
+const newsListeners = new Set<() => void>();
+function showNews(next: FolderNews) {
+  shownNews = next;
+  newsListeners.forEach((listener) => listener());
+}
+
+/** Was die Zeichen im Ordner gerade sagen – ohne geöffnete Kampagne nichts. */
+export function useFolderNews(): FolderNews {
+  return useSyncExternalStore(
+    (listener) => {
+      newsListeners.add(listener);
+      return () => newsListeners.delete(listener);
+    },
+    () => shownNews,
+    () => shownNews,
+  );
+}
+
+/** Die Zeichen aller Rechner im Ordner; ohne Zeichen oder wenn es sich nicht lesen lässt: keine. */
+export async function readMachineMarks(store: CampaignStore): Promise<MachineMark[]> {
+  if (!store.readMarks) return [];
+  try {
+    return marksOf(await store.readMarks());
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Vor dem Öffnen: Was sagen die Zeichen im Ordner aus Sicht dieses Rechners? Lässt sich nichts
+ * lesen, ist nichts zu sagen – ein Zeichen hält nie vom Arbeiten ab.
+ */
+export async function lookAtFolder(
+  store: CampaignStore,
+  identity: Promise<MachineIdentity>,
+  now: number = Date.now(),
+): Promise<FolderNews> {
+  let who: MachineIdentity;
+  try {
+    who = await identity;
+  } catch {
+    return QUIET_NEWS;
+  }
+  return folderNews(await readMachineMarks(store), { id: who.id, dataVersion: DATA_VERSION }, now);
+}
+
 /** Das Zeichen der geöffneten Kampagne – null in der Vorschau oder vor dem Öffnen. */
 export const activeMachineMarker = (): MachineMarker | null => active;
 
@@ -236,6 +325,8 @@ export function markMachine(
       marker = started;
       if (ended) return started.stop();
       active = started;
+      started.onNews = showNews;
+      showNews(started.news());
       let last = db.getStatus();
       offStatus = db.subscribeStatus(() => {
         const status = db.getStatus();
@@ -248,7 +339,11 @@ export function markMachine(
     ended = true;
     offStatus();
     await ready;
-    if (marker && active === marker) active = null;
+    if (marker && active === marker) {
+      active = null;
+      marker.onNews = null;
+      showNews(QUIET_NEWS);
+    }
     await (marker as MachineMarker | null)?.stop();
   };
 }

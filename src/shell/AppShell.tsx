@@ -18,6 +18,7 @@ import {
 import { endSession, startSession, undoTimeAdvance } from '../data/actions';
 import { useData, useDb, useSaveStatus } from '../data/hooks';
 import { useTestMode } from '../data/testMode';
+import { MachineSign } from './MachineSign';
 import { TestModeSign } from './TestModeSign';
 import { partyBetween } from '../domain/journey';
 import { currentSession, placeAncestors } from '../domain/derive';
@@ -220,6 +221,7 @@ function NavRail() {
               : 'Speichern fehlgeschlagen'}
         </div>
         <SyncSign />
+        <MachineSign />
         <TestModeSign />
       </div>
     </nav>

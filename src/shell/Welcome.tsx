@@ -1,12 +1,19 @@
 /**
  * Startbildschirm der installierten App: Kampagnenordner wählen, neu anlegen, importieren – oder
  * den Spielstand vom anderen Rechner holen (Abgleich). Liegt ein unterbrochener Abgleich im
- * Ordner, bietet er „Fortsetzen“ an, statt einen halben Stand zu öffnen.
+ * Ordner, bietet er „Fortsetzen“ an, statt einen halben Stand zu öffnen. Hält ein anderer Rechner
+ * das Öffnen an (neuere Version, noch offen – `domain/cloudFolder.ts`), sagt er es hier.
  */
 import { useRef, useState } from 'react';
 import { Download, FolderOpen, RotateCw, Scroll, Sparkles } from 'lucide-react';
 import { CampaignDb, CampaignMissingError } from '../data/db';
-import { SyncInterruptedError, openCampaign } from '../data/openCampaign';
+import {
+  SyncInterruptedError,
+  heldOpen,
+  openCampaign,
+  type HeldOpen,
+  type OpenOptions,
+} from '../data/openCampaign';
 import { FolderStore, pickFolder, setConfig, toSyncFailure } from '../data/platform';
 import { elarisCampaign } from '../data/seed';
 import type { CampaignData } from '../domain/schema';
@@ -24,7 +31,7 @@ import './shell.css';
 /** Was der Startbildschirm braucht – in der App die Rust-Seite, in der Probe der Vorschau eine Attrappe. */
 export interface WelcomeEnv {
   pickFolder(title: string): Promise<string | null>;
-  open(dir: string): Promise<CampaignDb>;
+  open(dir: string, options?: OpenOptions): Promise<CampaignDb>;
   create(dir: string, data: CampaignData): Promise<CampaignDb>;
   remember(dir: string): Promise<void>;
   sync: SyncEnv | null;
@@ -32,7 +39,7 @@ export interface WelcomeEnv {
 
 export const desktopWelcome = (): WelcomeEnv => ({
   pickFolder,
-  open: (dir) => openCampaign(dir),
+  open: (dir, options) => openCampaign(dir, undefined, options),
   create: (dir, data) => CampaignDb.create(new FolderStore(dir), data),
   remember: (dir) => setConfig({ campaignDir: dir }),
   sync: syncEnv(),
@@ -43,7 +50,9 @@ type Mode =
   | { kind: 'empty'; parts: boolean }
   | { kind: 'fetch'; resume: { path: string; sha: string }[] | null }
   /** `fetching`: Es war ein Holen in diesen Ordner (dann „Holen fortsetzen“). */
-  | { kind: 'interrupted'; fetching: boolean };
+  | { kind: 'interrupted'; fetching: boolean }
+  /** Ein anderer Rechner hält das Öffnen an. */
+  | { kind: 'held'; held: HeldOpen };
 
 /** Nach dem Holen: einmal die Meldung „Spielstand geholt“ mit dem Weg zu den Bildern. */
 function announceFetched() {
@@ -62,17 +71,24 @@ export function Welcome({
   onOpen,
   initialError,
   interruptedDir,
+  held: initialHeld,
   env: given,
 }: {
   onOpen: (db: CampaignDb) => void;
   initialError?: string;
   /** Beim Start: In diesem Ordner liegt ein unterbrochener Abgleich. */
   interruptedDir?: string;
+  /** Beim Start: Ein anderer Rechner hat das Öffnen angehalten. */
+  held?: HeldOpen;
   env?: WelcomeEnv;
 }) {
-  const [dir, setDir] = useState<string | null>(interruptedDir ?? null);
+  const [dir, setDir] = useState<string | null>(interruptedDir ?? initialHeld?.dir ?? null);
   const [mode, setMode] = useState<Mode>(
-    interruptedDir ? { kind: 'interrupted', fetching: false } : { kind: 'start' },
+    interruptedDir
+      ? { kind: 'interrupted', fetching: false }
+      : initialHeld
+        ? { kind: 'held', held: initialHeld }
+        : { kind: 'start' },
   );
   const [error, setError] = useState(initialError ?? '');
   const [report, setReport] = useState<string[]>([]);
@@ -118,6 +134,8 @@ export function Welcome({
       try {
         await opened(picked, await env.open(picked));
       } catch (e) {
+        const held = heldOpen(picked, e);
+        if (held) return setMode({ kind: 'held', held });
         if (e instanceof SyncInterruptedError) {
           const seen = await lookInto(picked);
           return setMode({ kind: 'interrupted', fetching: seen.pending === 'adopt' });
@@ -158,8 +176,24 @@ export function Welcome({
         await opened(dir, await env.open(dir));
         if (state.pending === 'adopt') announceFetched();
       } catch (e) {
+        const held = heldOpen(dir, e);
+        if (held) return setMode({ kind: 'held', held });
         if (e instanceof SyncInterruptedError) throw new Error(e.message);
         throw new Error(fetchErrorText(toSyncFailure(e)));
+      }
+    });
+
+  /** „Trotzdem öffnen“: Der andere Rechner ist noch offen, der Spielleiter öffnet hier dennoch. */
+  const openDespite = (held: HeldOpen) =>
+    run(async () => {
+      try {
+        await opened(held.dir, await env.open(held.dir, { despiteOpen: true }));
+      } catch (e) {
+        const again = heldOpen(held.dir, e);
+        if (again) return setMode({ kind: 'held', held: again });
+        if (e instanceof SyncInterruptedError)
+          return setMode({ kind: 'interrupted', fetching: false });
+        throw e;
       }
     });
 
@@ -211,7 +245,11 @@ export function Welcome({
         ? 'Spielstand holen'
         : mode.kind === 'interrupted'
           ? 'Ein Abgleich wurde unterbrochen'
-          : 'Kampagne öffnen';
+          : mode.kind === 'held'
+            ? mode.held.reason === 'newer'
+              ? 'Erst Wayfarer aktualisieren'
+              : 'Noch auf einem anderen Rechner geöffnet'
+            : 'Kampagne öffnen';
 
   return (
     <div className="wf-welcome">
@@ -335,6 +373,33 @@ export function Welcome({
                     onClick={() => setMode({ kind: 'start' })}
                   >
                     Anderen Ordner wählen
+                  </Button>
+                </div>
+              </>
+            )}
+            {mode.kind === 'held' && (
+              <>
+                <p className="wf-soft">{mode.held.text}</p>
+                {mode.held.saved && <p className="wf-mute">{mode.held.saved}.</p>}
+                <p className="wf-mute">
+                  <span className="wf-gold">{mode.held.dir}</span>
+                </p>
+                <div className="wf-row-wrap">
+                  {mode.held.reason === 'busy' && (
+                    <Button
+                      variant="primary"
+                      disabled={busy}
+                      onClick={() => mode.kind === 'held' && void openDespite(mode.held)}
+                    >
+                      {busy ? 'Wird geöffnet …' : 'Trotzdem öffnen'}
+                    </Button>
+                  )}
+                  <Button
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => setMode({ kind: 'start' })}
+                  >
+                    Zurück
                   </Button>
                 </div>
               </>

@@ -81,6 +81,12 @@ async fn store_read_all(root: String) -> Result<Vec<StoredFile>, String> {
     blocking(move || store::read_all(&root)).await
 }
 
+/// Nur die Zeichen der Rechner oben im Ordner (`domain/cloudFolder.ts`).
+#[tauri::command]
+async fn store_read_marks(root: String) -> Result<Vec<StoredFile>, String> {
+    blocking(move || store::read_marks(&root)).await
+}
+
 #[tauri::command]
 async fn store_read(root: String, path: String) -> Result<Option<String>, String> {
     blocking(move || store::read(&root, &path)).await
@@ -340,6 +346,7 @@ fn wayfarer<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
             config_get,
             config_set,
             store_read_all,
+            store_read_marks,
             store_read,
             store_write,
             store_remove,

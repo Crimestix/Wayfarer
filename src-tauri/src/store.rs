@@ -357,6 +357,44 @@ pub fn read(root: &str, path: &str) -> Result<Option<String>, String> {
     }
 }
 
+/// So groß darf das Zeichen eines Rechners höchstens sein – es sind ein paar Zeilen.
+const MAX_MARK_BYTES: u64 = 64 * 1024;
+
+/// Die Zeichen der Rechner oben im Kampagnenordner (`rechner-*.json`, auch Kopien) – ohne den
+/// ganzen Spielstand zu lesen. Was sich nicht lesen lässt oder zu groß ist, fällt still weg: Ein
+/// Zeichen stört nie.
+pub fn read_marks(root: &str) -> Result<Vec<StoredFile>, String> {
+    let root = check_root(root)?;
+    let entries = fs::read_dir(&root).map_err(|err| {
+        format!("Der Kampagnenordner lässt sich nicht lesen: {}", describe(&err))
+    })?;
+    let mut files = Vec::new();
+    for entry in entries.flatten() {
+        let Ok(file_type) = entry.file_type() else { continue };
+        if !file_type.is_file() {
+            continue;
+        }
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        if !is_machine_file(name) {
+            continue;
+        }
+        if entry.metadata().map(|meta| meta.len()).unwrap_or(u64::MAX) > MAX_MARK_BYTES {
+            continue;
+        }
+        if let Ok(bytes) = read_patiently(&entry.path()) {
+            if let Ok(content) = decode(bytes) {
+                files.push(StoredFile::read(name.to_string(), content));
+            }
+        }
+        if files.len() >= 64 {
+            break;
+        }
+    }
+    files.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(files)
+}
+
 // ── Schreiben ────────────────────────────────────────────────────────────────
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -420,6 +458,17 @@ mod tests {
         for no in ["entities/rechner-ab12.json", "rechner.json", "rechner-ab12.txt", "campaign.json"] {
             assert!(!is_machine_file(no), "{no}");
         }
+    }
+
+    #[test]
+    fn liest_nur_die_zeichen_der_rechner_oben_im_ordner() {
+        let (_dir, root) = campaign();
+        write(&root, "campaign.json", "{}").unwrap();
+        write(&root, "rechner-ab12cd34ef56.json", "{\"a\":1}").unwrap();
+        write(&root, "rechner-ab12cd34ef56 (1).json", "{}").unwrap();
+        write(&root, "entities/rechner-zz99yy88xx77.json", "{}").unwrap();
+        let paths: Vec<String> = read_marks(&root).unwrap().into_iter().map(|f| f.path).collect();
+        assert_eq!(paths, vec!["rechner-ab12cd34ef56 (1).json", "rechner-ab12cd34ef56.json"]);
     }
 
     fn campaign() -> (TempDir, String) {
