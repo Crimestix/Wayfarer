@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kampf am Spieltisch</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600&family=Cormorant+Garamond:wght@500;600;700&family=Crimson+Pro:ital,wght@0,400;0,500;0,600;1,400&display=swap">
+<style>
+  :root {
+    --bg-0:#0c0a09; --bg-1:#131010; --bg-2:#1a1614; --bg-3:#241e1a; --bg-inset:#0a0808;
+    --line-faint:#2b231d; --line:#43362a; --line-strong:#5a4830;
+    --ink:#e9dfc9; --ink-soft:#c8bca3; --ink-mute:#a09278; --ink-faint:#928571;
+    --gold:#c9a35b; --gold-bright:#efd497; --gold-deep:#8b6c34; --gold-glow:rgba(201,163,91,.16);
+    --blood:#9d2f2a; --blood-bright:#d9584c; --blood-wash:rgba(157,47,42,.18); --ember:#d58c3c; --ember-wash:rgba(213,140,60,.14);
+    --green:#7fa36a;
+    --display:'Cormorant Garamond', Georgia, serif; --caps:'Cinzel', Georgia, serif; --body:'Crimson Pro', Georgia, serif;
+    color-scheme: dark;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#050404; color:var(--ink); font-family:var(--body); padding:24px 16px; }
+  .note { max-width:1440px; margin:0 auto 14px; color:var(--ink-mute); font-size:15px; line-height:1.5; }
+  .note b { color:var(--gold-bright); }
+  .wrap { overflow-x:auto; }
+  .screen { width:1440px; height:900px; margin:0 auto; background:var(--bg-0); display:grid; grid-template-columns:60px 1fr 400px; grid-template-rows:56px 1fr; border:1px solid var(--line); }
+  .rail { grid-row:1/3; background:linear-gradient(#17120f,#0f0c0a); border-right:1px solid var(--line-faint); }
+  .top { grid-column:2/4; display:flex; align-items:center; gap:18px; padding:0 18px; border-bottom:1px solid var(--line-faint); background:linear-gradient(#18130f,#120e0c); font-size:15px; color:var(--ink-soft); }
+  .top .t { font-family:var(--display); font-size:28px; color:var(--ink); }
+  .top b { font-family:var(--display); font-size:21px; color:var(--gold-bright); font-weight:600; }
+  .btn { font-family:var(--body); font-size:15px; color:var(--ink); background:var(--bg-2); border:1px solid var(--line); padding:6px 12px; white-space:nowrap; }
+  .btn.primary { background:linear-gradient(#c9a35b,#8b6c34); color:#1a1208; border-color:var(--gold-bright); font-weight:600; }
+  .btn.blood { border-color:rgba(217,88,76,.6); color:#f0c0b8; background:var(--blood-wash); }
+  .btn.small { font-size:14px; padding:4px 9px; }
+
+  .stage { display:flex; flex-direction:column; min-width:0; border-right:1px solid var(--line-faint); }
+  .tabs { display:flex; gap:2px; padding:8px 14px 0; }
+  .tab { font-family:var(--caps); font-size:12.5px; letter-spacing:.14em; color:var(--ink-faint); padding:9px 14px; border-bottom:2px solid transparent; }
+  .tab.on { color:var(--gold-bright); border-bottom-color:var(--gold); }
+  .tab.fight { color:var(--blood-bright); }
+  .tab.fight.on { border-bottom-color:var(--blood-bright); }
+
+  /* Kampfleiste */
+  .fightbar { display:flex; align-items:center; gap:14px; margin:8px 14px 0; padding:8px 12px; border:1px solid var(--line); background:var(--bg-1); }
+  .round { font-family:var(--display); font-size:30px; line-height:1; }
+  .round small { display:block; font-family:var(--caps); font-size:11px; letter-spacing:.14em; color:var(--ink-faint); }
+  .progress { flex:1; height:6px; background:var(--bg-3); position:relative; }
+  .progress i { position:absolute; inset:0 auto 0 0; width:57%; background:var(--gold-deep); }
+  .fightbar .who { font-size:15px; color:var(--ink-soft); }
+  .fightbar .who b { color:var(--ink); font-family:var(--display); font-size:19px; }
+
+  .arena { flex:1; display:grid; grid-template-columns:330px 1fr; gap:12px; padding:12px 14px 0; min-height:0; }
+
+  /* Initiative */
+  .order { border:1px solid var(--line); background:var(--bg-1); display:flex; flex-direction:column; min-height:0; }
+  .order h4, .actor h4, .dock h4 { margin:0; font-family:var(--caps); font-size:12px; letter-spacing:.15em; color:var(--gold); font-weight:600; }
+  .order header { display:flex; align-items:center; justify-content:space-between; padding:10px 12px; border-bottom:1px solid var(--line-faint); }
+  .row { display:grid; grid-template-columns:30px 1fr auto; gap:8px; align-items:center; padding:7px 12px; border-bottom:1px solid var(--line-faint); font-size:15.5px; }
+  .row .ini { font-family:var(--display); font-size:19px; color:var(--ink-mute); text-align:right; }
+  .row .nm { color:var(--ink); }
+  .row .nm small { display:block; font-size:13.5px; color:var(--ink-faint); }
+  .row .hp { font-size:14px; color:var(--ink-soft); text-align:right; white-space:nowrap; }
+  .bar { height:4px; background:var(--bg-3); margin-top:4px; }
+  .bar i { display:block; height:100%; background:var(--green); }
+  .bar i.mid { background:var(--ember); } .bar i.low { background:var(--blood-bright); }
+  .row.now { background:linear-gradient(90deg,var(--gold-glow),transparent 80%); box-shadow:inset 3px 0 var(--gold); }
+  .row.sel { box-shadow:inset 3px 0 var(--blood-bright); background:var(--blood-wash); }
+  .row.down { opacity:.55; }
+  .row.lair .ini { color:var(--ember); }
+  .tags { display:flex; gap:4px; flex-wrap:wrap; margin-top:3px; }
+  .tag { font-size:12.5px; padding:0 6px; border:1px solid var(--line); color:var(--ink-mute); font-family:var(--body); }
+  .tag.conc { border-color:rgba(201,163,91,.6); color:var(--gold-bright); }
+  .tag.cond { border-color:rgba(213,140,60,.55); color:var(--ember); }
+  .group { padding:2px 12px 6px 50px; font-size:14px; color:var(--ink-mute); border-bottom:1px solid var(--line-faint); }
+  .group span { display:inline-block; margin:2px 6px 2px 0; padding:1px 7px; border:1px solid var(--line-faint); background:var(--bg-2); }
+  .group span.hit { border-color:rgba(213,140,60,.5); }
+  .group span.dead { text-decoration:line-through; opacity:.6; }
+
+  /* Wer dran ist */
+  .actor { border:1px solid var(--line); background:var(--bg-1); display:flex; flex-direction:column; min-height:0; }
+  .actor .head { display:flex; align-items:flex-end; gap:16px; padding:12px 16px; border-bottom:1px solid var(--line-faint); }
+  .actor .name { font-family:var(--display); font-size:30px; font-weight:600; line-height:1; }
+  .actor .name small { display:block; font-family:var(--body); font-size:14.5px; color:var(--ink-faint); font-weight:400; margin-top:4px; }
+  .stat { text-align:center; }
+  .stat b { display:block; font-family:var(--display); font-size:26px; line-height:1; }
+  .stat span { font-family:var(--caps); font-size:10.5px; letter-spacing:.12em; color:var(--ink-faint); }
+  .alerts { padding:10px 16px 0; display:flex; flex-direction:column; gap:8px; }
+  .alert { display:flex; align-items:center; gap:12px; padding:9px 12px; border:1px solid var(--line); background:var(--bg-2); font-size:15.5px; }
+  .alert b { font-family:var(--caps); font-size:11.5px; letter-spacing:.12em; color:var(--ember); white-space:nowrap; }
+  .alert.hot { border-color:rgba(217,88,76,.6); background:var(--blood-wash); }
+  .alert.hot b { color:var(--blood-bright); }
+  .alert .sp { flex:1; }
+  .alert .sg { font-family:var(--display); font-size:20px; color:var(--gold-bright); white-space:nowrap; }
+  .acts { padding:10px 16px; overflow:hidden; }
+  .act { display:flex; align-items:baseline; gap:10px; padding:7px 0; border-bottom:1px solid var(--line-faint); font-size:15.5px; color:var(--ink-soft); }
+  .act b { color:var(--ink); font-weight:600; }
+  .act .sp { flex:1; }
+  .act .roll { font-family:var(--display); font-size:17px; color:var(--gold-bright); white-space:nowrap; }
+  .pips { display:inline-flex; gap:3px; } .pips i { width:11px; height:11px; border:1px solid var(--gold); display:inline-block; transform:rotate(45deg); }
+  .pips i.full { background:var(--gold); }
+
+  /* Schaden geben */
+  .dock { margin:12px 14px 14px; border:1px solid var(--gold-deep); background:var(--bg-1); padding:10px 12px; display:flex; align-items:center; gap:12px; }
+  .num { width:84px; height:40px; border:1px solid var(--gold); background:var(--bg-inset); font-family:var(--display); font-size:26px; display:grid; place-items:center; color:var(--ink); }
+  .sel-targets { display:flex; gap:6px; flex-wrap:wrap; font-size:14.5px; }
+  .sel-targets span { padding:3px 8px; border:1px solid rgba(217,88,76,.55); background:var(--blood-wash); }
+  .sel-targets span em { font-style:normal; color:var(--ink-faint); margin-left:4px; }
+  .dock .sp { flex:1; }
+  .dock select, .fake-select { border:1px solid var(--line); background:var(--bg-2); color:var(--ink); padding:7px 10px; font-size:15px; }
+
+  .side { background:var(--bg-1); display:flex; flex-direction:column; }
+  .journal { padding:14px 16px 12px; border-bottom:1px solid var(--line-faint); }
+  .journal .in { border:1px solid var(--gold-deep); background:var(--bg-inset); padding:11px 14px; font-size:16.5px; color:var(--ink-faint); font-style:italic; }
+  .sec { border-bottom:1px solid var(--line-faint); }
+  .sec header { display:flex; gap:10px; align-items:center; padding:12px 16px; }
+  .sec header h3 { margin:0; font-family:var(--caps); font-size:12.5px; letter-spacing:.15em; color:var(--gold); font-weight:600; }
+  .sec header span { flex:1; font-size:15px; color:var(--ink-mute); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sec.open header { background:var(--bg-2); border-bottom:1px solid var(--line-faint); }
+  .log { padding:6px 16px; font-size:15px; color:var(--ink-soft); line-height:1.45; }
+  .log div { padding:5px 0; border-bottom:1px solid var(--line-faint); }
+  .log small { font-family:var(--caps); font-size:10.5px; letter-spacing:.1em; color:var(--ink-faint); margin-right:6px; }
+
+  .callouts { max-width:1440px; margin:18px auto 0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+  .callouts div { border:1px solid var(--line); background:var(--bg-1); padding:14px 16px; font-size:15.5px; line-height:1.5; color:var(--ink-soft); }
+  .callouts h5 { margin:0 0 6px; font-family:var(--caps); font-size:12px; letter-spacing:.14em; color:var(--gold); font-weight:600; }
+  @media (max-width:900px) { .callouts { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<p class="note"><b>Probe, nicht eingebaut.</b> Kampf als Reiter auf der Bühne des neuen Spieltischs, in MacBook-Größe. Die Gegner sind erfunden; Werte nur zur Anschauung.</p>
+<div class="wrap"><div class="screen">
+  <nav class="rail"></nav>
+  <header class="top"><span class="t">13:02</span><span>23. Tauwind</span><b>Gracklstugh</b><span style="margin-left:auto">Corrin · Naelmira · Neil · Nex · Tomlin · Veres</span><span class="btn primary">Festhalten</span></header>
+
+  <main class="stage">
+    <div class="tabs">
+      <span class="tab">Ort</span><span class="tab">Hexkarte</span><span class="tab">Wegenetz</span><span class="tab">Fadenbrett</span>
+      <span class="tab fight on">Kampf · Runde 3</span>
+    </div>
+    <div class="fightbar">
+      <div class="round">3<small>Runde</small></div>
+      <span class="btn small">‹ Zug zurück</span>
+      <div class="progress"><i></i></div>
+      <span class="who">dran: <b>Duergar-Truppe A</b> · danach Naelmira</span>
+      <span class="btn">Auf der Karte</span>
+      <span class="btn primary">Nächster Zug ›</span>
+    </div>
+
+    <div class="arena">
+      <section class="order">
+        <header><h4>Initiative</h4><span class="btn small">+ Dazu</span></header>
+        <div class="row lair"><span class="ini">20</span><span class="nm">Hortaktion<small>Die Decke bebt – einmal je Runde</small></span><span class="hp"></span></div>
+        <div class="row"><span class="ini">19</span><span class="nm">Veres<div class="bar"><i style="width:80%"></i></div></span><span class="hp">41/52</span></div>
+        <div class="row now"><span class="ini">17</span><span class="nm">Duergar-Truppe A <small>8 Duergar · gemeinsamer Zug</small><div class="tags"><span class="tag cond">2 vergiftet</span></div></span><span class="hp">6 stehen</span></div>
+        <div class="group"><span>1 · 26</span><span class="hit">2 · 9</span><span>3 · 26</span><span class="hit">4 · 14</span><span class="dead">5</span><span>6 · 26</span><span>7 · 26</span><span class="dead">8</span></div>
+        <div class="row"><span class="ini">15</span><span class="nm">Naelmira<div class="tags"><span class="tag conc">Konzentration: Hast</span></div><div class="bar"><i class="mid" style="width:45%"></i></div></span><span class="hp">18/40</span></div>
+        <div class="row sel"><span class="ini">14</span><span class="nm">Basilisk 1<div class="bar"><i class="mid" style="width:52%"></i></div></span><span class="hp">27/52</span></div>
+        <div class="row"><span class="ini">12</span><span class="nm">Neil<div class="tags"><span class="tag cond">liegend</span></div><div class="bar"><i class="low" style="width:15%"></i></div></span><span class="hp">6/44</span></div>
+        <div class="row"><span class="ini">11</span><span class="nm">Corrin · Tomlin · Nex<small>3 weitere</small></span><span class="hp"></span></div>
+        <div class="row"><span class="ini">8</span><span class="nm">Duergar-Truppe B<small>8 Duergar · noch nicht im Kampf</small></span><span class="hp">wartet</span></div>
+      </section>
+
+      <section class="actor">
+        <div class="head">
+          <div class="name">Duergar-Truppe A<small>Mittelgroßer Humanoide · 6 von 8 stehen</small></div>
+          <span style="flex:1"></span>
+          <div class="stat"><b>16</b><span>RK</span></div>
+          <div class="stat"><b>26</b><span>TP je</span></div>
+          <div class="stat"><b>30</b><span>Fuß</span></div>
+        </div>
+        <div class="alerts">
+          <div class="alert hot"><b>Konzentration</b><span>Naelmira hat 14 Schaden genommen – Hast hält?</span><span class="sp"></span><span class="sg">KON SG 10</span><span class="btn small">Gehalten</span><span class="btn small blood">Verloren</span></div>
+          <div class="alert"><b>Zugbeginn</b><span>Duergar 2 und 4: Vergiftet endet am Ende ihres Zuges.</span></div>
+        </div>
+        <div class="acts">
+          <div class="act"><b>Kriegspicke</b><span>Nahkampf, +4 zum Treffen</span><span class="sp"></span><span class="roll">1W8+2 Stich</span><span class="btn small">Würfeln × 6</span></div>
+          <div class="act"><b>Wurfspeer</b><span>Fernkampf 30/120, +4</span><span class="sp"></span><span class="roll">1W6+2 Stich</span><span class="btn small">Würfeln</span></div>
+          <div class="act"><b>Vergrößern</b><span>Bonusaktion, 1/Rast</span><span class="sp"></span><span class="pips"><i class="full"></i><i class="full"></i><i></i><i class="full"></i><i class="full"></i><i class="full"></i></span></div>
+          <div class="act"><b>Unsichtbarkeit</b><span>Aufladen 5–6 · gewürfelt: 3</span><span class="sp"></span><span class="roll" style="color:var(--ink-faint)">noch nicht bereit</span></div>
+        </div>
+      </section>
+    </div>
+
+    <div class="dock">
+      <div class="num">14</div>
+      <span class="fake-select">Stich ▾</span>
+      <div class="sel-targets"><span>Basilisk 1</span><span>Duergar 6 <em>½</em></span></div>
+      <span class="sp"></span>
+      <span class="btn small">Kritisch</span>
+      <span class="btn blood">Schaden (Enter)</span>
+      <span class="btn">Heilen</span>
+      <span class="btn">Zustand …</span>
+    </div>
+  </main>
+
+  <aside class="side">
+    <div class="journal"><div class="in">Was passiert gerade? (@ verknüpft)</div></div>
+    <section class="sec open"><header><h3>Kampf</h3><span>Runde 3 · 2 gefallen</span></header>
+      <div class="log">
+        <div><small>R3</small>Veres trifft Duergar 4 – 12 Hieb</div>
+        <div><small>R3</small>Duergar 5 fällt (Overkill 4)</div>
+        <div><small>R2</small>Basilisk 1: Blick – Neil scheitert, versteinert beginnt</div>
+        <div><small>R2</small>Naelmira wirkt Hast auf Veres</div>
+      </div>
+    </section>
+    <section class="sec"><header><h3>Im Spiel</h3><span>Haus Duskryns Geschichte</span></header></section>
+    <section class="sec"><header><h3>Hier</h3><span>Gracklstugh · 2 Szenen</span></header></section>
+    <section class="sec"><header><h3>Sonst noch</h3><span>Soldaten erreichen Fennmark</span></header></section>
+  </aside>
+</div></div>
+
+<div class="callouts">
+  <div><h5>Links die Reihe, Mitte wer dran ist</h5>Initiative mit Lebensbalken, Zuständen und Konzentration an jeder Zeile; gleiche Gegner als Truppe mit einem Zug und Trefferpunkten je Kopf. Hortaktion als eigene Zeile bei 20. Wer mitten im Kampf dazukommt, wartet bis zur nächsten Runde.</div>
+  <div><h5>Wayfarer denkt mit</h5>Schaden an einem Konzentrierenden: sofort der fertige SG. Zustände enden am Anfang oder Ende des richtigen Zuges, Aufladen wird zu Zugbeginn gewürfelt, legendäre Aktionen füllen sich auf. Todesrettungswürfe bei 0 TP. Nie entschieden – nur gemeldet.</div>
+  <div><h5>Unten Schaden, rechts das Logbuch</h5>Zahl, Art, Ziele (½ oder ×2 je Ziel) – Abwehr aus dem Werteblock gilt von selbst, Enter wendet an. Jeder Schritt kann zurück. Mit Karte: dieselben Figuren auf Hexkarte oder Dungeon-Raster.</div>
+</div>
+</body>
+</html>
