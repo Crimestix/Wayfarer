@@ -6,7 +6,10 @@ import {
   SyncInterruptedError,
   heldOpen,
   openCampaign,
+  openDespite,
+  whyNotOpened,
 } from '../openCampaign';
+import { CampaignMissingError } from '../db';
 import { MACHINE_FORMAT, folderNews, type MachineMark } from '../../domain/cloudFolder';
 import { SyncFailure } from '../platform';
 import { elarisCampaign } from '../seed';
@@ -136,5 +139,99 @@ describe('Kampagne öffnen – ein anderer Rechner', () => {
     });
     expect(order).toEqual(['recover', 'open']);
     expect(heldOpen('/k', new Error('anders'))).toBeNull();
+  });
+});
+
+describe('Startbildschirm nach einem Halt (C2, Nachbesserung)', () => {
+  const now = new Date('2026-11-29T20:30:00.000Z');
+  const mac = (over: Partial<MachineMark>): MachineMark => ({
+    format: MACHINE_FORMAT,
+    version: 1,
+    id: 'zz99yy88xx77',
+    name: 'MacBook',
+    dataVersion: 5,
+    openSince: '2026-11-29T20:10:00.000Z',
+    heartbeat: '2026-11-29T20:29:00.000Z',
+    savedAt: null,
+    ...over,
+  });
+  const self = { id: 'ab12cd34ef56', dataVersion: 5 };
+  const newsOf = (mark: MachineMark) => folderNews([mark], self, now.getTime());
+
+  it('beim Start: eine neuere Version ist kein „ließ sich nicht öffnen“, sondern ein Halt', () => {
+    const newer = mac({ dataVersion: 6 });
+    const why = whyNotOpened('/k', new NewerElsewhereError(newer, newsOf(newer)), now);
+    expect(why).toMatchObject({ kind: 'held', held: { dir: '/k', reason: 'newer' } });
+    const busy = mac({});
+    expect(whyNotOpened('/k', new OpenElsewhereError([busy], newsOf(busy), now), now)).toMatchObject(
+      { kind: 'held', held: { reason: 'busy' } },
+    );
+    expect(whyNotOpened('/k', new SyncInterruptedError([]))).toEqual({ kind: 'interrupted' });
+    expect(whyNotOpened('/k', new CampaignMissingError())).toMatchObject({
+      kind: 'failed',
+      text: expect.stringContaining('liegt keine Kampagne mehr'),
+    });
+    expect(whyNotOpened('/k', new Error('kaputt'))).toMatchObject({
+      kind: 'failed',
+      text: expect.stringContaining('ließ sich nicht öffnen: kaputt'),
+    });
+  });
+
+  it('„Trotzdem öffnen“ öffnet denselben Ordner, obwohl der andere noch offen ist', async () => {
+    const store = new MemoryStore();
+    (await CampaignDb.create(store, elarisCampaign())).close();
+    const busy = mac({});
+    const held = heldOpen('/k', new OpenElsewhereError([busy], newsOf(busy), now), now)!;
+    const seen: { dir: string; despite: boolean }[] = [];
+    const result = await openDespite(held, (dir, options) => {
+      seen.push({ dir, despite: options.despiteOpen === true });
+      return openCampaign(
+        dir,
+        {
+          look: async () => newsOf(busy),
+          recover: async () => ({ finished: 0, left: [] }),
+          open: () => CampaignDb.open(store),
+        },
+        options,
+      );
+    });
+    expect(seen).toEqual([{ dir: '/k', despite: true }]);
+    expect(result.kind).toBe('opened');
+  });
+
+  it('kommt inzwischen eine neuere Version dazu, hält es wieder an – ohne zu öffnen', async () => {
+    const busy = mac({});
+    const held = heldOpen('/k', new OpenElsewhereError([busy], newsOf(busy), now), now)!;
+    const newer = mac({ dataVersion: 6 });
+    let opened = false;
+    const result = await openDespite(
+      held,
+      (dir, options) =>
+        openCampaign(
+          dir,
+          {
+            look: async () => newsOf(newer),
+            recover: async () => ({ finished: 0, left: [] }),
+            open: async () => {
+              opened = true;
+              return CampaignDb.open(new MemoryStore());
+            },
+          },
+          options,
+        ),
+      now,
+    );
+    expect(result).toMatchObject({ kind: 'held', held: { reason: 'newer' } });
+    expect(opened).toBe(false);
+    await expect(
+      openDespite(held, async () => {
+        throw new SyncInterruptedError([]);
+      }),
+    ).resolves.toEqual({ kind: 'interrupted' });
+    await expect(
+      openDespite(held, async () => {
+        throw new Error('weg');
+      }),
+    ).rejects.toThrow('weg');
   });
 });

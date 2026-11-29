@@ -360,38 +360,65 @@ pub fn read(root: &str, path: &str) -> Result<Option<String>, String> {
 /// So groß darf das Zeichen eines Rechners höchstens sein – es sind ein paar Zeilen.
 const MAX_MARK_BYTES: u64 = 64 * 1024;
 
-/// Die Zeichen der Rechner oben im Kampagnenordner (`rechner-*.json`, auch Kopien) – ohne den
-/// ganzen Spielstand zu lesen. Was sich nicht lesen lässt oder zu groß ist, fällt still weg: Ein
-/// Zeichen stört nie.
-pub fn read_marks(root: &str) -> Result<Vec<StoredFile>, String> {
+/// So viele Zeichen liest `read_marks` höchstens – mehr Rechner gibt es nicht.
+const MAX_MARKS: usize = 64;
+
+/// Das Zeichen eines Rechners, wie es im Ordner liegt – mit der Änderungszeit der Datei nach der
+/// Uhr dieses Rechners. Daran sieht man einen offenen Rechner auch, wenn seine Uhr nachgeht.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MarkFile {
+    pub path: String,
+    pub content: String,
+    /// Millisekunden seit 1970; fehlt, wenn das System sie nicht nennt.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub modified_ms: Option<u64>,
+}
+
+/// Das echte Zeichen eines Rechners (`rechner-<kennung>.json`, wie `machineIdOfPath`) – keine
+/// Konfliktkopie („rechner-… (1).json“); die zählt nie als Zeichen.
+fn is_own_mark_name(name: &str) -> bool {
+    let Some(id) = name.strip_prefix("rechner-").and_then(|rest| rest.strip_suffix(".json")) else {
+        return false;
+    };
+    (6..=32).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+}
+
+/// Die Zeichen der Rechner oben im Kampagnenordner (nur `rechner-<kennung>.json`, keine Kopien) –
+/// ohne den ganzen Spielstand zu lesen. Was sich nicht lesen lässt oder zu groß ist, fällt still
+/// weg: Ein Zeichen stört nie. Begrenzt wird erst nach dem Sortieren, damit nie die Reihenfolge im
+/// Verzeichnis entscheidet, welche Zeichen gelesen werden.
+pub fn read_marks(root: &str) -> Result<Vec<MarkFile>, String> {
     let root = check_root(root)?;
     let entries = fs::read_dir(&root).map_err(|err| {
         format!("Der Kampagnenordner lässt sich nicht lesen: {}", describe(&err))
     })?;
+    let mut names: Vec<(String, PathBuf)> = entries
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|t| t.is_file()))
+        .filter_map(|entry| {
+            let name = entry.file_name().to_str()?.to_string();
+            is_own_mark_name(&name).then(|| (name, entry.path()))
+        })
+        .collect();
+    names.sort_by(|a, b| a.0.cmp(&b.0));
     let mut files = Vec::new();
-    for entry in entries.flatten() {
-        let Ok(file_type) = entry.file_type() else { continue };
-        if !file_type.is_file() {
+    for (name, path) in names.into_iter().take(MAX_MARKS) {
+        let Ok(meta) = fs::metadata(&path) else { continue };
+        if meta.len() > MAX_MARK_BYTES {
             continue;
         }
-        let name = entry.file_name();
-        let Some(name) = name.to_str() else { continue };
-        if !is_machine_file(name) {
-            continue;
-        }
-        if entry.metadata().map(|meta| meta.len()).unwrap_or(u64::MAX) > MAX_MARK_BYTES {
-            continue;
-        }
-        if let Ok(bytes) = read_patiently(&entry.path()) {
+        let modified_ms = meta
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|since| since.as_millis() as u64);
+        if let Ok(bytes) = read_patiently(&path) {
             if let Ok(content) = decode(bytes) {
-                files.push(StoredFile::read(name.to_string(), content));
+                files.push(MarkFile { path: name, content, modified_ms });
             }
         }
-        if files.len() >= 64 {
-            break;
-        }
     }
-    files.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(files)
 }
 
@@ -467,8 +494,24 @@ mod tests {
         write(&root, "rechner-ab12cd34ef56.json", "{\"a\":1}").unwrap();
         write(&root, "rechner-ab12cd34ef56 (1).json", "{}").unwrap();
         write(&root, "entities/rechner-zz99yy88xx77.json", "{}").unwrap();
-        let paths: Vec<String> = read_marks(&root).unwrap().into_iter().map(|f| f.path).collect();
-        assert_eq!(paths, vec!["rechner-ab12cd34ef56 (1).json", "rechner-ab12cd34ef56.json"]);
+        let marks = read_marks(&root).unwrap();
+        let paths: Vec<&str> = marks.iter().map(|f| f.path.as_str()).collect();
+        // Konfliktkopien zählen nie als Zeichen – so verdrängen viele Kopien nie ein echtes.
+        assert_eq!(paths, vec!["rechner-ab12cd34ef56.json"]);
+        assert!(marks[0].modified_ms.is_some_and(|ms| ms > 0));
+    }
+
+    #[test]
+    fn begrenzt_erst_nach_dem_sortieren() {
+        let (_dir, root) = campaign();
+        for n in 0..70 {
+            write(&root, &format!("rechner-ab12cd34ef56 ({n}).json"), "{}").unwrap();
+            write(&root, &format!("rechner-m{n:05}xyz.json"), "{}").unwrap();
+        }
+        write(&root, "rechner-aaaaaa111111.json", "{}").unwrap();
+        let marks = read_marks(&root).unwrap();
+        assert_eq!(marks.len(), MAX_MARKS);
+        assert_eq!(marks[0].path, "rechner-aaaaaa111111.json");
     }
 
     fn campaign() -> (TempDir, String) {

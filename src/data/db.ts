@@ -10,6 +10,8 @@
  * - Was der Abgleich vom anderen Rechner bringt, kommt nur über `takeRemote` herein: wörtlich, in
  *   einem Schritt, alles oder nichts.
  * - Nach `close()` wird nichts mehr angenommen und nichts mehr geschrieben.
+ * - Hält `holdSaving` das Speichern an (ein anderer Rechner arbeitet mit einer neueren Version),
+ *   bleibt alles Geänderte in der Warteschlange und wird nicht geschrieben.
  */
 import {
   COLLECTION_NAMES,
@@ -127,6 +129,8 @@ export class CampaignDb {
   private unwatch: (() => void) | null = null;
   private changes = 0;
   private closed = false;
+  /** Warum gerade nicht gespeichert wird (`holdSaving`); null = es wird gespeichert. */
+  private held: string | null = null;
   /** Dateien, die beim Laden nicht gelesen werden konnten. */
   problems: LoadProblem[] = [];
 
@@ -507,6 +511,10 @@ export class CampaignDb {
     // Fassung über die neuere schreiben (G27).
     while (this.writing) await this.writing;
     if (!this.pending.size) return;
+    if (this.held) {
+      this.setStatus('error', this.held);
+      return;
+    }
     // Freigegeben wird erst nach der Zuweisung (`finally` läuft nie sofort) und nur der eigene Lauf.
     const run: Promise<void> = this.writePending().finally(() => {
       if (this.writing === run) this.writing = null;
@@ -559,6 +567,27 @@ export class CampaignDb {
     this.setStatus('error', failedText(failed));
     // Von selbst erneut versuchen (z. B. wenn ein Laufwerk kurz nicht erreichbar war).
     if (!this.flushTimer) this.flushTimer = setTimeout(() => void this.flush(), RETRY_MS);
+  }
+
+  /**
+   * Hält das Speichern an: Ein anderer Rechner hat mit einer neueren Datenversion gearbeitet
+   * (`domain/cloudFolder.ts`). Dieses Wayfarer kennt die neuen Angaben nicht und schriebe sie beim
+   * Speichern weg – deshalb bleibt alles Geänderte in der Warteschlange, und der Satz steht da, wo
+   * sonst „Nicht gespeichert“ steht. Gilt bis zum nächsten Öffnen; null gibt das Speichern frei.
+   */
+  holdSaving(reason: string | null): void {
+    if (this.held === reason) return;
+    this.held = reason;
+    if (reason) {
+      if (this.pending.size) this.setStatus('error', reason);
+      return;
+    }
+    if (this.pending.size) void this.flush();
+  }
+
+  /** Warum gerade nicht gespeichert wird – null, wenn gespeichert wird. */
+  savingHeld(): string | null {
+    return this.held;
   }
 
   hasUnsavedChanges(): boolean {

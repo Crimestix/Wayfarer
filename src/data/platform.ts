@@ -8,7 +8,7 @@
  *                                                           lastRoute fehlt = keine; machineId und
  *                                                           machineName fehlen = bleiben, Name "" = Vorgabe
  *   store_read_all({ root }) -> { path, content }[]        nur *.json, rekursiv
- *   store_read_marks({ root }) -> { path, content }[]      nur rechner-*.json oben im Ordner
+ *   store_read_marks({ root }) -> { path, content, modifiedMs? }[]   nur rechner-<kennung>.json oben, keine Kopien
  *   store_read({ root, path }) -> string | null
  *   store_write({ root, path, content })                    atomar (temporäre Datei + Umbenennen)
  *   store_remove({ root, path })
@@ -52,7 +52,7 @@
  */
 import { convertFileSrc, invoke as tauriInvoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { CampaignStore, StoredFile } from './store';
+import type { CampaignStore, MarkFile, StoredFile } from './store';
 
 /** Ruft einen Befehl der Rust-Seite auf; Fehler kommen als Error mit verständlichem Satz an. */
 async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
@@ -110,7 +110,7 @@ export class FolderStore implements CampaignStore {
     return invoke<StoredFile[]>('store_read_all', { root: this.root });
   }
   readMarks() {
-    return invoke<StoredFile[]>('store_read_marks', { root: this.root });
+    return invoke<MarkFile[]>('store_read_marks', { root: this.root });
   }
   read(path: string) {
     return invoke<string | null>('store_read', { root: this.root, path });

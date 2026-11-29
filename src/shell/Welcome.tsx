@@ -11,6 +11,7 @@ import {
   SyncInterruptedError,
   heldOpen,
   openCampaign,
+  openDespite,
   type HeldOpen,
   type OpenOptions,
 } from '../data/openCampaign';
@@ -184,17 +185,12 @@ export function Welcome({
     });
 
   /** „Trotzdem öffnen“: Der andere Rechner ist noch offen, der Spielleiter öffnet hier dennoch. */
-  const openDespite = (held: HeldOpen) =>
+  const openAnyway = (held: HeldOpen) =>
     run(async () => {
-      try {
-        await opened(held.dir, await env.open(held.dir, { despiteOpen: true }));
-      } catch (e) {
-        const again = heldOpen(held.dir, e);
-        if (again) return setMode({ kind: 'held', held: again });
-        if (e instanceof SyncInterruptedError)
-          return setMode({ kind: 'interrupted', fetching: false });
-        throw e;
-      }
+      const result = await openDespite(held, env.open);
+      if (result.kind === 'opened') return opened(held.dir, result.db);
+      if (result.kind === 'held') return setMode({ kind: 'held', held: result.held });
+      setMode({ kind: 'interrupted', fetching: false });
     });
 
   const create = (seed: () => CampaignData) =>
@@ -389,7 +385,7 @@ export function Welcome({
                     <Button
                       variant="primary"
                       disabled={busy}
-                      onClick={() => mode.kind === 'held' && void openDespite(mode.held)}
+                      onClick={() => mode.kind === 'held' && void openAnyway(mode.held)}
                     >
                       {busy ? 'Wird geöffnet …' : 'Trotzdem öffnen'}
                     </Button>

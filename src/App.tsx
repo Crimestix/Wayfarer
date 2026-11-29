@@ -8,10 +8,11 @@ import { loadLocalMedia } from './data/media';
 import {
   activeMachineMarker,
   closingWithMark,
+  leaveFolder,
   machineIdentity,
   markMachine,
 } from './data/cloudFolder';
-import { SyncInterruptedError, heldOpen, openCampaign, type HeldOpen } from './data/openCampaign';
+import { openCampaign, whyNotOpened, type HeldOpen } from './data/openCampaign';
 import {
   getConfig,
   isDesktopApp,
@@ -64,18 +65,11 @@ async function boot(): Promise<Phase> {
       return { kind: 'ready', db };
     } catch (error) {
       // Ein unterbrochener Abgleich: nie still einen halben Stand öffnen – „Fortsetzen“ anbieten.
-      if (error instanceof SyncInterruptedError)
-        return { kind: 'welcome', interruptedDir: campaignDir };
       // Ein anderer Rechner: neuere Version (erst aktualisieren) oder noch offen (Frage).
-      const held = heldOpen(campaignDir, error);
-      if (held) return { kind: 'welcome', held };
-      return {
-        kind: 'welcome',
-        error:
-          error instanceof CampaignMissingError
-            ? `Im zuletzt verwendeten Ordner (${campaignDir}) liegt keine Kampagne mehr.`
-            : `Die Kampagne in ${campaignDir} ließ sich nicht öffnen: ${(error as Error).message}`,
-      };
+      const why = whyNotOpened(campaignDir, error);
+      if (why.kind === 'interrupted') return { kind: 'welcome', interruptedDir: campaignDir };
+      if (why.kind === 'held') return { kind: 'welcome', held: why.held };
+      return { kind: 'welcome', error: why.text };
     }
   }
   const params = new URLSearchParams(location.search);
@@ -174,7 +168,8 @@ export function App() {
                 setPhase({ kind: 'loading' });
                 void current.reopen().then((next) => setPhase({ kind: 'ready', db: next }));
               }
-            : () => window.location.reload(),
+            : // Erst „nicht mehr offen“, sonst hielte das Zeichen den anderen Rechner auf.
+              () => void leaveFolder().finally(() => window.location.reload()),
         });
     const offSyncClose = sync ? onAppClosingAfterSave(() => sync.beforeClose()) : () => undefined;
     const away = () => sync?.pushSoon();

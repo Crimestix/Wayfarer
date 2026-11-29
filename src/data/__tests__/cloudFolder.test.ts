@@ -4,6 +4,7 @@ import {
   MachineMarker,
   activeMachineMarker,
   closingWithMark,
+  leaveFolder,
   lookAtFolder,
   machineIdentity,
   markMachine,
@@ -362,5 +363,79 @@ describe('Die anderen Rechner im Blick (C2)', () => {
     expect(marker.news().openElsewhere).toEqual([]);
     await unmark();
     expect(activeMachineMarker()).toBeNull();
+  });
+});
+
+describe('Neuere Version während des Arbeitens (C2, Nachbesserung)', () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const newerMac = () =>
+    machineMarkText({
+      ...openedMark(
+        null,
+        { id: OTHER, name: 'MacBook', dataVersion: DATA_VERSION + 1 },
+        '2026-11-29T20:14:10.000Z',
+      ),
+      savedAt: '2026-11-29T20:14:20.000Z',
+    });
+
+  it('speichert nichts mehr, sobald woanders mit einer neueren Version gearbeitet wurde', async () => {
+    const { store, db } = await setup();
+    const { clock, tick } = handClock();
+    const unmark = markMachine(db, Promise.resolve({ id: ID, name: 'PC', ownName: null }), clock);
+    await settle();
+    // Der PC (neuere Version) öffnet „trotzdem“ und speichert mit neuen Feldern.
+    await store.write(machinePath(OTHER), newerMac());
+    tick(HEARTBEAT_MS);
+    await settle();
+    await settle();
+    expect(db.savingHeld()).toContain('neueren Wayfarer-Version');
+    // Was hier danach geändert wird, bleibt im Arbeitsspeicher und landet nie auf der Platte.
+    const before = new Map(store.files);
+    const person = createEntity({ kind: 'person', name: 'Erfundene Wirtin' });
+    db.put('entities', person);
+    await db.flush();
+    expect(store.files.has(`entities/${person.id}.json`)).toBe(false);
+    expect(db.hasUnsavedChanges()).toBe(true);
+    expect(db.getStatus()).toBe('error');
+    expect(db.getLastError()).toMatch(/^Nicht gespeichert: Auf dem MacBook/);
+    for (const [path, content] of before)
+      if (!path.startsWith('rechner-')) expect(store.files.get(path)).toBe(content);
+    // Beim Schließen fragt Wayfarer nach (nicht gespeichert) – das Zeichen bleibt offen.
+    const close = closingWithMark(async () => {
+      await db.flush();
+      return !db.hasUnsavedChanges();
+    }, unmark);
+    expect(await close()).toBe(false);
+    await unmark();
+  });
+
+  it('gibt die Datenbank frei, speichert sie alles Wartende', async () => {
+    const { store, db } = await setup();
+    db.holdSaving('Nicht gespeichert: angehalten.');
+    const person = createEntity({ kind: 'person', name: 'Erfundener Fährmann' });
+    db.put('entities', person);
+    await db.flush();
+    expect(store.files.has(`entities/${person.id}.json`)).toBe(false);
+    db.holdSaving(null);
+    await db.flush();
+    expect(store.files.has(`entities/${person.id}.json`)).toBe(true);
+    expect(db.getStatus()).toBe('saved');
+  });
+});
+
+describe('Ordner verlassen (C2, Nachbesserung)', () => {
+  it('meldet sich vor dem Wechsel gleich ab – kein falsches „noch offen“ im alten Ordner', async () => {
+    const { store, db } = await setup();
+    const { clock } = handClock();
+    const unmark = markMachine(db, Promise.resolve({ id: ID, name: 'PC', ownName: null }), clock);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(readMachineMark(store.files.get(machinePath(ID)))?.openSince).toBeTruthy();
+    await leaveFolder();
+    expect(activeMachineMarker()).toBeNull();
+    expect(readMachineMark(store.files.get(machinePath(ID)))?.openSince).toBeNull();
+    // Das spätere Aufräumen beim Neuladen stört nicht.
+    await unmark();
+    await leaveFolder();
+    expect(readMachineMark(store.files.get(machinePath(ID)))?.openSince).toBeNull();
   });
 });

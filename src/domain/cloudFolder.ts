@@ -92,6 +92,12 @@ export interface MachineMark {
   heartbeat: string | null;
   /** Wann dieser Rechner zuletzt etwas vom Spielstand gespeichert hat (echte Zeit). */
   savedAt: string | null;
+  /**
+   * Nur gelesen, nie geschrieben: wann die Datei zuletzt geändert wurde, nach der Uhr dieses
+   * Rechners (ms seit 1970, `marksOf`). Geht die Uhr des anderen Rechners nach, zeigt das trotzdem,
+   * dass er noch schlägt.
+   */
+  touchedMs?: number;
 }
 
 const isoOrNull = (value: unknown): string | null =>
@@ -127,7 +133,10 @@ export function readMachineMark(text: string | null | undefined): MachineMark | 
 }
 
 /** Der Text der Datei – gleich aufgebaut, damit ein unverändertes Zeichen gleich bleibt. */
-export const machineMarkText = (mark: MachineMark): string => `${JSON.stringify(mark, null, 2)}\n`;
+export function machineMarkText(mark: MachineMark): string {
+  const { touchedMs: _touched, ...written } = mark;
+  return `${JSON.stringify(written, null, 2)}\n`;
+}
 
 export interface MachineSelf {
   id: string;
@@ -201,22 +210,38 @@ const FUTURE_SLACK_MS = 24 * 60 * 60_000;
  * Die Zeichen aus den Dateien oben im Ordner – nur die echten (Kennung im Dateinamen = Kennung im
  * Zeichen), keine Kopien. Je Rechner eines.
  */
-export function marksOf(files: readonly { path: string; content: string }[]): MachineMark[] {
+export function marksOf(
+  files: readonly { path: string; content: string; modifiedMs?: number }[],
+): MachineMark[] {
   const byId = new Map<string, MachineMark>();
   for (const file of files) {
     const id = machineIdOfPath(file.path);
     if (!id) continue;
     const mark = readMachineMark(file.content);
-    if (mark && mark.id === id) byId.set(id, mark);
+    if (!mark || mark.id !== id) continue;
+    const touched = file.modifiedMs;
+    byId.set(
+      id,
+      typeof touched === 'number' && Number.isFinite(touched) ? { ...mark, touchedMs: touched } : mark,
+    );
   }
   return [...byId.values()].sort((a, b) => a.id.localeCompare(b.id));
 }
 
-/** Ist Wayfarer auf dem Rechner dieses Zeichens gerade offen (Herzschlag frisch)? */
+const isFresh = (at: number, now: number): boolean => {
+  const age = now - at;
+  return age < OPEN_FRESH_MS && age > -FUTURE_SLACK_MS;
+};
+
+/**
+ * Ist Wayfarer auf dem Rechner dieses Zeichens gerade offen? Ja, wenn er sich nicht abgemeldet
+ * hat und sein Herzschlag frisch ist – nach seiner Uhr oder nach der Änderungszeit der Datei auf
+ * diesem Rechner (`touchedMs`). So gilt ein Rechner, dessen Uhr nachgeht, trotzdem als offen.
+ */
 export function isOpenNow(mark: MachineMark, now: number): boolean {
   if (!mark.openSince || !mark.heartbeat) return false;
-  const age = now - Date.parse(mark.heartbeat);
-  return age < OPEN_FRESH_MS && age > -FUTURE_SLACK_MS;
+  if (isFresh(Date.parse(mark.heartbeat), now)) return true;
+  return mark.touchedMs !== undefined && isFresh(mark.touchedMs, now);
 }
 
 const timeOf = (iso: string | null): number => (iso ? Date.parse(iso) : Number.NEGATIVE_INFINITY);
@@ -265,6 +290,16 @@ export function openingVerdict(news: FolderNews): OpeningVerdict {
   if (news.newerElsewhere) return { kind: 'newer', by: news.newerElsewhere };
   if (news.openElsewhere.length) return { kind: 'busy', by: news.openElsewhere };
   return { kind: 'open' };
+}
+
+/**
+ * Ordnerwechsel in den Einstellungen: Ein Satz, wenn nicht gewechselt wird (dort wurde mit einer
+ * neueren Version gearbeitet), sonst null. Ist dort nur ein anderer Rechner offen, wird gewechselt
+ * – die Frage stellt danach der Startbildschirm, wie bei jedem Öffnen.
+ */
+export function switchVerdict(news: FolderNews): string | null {
+  const verdict = openingVerdict(news);
+  return verdict.kind === 'newer' ? newerText(verdict.by) : null;
 }
 
 // ── In Worten ───────────────────────────────────────────────────────────────
@@ -318,6 +353,15 @@ export function newerText(by: MachineMark): string {
   return `Auf dem ${by.name} wurde mit einer neueren Wayfarer-Version ${did} – bitte erst Wayfarer aktualisieren.`;
 }
 
+/**
+ * Während des Arbeitens: Woanders wurde mit einer neueren Version gearbeitet. Dieses Wayfarer
+ * speichert dann nichts mehr (`CampaignDb.holdSaving`) – es kennt die neuen Angaben nicht und
+ * schriebe sie weg. Der Satz steht dort, wo sonst „Nicht gespeichert“ steht.
+ */
+export function holdSavingText(by: MachineMark): string {
+  return `Nicht gespeichert: Auf dem ${by.name} wurde mit einer neueren Wayfarer-Version gearbeitet. Aktualisiere Wayfarer hier – bis dahin speichert es nichts, damit dort keine neuen Angaben verloren gehen.`;
+}
+
 /** Beim Öffnen: Woanders ist Wayfarer noch offen. */
 export function busyText(by: readonly MachineMark[], now: Date): string {
   const since =
@@ -339,7 +383,7 @@ export function machineSign(news: FolderNews, now: Date): { label: string; detai
     const by = news.newerElsewhere;
     return {
       label: `Neuere Version auf dem ${by.name}`,
-      detail: `Auf dem ${by.name} wurde mit einer neueren Wayfarer-Version gearbeitet. Aktualisiere Wayfarer hier, bevor du weiterarbeitest – sonst gehen dort neue Angaben verloren.`,
+      detail: `Auf dem ${by.name} wurde mit einer neueren Wayfarer-Version gearbeitet. Bis du Wayfarer hier aktualisiert hast, speichert es hier nichts mehr – sonst gingen dort neue Angaben verloren.`,
     };
   }
   if (news.openElsewhere.length) {

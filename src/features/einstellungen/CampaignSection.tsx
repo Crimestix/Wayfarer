@@ -3,9 +3,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { FlaskConical, FolderOpen, RotateCcw } from 'lucide-react';
 import { CampaignDb, CampaignMissingError } from '../../data/db';
 import { useData, useDb } from '../../data/hooks';
-import { useFolderNews } from '../../data/cloudFolder';
-import { FolderStore, isDesktopApp, pickFolder, setConfig } from '../../data/platform';
-import { lastSaveText, machineSign } from '../../domain/cloudFolder';
+import {
+  leaveFolder,
+  lookAtFolder,
+  machineIdentity,
+  useFolderNews,
+} from '../../data/cloudFolder';
+import { FolderStore, getConfig, isDesktopApp, pickFolder, setConfig } from '../../data/platform';
+import { lastSaveText, machineSign, switchVerdict } from '../../domain/cloudFolder';
 import { elarisCampaign } from '../../data/seed';
 import { formatDate } from '../../domain/time/calendar';
 import { Button, Dialog, Field, Input, toast } from '../../ui';
@@ -100,7 +105,17 @@ function FolderSwitch() {
       throw new Error(
         'Die letzten Änderungen sind noch nicht gespeichert. Bitte gleich noch einmal versuchen.',
       );
+    // Wie beim Öffnen: Hat dort ein anderer Rechner mit einer neueren Version gearbeitet, bleibt
+    // dieser Ordner offen und gemerkt – sonst stünde der Startbildschirm danach ohne Weg zurück.
+    const news = await lookAtFolder(
+      new FolderStore(folder),
+      machineIdentity({ get: getConfig, set: setConfig }),
+    );
+    const refused = switchVerdict(news);
+    if (refused) throw new Error(refused);
     await setConfig({ campaignDir: folder });
+    // Erst „nicht mehr offen“ – sonst fragte der andere Rechner hier noch zehn Minuten lang nach.
+    await leaveFolder();
     window.location.reload();
   };
 
@@ -134,6 +149,7 @@ function FolderSwitch() {
           'Die letzten Änderungen sind noch nicht gespeichert. Bitte gleich noch einmal versuchen.',
         );
       await setConfig({ campaignDir: null });
+      await leaveFolder();
       window.location.reload();
     });
 

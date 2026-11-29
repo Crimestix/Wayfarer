@@ -19,6 +19,7 @@ import {
   beatMark,
   cleanMachineName,
   closedMark,
+  holdSavingText,
   machineMarkText,
   machineNameOf,
   machinePath,
@@ -245,6 +246,18 @@ export interface SavingDb {
   readonly store: CampaignStore;
   getStatus(): string;
   subscribeStatus(listener: () => void): () => void;
+  /** Hält das Speichern an (`CampaignDb.holdSaving`). */
+  holdSaving(reason: string | null): void;
+}
+
+/**
+ * Was die Datenbank aus den Zeichen folgert: Hat ein anderer Rechner mit einer neueren
+ * Datenversion gearbeitet, speichert dieses Wayfarer nichts mehr – bis zum nächsten Öffnen, auch
+ * wenn das Zeichen dort später wieder verschwindet (was bis dahin hier geändert wurde, beruht auf
+ * Dateien, deren neue Angaben dieses Wayfarer nicht kennt).
+ */
+export function holdIfNewer(db: Pick<SavingDb, 'holdSaving'>, news: FolderNews): void {
+  if (news.newerElsewhere) db.holdSaving(holdSavingText(news.newerElsewhere));
 }
 
 let active: MachineMarker | null = null;
@@ -325,8 +338,12 @@ export function markMachine(
       marker = started;
       if (ended) return started.stop();
       active = started;
-      started.onNews = showNews;
-      showNews(started.news());
+      const heard = (news: FolderNews) => {
+        holdIfNewer(db, news);
+        showNews(news);
+      };
+      started.onNews = heard;
+      heard(started.news());
       let last = db.getStatus();
       offStatus = db.subscribeStatus(() => {
         const status = db.getStatus();
@@ -346,6 +363,20 @@ export function markMachine(
     }
     await (marker as MachineMarker | null)?.stop();
   };
+}
+
+/**
+ * Vor einem Ordnerwechsel oder Neuladen: Das Zeichen dieses Rechners sagt gleich „nicht mehr
+ * offen“ – sonst hielte es den anderen Rechner bis zu zehn Minuten mit einer falschen Frage auf.
+ * Danach schlägt es hier nicht mehr; das Neuladen setzt ein neues.
+ */
+export async function leaveFolder(): Promise<void> {
+  const marker = active;
+  if (!marker) return;
+  active = null;
+  marker.onNews = null;
+  showNews(QUIET_NEWS);
+  await marker.stop();
 }
 
 /**

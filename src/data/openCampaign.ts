@@ -19,7 +19,7 @@ import {
   type MachineMark,
 } from '../domain/cloudFolder';
 import { lookAtFolder, machineIdentity } from './cloudFolder';
-import { CampaignDb } from './db';
+import { CampaignDb, CampaignMissingError } from './db';
 import { FolderStore, getConfig, setConfig, syncRecover, toSyncFailure } from './platform';
 
 /** Auf einem anderen Rechner wurde mit einer neueren Wayfarer-Version gearbeitet. */
@@ -118,4 +118,52 @@ export async function openCampaign(
   }
   if (left.length) throw new SyncInterruptedError(left);
   return deps.open(dir);
+}
+
+/**
+ * Warum der Start den zuletzt verwendeten Ordner nicht geöffnet hat – für den Startbildschirm.
+ * Ein anderer Rechner (neuere Version, noch offen) und ein unterbrochener Abgleich sind kein
+ * Fehler: Dort steht kein „ließ sich nicht öffnen“, sondern der passende Weg weiter.
+ */
+export type NotOpened =
+  | { kind: 'interrupted' }
+  | { kind: 'held'; held: HeldOpen }
+  | { kind: 'failed'; text: string };
+
+export function whyNotOpened(dir: string, error: unknown, now: Date = new Date()): NotOpened {
+  if (error instanceof SyncInterruptedError) return { kind: 'interrupted' };
+  const held = heldOpen(dir, error, now);
+  if (held) return { kind: 'held', held };
+  return {
+    kind: 'failed',
+    text:
+      error instanceof CampaignMissingError
+        ? `Im zuletzt verwendeten Ordner (${dir}) liegt keine Kampagne mehr.`
+        : `Die Kampagne in ${dir} ließ sich nicht öffnen: ${error instanceof Error ? error.message : String(error)}`,
+  };
+}
+
+/**
+ * „Trotzdem öffnen“ im Startbildschirm: öffnet den angehaltenen Ordner, obwohl ein anderer Rechner
+ * noch offen ist. Hält es erneut an (inzwischen eine neuere Version dort), steht das im Ergebnis;
+ * andere Fehler kommen als Fehler an.
+ */
+export type DespiteResult =
+  | { kind: 'opened'; db: CampaignDb }
+  | { kind: 'held'; held: HeldOpen }
+  | { kind: 'interrupted' };
+
+export async function openDespite(
+  held: HeldOpen,
+  open: (dir: string, options: OpenOptions) => Promise<CampaignDb>,
+  now: Date = new Date(),
+): Promise<DespiteResult> {
+  try {
+    return { kind: 'opened', db: await open(held.dir, { despiteOpen: true }) };
+  } catch (error) {
+    const again = heldOpen(held.dir, error, now);
+    if (again) return { kind: 'held', held: again };
+    if (error instanceof SyncInterruptedError) return { kind: 'interrupted' };
+    throw error;
+  }
 }

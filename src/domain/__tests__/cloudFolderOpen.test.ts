@@ -4,6 +4,7 @@ import {
   OPEN_FRESH_MS,
   busyText,
   folderNews,
+  holdSavingText,
   isOpenNow,
   lastSaveText,
   machineMarkText,
@@ -12,6 +13,7 @@ import {
   newerText,
   openingVerdict,
   sinceWords,
+  switchVerdict,
   whenWords,
   type MachineMark,
 } from '../cloudFolder';
@@ -182,5 +184,65 @@ describe('Das Zeichen in der Leiste', () => {
     expect(machineSign(folderNews([mac], self, now.getTime()), now)?.label).toBe(
       'Neuere Version auf dem MacBook',
     );
+  });
+});
+
+describe('Eine Uhr, die nachgeht (C2, Nachbesserung)', () => {
+  const behind = (fileMinutesAgo?: number) =>
+    marksOf([
+      {
+        path: `rechner-${MAC}.json`,
+        // Seine Uhr geht eine Stunde nach: Der Herzschlag sieht alt aus.
+        content: machineMarkText(
+          mark(MAC, 'MacBook', {
+            openSince: new Date(now.getTime() - 2 * 3600_000).toISOString(),
+            heartbeat: new Date(now.getTime() - 3600_000).toISOString(),
+          }),
+        ),
+        ...(fileMinutesAgo === undefined
+          ? {}
+          : { modifiedMs: now.getTime() - fileMinutesAgo * 60_000 }),
+      },
+    ])[0]!;
+
+  it('gilt trotzdem als offen, wenn die Datei hier eben geändert wurde', () => {
+    expect(isOpenNow(behind(1), now.getTime())).toBe(true);
+    expect(folderNews([behind(1)], self, now.getTime()).openElsewhere).toHaveLength(1);
+  });
+
+  it('ist die Datei lange still, gilt er als geschlossen – ohne Änderungszeit wie bisher', () => {
+    expect(isOpenNow(behind(30), now.getTime())).toBe(false);
+    expect(isOpenNow(behind(), now.getTime())).toBe(false);
+  });
+
+  it('wer sich abgemeldet hat, ist zu, auch wenn die Datei frisch ist', () => {
+    const closed = { ...behind(1), openSince: null };
+    expect(isOpenNow(closed, now.getTime())).toBe(false);
+  });
+
+  it('die Änderungszeit wird nie ins Zeichen geschrieben', () => {
+    expect(behind(1).touchedMs).toBeTypeOf('number');
+    expect(machineMarkText(behind(1))).not.toContain('touched');
+  });
+});
+
+describe('Ordner wechseln und neuere Version während des Arbeitens (C2, Nachbesserung)', () => {
+  it('wechselt nicht in einen Ordner, in dem mit einer neueren Version gearbeitet wurde', () => {
+    const newer = mark(MAC, 'MacBook', { dataVersion: 41, savedAt: fresh });
+    expect(switchVerdict(folderNews([newer], self, now.getTime()))).toContain(
+      'neueren Wayfarer-Version',
+    );
+  });
+
+  it('ein offener anderer Rechner hält den Wechsel nicht auf – die Frage kommt beim Öffnen', () => {
+    const open = mark(MAC, 'MacBook', { openSince: fresh, heartbeat: fresh });
+    expect(switchVerdict(folderNews([open], self, now.getTime()))).toBeNull();
+    expect(switchVerdict(folderNews([], self, now.getTime()))).toBeNull();
+  });
+
+  it('sagt beim Anhalten des Speicherns, warum und was zu tun ist', () => {
+    const text = holdSavingText(mark(MAC, 'MacBook', { dataVersion: 41 }));
+    expect(text).toMatch(/^Nicht gespeichert: Auf dem MacBook/);
+    expect(text).toContain('Aktualisiere Wayfarer hier');
   });
 });

@@ -17,6 +17,14 @@ export interface StoredFile {
   problem?: string;
 }
 
+/** Das Zeichen eines Rechners im Ordner (`readMarks`). */
+export interface MarkFile {
+  path: string;
+  content: string;
+  /** Änderungszeit der Datei nach der Uhr dieses Rechners (ms seit 1970); fehlt = unbekannt. */
+  modifiedMs?: number;
+}
+
 export interface CampaignStore {
   /** Für die Anzeige: wo die Kampagne liegt. */
   readonly location: string;
@@ -28,7 +36,7 @@ export interface CampaignStore {
    * Nur die Zeichen der Rechner oben im Ordner (`rechner-*.json`, `domain/cloudFolder.ts`) – ohne
    * den ganzen Spielstand zu lesen. Fehlt in der Vorschau.
    */
-  readMarks?(): Promise<StoredFile[]>;
+  readMarks?(): Promise<MarkFile[]>;
   /** Meldet Änderungen, die nicht von dieser App-Instanz stammen. */
   watch?(onChange: (paths: string[]) => void): () => void;
 }
@@ -53,7 +61,7 @@ export class MemoryStore implements CampaignStore {
       ...[...this.unreadable].map(([path, problem]) => ({ path, content: '', problem })),
     ];
   }
-  async readMarks(): Promise<StoredFile[]> {
+  async readMarks(): Promise<MarkFile[]> {
     return [...this.files]
       .filter(([path]) => isMachineFile(path))
       .map(([path, content]) => ({ path, content }));

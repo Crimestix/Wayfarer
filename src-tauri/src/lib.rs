@@ -83,7 +83,7 @@ async fn store_read_all(root: String) -> Result<Vec<StoredFile>, String> {
 
 /// Nur die Zeichen der Rechner oben im Ordner (`domain/cloudFolder.ts`).
 #[tauri::command]
-async fn store_read_marks(root: String) -> Result<Vec<StoredFile>, String> {
+async fn store_read_marks(root: String) -> Result<Vec<store::MarkFile>, String> {
     blocking(move || store::read_marks(&root)).await
 }
 
