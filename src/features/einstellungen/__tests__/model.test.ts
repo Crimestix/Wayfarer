@@ -80,13 +80,16 @@ describe('Probleme beim Laden erklären', () => {
       'chronicle/abc (conflicted copy 2026-11-10).json',
       'chronicle/abc (1).json',
       'chronicle/abc - Kopie.json',
-      'chronicle/abc-DESKTOP-4F2K.json',
       'chronicle/abc 2.json',
     ])
       expect(explainProblem({ path, message: 'Unexpected token' })).toMatchObject({
         kind: 'conflict',
         what: 'Chronikeintrag',
       });
+    // Bindestriche allein machen keine Kopie: Kennungen aus LegendKeeper und v157 tragen sie
+    // („x-RECHNERNAME.json“ von OneDrive erkennt Wayfarer an der Kennung im Inhalt).
+    for (const path of ['chronicle/abc-DESKTOP-4F2K.json', 'relations/lk-a1b2-ally-c3d4.json'])
+      expect(explainProblem({ path, message: 'Unexpected token' }).kind).toBe('damaged');
   });
 
   it('unterscheidet beschädigte Dateien von Dateien mit falschem Inhalt', () => {

@@ -30,7 +30,7 @@ import { partyStamp } from '../domain/party';
 import { NEVER_DELETED, isSyncedPath } from '../domain/sync';
 import { checkIncoming } from '../domain/syncMerge';
 import { isMachineFile } from '../domain/cloudFolder';
-import { CORE_COPY_MESSAGE, coreCopyOf, isDiscarded } from '../domain/conflictCopy';
+import { CORE_COPY_MESSAGE, coreCopyOf, isCopyFile, isDiscarded } from '../domain/conflictCopy';
 import type { CampaignStore, StoredFile } from './store';
 
 export type SaveStatus = 'saved' | 'saving' | 'error';
@@ -277,6 +277,9 @@ export class CampaignDb {
     if (from === to) return;
     const content = await this.store.read(from);
     if (content === null) throw new Error('Die Kopie liegt nicht mehr im Kampagnenordner.');
+    // Nur Kopien wandern – nie eine echte Datei des Spielstands, die bloß beschädigt ist.
+    if (!isDiscarded(from) && !isCopyFile(from, content))
+      throw new Error('Diese Datei gehört zum Spielstand und wird nicht verschoben.');
     if ((await this.store.read(to)) !== null)
       throw new Error('An der Stelle liegt schon eine Datei gleichen Namens.');
     await this.store.write(to, content);
@@ -655,6 +658,7 @@ export class CampaignDb {
 
   private async reload(paths: string[]) {
     let changed = false;
+    let problemTouched = false;
     for (const path of paths) {
       // Herzschläge der Rechner im Ordner lösen nie ein Neuladen des Spielstands aus.
       if (isMachineFile(path)) continue;
@@ -678,11 +682,21 @@ export class CampaignDb {
       if (content === (this.lastWritten.get(path) ?? null)) continue;
       if (content === null) this.lastWritten.delete(path);
       else this.lastWritten.set(path, content);
+      const reportedBefore = this.problems;
       changed = this.applyExternal(path, content) || changed;
+      // Schon gemeldet (neue Liste) oder nicht gemeldet: dann braucht es kein zweites Zeichen.
+      if (this.problems === reportedBefore && this.problems.some((p) => p.path === path))
+        problemTouched = true;
     }
     if (changed) {
       this.changes++;
       this.notify();
+    }
+    // Eine gemeldete Datei hat sich geändert, ihre Meldung nicht (etwa eine Kopie, die das
+    // Cloud-Laufwerk neu schreibt): Zuhörer sollen trotzdem frisch lesen.
+    if (problemTouched) {
+      this.problems = [...this.problems];
+      this.emitProblems();
     }
   }
 

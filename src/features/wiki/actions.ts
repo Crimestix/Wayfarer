@@ -22,14 +22,7 @@ import type { ImportSections } from '../import/v157';
 import { adoptFamilies, relate, type FamilyAdoption } from '../welt/actions';
 import { setKin } from '../welt/kin';
 import { planLkImport, type LkImportCounts, type LkImportPlan } from './apply';
-import {
-  articleFacts,
-  entryForTitle,
-  planFacts,
-  statedKind,
-  twins,
-  type Drift,
-} from './facts';
+import { articleFacts, entryForTitle, planFacts, statedKind, twins, type Drift } from './facts';
 import { addBlankFactLines, linkNameInFact } from './factLines';
 import { scaffoldOf, scaffoldText, withScaffold, type ScaffoldKind } from './scaffold';
 import { SYMMETRIC, type RelationHint } from './sentences';
@@ -255,6 +248,20 @@ function keepVersion(
     }),
   );
   for (const id of pruneVersions([...mine, version])) db.remove('versions', id);
+}
+
+/**
+ * Legt vor dem Ersetzen eines ganzen Artikels (etwa durch eine Konfliktkopie) den bisherigen
+ * Wortlaut jeder Seite, die sich ändert oder wegfällt, als frühere Fassung ab – in jedem Fall, wie
+ * beim Zurückholen. Danach darf der neue Artikel geschrieben werden.
+ */
+export function keepPagesBefore(db: CampaignDb, current: Article, next: Article): void {
+  for (const doc of current.docs) {
+    if (doc.kind !== 'page' || !doc.text) continue;
+    const after = next.docs.find((d) => d.id === doc.id);
+    if (after?.text === doc.text) continue;
+    keepVersion(db, current, doc.id, doc.text, true);
+  }
 }
 
 /**
@@ -900,7 +907,12 @@ export function createNamedEntity(
     const existing = 'free' in owner ? owner.free : owner.taken;
     const same = (existing.kind === 'character' ? 'person' : existing.kind) === kind;
     if (same || !options.anyway)
-      return { entity: existing, created: false, otherKind: same ? null : existing, undo: () => {} };
+      return {
+        entity: existing,
+        created: false,
+        otherKind: same ? null : existing,
+        undo: () => {},
+      };
   }
   let created: Entity | null = null;
   let sync: ReturnType<typeof syncFacts> | null = null;
@@ -1146,6 +1158,9 @@ export function takeDrift(
     const now = db.getSnapshot().entities[entityId];
     if (!now || now.kind !== before.kind) return;
     const current = (now as unknown as Record<string, Record<string, unknown>>)[now.kind]!;
-    db.put('entities', { ...now, [now.kind]: { ...current, [drift.key]: details[drift.key] } } as Entity);
+    db.put('entities', {
+      ...now,
+      [now.kind]: { ...current, [drift.key]: details[drift.key] },
+    } as Entity);
   };
 }

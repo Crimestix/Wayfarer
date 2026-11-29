@@ -33,9 +33,14 @@ export function CopiesSection() {
   );
 }
 
-/** Der Text einer Kopie; null = nicht (mehr) da, undefined = wird gelesen. */
+/**
+ * Der Text einer Kopie; null = nicht (mehr) da, undefined = wird gelesen. Neu gelesen, sobald sich
+ * die Ladeprobleme ändern – die Datenbank meldet es auch, wenn das Cloud-Laufwerk die Kopie neu
+ * schreibt, damit nie nach einem alten Bild entschieden wird.
+ */
 function useCopyText(path: string): string | null | undefined {
   const db = useDb();
+  const problems = useProblems();
   const [text, setText] = useState<string | null | undefined>(undefined);
   useEffect(() => {
     let live = true;
@@ -46,7 +51,7 @@ function useCopyText(path: string): string | null | undefined {
     return () => {
       live = false;
     };
-  }, [db, path]);
+  }, [db, path, problems]);
   return text;
 }
 
@@ -99,6 +104,7 @@ function CopyRow({ path }: { path: string }) {
           <Badge tone="ember">{view.what}</Badge>
         </div>
         <p className="wf-soft">{view.ageText}</p>
+        {view.note && <p className="wf-soft">{view.note}</p>}
         {(view.currentWhen || view.copyWhen) && (
           <p className="wf-einstellungen-copy__when">
             {view.hasCurrent &&

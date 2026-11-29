@@ -13,7 +13,9 @@ import {
   copyTarget,
   copyTitle,
   isConflictProblem,
+  keptOnTake,
   parsedCopy,
+  takeableKind,
   type CopyAge,
   type CopyDifference,
 } from '../../domain/conflictCopy';
@@ -108,15 +110,13 @@ const FOLDER_LABEL: Record<string, string> = {
   dungeons: 'Dungeons',
 };
 
-/** Typische Namenszusätze, die Cloud-Laufwerke und Kopierprogramme an Konfliktkopien hängen. */
-const CONFLICT_NAME =
-  /konflikt|conflict|\(\d+\)\.json$| - kopie| copy|-[A-Z0-9]{4,}-[A-Z0-9-]+\.json$|\s\d+\.json$/i;
-
 export function explainProblem(problem: LoadProblem): ExplainedProblem {
   const folder = problem.path.split('/')[0] ?? '';
   const what = FOLDER_LABEL[folder] ?? 'Datei';
   const base = { path: problem.path, what, detail: problem.message };
-  if (isConflictProblem(problem) || CONFLICT_NAME.test(problem.path))
+  // Nur nach Meldung oder Zusatz einer Kopie im Namen – nie nach der Form einer Kennung: Kennungen
+  // aus LegendKeeper oder v157 tragen Bindestriche und sind trotzdem echte Dateien.
+  if (isConflictProblem(problem))
     return {
       ...base,
       kind: 'conflict',
@@ -361,6 +361,8 @@ export interface CopyView {
   age: CopyAge;
   /** Ein Satz, wie die beiden zueinander stehen. */
   ageText: string;
+  /** Was „Diese Fassung nehmen“ hier nicht übernimmt (oder warum es fehlt); null = nichts. */
+  note: string | null;
   differences: CopyDifference[];
   /** Zuletzt geändert (ISO) – geltende Fassung und Kopie; null = unbekannt. */
   currentWhen: string | null;
@@ -392,13 +394,15 @@ export function copyView(data: CampaignData, path: string, content: string | nul
   const copy = copyContent(content);
   const current = target ? currentOf(data, target.kind, target.id) : undefined;
   const hasCurrent = current !== undefined;
-  const age = copyAge(current, copy);
+  const kept = target ? keptOnTake(target.kind) : [];
+  const age = copyAge(current, copy, kept);
+  const viewOnly = !!target && !takeableKind(target.kind);
   return {
     path,
     what,
     title: copyTitle(current ?? copy, what),
     hasCurrent,
-    takeable: !!target && parsedCopy(target, content) !== null && age !== 'same',
+    takeable: !!target && !viewOnly && parsedCopy(target, content) !== null && age !== 'same',
     age,
     ageText:
       copy === undefined
@@ -406,7 +410,12 @@ export function copyView(data: CampaignData, path: string, content: string | nul
         : !target
           ? 'Zu welcher Datei die Kopie gehört, lässt sich nicht sagen.'
           : copyAgeText(age, hasCurrent),
-    differences: copy === undefined ? [] : copyDifferences(current, copy),
+    note: viewOnly
+      ? 'Einträge der Chronik übernimmst du in der Chronik – hier lässt sich die Kopie ansehen und verwerfen.'
+      : kept.length > 0
+        ? 'Weltzeit, Ort der Gruppe, Teilgruppen und der laufende Abend bleiben, wie sie sind – sie ändern sich nur über Zeit vorstellen, Ortswechsel und Abend beginnen.'
+        : null,
+    differences: copy === undefined ? [] : copyDifferences(current, copy, kept),
     currentWhen: changedAt(current),
     copyWhen: changedAt(copy),
   };

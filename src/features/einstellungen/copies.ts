@@ -5,8 +5,22 @@
  * beides lässt sich zurücknehmen.
  */
 import type { CampaignDb } from '../../data/db';
-import { copyTarget, discardPath, parsedCopy } from '../../domain/conflictCopy';
-import type { CampaignMeta, CollectionName, CollectionTypes, PlayState } from '../../domain/schema';
+import {
+  copyTarget,
+  discardPath,
+  keptOnTake,
+  parsedCopy,
+  takeableKind,
+} from '../../domain/conflictCopy';
+import type {
+  Article,
+  CampaignMeta,
+  CollectionName,
+  CollectionTypes,
+  PlayState,
+} from '../../domain/schema';
+import { flushEdits } from '../wiki/editing';
+import { keepPagesBefore } from '../wiki/actions';
 
 /** Wie oft „Kopie verwerfen“ einen freien Namen bei den verworfenen Kopien sucht. */
 const FREE_TRIES = 50;
@@ -29,11 +43,14 @@ export async function discardCopy(db: CampaignDb, path: string): Promise<Undo> {
   return () => db.setAside(to, path);
 }
 
-/** Alle Angaben einer ganzen Datei als Änderung – auch die, die in der Kopie fehlen. */
-function wholeChange<T extends object>(current: T, next: T, skip: readonly string[]) {
+/**
+ * Die Angaben der Kopie als Änderung. Was die Kopie nicht hat, bleibt, wie es ist – nie still
+ * gelöscht; `skip` bleibt ebenfalls (Buchführung, beim Spielstand Weltzeit und Teilgruppen).
+ */
+function wholeChange<T extends object>(next: T, skip: readonly string[]) {
   const change: Record<string, unknown> = {};
-  for (const key of new Set([...Object.keys(current), ...Object.keys(next)]))
-    if (!skip.includes(key)) change[key] = (next as Record<string, unknown>)[key];
+  for (const [key, value] of Object.entries(next))
+    if (!skip.includes(key) && value !== undefined) change[key] = value;
   return change;
 }
 
@@ -50,30 +67,43 @@ export async function takeCopy(db: CampaignDb, path: string): Promise<Undo> {
     throw new Error(
       'Diese Kopie lässt sich nicht übernehmen – sie ist unvollständig oder von anderer Form.',
     );
+  if (!takeableKind(target.kind))
+    throw new Error(
+      'Einträge der Chronik übernimmst du in der Chronik – die Kopie lässt sich nur verwerfen.',
+    );
+  // Ein offener Editor speichert zuerst – sonst schriebe er gleich über die übernommene Fassung.
+  if (target.kind === 'articles') flushEdits();
   const data = db.getSnapshot();
   let restore: () => void;
   if (target.kind === 'campaign') {
     const before = data.campaign;
-    db.setCampaign(wholeChange(before, doc as CampaignMeta, ['id', 'schema', 'rev', 'updated']));
-    restore = () =>
-      db.setCampaign(
-        wholeChange(db.getSnapshot().campaign, before, ['id', 'schema', 'rev', 'updated']),
-      );
+    const skip = ['id', 'schema', 'rev', 'updated'];
+    db.setCampaign(wholeChange(doc as CampaignMeta, skip));
+    restore = () => db.setCampaign(wholeChange(before, skip));
   } else if (target.kind === 'state') {
+    // Weltzeit, Ort der Gruppe, Teilgruppen und Abend nie an ihren Befehlen vorbei (`STATE_KEPT`).
     const before = data.state;
-    db.setState(wholeChange(before, doc as PlayState, ['id', 'rev', 'updated']));
-    restore = () =>
-      db.setState(wholeChange(db.getSnapshot().state, before, ['id', 'rev', 'updated']));
+    const skip = ['id', 'rev', 'updated', ...keptOnTake('state')];
+    db.setState(wholeChange(doc as PlayState, skip));
+    restore = () => db.setState(wholeChange(before, skip));
   } else {
     const kind: CollectionName = target.kind;
     const id = target.id!;
     const before = (data[kind] as Record<string, CollectionTypes[CollectionName]>)[id];
     const next = doc as CollectionTypes[CollectionName];
-    db.put(kind, { ...next, rev: Math.max(next.rev, before?.rev ?? 0) });
+    db.batch(() => {
+      // Ein Artikel: der bisherige Wortlaut bleibt als frühere Fassung (wie bei `savePageText`).
+      if (kind === 'articles' && before) keepPagesBefore(db, before as Article, next as Article);
+      db.put(kind, { ...next, rev: Math.max(next.rev, before?.rev ?? 0) });
+    });
     restore = () => {
       const now = (db.getSnapshot()[kind] as Record<string, CollectionTypes[CollectionName]>)[id];
-      if (before) db.put(kind, { ...before, rev: Math.max(before.rev, now?.rev ?? 0) });
-      else db.remove(kind, id);
+      db.batch(() => {
+        if (kind === 'articles' && before && now)
+          keepPagesBefore(db, now as Article, before as Article);
+        if (before) db.put(kind, { ...before, rev: Math.max(before.rev, now?.rev ?? 0) });
+        else db.remove(kind, id);
+      });
     };
   }
   let putBack: Undo;

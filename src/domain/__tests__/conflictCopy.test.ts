@@ -10,6 +10,7 @@ import {
   coreCopyOf,
   discardPath,
   isConflictProblem,
+  isCopyFile,
   parsedCopy,
 } from '../conflictCopy';
 import { isSyncedPath } from '../sync';
@@ -120,5 +121,25 @@ describe('Kopie und geltende Fassung vergleichen', () => {
     expect(copySign(0)).toBeNull();
     expect(copySign(1)?.label).toBe('Eine Konfliktkopie');
     expect(copySign(3)?.label).toBe('3 Konfliktkopien');
+  });
+});
+
+describe('Kopie oder echte Datei', () => {
+  it('nennt nur Kopien Kopien – nie eine beschädigte Datei mit Bindestrichen in der Kennung', () => {
+    expect(isCopyFile('entities/abc (1).json', null)).toBe(true);
+    expect(isCopyFile('state (1).json', null)).toBe(true);
+    expect(isCopyFile('entities/abc-PC.json', JSON.stringify({ id: 'abc' }))).toBe(true);
+    for (const path of [
+      'relations/lk-a1b2-ally-c3d4.json',
+      'entities/lk-0f3a9c2e-7b1d-4e5f-9a8b-1c2d3e4f5a6b.json',
+      'entities/abc.json',
+    ]) {
+      const id = path.slice(path.indexOf('/') + 1, -5);
+      expect(isCopyFile(path, '{"id":')).toBe(false);
+      expect(isCopyFile(path, null)).toBe(false);
+      expect(isCopyFile(path, JSON.stringify({ id }))).toBe(false);
+      expect(isConflictProblem({ path, message: 'Unexpected end of JSON input' })).toBe(false);
+    }
+    expect(isCopyFile(`${DISCARD_FOLDER}/entities/abc (1).json`, null)).toBe(false);
   });
 });

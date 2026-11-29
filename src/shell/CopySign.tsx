@@ -9,6 +9,15 @@ import { useProblems } from '../data/hooks';
 import { copySign } from '../domain/conflictCopy';
 import { conflictPaths } from '../features/einstellungen/model';
 
+/** Wie lange das Zeichen auf den Abschnitt wartet (Bilder des Browsers, etwa zwei Sekunden). */
+const WAIT_FRAMES = 120;
+
+function scrollWhenThere(id: string, frames = WAIT_FRAMES) {
+  const element = document.getElementById(id);
+  if (element) element.scrollIntoView({ block: 'start' });
+  else if (frames > 0) requestAnimationFrame(() => scrollWhenThere(id, frames - 1));
+}
+
 export function CopySign() {
   const sign = copySign(conflictPaths(useProblems()).length);
   const [, navigate] = useLocation();
@@ -20,10 +29,8 @@ export function CopySign() {
       title={sign.detail}
       onClick={() => {
         navigate('/einstellungen');
-        // Der Abschnitt steht über allen Gruppen; nach dem Wechsel der Seite dorthin rollen.
-        requestAnimationFrame(() =>
-          document.getElementById('wf-einstellungen-copies')?.scrollIntoView({ block: 'start' }),
-        );
+        // Der Abschnitt steht über allen Gruppen; die Seite lädt verzögert – warten, bis er da ist.
+        scrollWhenThere('wf-einstellungen-copies');
       }}
     >
       <Copy aria-hidden />

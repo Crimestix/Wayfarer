@@ -125,6 +125,49 @@ export function copyTarget(path: string, content: string | null): CopyTarget | n
   return { original: byName, kind: collection, id: byName.slice(collection.length + 1, -5) };
 }
 
+/**
+ * Ist diese Datei eine Kopie (und nie eine Datei des Spielstands selbst)? Ja bei einem Zusatz einer
+ * Kopie im Namen und bei einer Datei einer Sammlung, deren Inhalt eine andere Kennung trägt als ihr
+ * Name. Eine beschädigte oder unlesbare Datei ohne solchen Zusatz ist nie eine Kopie – auch wenn
+ * ihre Kennung Bindestriche trägt („relations/lk-a1b2-ally-c3d4.json“): Sie bleibt, wo sie ist.
+ */
+export function isCopyFile(path: string, content: string | null): boolean {
+  if (isMachineFile(path) || isDiscarded(path)) return false;
+  if (conflictOriginal(path) !== null) return true;
+  const match = /^([a-z]+)\/([^/]+)\.json$/.exec(path);
+  if (!match || !(match[1]! in COLLECTION_SCHEMAS)) return false;
+  const doc = content === null ? undefined : parsedJson(content);
+  return isRecord(doc) && typeof doc.id === 'string' && doc.id !== match[2];
+}
+
+/**
+ * Angaben des Spielstands, die „Diese Fassung nehmen“ nie aus einer Kopie übernimmt: Weltzeit,
+ * Ort der Gruppe, Teilgruppen und laufender Abend ändern sich nur über ihre Befehle (Zeit
+ * vorstellen, Ortswechsel, Abend beginnen) – sonst träten Termine und Schritte der Uhren nicht oder
+ * doppelt ein.
+ */
+export const STATE_KEPT: readonly string[] = [
+  'now',
+  'previousNow',
+  'placeId',
+  'groups',
+  'leadId',
+  'sessionId',
+];
+
+/**
+ * Sammlungen, deren Kopie sich nur ansehen und verwerfen lässt: Ein Eintrag der Chronik hat
+ * Wirkungen (Ortswechsel, Haltung, Schicksal …), die nur `recordEntry` / `removeRecorded` setzen.
+ */
+const VIEW_ONLY: ReadonlySet<CopyTarget['kind']> = new Set(['chronicle']);
+
+/** Lässt sich eine Kopie dieser Art übernehmen? */
+export const takeableKind = (kind: CopyTarget['kind']): boolean => !VIEW_ONLY.has(kind);
+
+/** Was „Diese Fassung nehmen“ bei dieser Art aus der Kopie nicht übernimmt. */
+export const keptOnTake = (kind: CopyTarget['kind']): readonly string[] =>
+  kind === 'state' ? STATE_KEPT : [];
+
 /** Wohin „Kopie verwerfen“ die Datei legt; `round` > 1, wenn dort schon eine gleichen Namens liegt. */
 export function discardPath(path: string, round = 1): string {
   if (round <= 1) return `${DISCARD_FOLDER}/${path}`;
@@ -214,11 +257,15 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stri
  * Was sich zwischen geltender Fassung und Kopie unterscheidet – benannte Angaben einzeln, alles
  * Übrige als eine Zeile „Weitere Angaben“. Leer, wenn beide inhaltlich gleich sind.
  */
-export function copyDifferences(now: unknown, copy: unknown): CopyDifference[] {
+export function copyDifferences(
+  now: unknown,
+  copy: unknown,
+  ignore: readonly string[] = [],
+): CopyDifference[] {
   const a = isRecord(now) ? now : {};
   const b = isRecord(copy) ? copy : {};
   const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(
-    (key) => !BOOKKEEPING.has(key) && !same(a[key], b[key]),
+    (key) => !BOOKKEEPING.has(key) && !ignore.includes(key) && !same(a[key], b[key]),
   );
   const named = keys.filter((key) => key in FIELD_WORDS);
   const rest = keys.length - named.length;
@@ -261,8 +308,8 @@ export function changedAt(doc: unknown): string | null {
 export type CopyAge = 'same' | 'newer' | 'older' | 'unknown';
 
 /** Ist die Kopie gleich, jünger oder älter als die geltende Fassung? */
-export function copyAge(now: unknown, copy: unknown): CopyAge {
-  if (now !== undefined && copyDifferences(now, copy).length === 0) return 'same';
+export function copyAge(now: unknown, copy: unknown, ignore: readonly string[] = []): CopyAge {
+  if (now !== undefined && copyDifferences(now, copy, ignore).length === 0) return 'same';
   const a = changedAt(now);
   const b = changedAt(copy);
   if (!a || !b || a === b) return 'unknown';
