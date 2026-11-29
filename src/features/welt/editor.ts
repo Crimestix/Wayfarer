@@ -43,6 +43,11 @@ export interface NewRequest {
   name?: string;
   /** Gleich den Text anfangen (Vorgabe: nein). */
   withText?: boolean;
+  /**
+   * Auf der Seite bleiben (aus der Suche): Ein neuer Eintrag öffnet sich im Seitenblatt statt in
+   * der Welt – außer man ist schon dort oder schreibt gleich einen Text.
+   */
+  stay?: boolean;
 }
 
 let newRequest: NewRequest | null = null;

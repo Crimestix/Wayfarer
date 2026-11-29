@@ -13,4 +13,5 @@ export { DismissButton } from './dismiss';
 export { HoverCard, HOVER_DELAY } from './hover';
 export { FrequencySelect } from './frequency';
 export * from './sideSheet';
+export * from './articlePeek';
 export { BlankPage } from './blank';

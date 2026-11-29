@@ -29,6 +29,7 @@ import {
   Portrait,
   SectionTitle,
   entityHref,
+  openSheet,
 } from '../../ui';
 import { toggleInView } from './commands';
 import { nameIntoJournal } from './journalInsert';
@@ -170,10 +171,22 @@ export function PeekPanel() {
                 >
                   In die Mitschrift
                 </Button>
-                <Link href={entityHref(entity)} className="wf-btn wf-btn--sm wf-btn--ghost">
-                  <BookOpen />
-                  Ganze Seite
-                </Link>
+                {entity.kind === 'character' ? (
+                  <Link href={entityHref(entity)} className="wf-btn wf-btn--sm wf-btn--ghost">
+                    <BookOpen />
+                    Ganze Seite
+                  </Link>
+                ) : (
+                  // Daneben, nicht statt des Tisches: Der Kurzblick bleibt offen (Vision 5.3).
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon={<BookOpen />}
+                    onClick={() => openSheet(entity.id, { full: true })}
+                  >
+                    Ganze Seite
+                  </Button>
+                )}
               </div>
             </div>
           </header>

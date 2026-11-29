@@ -876,3 +876,62 @@
   color: var(--ink-mute);
   font-style: italic;
 }
+
+/* Eine Geschichte zum Lesen im Seitenblatt */
+.wf-sidesheet__story {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-3) 0 var(--s-4);
+}
+.wf-sidesheet__sort,
+.wf-sidesheet__label {
+  margin: 0;
+  padding: 0 var(--s-4);
+  font-family: var(--font-caps);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-mute);
+}
+.wf-sidesheet__title {
+  margin: 0;
+  padding: 0 var(--s-4);
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  color: var(--ink);
+}
+.wf-sidesheet__line {
+  margin: 0;
+  padding: 0 var(--s-4);
+  font-family: var(--font-body);
+  font-size: var(--text-md);
+  color: var(--ink);
+}
+.wf-sidesheet__text {
+  margin-top: var(--s-1);
+  white-space: pre-wrap;
+}
+.wf-sidesheet__list {
+  margin: var(--s-1) 0 0;
+  padding: 0 var(--s-4) 0 calc(var(--s-4) + 1.2em);
+  font-family: var(--font-body);
+  font-size: var(--text-md);
+  line-height: 1.5;
+  color: var(--ink);
+}
+.wf-sidesheet__list li[data-done] {
+  color: var(--ink-mute);
+  text-decoration: line-through;
+}
+
+/* Weltleiste: der Ortsname schlägt nach, „Wechseln“ zieht weiter */
+.wf-bar__place-wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-width: 0;
+}
+.wf-bar__place-move {
+  flex: none;
+}

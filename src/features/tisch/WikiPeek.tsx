@@ -6,12 +6,18 @@ import { useCallback, useEffect, useState } from 'react';
 import { useLocation } from 'wouter';
 import { ArrowLeft, Library } from 'lucide-react';
 import { useData } from '../../data/hooks';
-import { Button, Dialog, cx, toast } from '../../ui';
+import { Button, Dialog, closeArticlePeek, cx, toast, useArticlePeek } from '../../ui';
 import type { OpenTarget } from '../legendkeeper/Article';
 import { LocalArticle } from '../wiki/LocalArticle';
 import { MapView } from '../wiki/MapView';
 import { MapPeek } from '../karten/MapPeek';
 import type { PlaceMap } from './wiki';
+
+/** Hängt am Gerüst: der Artikel, den Suche, Brett oder Tisch über `openArticlePeek` öffnen. */
+export function ArticlePeekHost() {
+  const articleId = useArticlePeek();
+  return <ArticleDialog articleId={articleId} onClose={closeArticlePeek} />;
+}
 
 /** Ein Artikel zum Lesen; Verweise darin blättern im selben Fenster weiter. */
 export function ArticleDialog({

@@ -10,7 +10,7 @@ import { ArrowRight, Plus } from 'lucide-react';
 import { useData, useDb } from '../../data/hooks';
 import { KIND_LABEL } from '../../domain/derive';
 import type { EntityKind } from '../../domain/schema';
-import { Button, Checkbox, Dialog, Field, Input } from '../../ui';
+import { Button, Checkbox, Dialog, Field, Input, openSheet, sheetOpensAt } from '../../ui';
 import { openForWriting } from '../wiki';
 import { entryForTitle } from '../wiki/facts';
 import { newArticleParent } from '../wiki/gaps';
@@ -21,7 +21,7 @@ import { isWorldKind, wordChoices } from './model';
 import { templateFor } from '../../domain/pageTemplate';
 import { draftTitle, newEntry } from './writing';
 
-/** Hängt am Gerüst der Welt-Seite: öffnet sich über `openNew` von überall. */
+/** Hängt am Gerüst der App: öffnet sich über `openNew` von überall. */
 export function NewDialogHost() {
   const request = useNewRequest();
   if (!request) return null;
@@ -31,7 +31,7 @@ export function NewDialogHost() {
 function NewDialog({ request }: { request: NewRequest }) {
   const db = useDb();
   const data = useData();
-  const [, navigate] = useLocation();
+  const [location, navigate] = useLocation();
   const [name, setName] = useState(request.name ?? '');
   const [kind, setKind] = useState<EntityKind | null>(
     // Ohne Vorgabe beginnt „Neu“ als freier Text – eingeordnet wird später, wenn überhaupt (F01).
@@ -72,6 +72,12 @@ function NewDialog({ request }: { request: NewRequest }) {
     });
     closeNew();
     if (!result) return;
+    // Aus der Suche: Ein Eintrag ohne Text öffnet sich daneben – die Seite bleibt offen.
+    const stay = request.stay && !writes && sheetOpensAt(location);
+    if (stay && result.entity && isWorldKind(result.entity.kind)) {
+      openSheet(result.entity.id, { full: true });
+      return;
+    }
     if (result.created && writes && result.article) openForWriting();
     if (result.entity) navigate(`/welt/${result.entity.id}`);
     else if (result.article) navigate(`/wiki/${result.article.id}`);

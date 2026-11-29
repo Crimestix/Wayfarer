@@ -107,9 +107,11 @@ import {
   Written,
   cx,
   entityHref,
+  openArticlePeek,
+  openSheet,
   toast,
 } from '../../ui';
-import { useBoard } from '../../ui/board';
+import { useBoard, useKept } from '../../ui/board';
 import { ClockDialog } from '../kalender/ClockDialog';
 import {
   applyLinkOffer,
@@ -161,6 +163,23 @@ import { AttachDialog } from './LooseDialogs';
 import { LooseDrawer, THREAD_DRAG } from './LooseDrawer';
 import './faeden.css';
 
+/** Unter diesem Schlüssel behält das Fadenbrett Ausschnitt und Auswahl (`useKept`). */
+const BOARD_KEEP = 'fadenbrett';
+
+/**
+ * Nachsehen vom Brett aus, ohne es zu verlassen (Vision 5.3): ein Eintrag im Seitenblatt, ein
+ * Artikel ohne Eintrag als Fenster über dem Brett. Gefährten haben ihre eigene Seite.
+ */
+function lookUp(
+  target: { entity?: Entity; articleId?: string; full?: boolean },
+  navigate: (to: string) => void,
+): void {
+  const { entity, articleId, full } = target;
+  if (entity && entity.kind === 'character') navigate(entityHref(entity));
+  else if (entity) openSheet(entity.id, { full: !!full });
+  else if (articleId) openArticlePeek(articleId);
+}
+
 /** Mit etwas Abstand zueinander, wenn mehrere Fäden auf einmal aufs Brett gezogen werden. */
 const DROP_STEP = 36;
 
@@ -178,10 +197,11 @@ type OpenDialog =
 export default function FaedenPage() {
   const db = useDb();
   const data = useData();
-  const [view, setView] = useState<BoardView>('truth');
+  // Ansicht, Auswahl, Ausschnitt und Rahmenansicht behält das Brett, wenn man weggeht (Vision 5.3).
+  const [view, setView] = useKept<BoardView>(`${BOARD_KEEP}:look`, 'truth');
   const truth = view === 'truth';
   /** Die gewählte Karte (`story:…`, `thread:…`) oder der gewählte Name (`node:…`, `article:…`). */
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useKept<string | null>(`${BOARD_KEEP}:selected`, null);
   const [dialog, setDialog] = useState<OpenDialog>(null);
 
   const cards = useMemo(() => boardCards(data, view), [data, view]);
@@ -201,7 +221,9 @@ export default function FaedenPage() {
     cards.find((card) => card.key === selected) ??
     null;
   /** Der Seitenteil: die gewählte Karte – oder die Liste der losen Fäden. */
-  const [side, setSide] = useState<'card' | 'loose'>(() => (loose.length ? 'loose' : 'card'));
+  const [side, setSide] = useKept<'card' | 'loose'>(`${BOARD_KEEP}:side`, () =>
+    loose.length ? 'loose' : 'card',
+  );
   const [looseFocus, setLooseFocus] = useState<string | null>(null);
   const [looseQuery, setLooseQuery] = useState('');
   const [loosePicked, setLoosePicked] = useState<ReadonlySet<string>>(new Set());
@@ -230,11 +252,11 @@ export default function FaedenPage() {
 
   // Die Pinnwand: frei verschieben, vergrößern, Karten und Namen ziehen.
   const frame = useRef<HTMLDivElement>(null);
-  const wall = useBoard(frame);
+  const wall = useBoard(frame, undefined, BOARD_KEEP);
   /** Was gerade gezogen wird – je Stück seine Stelle, bis es losgelassen wird. */
   const [moving, setMoving] = useState<Record<string, Spot> | null>(null);
   /** Mehrere gewählte Stücke (Umschalt-Klick, Rahmen) – sie ziehen gemeinsam. */
-  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [picked, setPicked] = useKept<ReadonlySet<string>>(`${BOARD_KEEP}:picked`, () => new Set());
   /** Die gewählte Schnur (`state.boardLinks`). */
   const [lineKey, setLineKey] = useState<string | null>(null);
   const [band, setBand] = useState<{ a: Spot; b: Spot } | null>(null);
@@ -248,7 +270,7 @@ export default function FaedenPage() {
   const [sizes, setSizes] = useState<Record<string, { w: number; h: number }>>({});
   const [areaSel, setAreaSel] = useState<string | null>(null);
   /** „Nur diesen Rahmen zeigen“: alles außerhalb tritt zurück (Ansicht, nie Spielstand). */
-  const [onlyArea, setOnlyArea] = useState<string | null>(null);
+  const [onlyArea, setOnlyArea] = useKept<string | null>(`${BOARD_KEEP}:area`, null);
   const [naming, setNaming] = useState<string | null>(null);
   const [areaMove, setAreaMove] = useState<BoardArea | null>(null);
   /** Eine Schnur ins Leere: Hier wird gesucht, was an ihr Ende kommt. */
@@ -294,9 +316,7 @@ export default function FaedenPage() {
   /** Namen und Artikel, die eine Stelle haben – sie liegen auf dem Brett. */
   const free = useMemo(
     () =>
-      Object.keys(placed).filter((key) =>
-        truth ? pinExists(data, key) : pinForParty(data, key),
-      ),
+      Object.keys(placed).filter((key) => (truth ? pinExists(data, key) : pinForParty(data, key))),
     [placed, data, truth],
   );
   const layout = useMemo(
@@ -369,7 +389,10 @@ export default function FaedenPage() {
       140,
       least,
     );
-  useLayoutEffect(() => showAll(0.62), []);
+  // Zurück auf dem Brett: dieselbe Stelle wie vorher – nur beim ersten Öffnen alles zeigen.
+  useLayoutEffect(() => {
+    if (!wall.restored) showAll(0.62);
+  }, []);
   const [arriving, setArriving] = useState<string | null>(null);
   useLayoutEffect(() => {
     if (!arriving || !layout.cards[arriving]) return;
@@ -1313,19 +1336,14 @@ function Card({
 }) {
   const data = useData();
   const now = data.state.now;
-  const owner =
-    !forParty && card.story?.ownerId ? data.entities[card.story.ownerId] : undefined;
+  const owner = !forParty && card.story?.ownerId ? data.entities[card.story.ownerId] : undefined;
   const repute = owner ? reputeOf(data, owner.id).party : null;
   const lone = card.story ? null : card.threads[0]!;
   const live = card.threads.filter(threadLive);
   const warnings = card.threads.filter((thread) => threadWarning(thread)).length;
   const found = lone ? lone.hints.filter((hint) => hint.found).length : 0;
   // Der Text der Karte und die Namen daraus sind für die Spielleitung (wie im Seitenteil).
-  const text = forParty
-    ? ''
-    : card.story
-      ? card.story.text
-      : (data.threads[lone!.id]?.text ?? '');
+  const text = forParty ? '' : card.story ? card.story.text : (data.threads[lone!.id]?.text ?? '');
   const names = lone && !forParty ? cardNames(data, lone.id).slice(0, 4) : [];
   return (
     <button
@@ -1721,7 +1739,8 @@ function PinSide({
   const hanging = pin.cards
     .map((key) => cards.find((card) => card.key === key))
     .filter((card): card is BoardCard => !!card);
-  const href = entity ? entityHref(entity) : article ? `/wiki/${article.id}` : null;
+  const canOpen = !!entity || !!article;
+  const open = () => lookUp(entity ? { entity, full: true } : { articleId: article?.id }, navigate);
   return (
     <aside className="wf-faden-side">
       <div className="wf-faden-side__head">
@@ -1733,8 +1752,8 @@ function PinSide({
               ? 'hängt an einer Karte'
               : 'liegt frei'}
         </span>
-        {href && (
-          <Button size="sm" onClick={() => navigate(href)}>
+        {canOpen && (
+          <Button size="sm" onClick={open}>
             {pin.article ? 'Artikel öffnen' : 'Seite öffnen'}
           </Button>
         )}
@@ -1772,8 +1791,8 @@ function PinSide({
               {text}
             </p>
           ))}
-          {excerpt.more && href && (
-            <button type="button" className="wf-faden-link" onClick={() => navigate(href)}>
+          {excerpt.more && canOpen && (
+            <button type="button" className="wf-faden-link" onClick={open}>
               Weiterlesen …
             </button>
           )}
@@ -2040,7 +2059,7 @@ function Side({
   const link = (id: string | null | undefined) => {
     const entity = id ? data.entities[id] : undefined;
     return entity ? (
-      <button type="button" className="wf-faden-link" onClick={() => navigate(entityHref(entity))}>
+      <button type="button" className="wf-faden-link" onClick={() => lookUp({ entity }, navigate)}>
         {entity.name}
       </button>
     ) : null;
@@ -2446,7 +2465,7 @@ function Side({
                 <button
                   type="button"
                   className="wf-faden-link"
-                  onClick={() => navigate(`/wiki/${id}`)}
+                  onClick={() => lookUp({ articleId: id }, navigate)}
                 >
                   {data.articles[id]?.title ?? ''}
                 </button>

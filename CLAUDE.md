@@ -102,6 +102,12 @@ nicht übernommen.
   Eintrag, Kasten `> [!geheim]` – `inSecretBox` –, verborgener Artikel oder Seite), trägt
   „geheim“. Was schon über seinen Namen dasteht, steht nicht noch einmal da. Gefaltet wird je
   Sammlung einmal und an ihr gemerkt (`foldedOf`, WeakMap) – eine neue Textquelle dort eintragen.
+  **Nachsehen bleibt, wo man ist** (Vision 5.3): Wohin ein Treffer außerhalb der Welt führt, sagt
+  `searchOpens` (`shell/searchOpen.ts`) – Einträge ins Seitenblatt, Geschichten zum Lesen ebenfalls
+  (`storySheetKey`, gelesen über `storyReading`), Artikel ohne Eintrag als Fenster
+  (`openArticlePeek`, Gastgeber `ArticlePeekHost`); „Neu“ aus der Suche bleibt auf der Seite
+  (`openNew({ stay })`, `NewDialogHost` hängt am Gerüst). Spieltisch, Kurzblick, Fadenbrett und
+  der Ortsname der Weltleiste öffnen `openSheet(id, { full })` statt die Seite zu wechseln.
 - **Weiterarbeiten nach dem Neustart** (`shell/resume.ts`): Die zuletzt offene Adresse steht nur
   in der Konfiguration der App auf diesem Rechner (`lastRoute` neben `campaignDir`,
   `routeMemory`), nie im Spielstand; der Spieltisch bietet sie nach dem Start als ruhige Zeile an
@@ -1085,7 +1091,9 @@ nicht übernommen.
   neuer Ort wie ein Eintrag anderer Art, entsteht er trotzdem – `added.twins` / `twinNote()`
   sagen es als Hinweis.
 - Blätter zum freien Auslegen (Wegenetz, Fadenbrett) nutzen `useBoard` aus `ui/board.ts`:
-  verschieben, vergrößern, Stücke ziehen. Wo etwas auf dem Fadenbrett liegt, steht in
+  verschieben, vergrößern, Stücke ziehen; mit Schlüssel (`useBoard(ref, start, keep)`, `useKept`)
+  behält ein Brett Ausschnitt, Auswahl und Rahmenansicht bis zum Neustart – nie im Spielstand.
+  Wo etwas auf dem Fadenbrett liegt, steht in
   `state.board`; was dort fehlt, legt `boardLayout()` aus. Auf dem Fadenbrett sind Schnüre nur
   die freien (`state.boardLinks`, siehe „Das Fadenbrett ist ein Whiteboard“).
 - Lose Fäden (`domain/looseThreads.ts`, Liste `faeden/LooseDrawer` im Seitenteil des Bretts):

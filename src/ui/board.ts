@@ -5,7 +5,16 @@
  * Das Blatt ist ein Kasten (`ref`) mit einer Ebene darin, die über `transform` verschoben und
  * vergrößert wird; was auf der Ebene liegt, rechnet in den Maßen des Blatts.
  */
-import { useCallback, useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type PointerEvent,
+  type RefObject,
+  type SetStateAction,
+} from 'react';
 
 export interface BoardView {
   /** Verschiebung der Ebene im Kasten, in Bildpunkten. */
@@ -29,8 +38,52 @@ export interface DragHandlers {
   onEnd: (moved: boolean, dx: number, dy: number) => void;
 }
 
-export function useBoard(ref: RefObject<HTMLElement | null>, start?: BoardView) {
-  const [view, setView] = useState<BoardView>(start ?? { x: 0, y: 0, k: 1 });
+/**
+ * Was ein Brett über das Verlassen der Seite hinaus behält – Ausschnitt, Auswahl, Rahmenansicht
+ * (Vision 5.3: „Nachsehen bleibt auf dem Brett“). Liegt auf Modulebene wie der Kurzblick und gilt
+ * bis zum Neustart; nie im Spielstand.
+ */
+const kept = new Map<string, unknown>();
+
+/** Was unter diesem Schlüssel behalten ist (ohne React). */
+export function keptOnBoard<T>(key: string): T | undefined {
+  return kept.get(key) as T | undefined;
+}
+
+/** Behält einen Wert für ein Brett. */
+export function keepOnBoard<T>(key: string, value: T): void {
+  kept.set(key, value);
+}
+
+/** Vergisst alles, was die Bretter behalten haben (für Tests). */
+export function forgetBoards(): void {
+  kept.clear();
+}
+
+/**
+ * Wie `useState`, aber der Wert bleibt, wenn die Seite verlassen und wieder geöffnet wird
+ * (`keptOnBoard`). Ohne Schlüssel ein gewöhnlicher Zustand.
+ */
+export function useKept<T>(key: string | undefined, initial: T | (() => T)) {
+  const [value, setValue] = useState<T>(() => {
+    if (key && kept.has(key)) return kept.get(key) as T;
+    return typeof initial === 'function' ? (initial as () => T)() : initial;
+  });
+  useEffect(() => {
+    if (key) kept.set(key, value);
+  }, [key, value]);
+  return [value, setValue] as [T, Dispatch<SetStateAction<T>>];
+}
+
+/**
+ * Das Blatt. Mit `keep` merkt es sich seinen Ausschnitt unter diesem Schlüssel: Wer die Seite
+ * verlässt und zurückkommt, sieht dieselbe Stelle (`restored` sagt, dass es so war – dann soll
+ * die Seite nicht von selbst „alles zeigen“).
+ */
+export function useBoard(ref: RefObject<HTMLElement | null>, start?: BoardView, keep?: string) {
+  const viewKey = keep ? `${keep}:view` : undefined;
+  const [restored] = useState(() => !!viewKey && kept.has(viewKey));
+  const [view, setView] = useKept<BoardView>(viewKey, start ?? { x: 0, y: 0, k: 1 });
   const live = useRef(view);
   live.current = view;
 
@@ -152,6 +205,8 @@ export function useBoard(ref: RefObject<HTMLElement | null>, start?: BoardView) 
   return {
     view,
     setView,
+    /** Der Ausschnitt kam aus dem Gedächtnis des Bretts (`keep`). */
+    restored,
     toBoard,
     drag,
     pan,

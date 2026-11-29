@@ -96,10 +96,11 @@ import {
   Tabs,
   TextArea,
   entityHref,
+  openArticlePeek,
   openSheet,
-  sheetOpensAt,
   toast,
 } from '../ui';
+import { searchOpens } from './searchOpen';
 import {
   WALK_KMH,
   describeVia,
@@ -1397,6 +1398,10 @@ interface SearchHit {
   sheetId?: string;
   /** Ein Laden: öffnet sich gleich, wo man ist. */
   shopId?: string;
+  /** Ein Artikel ohne Eintrag: außerhalb der Welt zum Lesen über der Seite. */
+  articleId?: string;
+  /** Eine Geschichte: außerhalb der Welt zum Lesen im Seitenblatt. */
+  storyId?: string;
 }
 
 const SORT_ICON: Record<Exclude<SearchSort, 'entity'>, ReactNode> = {
@@ -1458,6 +1463,8 @@ function searchHits(data: CampaignData, query: string): SearchHit[] {
     ),
     focus: hit.focus,
     shopId: hit.shopId,
+    articleId: hit.articleId,
+    storyId: hit.storyId,
   }));
   // Handgriffe zuerst: Wer „Rast“ oder „2 Std.“ tippt, will es tun – dazu steht, wo er zu Hause ist.
   const grips: SearchHit[] = findHandgrips(data, query).map((grip) => ({
@@ -1493,8 +1500,8 @@ function runGrip(db: CampaignDb, run: GripRun, navigate: (to: string) => void): 
     case 'shop':
       return openShop();
     case 'newEntry':
-      navigate('/welt');
-      return openNew();
+      // Anlegen, ohne die Seite zu verlassen: Das Fenster hängt am Gerüst (`NewDialogHost`).
+      return openNew({ stay: true });
     case 'newStory':
       return navigate(`/geschichte/${newStory(db).id}`);
     case 'rules':
@@ -1529,10 +1536,16 @@ function SearchDialog() {
       openShop(hit.shopId);
       return;
     }
-    if (hit.sheetId && sheetOpensAt(location)) {
-      // Nachsehen, ohne die Seite zu verlassen: am Spieltisch bleibt der Spieltisch offen.
+    // Nachsehen, ohne die Seite zu verlassen: am Spieltisch bleibt der Spieltisch offen.
+    const opens = searchOpens(hit, location);
+    if (opens.type === 'sheet') {
       closeShellRequest();
-      openSheet(hit.sheetId);
+      openSheet(opens.key);
+      return;
+    }
+    if (opens.type === 'article') {
+      closeShellRequest();
+      openArticlePeek(opens.id);
       return;
     }
     focusOn(hit.focus ?? null);

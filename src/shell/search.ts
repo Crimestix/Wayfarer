@@ -71,6 +71,10 @@ export interface SearchHit {
    * Gegend steht er nur genannt – dorthin zu führen, hieße, ihn nicht zu öffnen.
    */
   shopId?: string;
+  /** Ein Artikel ohne Eintrag: Außerhalb der Welt öffnet er sich zum Lesen über der Seite. */
+  articleId?: string;
+  /** Eine Geschichte: Außerhalb der Welt liegt sie zum Lesen im Seitenblatt. */
+  storyId?: string;
   /** Bei einem Fortbewegungsmittel: Reittier, Fahrzeug oder Schiff – für das Symbol. */
   mountKind?: MountKind;
   /** Ein Treffer im Text (Chronik, Notizen, Artikel …), nicht im Namen. */
@@ -127,6 +131,7 @@ export function searchWorld(data: CampaignData, query: string): SearchHit[] {
       label: article.title,
       sub: 'Artikel',
       href: `/wiki/${article.id}`,
+      articleId: article.id,
     });
   }
   for (const story of Object.values(data.stories))
@@ -136,6 +141,7 @@ export function searchWorld(data: CampaignData, query: string): SearchHit[] {
       label: story.title,
       sub: sub('Geschichte', name(story.ownerId), story.closed && 'zu Ende erzählt'),
       href: `/geschichte/${story.id}`,
+      storyId: story.id,
     });
   for (const thread of Object.values(data.threads)) {
     const story = thread.storyId ? data.stories[thread.storyId] : undefined;
@@ -633,6 +639,7 @@ function textHits(data: CampaignData, q: string, shown: Set<string>): SearchHit[
       ),
       entity,
       href: entity ? '' : `/wiki/${article.id}`,
+      ...(entity ? {} : { articleId: article.id }),
       inText: true,
       secret: secret || undefined,
     });

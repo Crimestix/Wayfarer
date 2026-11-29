@@ -7,6 +7,7 @@ import {
   ChevronDown,
   Dices,
   Feather,
+  Footprints,
   Hourglass,
   MapPin,
   NotebookPen,
@@ -76,7 +77,19 @@ import { AreaTabs } from './AreaTabs';
 import TischPage from '../features/tisch';
 import WeltPage, { WikiRoute } from '../features/welt';
 import { SideSheet } from '../features/welt/SideSheet';
-import { Button, ConfirmHost, IconButton, MenuItem, MoonGlyph, Popover, Toaster } from '../ui';
+import { NewDialogHost } from '../features/welt/NewDialog';
+import { ArticlePeekHost } from '../features/tisch/WikiPeek';
+import {
+  Button,
+  ConfirmHost,
+  IconButton,
+  MenuItem,
+  MoonGlyph,
+  Popover,
+  Toaster,
+  openSheet,
+  sheetOpensAt,
+} from '../ui';
 import {
   openMoveParty,
   openQuickLog,
@@ -216,7 +229,7 @@ function NavRail() {
 function WorldBar() {
   const db = useDb();
   const data = useData();
-  const [location] = useLocation();
+  const [location, navigate] = useLocation();
   /** Am Spieltisch ist „Festhalten“ die eine wichtige Handlung; anderswo hat jede Seite ihre eigene. */
   const atTable =
     !AREAS.some((area) => area.path !== '/' && inArea(location, area)) &&
@@ -322,30 +335,46 @@ function WorldBar() {
 
       {playing ? (
         <div className="wf-bar__cell wf-bar__cell--grow">
-          <button
-            type="button"
-            className="wf-bar__place"
-            onClick={() => openMoveParty()}
-            title="Ort der Gruppe wechseln"
-          >
-            <MapPin />
-            <span style={{ minWidth: 0 }}>
-              <span className="wf-bar__place-name wf-clamp-1" style={{ display: 'block' }}>
-                {between ? 'Unterwegs' : (place?.name ?? 'Aufenthaltsort offen')}
+          <div className="wf-bar__place-wrap">
+            <button
+              type="button"
+              className="wf-bar__place"
+              onClick={() => {
+                // Der Ort zum Nachschlagen (Vision 5.3); ohne Ort oder in der Welt: wechseln.
+                if (place && !between && sheetOpensAt(location)) openSheet(place.id);
+                else if (place && !between) navigate(`/welt/${place.id}`);
+                else openMoveParty();
+              }}
+              title={place && !between ? 'Den Ort nachschlagen' : 'Ort der Gruppe wechseln'}
+            >
+              <MapPin />
+              <span style={{ minWidth: 0 }}>
+                <span className="wf-bar__place-name wf-clamp-1" style={{ display: 'block' }}>
+                  {between ? 'Unterwegs' : (place?.name ?? 'Aufenthaltsort offen')}
+                </span>
+                <span className="wf-bar__sub wf-clamp-1" style={{ display: 'block' }}>
+                  {between
+                    ? between.toId
+                      ? `von ${place?.name ?? '…'} nach ${data.entities[between.toId]?.name ?? '…'}`
+                      : `von ${place?.name ?? '…'}`
+                    : parent
+                      ? parent.name
+                      : place
+                        ? 'Aufenthaltsort der Gruppe'
+                        : 'Ort der Gruppe festlegen'}
+                </span>
               </span>
-              <span className="wf-bar__sub wf-clamp-1" style={{ display: 'block' }}>
-                {between
-                  ? between.toId
-                    ? `von ${place?.name ?? '…'} nach ${data.entities[between.toId]?.name ?? '…'}`
-                    : `von ${place?.name ?? '…'}`
-                  : parent
-                    ? parent.name
-                    : place
-                      ? 'Aufenthaltsort der Gruppe'
-                      : 'Ort der Gruppe festlegen'}
-              </span>
-            </span>
-          </button>
+            </button>
+            {place && !between && (
+              <IconButton
+                className="wf-bar__place-move"
+                label="Ort wechseln"
+                onClick={() => openMoveParty()}
+              >
+                <Footprints />
+              </IconButton>
+            )}
+          </div>
         </div>
       ) : (
         <div className="wf-bar__cell wf-bar__cell--grow" />
@@ -518,6 +547,8 @@ export function AppShell() {
         </ErrorBoundary>
       </main>
       <SideSheet />
+      <NewDialogHost />
+      <ArticlePeekHost />
       <ShellDialogs />
       <LkNameSync />
       <TwinSync />

@@ -46,7 +46,7 @@ import {
   Portrait,
   SectionTitle,
   cx,
-  entityHref,
+  openSheet,
   toast,
 } from '../../ui';
 import { clearInView } from './commands';
@@ -586,14 +586,14 @@ export function PlacePanel({ place }: { place: Place }) {
               </Link>
             )}
             <PlaceJumps placeId={place.id} />
-            <Link
-              href={entityHref(place)}
-              className="wf-btn wf-btn--sm"
-              title="Alles über diesen Ort"
+            <Button
+              size="sm"
+              icon={<BookOpen />}
+              onClick={() => openSheet(place.id, { full: true })}
+              title="Alles über diesen Ort – daneben, der Spieltisch bleibt offen"
             >
-              <BookOpen />
               Seite
-            </Link>
+            </Button>
             <Button
               size="sm"
               icon={<Footprints />}
@@ -679,10 +679,9 @@ export function PlacePanel({ place }: { place: Place }) {
               icon={<ScrollText />}
               title="Über diesen Ort ist noch nichts eingetragen"
               action={
-                <Link href={entityHref(place)} className="wf-btn">
-                  <BookOpen />
+                <Button icon={<BookOpen />} onClick={() => openSheet(place.id, { full: true })}>
                   Auf der Seite ausarbeiten
-                </Link>
+                </Button>
               }
             >
               Wer hier lebt oder sich aufhält, Fraktionen mit Sitz hier und deine Notizen zum Ort
@@ -793,11 +792,15 @@ export function PlacePanel({ place }: { place: Place }) {
                         hideRefs={[place.id]}
                       />
                       {earlier.length > EARLIER_SHOWN && (
-                        <Link href={entityHref(place)} className="wf-tisch-more">
+                        <button
+                          type="button"
+                          className="wf-tisch-more"
+                          onClick={() => openSheet(place.id, { full: true })}
+                        >
                           {earlier.length - EARLIER_SHOWN === 1
                             ? '1 älterer Eintrag steht auf der Seite'
                             : `${earlier.length - EARLIER_SHOWN} ältere Einträge stehen auf der Seite`}
-                        </Link>
+                        </button>
                       )}
                     </div>
                   </section>
