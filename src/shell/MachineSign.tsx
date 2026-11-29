@@ -7,13 +7,20 @@ import { Monitor } from 'lucide-react';
 import { useFolderNews } from '../data/cloudFolder';
 import { machineSign } from '../domain/cloudFolder';
 
-export function MachineSign() {
+/** `compact`: nur das Zeichen, die Worte im Titel (schmale Leiste). */
+export function MachineSign({ compact = false }: { compact?: boolean }) {
   const sign = machineSign(useFolderNews(), new Date());
   if (!sign) return null;
   return (
-    <div className="wf-machine" role="status" title={sign.detail}>
+    <div
+      className="wf-machine"
+      role="status"
+      data-compact={compact ? '' : undefined}
+      title={compact ? `${sign.label}\n${sign.detail}` : sign.detail}
+      aria-label={compact ? sign.label : undefined}
+    >
       <Monitor aria-hidden />
-      <span>{sign.label}</span>
+      {!compact && <span>{sign.label}</span>}
     </div>
   );
 }

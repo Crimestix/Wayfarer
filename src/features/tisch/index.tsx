@@ -1,7 +1,7 @@
 /**
  * Spieltisch: „Hier und jetzt“. Links der Ort der Gruppe – wer hier ist, wohin es geht. In der
  * Mitte die Geschichten, die gerade im Spiel sind, mit allem, was an ihnen hängt. Rechts die
- * Mitschrift und was sonst noch ansteht; unten die Gefährten.
+ * Mitschrift und was sonst noch ansteht. Die Gefährten stehen als Marken im Kopf (`TableBar`).
  */
 import { useEffect } from 'react';
 import { Link } from 'wouter';
@@ -10,7 +10,6 @@ import { useData } from '../../data/hooks';
 import { dismissResume, resumeLine, useResumeOffer } from '../../shell/resume';
 import { IconButton } from '../../ui';
 import { AgendaPanel } from './Agenda';
-import { CompanionStrip } from './Companions';
 import { JournalPanel } from './Journal';
 import { partyPlace } from './model';
 import { NoPlace, PlacePanel } from './PlacePanel';
@@ -51,7 +50,6 @@ export default function TischPage() {
         <JournalPanel />
         <AgendaPanel />
       </div>
-      <CompanionStrip />
     </div>
   );
 }

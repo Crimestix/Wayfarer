@@ -1576,6 +1576,15 @@ nicht übernommen.
   eingeklappt als eine Zeile mit dem Neuesten (aufklappen gilt für den Aufenthalt), damit „Wer
   hier ist“ ohne Rollen zu sehen ist; die Spalte der Mitschrift ist so breit wie die des Ortes
   (Rundgang 15. 11. 2026, vom Spielleiter angenommen).
+  **Rahmen fürs MacBook** (Bauplan `docs/SPIELTISCH-MACBOOK.md`, S1 gebaut; S2 Bühne, S3 rechte
+  Spalte folgen): Am Spieltisch ist die Leiste links schmal (`shell/railView.ts`: `railModeFor`,
+  `isTablePage`; sonst eigene Wahl, Ansicht bis zum Neustart) mit den Reitern des Bereichs als
+  Zeichen darunter (dann ohne Reiterzeile in `AreaTabs`) und Vorbereiten/Spielen unten. Der Kopf
+  ist eine Zeile (`shell/TableBar`, `--bar-slim`): Uhr, `TimeMenu`, `PartyPlace` (Rechnung
+  `barModel.ts`), die Gefährten als Marken (`tisch/PartyMarks`: Wort nach `markOf`, sichtbare
+  Feder, Klick öffnet `MateCard` mit Erschöpfung, Körperwechsel, Kurzblick; am Ende „Wer macht
+  was …“ bzw. „Teilgruppen“), `SessionMenu`, Suche, Festhalten. Unten gibt es keine Reihe der
+  Gefährten mehr.
 - Bastion (`bastions/`, `domain/bastion.ts`, Reiter „Bastion“ unter Gefährten; Regeln von 2024):
   Einrichtungen (`facilities`) mit Besitzer, Befehlen, Gefolgsleuten und Stand (bereit, beschädigt,
   wird repariert – Reparatur als Fortschrittsleiste über `startRepair`). Alle `turnDays` Tage ist

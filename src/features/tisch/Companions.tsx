@@ -1,35 +1,32 @@
-/** Die Gefährten als schmale Leiste am unteren Rand: Zustand der Gruppe auf einen Blick. */
-import {
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  type CSSProperties,
-  type KeyboardEvent,
-  type RefObject,
-} from 'react';
+/**
+ * Ein Gefährte im Einzelnen: Bild oder Charakterbogen, Name zur Seite, Feder, Erschöpfung zum
+ * Anklicken, passive Wahrnehmung, Körperwechsel, Schicksal, abseits, Zustände. Steht am Spieltisch
+ * im Popover einer Marke im Kopf (`PartyMarks`).
+ */
+import type { KeyboardEvent } from 'react';
 import { Link } from 'wouter';
-import { ExternalLink, Eye, Feather, MapPin, Swords } from 'lucide-react';
+import { ExternalLink, Eye, Feather, MapPin, ScanEye } from 'lucide-react';
 import { nameIntoJournal } from './journalInsert';
 import { useData, useDb } from '../../data/hooks';
 import { useMediaSrc } from '../../data/media';
 import { FATE_LABEL } from '../../domain/chronicleKinds';
-import { cx, entityHref } from '../../ui';
+import { Button, cx, entityHref } from '../../ui';
 import { restingIn } from '../../domain/body';
-import { isSplit } from '../../domain/party';
 import { BodySwitch } from '../gruppe/parts';
 import { setExhaustion } from './commands';
-import { PartyGroupBar, SplitButton } from './PartyGroups';
-import {
-  MAX_EXHAUSTION,
-  companions,
-  exhaustionAfterClick,
-  exhaustionEffect,
-  type Companion,
-} from './model';
+import { openPeek } from './peek';
+import { MAX_EXHAUSTION, exhaustionAfterClick, exhaustionEffect, type Companion } from './model';
 
 const LEVELS = Array.from({ length: MAX_EXHAUSTION }, (_, i) => i + 1);
 
-function Mate({ companion }: { companion: Companion }) {
+export function MateCard({
+  companion,
+  onDone,
+}: {
+  companion: Companion;
+  /** Nach einem Schritt, der woanders weitergeht (Kurzblick, Feder): das Popover schließen. */
+  onDone?: () => void;
+}) {
   const db = useDb();
   const { character, elsewhere, astray, sheet } = companion;
   const c = character.character;
@@ -106,7 +103,10 @@ function Mate({ companion }: { companion: Companion }) {
           className="wf-tisch-mate__write"
           title={`${character.name} in die Mitschrift setzen – wer hat was getan?`}
           aria-label={`${character.name} in die Mitschrift setzen`}
-          onClick={() => nameIntoJournal({ id: character.id, name: character.name })}
+          onClick={() => {
+            nameIntoJournal({ id: character.id, name: character.name });
+            onDone?.();
+          }}
         >
           <Feather aria-hidden />
         </button>
@@ -176,85 +176,20 @@ function Mate({ companion }: { companion: Companion }) {
             )}
           </div>
         )}
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={<ScanEye />}
+          className="wf-tisch-mate__peek"
+          title={`${character.name} im Kurzblick – mitten auf dem Spieltisch`}
+          onClick={() => {
+            openPeek(character.id);
+            onDone?.();
+          }}
+        >
+          Kurzblick
+        </Button>
       </div>
     </div>
-  );
-}
-
-/**
- * Meldungen stehen unten rechts – am Spieltisch genau über den Knöpfen der Leiste („Wer macht
- * was …“, Zusammenführen). Solange die Leiste da ist, rücken sie über sie (`--wf-toast-lift`),
- * sonst schluckt eine Meldung nach dem Festhalten den nächsten Klick.
- */
-function useToastsAbove(ref: RefObject<HTMLElement | null>) {
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const root = document.documentElement;
-    const lift = () =>
-      root.style.setProperty(
-        '--wf-toast-lift',
-        `${Math.max(0, window.innerHeight - el.getBoundingClientRect().top)}px`,
-      );
-    lift();
-    const watch = new ResizeObserver(lift);
-    watch.observe(el);
-    window.addEventListener('resize', lift);
-    return () => {
-      watch.disconnect();
-      window.removeEventListener('resize', lift);
-      root.style.removeProperty('--wf-toast-lift');
-    };
-  }, [ref]);
-}
-
-export function CompanionStrip() {
-  const data = useData();
-  const list = useMemo(() => companions(data), [data]);
-  const split = isSplit(data);
-  const strip = useRef<HTMLElement>(null);
-  useToastsAbove(strip);
-  return (
-    <section
-      ref={strip}
-      className={cx('wf-tisch-party', split && 'wf-tisch-party--split')}
-      aria-label="Gefährten"
-    >
-      <Link href="/gruppe" className="wf-tisch-party__label" title="Zur Gruppe">
-        <span>Gefährten</span>
-      </Link>
-      {list.length === 0 ? (
-        <div className="wf-tisch-party__empty">
-          <Swords aria-hidden />
-          <span>
-            Noch keine aktiven Gefährten. Hier stehen Erschöpfung, Zustände und passive Wahrnehmung
-            der Gruppe.
-          </span>
-          <Link href="/gruppe" className="wf-btn wf-btn--sm">
-            Gefährten anlegen
-          </Link>
-        </div>
-      ) : (
-        <div className="wf-tisch-party__main">
-          {/* Getrennte Wege: der Umschalter der Teilgruppen über den Gefährten. */}
-          {split && <PartyGroupBar />}
-          <div className="wf-tisch-party__row">
-            <div
-              className="wf-tisch-party__list"
-              style={{ '--mates': list.length } as CSSProperties}
-            >
-              {list.map((companion) => (
-                <Mate key={companion.character.id} companion={companion} />
-              ))}
-            </div>
-            {!split && list.length > 1 && (
-              <div className="wf-tisch-party__split">
-                <SplitButton />
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-    </section>
   );
 }

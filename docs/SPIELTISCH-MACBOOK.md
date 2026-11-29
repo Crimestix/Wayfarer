@@ -98,6 +98,28 @@ Schritt geprüft, der ihren Baustein anfasst. Keine neuen Tokens für Schrift; n
 - Tests, die `CompanionStrip` kennen: keine (nur `tisch.css`, `ui.css`); `shellGuards`,
   `handgrips` prüfen nach dem Umbau.
 
+### Gebaut (29. 11. 2026) – Abweichungen vom Plan
+
+- **Kein `placeTag`.** `WeatherChip` zeigt unter der Erde schon „Unter der Erde“ mit dem Licht
+  (und sein Popover mit Lichtern und Dunkelsicht) – ein eigenes Schild hätte es doppelt gesagt
+  oder das Popover verloren. `barModel.ts` rechnet stattdessen, was beide Köpfe brauchen:
+  `placeLine` (Unterwegs / Ort / Ort darüber, Nachschlagen oder Wechseln) und `dateAside`
+  (Wochentag · zweite Zeitrechnung). Beide mit Test.
+- **`SessionMenu.tsx`** (neu): das Session-Menü aus `WorldBar`, von beiden Köpfen genutzt
+  (`compact`: Zeichen + Nummer).
+- **`TimeMenu compact`**: am Spieltisch ein Knopf „Zeit“, im Menü oben Wochentag und Monde,
+  darin auch „1 Stunde“ und „Letzten Zeitsprung zurücknehmen“; in der Weltleiste wie bisher mit
+  +10 Min., +1 Std. und „zurück“ daneben.
+- **Teilgruppen im Popover**: `PartyGroupBar` bekommt `onSplit`/`onMerge`, `SplitDialog` und
+  `MergeDialog` sind exportiert und stehen außerhalb des Popovers – sonst schlösse das Popover beim
+  ersten Klick ins Fenster auch das Fenster.
+- **Nur die Seite des Spieltischs** (`isTablePage`: `/` und unbekannte Adressen) hat schmale
+  Leiste und `TableBar`; Abend, Chronik, Noch offen, Handouts folgen der eigenen Wahl. Der
+  Umschalter „Leiste schmal/breit“ steht deshalb in beiden Formen der Leiste (außer am Spieltisch).
+- Marken: unter 720 px Platz (`@container`) Anfangsbuchstabe statt Name, das Wort gekürzt; der
+  volle Name und alle Einzelheiten (`markOf().detail`) stehen im Titel. Nicht in einem Browser
+  geprüft – die Sichtprüfung bei 1440 × 820, 1280 × 800 und 1920 × 1080 steht aus.
+
 ---
 
 ## S2 – Bühne: die Mitte als große Fläche mit Reitern

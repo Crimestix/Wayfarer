@@ -7,7 +7,8 @@ import { useLocation } from 'wouter';
 import { useTestMode } from '../data/testMode';
 import { focusOn } from './focus';
 
-export function TestModeSign() {
+/** `compact`: nur das Zeichen, die Worte im Titel (schmale Leiste) – auch dann immer zu sehen. */
+export function TestModeSign({ compact = false }: { compact?: boolean }) {
   const testing = useTestMode();
   const [, navigate] = useLocation();
   if (!testing) return null;
@@ -15,16 +16,20 @@ export function TestModeSign() {
     <button
       type="button"
       className="wf-testmode"
-      title="Alles, was du jetzt tust, wird beim Ausschalten verworfen. Klick: zum Schalter in den Einstellungen."
+      data-compact={compact ? '' : undefined}
+      aria-label={compact ? 'Testmodus – nichts bleibt' : undefined}
+      title="Testmodus: Alles, was du jetzt tust, wird beim Ausschalten verworfen. Klick: zum Schalter in den Einstellungen."
       onClick={() => {
         navigate('/einstellungen');
         focusOn({ type: 'settings', section: 'testmode' });
       }}
     >
       <FlaskConical aria-hidden />
-      <span>
-        <b>Testmodus</b> – nichts bleibt
-      </span>
+      {!compact && (
+        <span>
+          <b>Testmodus</b> – nichts bleibt
+        </span>
+      )}
     </button>
   );
 }

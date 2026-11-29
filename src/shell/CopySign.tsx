@@ -18,7 +18,8 @@ function scrollWhenThere(id: string, frames = WAIT_FRAMES) {
   else if (frames > 0) requestAnimationFrame(() => scrollWhenThere(id, frames - 1));
 }
 
-export function CopySign() {
+/** `compact`: nur das Zeichen, die Worte im Titel (schmale Leiste). */
+export function CopySign({ compact = false }: { compact?: boolean }) {
   const sign = copySign(conflictPaths(useProblems()).length);
   const [, navigate] = useLocation();
   if (!sign) return null;
@@ -26,7 +27,9 @@ export function CopySign() {
     <button
       type="button"
       className="wf-machine wf-copysign"
-      title={sign.detail}
+      data-compact={compact ? '' : undefined}
+      title={compact ? `${sign.label}\n${sign.detail}` : sign.detail}
+      aria-label={compact ? sign.label : undefined}
       onClick={() => {
         navigate('/einstellungen');
         // Der Abschnitt steht über allen Gruppen; die Seite lädt verzögert – warten, bis er da ist.
@@ -34,7 +37,7 @@ export function CopySign() {
       }}
     >
       <Copy aria-hidden />
-      <span>{sign.label}</span>
+      {!compact && <span>{sign.label}</span>}
     </button>
   );
 }

@@ -28,6 +28,7 @@ import {
   insertMention,
   journal,
   keptMentions,
+  markOf,
   mentionSuggestions,
   nearbyPlaces,
   ongoingOccurrences,
@@ -583,5 +584,43 @@ describe('Gefährten', () => {
       astray: false,
     });
     expect(list.every((c) => c.character.id !== neil!.id)).toBe(true);
+  });
+
+  it('gibt jeder Marke im Kopf ein Wort – Schicksal vor Zustand vor Erschöpfung vor abseits', async () => {
+    const db = await demoDb();
+    const data = db.getSnapshot();
+    const [first] = companions(data);
+    const base = first!;
+    const c = base.character.character;
+    const as = (change: Partial<typeof c>, extra: Partial<typeof base> = {}) => ({
+      ...base,
+      ...extra,
+      character: { ...base.character, character: { ...c, ...change } },
+    });
+    const calm = as({ status: 'alive', conditions: [], exhaustion: 0, passivePerception: 14 });
+    expect(markOf(calm)).toMatchObject({ word: '14', tone: 'calm' });
+    expect(
+      markOf(as({ status: 'alive', conditions: [], exhaustion: 0, passivePerception: null })).word,
+    ).toBe('–');
+    expect(markOf(calm, 'Veres')).toMatchObject({ word: 'Veres ruht', tone: 'calm' });
+    const apart = as(
+      { status: 'alive', conditions: [], exhaustion: 0 },
+      { elsewhere: byName(data, 'Dornhafen') as typeof base.elsewhere },
+    );
+    expect(markOf(apart)).toMatchObject({ word: 'Dornhafen', tone: 'apart' });
+    const tired = as(
+      { status: 'alive', conditions: [], exhaustion: 2 },
+      { elsewhere: apart.elsewhere },
+    );
+    expect(markOf(tired)).toMatchObject({ word: 'Erschöpft 2', tone: 'hurt' });
+    const hurt = as({ status: 'alive', conditions: ['vergiftet', 'liegend'], exhaustion: 2 });
+    expect(markOf(hurt)).toMatchObject({ word: 'vergiftet +1', tone: 'hurt' });
+    const gone = as({ status: 'dead', conditions: ['vergiftet'] });
+    const mark = markOf(gone);
+    expect(mark.tone).toBe('hurt');
+    expect(mark.word).not.toBe('vergiftet');
+    // Was nicht im Wort steht, steht im Titel.
+    expect(mark.detail.join(' ')).toContain('vergiftet');
+    expect(markOf(hurt).detail.some((line) => line.startsWith('Erschöpfung 2'))).toBe(true);
   });
 });

@@ -1,11 +1,11 @@
 /* Spieltisch: links der Ort, in der Mitte die Geschichten im Spiel, rechts Mitschrift und was
-   sonst noch ansteht, unten die Gefährten. */
+   sonst noch ansteht. Die Gefährten stehen als Marken im Kopf (`TableBar`, `PartyMarks`). */
 
 .wf-tisch {
   display: grid;
   /* Die Mitschrift ist das Werkzeug des Abends: Ihre Spalte ist so breit wie die des Ortes. */
   grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr) minmax(0, 0.95fr);
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
   gap: var(--s-4);
   height: 100%;
   padding: var(--s-4) var(--s-5);
@@ -1438,61 +1438,11 @@ button.wf-tisch-story__title:enabled:hover b {
   opacity: 0.7;
 }
 
-/* ── Gefährten ──────────────────────────────────────────────────────────── */
-.wf-tisch-party {
-  grid-area: 2 / 1 / 3 / -1;
-  position: relative;
-  display: flex;
-  min-width: 0;
-  border: 1px solid var(--line);
-  background: linear-gradient(180deg, var(--bg-2), var(--bg-0));
-  box-shadow: var(--shadow-raised);
-}
-.wf-tisch-party__label {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 28px;
-  border-right: 1px solid var(--line-faint);
-  background: var(--bg-inset);
-  color: var(--gold);
-  transition: color 0.15s var(--ease);
-}
-.wf-tisch-party__label:hover {
-  color: var(--gold-bright);
-}
-.wf-tisch-party__label span {
-  writing-mode: vertical-rl;
-  transform: rotate(180deg);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-}
-/* Getrennte Wege: Umschalter der Teilgruppen über der Leiste, „Wer macht was …“ daneben. */
-.wf-tisch-party__main {
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.wf-tisch-party__row {
-  flex: 1 1 auto;
-  display: flex;
-  min-width: 0;
-}
-.wf-tisch-party__split {
-  flex: none;
-  display: flex;
-  align-items: center;
-  padding: 0 var(--s-2);
-  border-left: 1px solid var(--line-faint);
-}
+/* ── Gefährten: Einzelheiten im Popover einer Marke (MateCard) ─────────── */
 .wf-tisch-mate__body {
-  font-size: var(--text-2xs);
+  margin-top: var(--s-1);
+  font-size: var(--text-sm);
   color: var(--ink-mute);
-  white-space: nowrap;
 }
 .wf-tisch-groups {
   display: flex;
@@ -1570,46 +1520,13 @@ button.wf-tisch-story__title:enabled:hover b {
   top: var(--s-2);
   right: var(--s-2);
 }
-.wf-tisch-party__list {
-  flex: 1 1 auto;
-  display: grid;
-  grid-template-columns: repeat(var(--mates), minmax(150px, 1fr));
-  min-width: 0;
-  overflow-x: auto;
-}
-.wf-tisch-party__empty {
-  flex: 1 1 auto;
-  display: flex;
-  align-items: center;
-  gap: var(--s-3);
-  min-height: 56px;
-  padding: 0 var(--s-4);
-  font-size: var(--text-sm);
-  font-style: italic;
-  color: var(--ink-mute);
-}
-.wf-tisch-party__empty svg {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  color: var(--gold-deep);
-  stroke-width: 1.3;
-}
-.wf-tisch-party__empty .wf-btn {
-  font-style: normal;
-}
 .wf-tisch-mate {
   position: relative;
-  container-type: inline-size;
   display: flex;
-  align-items: center;
-  gap: 9px;
+  align-items: flex-start;
+  gap: var(--s-3);
   min-width: 0;
-  padding: 7px 10px;
-  border-left: 1px solid var(--line-faint);
-}
-.wf-tisch-mate:first-child {
-  border-left: 0;
+  padding: var(--s-3);
 }
 .wf-tisch-mate__face {
   width: 40px;
@@ -1714,8 +1631,9 @@ button.wf-tisch-story__title:enabled:hover b {
   stroke-width: 1.6;
 }
 .wf-tisch-mate__notes {
-  font-size: var(--text-xs);
-  line-height: 1.3;
+  margin-top: var(--s-1);
+  font-size: var(--text-sm);
+  line-height: 1.35;
 }
 .wf-tisch-mate__notes > span + span::before {
   content: ' · ';
@@ -1792,19 +1710,6 @@ button.wf-tisch-story__title:enabled:hover b {
   border-color: var(--pip);
   background: var(--pip);
   box-shadow: 0 0 7px color-mix(in srgb, var(--pip) 55%, transparent);
-}
-
-/* Schmale Leiste (sechs Gefährten bei 1280 Breite): Bild und Marken etwas kleiner, damit die
-   passive Wahrnehmung nicht an den Rand stößt. */
-@container (max-width: 180px) {
-  .wf-tisch-mate__face {
-    width: 34px;
-    height: 34px;
-    font-size: 1.1rem;
-  }
-  .wf-tisch-pip {
-    width: 11px;
-  }
 }
 
 /* ── Niedrige Fenster (1280 × 800): enger setzen, damit alles zugleich sichtbar bleibt ───── */
@@ -2345,4 +2250,162 @@ button.wf-tisch-cast__who:focus-visible {
 }
 .wf-tisch-abend__spare em {
   color: var(--ink-mute);
+}
+
+/* ── Gefährten als Marken im Kopf (PartyMarks) ──────────────────────────── */
+.wf-tisch-marks {
+  container-type: inline-size;
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s-2);
+  min-width: 0;
+}
+.wf-tisch-marks__list {
+  display: flex;
+  gap: var(--s-1);
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.wf-tisch-mark {
+  flex: 0 1 auto;
+  display: inline-flex;
+  align-items: stretch;
+  min-width: 0;
+  height: 34px;
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius);
+  background: var(--bg-1);
+  color: var(--ink-soft);
+}
+.wf-tisch-mark[data-tone='hurt'] {
+  border-color: color-mix(in srgb, var(--blood) 60%, transparent);
+}
+.wf-tisch-mark[data-tone='apart'] {
+  border-style: dashed;
+}
+.wf-tisch-mark__main {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 4px 0 9px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-sm);
+  line-height: 32px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.wf-tisch-mark__main:hover,
+.wf-tisch-mark__main[aria-expanded='true'] {
+  color: var(--ink);
+}
+.wf-tisch-mark__main:focus-visible,
+.wf-tisch-mark__write:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+.wf-tisch-mark__initial {
+  display: none;
+  font-family: var(--font-display);
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--ink);
+}
+.wf-tisch-mark__word {
+  overflow: hidden;
+  max-width: 7.5em;
+  font-family: var(--font-caps);
+  font-size: var(--text-xs);
+  letter-spacing: 0.06em;
+  text-overflow: ellipsis;
+  color: var(--ink-faint);
+}
+.wf-tisch-mark[data-tone='hurt'] .wf-tisch-mark__word {
+  color: var(--blood-bright);
+}
+.wf-tisch-mark[data-tone='apart'] .wf-tisch-mark__word {
+  color: var(--arcane);
+}
+/* Die Feder: immer zu sehen, eine Trefferfläche von 26 Pixeln. */
+.wf-tisch-mark__write {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--line-faint);
+  background: none;
+  color: var(--gold-deep);
+  cursor: pointer;
+}
+.wf-tisch-mark__write svg {
+  width: 14px;
+  height: 14px;
+}
+.wf-tisch-mark__write:hover {
+  background: var(--gold-glow);
+  color: var(--gold-bright);
+}
+.wf-tisch-mark--empty {
+  align-items: center;
+  gap: var(--s-2);
+  padding: 0 var(--s-3);
+  font-size: var(--text-sm);
+  color: var(--ink-mute);
+  text-decoration: none;
+}
+.wf-tisch-mark--empty svg {
+  width: 16px;
+  height: 16px;
+  color: var(--gold-deep);
+}
+.wf-tisch-mark--empty:hover {
+  color: var(--ink);
+}
+/* Wird der Platz knapp (MacBook, sechs Gefährten): Anfangsbuchstabe statt Name – der volle Name
+   steht im Titel und im Popover. */
+@container (max-width: 720px) {
+  .wf-tisch-mark__name {
+    display: none;
+  }
+  .wf-tisch-mark__initial {
+    display: inline;
+  }
+  .wf-tisch-mark__word {
+    max-width: 5.5em;
+  }
+  .wf-tisch-marks > .wf-btn {
+    padding: 0 8px;
+  }
+}
+/* Das Popover einer Marke und das der Teilgruppen. */
+.wf-tisch-matecard {
+  padding: 0;
+}
+.wf-tisch-matecard .wf-tisch-mate__name {
+  white-space: normal;
+}
+.wf-tisch-matecard .wf-tisch-mate__notes {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
+.wf-tisch-mate__peek {
+  margin-top: var(--s-2);
+  margin-left: -11px;
+}
+.wf-tisch-groupsmenu {
+  padding: 0;
+}
+.wf-tisch-groupsmenu .wf-tisch-groups {
+  flex-wrap: wrap;
+  border-bottom: 0;
+  padding: var(--s-2);
 }

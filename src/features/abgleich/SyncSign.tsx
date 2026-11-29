@@ -10,7 +10,8 @@ import { incomingText, signOf } from './model';
 import { openDecide, showSyncSettings, useSurface } from './open';
 import './abgleich.css';
 
-export function SyncSign() {
+/** `compact`: nur der Punkt, die Worte im Titel (schmale Leiste). */
+export function SyncSign({ compact = false }: { compact?: boolean }) {
   const view = useSync();
   const surface = useSurface();
   const [, navigate] = useLocation();
@@ -18,6 +19,7 @@ export function SyncSign() {
   if (!sign) return null;
   const looking = surface.decide === 'looking';
   const idle = sign.click === 'none' || looking;
+  const text = looking ? 'Wayfarer sieht nach …' : sign.label;
   const click = () => {
     if (idle) return;
     if (sign.click === 'sync') void activeSync()?.engine.syncNow();
@@ -29,15 +31,19 @@ export function SyncSign() {
       type="button"
       className="wf-abgleich-sign"
       data-dot={looking ? 'run' : sign.dot}
-      title={sign.title}
+      data-compact={compact ? '' : undefined}
+      title={compact ? [text, sign.note, sign.title].filter(Boolean).join('\n') : sign.title}
+      aria-label={compact ? text : undefined}
       aria-disabled={idle || undefined}
       onClick={click}
     >
       <i aria-hidden="true" />
-      <span className="wf-abgleich-sign__text">
-        {looking ? 'Wayfarer sieht nach …' : sign.label}
-        {sign.note && <span className="wf-abgleich-sign__note">{sign.note}</span>}
-      </span>
+      {!compact && (
+        <span className="wf-abgleich-sign__text">
+          {text}
+          {sign.note && <span className="wf-abgleich-sign__note">{sign.note}</span>}
+        </span>
+      )}
     </button>
   );
 }

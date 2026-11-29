@@ -42,6 +42,7 @@ import {
   type PlaceStatus,
 } from '../../domain/derive';
 import { isEveryday } from '../../domain/weight';
+import { FATE_LABEL } from '../../domain/chronicleKinds';
 import { relationLabel, showsAttitude } from '../../domain/relations';
 import type {
   CalendarEvent,
@@ -819,6 +820,74 @@ export function companions(data: CampaignData): Companion[] {
       astray: apart && place?.kind !== 'place',
     };
   });
+}
+
+/** Wie eine Marke im Kopf aussieht: verletzt, abseits oder ruhig. */
+export type MarkTone = 'hurt' | 'apart' | 'calm';
+
+export interface MarkView {
+  /** Das eine Wort neben dem Namen. */
+  word: string;
+  /** Dasselbe in ganzen Worten, für Vorlesen und Titel. */
+  said: string;
+  tone: MarkTone;
+  /** Alles Weitere zum Gefährten, je Zeile ein Punkt – für den Titel der Marke. */
+  detail: string[];
+}
+
+/**
+ * Das eine Wort der Marke eines Gefährten, nach Vorrang: Schicksal › Zustand (erster, „+n“) ›
+ * Erschöpfung › abseits (Ort) › ein zweiter im Körper ruht › passive Wahrnehmung. Die Einzelheiten
+ * stehen in `detail`. `resting` ist der Name dessen, der sich den Körper teilt und gerade ruht.
+ */
+export function markOf(companion: Companion, resting: string | null = null): MarkView {
+  const { character, elsewhere, astray } = companion;
+  const c = character.character;
+  const fate = c.status === 'alive' ? null : FATE_LABEL[c.status];
+  const apart = elsewhere !== null || astray;
+  const where = elsewhere ? elsewhere.name : 'nicht bei der Gruppe';
+  const sense =
+    c.passivePerception === null
+      ? 'Passive Wahrnehmung nicht eingetragen'
+      : `Passive Wahrnehmung ${c.passivePerception}`;
+  const detail = [
+    [c.className && `${c.className} ${c.level}`, c.player && `gespielt von ${c.player}`]
+      .filter(Boolean)
+      .join(' · '),
+    fate && `Schicksal: ${fate}`,
+    c.conditions.length > 0 && `Zustände: ${c.conditions.join(', ')}`,
+    c.exhaustion > 0 && `Erschöpfung ${c.exhaustion}: ${exhaustionEffect(c.exhaustion)}`,
+    apart && `Abseits der Gruppe: ${where}`,
+    resting && `Teilt sich den Körper mit ${resting}, der gerade ruht`,
+    sense,
+  ].filter((line): line is string => typeof line === 'string' && line.length > 0);
+  if (fate) return { word: fate, said: fate, tone: 'hurt', detail };
+  const [first, ...more] = c.conditions;
+  if (first) {
+    const word = more.length ? `${first} +${more.length}` : first;
+    return { word, said: `Zustände: ${c.conditions.join(', ')}`, tone: 'hurt', detail };
+  }
+  if (c.exhaustion > 0)
+    return {
+      word: `Erschöpft ${c.exhaustion}`,
+      said: `Erschöpfung ${c.exhaustion}`,
+      tone: 'hurt',
+      detail,
+    };
+  if (apart) return { word: where, said: `abseits: ${where}`, tone: 'apart', detail };
+  if (resting)
+    return {
+      word: `${resting} ruht`,
+      said: `${resting} ruht im selben Körper`,
+      tone: 'calm',
+      detail,
+    };
+  return {
+    word: c.passivePerception === null ? '–' : String(c.passivePerception),
+    said: sense,
+    tone: 'calm',
+    detail,
+  };
 }
 
 // ── Getrennte Wege ─────────────────────────────────────────────────────────

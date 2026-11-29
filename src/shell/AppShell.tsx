@@ -1,36 +1,30 @@
 /** Gerüst der App: Navigation, Weltleiste und die Arbeitsfläche mit den Bereichen. */
 import { WORK_VIEW_LABEL, setWorkView, useWorkView } from './workView';
 import { areaKeyLabel, handleAreaKey, isMacAgent, shortcutOwner } from './shortcuts';
-import { useEffect, useRef, useState, type ComponentType } from 'react';
+import { Fragment, useEffect, type ComponentType } from 'react';
 import { Link, Route, Switch, useLocation } from 'wouter';
 import {
-  ChevronDown,
   Dices,
   Feather,
-  Footprints,
-  Hourglass,
-  MapPin,
   NotebookPen,
+  PanelLeftClose,
+  PanelLeftOpen,
   Search,
   Settings,
-  Undo2,
 } from 'lucide-react';
-import { endSession, startSession, undoTimeAdvance } from '../data/actions';
 import { useData, useDb, useSaveStatus } from '../data/hooks';
 import { useTestMode } from '../data/testMode';
 import { MachineSign } from './MachineSign';
 import { CopySign } from './CopySign';
 import { TestModeSign } from './TestModeSign';
-import { partyBetween } from '../domain/journey';
-import { currentSession, placeAncestors } from '../domain/derive';
-import {
-  formatClock,
-  formatDate,
-  formatYear,
-  fromTime,
-  nextTimeOfDay,
-  weekdayName,
-} from '../domain/time/calendar';
+import { currentSession } from '../domain/derive';
+import { formatClock, formatDate } from '../domain/time/calendar';
+import { dateAside } from './barModel';
+import { PartyPlace } from './PartyPlace';
+import { isTablePage, setRailMode, useRailMode } from './railView';
+import { SessionMenu } from './SessionMenu';
+import { TableBar } from './TableBar';
+import { TimeMenu } from './TimeMenu';
 import ChronikPage from '../features/chronik';
 import EinstellungenPage from '../features/einstellungen';
 import AtlasPage from '../features/atlas';
@@ -81,27 +75,10 @@ import WeltPage, { WikiRoute } from '../features/welt';
 import { SideSheet } from '../features/welt/SideSheet';
 import { NewDialogHost } from '../features/welt/NewDialog';
 import { ArticlePeekHost } from '../features/tisch/WikiPeek';
-import {
-  Button,
-  ConfirmHost,
-  IconButton,
-  MenuItem,
-  MoonGlyph,
-  Popover,
-  Toaster,
-  openSheet,
-  sheetOpensAt,
-} from '../ui';
-import {
-  openMoveParty,
-  openQuickLog,
-  openRest,
-  openSearch,
-  openTimeDialog,
-  shortcutMayOpen,
-} from './commands';
+import { Button, ConfirmHost, IconButton, MoonGlyph, Toaster } from '../ui';
+import { openQuickLog, openSearch, shortcutMayOpen } from './commands';
 import { ErrorBoundary } from './ErrorBoundary';
-import { ShellDialogs, advanceAndReport } from './dialogs';
+import { ShellDialogs } from './dialogs';
 import emblem from '../ui/assets/emblem.webp';
 import './shell.css';
 
@@ -110,6 +87,9 @@ const isActive = (location: string, path: string) =>
 /** Ein Bereich ist gewählt, wenn eine seiner Ansichten offen ist. */
 const inArea = (location: string, area: Area) =>
   areaPaths(area).some((path) => isActive(location, path));
+/** Ein Reiter ist offen, wenn seine Adresse offen ist (der Spieltisch nur auf seiner eigenen Seite). */
+const tabIsOpen = (location: string, path: string) =>
+  path === '/' ? isTablePage(location) : isActive(location, path);
 
 const timePage = (Page: ComponentType) => () => (
   <AreaTabs tabs={TIME_TABS}>
@@ -169,106 +149,174 @@ const KartenKarten = worldPage(KartenPage);
 const KartenHex = worldPage(ErkundungPage);
 const GeschichtenNetze = storyPage(WegenetzPage);
 
-function NavRail() {
+/** Vorbereiten oder Spielen – reine Ansicht (F06); in der Weltleiste oder unten in der schmalen Leiste. */
+function WorkViewToggle({ icons = false }: { /** Nur die Zeichen. */ icons?: boolean }) {
+  const data = useData();
+  const work = useWorkView(currentSession(data) !== null);
+  return (
+    <div
+      className={icons ? 'wf-btn-group wf-rail__work' : 'wf-btn-group'}
+      role="group"
+      aria-label="Arbeitsansicht"
+    >
+      {(['prep', 'play'] as const).map((view) => (
+        <Button
+          key={view}
+          size={icons ? 'sm' : 'md'}
+          className={icons ? 'wf-btn--icon' : undefined}
+          aria-pressed={work === view}
+          aria-label={WORK_VIEW_LABEL[view]}
+          icon={view === 'prep' ? <NotebookPen /> : <Dices />}
+          onClick={() => setWorkView(view)}
+          title={
+            view === 'prep'
+              ? 'Vorbereiten: Schreiben, Brett und Karten vorn – Zeit, Ort und Session treten zurück. Ändert nichts an der Kampagne.'
+              : 'Spielen: Zeit, Ort, Wetter und Session direkt in der Leiste. Ändert nichts an der Kampagne.'
+          }
+        >
+          {/* Bis zur Breite eines MacBook Air spricht der Umschalter durch sein Zeichen. */}
+          {!icons && <span className="wf-bar__viewlabel">{WORK_VIEW_LABEL[view]}</span>}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+const SAVE_LABEL: Record<string, string> = {
+  saved: 'Gespeichert',
+  saving: 'Speichert …',
+};
+
+function NavRail({ narrow, atTable }: { narrow: boolean; atTable: boolean }) {
   const data = useData();
   const [location] = useLocation();
   const { status, error } = useSaveStatus();
   const db = useDb();
+  const saveLabel = SAVE_LABEL[status] ?? 'Speichern fehlgeschlagen';
+  const saveWhere = error || db.store.location;
   return (
     <nav className="wf-rail" aria-label="Bereiche">
-      <div className="wf-brand">
+      <div className="wf-brand" title={narrow ? `Wayfarer · ${data.campaign.name}` : undefined}>
         <img className="wf-brand__emblem" src={emblem} alt="" draggable={false} />
-        <div style={{ minWidth: 0 }}>
-          <div className="wf-brand__name">Wayfarer</div>
-          <div className="wf-brand__campaign wf-clamp-1">{data.campaign.name}</div>
-        </div>
+        {!narrow && (
+          <div style={{ minWidth: 0 }}>
+            <div className="wf-brand__name">Wayfarer</div>
+            <div className="wf-brand__campaign wf-clamp-1">{data.campaign.name}</div>
+          </div>
+        )}
       </div>
       <div className="wf-nav">
-        {AREAS.map((area, i) => (
-          <Link
-            data-after-cores={!area.core && AREAS[i - 1]?.core ? true : undefined}
-            key={area.path}
-            href={area.path}
-            className="wf-nav__item"
-            aria-current={inArea(location, area) ? 'page' : undefined}
-            title={area.hint}
-          >
-            <area.icon />
-            <span className="wf-nav__text">
-              <span className="wf-nav__label">{area.label}</span>
-              <span className="wf-nav__hint">{area.hint}</span>
-            </span>
-            <span className="wf-nav__key">{areaKeyLabel(i + 1, ON_MAC)}</span>
-          </Link>
-        ))}
+        {AREAS.map((area, i) => {
+          const here = inArea(location, area);
+          const key = areaKeyLabel(i + 1, ON_MAC);
+          return (
+            <Fragment key={area.path}>
+              <Link
+                data-after-cores={!area.core && AREAS[i - 1]?.core ? true : undefined}
+                href={area.path}
+                className="wf-nav__item"
+                aria-current={here ? 'page' : undefined}
+                aria-label={narrow ? area.label : undefined}
+                title={narrow ? `${area.label} – ${area.hint} (${key})` : area.hint}
+              >
+                <area.icon />
+                {!narrow && (
+                  <>
+                    <span className="wf-nav__text">
+                      <span className="wf-nav__label">{area.label}</span>
+                      <span className="wf-nav__hint">{area.hint}</span>
+                    </span>
+                    <span className="wf-nav__key">{key}</span>
+                  </>
+                )}
+              </Link>
+              {/* Schmal stehen die Reiter des gewählten Bereichs als Zeichen darunter. */}
+              {narrow &&
+                here &&
+                area.tabs?.map((tab) => (
+                  <Link
+                    key={tab.path}
+                    href={tab.path}
+                    className="wf-nav__item wf-nav__sub"
+                    aria-current={tabIsOpen(location, tab.path) ? 'page' : undefined}
+                    aria-label={tab.label}
+                    title={`${tab.label} – ${tab.hint}`}
+                  >
+                    <tab.icon />
+                  </Link>
+                ))}
+            </Fragment>
+          );
+        })}
       </div>
       <div className="wf-rail__foot">
         <Link
           href="/einstellungen"
           className="wf-nav__item"
           aria-current={isActive(location, '/einstellungen') ? 'page' : undefined}
+          aria-label={narrow ? 'Einstellungen' : undefined}
+          title={narrow ? 'Einstellungen' : undefined}
         >
           <Settings />
-          <span className="wf-nav__text">
-            <span className="wf-nav__label">Einstellungen</span>
-          </span>
+          {!narrow && (
+            <span className="wf-nav__text">
+              <span className="wf-nav__label">Einstellungen</span>
+            </span>
+          )}
         </Link>
-        <div className="wf-save" data-status={status} title={error || db.store.location}>
+        <div
+          className="wf-save"
+          data-status={status}
+          title={narrow ? `${saveLabel}\n${saveWhere}` : saveWhere}
+          aria-label={narrow ? saveLabel : undefined}
+        >
           <i />
-          {status === 'saved'
-            ? 'Gespeichert'
-            : status === 'saving'
-              ? 'Speichert …'
-              : 'Speichern fehlgeschlagen'}
+          {!narrow && saveLabel}
         </div>
-        <SyncSign />
-        <MachineSign />
-        <CopySign />
-        <TestModeSign />
+        <SyncSign compact={narrow} />
+        <MachineSign compact={narrow} />
+        <CopySign compact={narrow} />
+        <TestModeSign compact={narrow} />
+        {narrow && <WorkViewToggle icons />}
+        {!atTable && (
+          <IconButton
+            className="wf-rail__width"
+            size="sm"
+            variant="ghost"
+            aria-pressed={narrow}
+            label={
+              narrow ? 'Leiste breit zeigen' : 'Leiste schmal zeigen – mehr Platz für die Seite'
+            }
+            onClick={() => setRailMode(narrow ? 'wide' : 'narrow')}
+          >
+            {narrow ? <PanelLeftOpen /> : <PanelLeftClose />}
+          </IconButton>
+        )}
       </div>
     </nav>
   );
 }
 
-function WorldBar() {
-  const db = useDb();
+function WorldBar({ narrow }: { narrow: boolean }) {
   const data = useData();
-  const [location, navigate] = useLocation();
-  /** Am Spieltisch ist „Festhalten“ die eine wichtige Handlung; anderswo hat jede Seite ihre eigene. */
+  const [location] = useLocation();
+  /** Im Bereich Spieltisch ist „Festhalten“ die eine wichtige Handlung; anderswo hat jede Seite ihre eigene. */
   const atTable =
     !AREAS.some((area) => area.path !== '/' && inArea(location, area)) &&
     !isActive(location, '/einstellungen');
   const cal = data.campaign.calendar;
   const now = data.state.now;
-  const date = fromTime(cal, now);
-  const secondEra = cal.eras[1];
-  const place = data.state.placeId ? data.entities[data.state.placeId] : undefined;
-  const parent = place ? placeAncestors(data, place.id)[0] : undefined;
   const session = currentSession(data);
-  /** Zwischen zwei Orten (Reise oder Hexkarte): „Unterwegs“ statt des Ortes, von dem sie kam. */
-  const between = partyBetween(data);
-  const moreAnchor = useRef<HTMLButtonElement>(null);
-  const sessionAnchor = useRef<HTMLButtonElement>(null);
-  const [moreOpen, setMoreOpen] = useState(false);
-  const [sessionOpen, setSessionOpen] = useState(false);
-  const pass = (minutes: number) => advanceAndReport(db, now + minutes);
   /** Vorbereiten oder Spielen – reine Ansicht (F06). */
   const work = useWorkView(session !== null);
   const playing = work === 'play';
-  const more = (run: () => void) => () => {
-    setMoreOpen(false);
-    run();
-  };
 
   return (
     <header className="wf-bar">
       <div className="wf-bar__cell" data-compact={playing ? undefined : ''}>
         <div>
           <div className="wf-bar__date">{formatDate(cal, now)}</div>
-          <div className="wf-bar__sub">
-            {weekdayName(cal, now)}
-            {secondEra && ` · ${formatYear(cal, date.year, secondEra)}`}
-          </div>
+          <div className="wf-bar__sub">{dateAside(cal, now)}</div>
         </div>
         <div className="wf-bar__clock">{formatClock(now)}</div>
         {playing && cal.moons.length > 0 && (
@@ -282,110 +330,11 @@ function WorldBar() {
 
       {playing && (
         <div className="wf-bar__cell">
-          <div className="wf-btn-group">
-            <Button
-              className="wf-bar__minor"
-              onClick={() => pass(10)}
-              title="10 Minuten vergehen lassen"
-            >
-              +10 Min.
-            </Button>
-            <Button onClick={() => pass(60)} title="1 Stunde vergehen lassen">
-              +1 Std.
-            </Button>
-            <Button
-              ref={moreAnchor}
-              onClick={() => setMoreOpen((o) => !o)}
-              icon={<Hourglass />}
-              aria-haspopup="menu"
-              aria-label="Zeit vergehen lassen"
-              title="Rast, bis zum Morgen, andere Dauer …"
-            >
-              <span className="wf-bar__mid">Zeit</span> <ChevronDown />
-            </Button>
-            <IconButton
-              label="Letzten Zeitsprung zurücknehmen"
-              disabled={data.state.previousNow === null}
-              onClick={() => undoTimeAdvance(db)}
-            >
-              <Undo2 />
-            </IconButton>
-          </div>
-          <Popover
-            open={moreOpen}
-            onClose={() => setMoreOpen(false)}
-            anchor={moreAnchor}
-            width={250}
-          >
-            <MenuItem onClick={more(() => pass(10))}>10 Minuten</MenuItem>
-            <MenuItem onClick={more(() => openRest('short'))}>Kurze Rast · 1 Stunde …</MenuItem>
-            <MenuItem onClick={more(() => openRest('camp'))}>
-              Lager über Nacht · 8 Stunden …
-            </MenuItem>
-            <MenuItem onClick={more(() => openRest('long'))}>Lange Rast · 8 Stunden …</MenuItem>
-            <div className="wf-menu-sep" />
-            <MenuItem onClick={more(() => advanceAndReport(db, nextTimeOfDay(now, 6)))}>
-              Bis zum Morgen · 06:00
-            </MenuItem>
-            <MenuItem onClick={more(() => advanceAndReport(db, nextTimeOfDay(now, 12)))}>
-              Bis zum Mittag · 12:00
-            </MenuItem>
-            <MenuItem onClick={more(() => advanceAndReport(db, nextTimeOfDay(now, 18)))}>
-              Bis zum Abend · 18:00
-            </MenuItem>
-            <MenuItem onClick={more(() => pass(1440))}>Einen ganzen Tag</MenuItem>
-            <div className="wf-menu-sep" />
-            <MenuItem onClick={more(openTimeDialog)}>Andere Dauer oder Datum stellen …</MenuItem>
-          </Popover>
+          <TimeMenu />
         </div>
       )}
 
-      {playing ? (
-        <div className="wf-bar__cell wf-bar__cell--grow">
-          <div className="wf-bar__place-wrap">
-            <button
-              type="button"
-              className="wf-bar__place"
-              onClick={() => {
-                // Der Ort zum Nachschlagen (Vision 5.3); ohne Ort oder in der Welt: wechseln.
-                if (place && !between && sheetOpensAt(location)) openSheet(place.id);
-                else if (place && !between) navigate(`/welt/${place.id}`);
-                else openMoveParty();
-              }}
-              title={place && !between ? 'Den Ort nachschlagen' : 'Ort der Gruppe wechseln'}
-            >
-              <MapPin />
-              <span style={{ minWidth: 0 }}>
-                <span className="wf-bar__place-name wf-clamp-1" style={{ display: 'block' }}>
-                  {between ? 'Unterwegs' : (place?.name ?? 'Aufenthaltsort offen')}
-                </span>
-                <span className="wf-bar__sub wf-clamp-1" style={{ display: 'block' }}>
-                  {between
-                    ? between.toId
-                      ? `von ${place?.name ?? '…'} nach ${data.entities[between.toId]?.name ?? '…'}`
-                      : `von ${place?.name ?? '…'}`
-                    : parent
-                      ? parent.name
-                      : place
-                        ? 'Aufenthaltsort der Gruppe'
-                        : 'Ort der Gruppe festlegen'}
-                </span>
-              </span>
-            </button>
-            {place && !between && (
-              <IconButton
-                className="wf-bar__place-move"
-                label="Ort wechseln"
-                onClick={() => openMoveParty()}
-              >
-                <Footprints />
-              </IconButton>
-            )}
-          </div>
-        </div>
-      ) : (
-        <div className="wf-bar__cell wf-bar__cell--grow" />
-      )}
+      <div className="wf-bar__cell wf-bar__cell--grow">{playing && <PartyPlace />}</div>
 
       {playing && (
         <div className="wf-bar__cell wf-bar__cell--weather">
@@ -394,72 +343,9 @@ function WorldBar() {
       )}
 
       <div className="wf-bar__cell wf-bar__cell--end">
-        <div className="wf-btn-group" role="group" aria-label="Arbeitsansicht">
-          {(['prep', 'play'] as const).map((view) => (
-            <Button
-              key={view}
-              aria-pressed={work === view}
-              aria-label={WORK_VIEW_LABEL[view]}
-              icon={view === 'prep' ? <NotebookPen /> : <Dices />}
-              onClick={() => setWorkView(view)}
-              title={
-                view === 'prep'
-                  ? 'Vorbereiten: Schreiben, Brett und Karten vorn – Zeit, Ort und Session treten zurück. Ändert nichts an der Kampagne.'
-                  : 'Spielen: Zeit, Ort, Wetter und Session direkt in der Leiste. Ändert nichts an der Kampagne.'
-              }
-            >
-              {/* Bis zur Breite eines MacBook Air spricht der Umschalter durch sein Zeichen. */}
-              <span className="wf-bar__viewlabel">{WORK_VIEW_LABEL[view]}</span>
-            </Button>
-          ))}
-        </div>
-        {playing && (
-          <>
-            <Button
-              ref={sessionAnchor}
-              variant="ghost"
-              onClick={() => setSessionOpen((o) => !o)}
-              icon={session ? <i className="wf-session-dot" /> : undefined}
-              title={session ? `Session ${session.number} läuft` : 'Keine Session läuft'}
-            >
-              {session ? (
-                <>
-                  <span className="wf-bar__mid">Session</span>
-                  {session.number}
-                </>
-              ) : (
-                'Keine Session'
-              )}
-              <ChevronDown />
-            </Button>
-            <Popover
-              open={sessionOpen}
-              onClose={() => setSessionOpen(false)}
-              anchor={sessionAnchor}
-              align="right"
-              width={260}
-            >
-              {session ? (
-                <MenuItem
-                  onClick={() => {
-                    endSession(db);
-                    setSessionOpen(false);
-                  }}
-                >
-                  Session {session.number} beenden
-                </MenuItem>
-              ) : null}
-              <MenuItem
-                onClick={() => {
-                  startSession(db);
-                  setSessionOpen(false);
-                }}
-              >
-                Neue Session beginnen
-              </MenuItem>
-            </Popover>
-          </>
-        )}
+        {/* In der schmalen Leiste steht der Umschalter unten in ihr. */}
+        {!narrow && <WorkViewToggle />}
+        {playing && <SessionMenu />}
         <Button icon={<Search />} onClick={openSearch} title="Suchen (Strg+K)" aria-label="Suchen">
           <span className="wf-bar__wide">Suchen</span>
         </Button>
@@ -511,10 +397,18 @@ export function AppShell() {
   noteLocation(location);
   // Weiterarbeiten nach dem Neustart: die offene Adresse merken (nur in der installierten App).
   useEffect(() => noteResumeLocation(location), [location]);
+  // Am Spieltisch: schmale Leiste und ein Kopf in einer Zeile – der Platz gehört dem Spiel.
+  const atTable = isTablePage(location);
+  const narrow = useRailMode(atTable) === 'narrow';
   return (
-    <div className="wf-app" data-testmode={testing ? '' : undefined}>
-      <NavRail />
-      <WorldBar />
+    <div
+      className="wf-app"
+      data-testmode={testing ? '' : undefined}
+      data-rail={narrow ? 'narrow' : undefined}
+      data-bar={atTable ? 'slim' : undefined}
+    >
+      <NavRail narrow={narrow} atTable={atTable} />
+      {atTable ? <TableBar /> : <WorldBar narrow={narrow} />}
       <main className="wf-main">
         <IncomingLine />
         <ErrorBoundary resetKey={location} homeKey="/" onLeave={() => navigate('/')}>

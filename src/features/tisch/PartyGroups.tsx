@@ -25,8 +25,15 @@ import {
 import { DurationField } from '../wege/DurationField';
 import { catchUpOffers, shortWhen, standingText } from './model';
 
-/** Der Umschalter der Teilgruppen: je Teilgruppe Mitglieder, Ort und Stand – ein Klick leitet sie. */
-export function PartyGroupBar() {
+/**
+ * Der Umschalter der Teilgruppen: je Teilgruppe Mitglieder, Ort und Stand – ein Klick leitet sie.
+ * Steht er in einem Popover, öffnet der Ort darum die Fenster „Wer macht was?“ und
+ * „Zusammenführen“ (`onSplit`, `onMerge`) – sonst schlösse das Popover sie beim ersten Klick.
+ */
+export function PartyGroupBar({
+  onSplit,
+  onMerge,
+}: { onSplit?: () => void; onMerge?: () => void } = {}) {
   const db = useDb();
   const data = useData();
   const cal = data.campaign.calendar;
@@ -80,7 +87,7 @@ export function PartyGroupBar() {
         label="Wer macht was … – die geleitete Teilgruppe trennt sich weiter"
         size="sm"
         variant="ghost"
-        onClick={() => setSplitOpen(true)}
+        onClick={() => (onSplit ? onSplit() : setSplitOpen(true))}
       >
         <Split />
       </IconButton>
@@ -126,7 +133,7 @@ export function PartyGroupBar() {
         label="Zusammenführen … – Teilgruppen werden wieder eine"
         size="sm"
         variant="ghost"
-        onClick={() => setMergeOpen(true)}
+        onClick={() => (onMerge ? onMerge() : setMergeOpen(true))}
       >
         <Merge />
       </IconButton>
@@ -167,7 +174,7 @@ interface Draft {
  * „Wer macht was?“: je Zeile wer, wo, was (in eigenen Worten) und wie lange. Wer in keiner Zeile
  * steht, bleibt bei der geleiteten Teilgruppe.
  */
-function SplitDialog({ onClose }: { onClose: () => void }) {
+export function SplitDialog({ onClose }: { onClose: () => void }) {
   const db = useDb();
   const data = useData();
   const cal = data.campaign.calendar;
@@ -331,7 +338,7 @@ function SplitDialog({ onClose }: { onClose: () => void }) {
 }
 
 /** Zusammenführen: welche Teilgruppen wieder eine werden – nur auf Klick. */
-function MergeDialog({ onClose }: { onClose: () => void }) {
+export function MergeDialog({ onClose }: { onClose: () => void }) {
   const db = useDb();
   const data = useData();
   const groups = useMemo(() => partyGroups(data), [data]);

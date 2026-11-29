@@ -199,5 +199,9 @@
 
   --rail-width: 212px;
   --bar-height: 84px;
+  /* Am Spieltisch (MacBook Air 13"): schmale Leiste, Kopf in einer Zeile, Spalte rechts. */
+  --rail-narrow: 60px;
+  --bar-slim: 56px;
+  --tisch-side: clamp(380px, 29vw, 500px);
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
