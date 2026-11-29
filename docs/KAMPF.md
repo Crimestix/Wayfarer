@@ -265,6 +265,32 @@ und Würfeln, Hinweise, Schaden-Leiste, Logbuch-Fach rechts; `FightDialog` herau
 **K3 – Anschlüsse und CLAUDE.md.** Begegnung, Halt unterwegs, Hexkarte, Dungeon, „/kampf …“,
 Ende mit Zuständen und Zeit, Chronik-Logbuch, Abschnitt in CLAUDE.md.
 
+## Stand nach K1 (29. 11. 2026) – Abweichungen vom Plan oben
+
+Gebaut: Sammlung `fights/` (`FightSchema`, `createFight`, `DATA_VERSION` 53), `fight.fightId` an der
+Zeile der Chronik (auch `recordFight(…, { fightId })`), `domain/damage.ts`, `domain/fight.ts`,
+`domain/fightTurn.ts`, `features/kampf/actions.ts`; `rollInits` des Dungeons würfelt über
+`rollMissing`. Abweichend vom Entwurf oben:
+
+- **Trefferpunkte im Kampf je Kopf**: statt `hp`/`hpMax` an der Zeile `combatant.own`
+  (`{ [kopf]: { hp, max } }`, Kopf = `'self'` oder Kennung des Exemplars) – so gehen auch eine
+  freie Figur, ein Gefährte ohne TP-Wert und eine Truppe aus Platzhalter-Wesen („TP frei“).
+  Gelesen wird jeder Kopf über `headsOf` (`where`: `foe`, `character`, `own`, `none`).
+- `ref.kind = 'free'` trägt keinen Namen (der Name steht an der Zeile). Neu an der Zeile: `tie`
+  (Rang bei gleicher Initiative, nur nach Verzögern gesetzt) und `out` (von Hand aus dem Kampf).
+- Ein Schritt (`FightStep`) hält `before = { fight: Kern, world }` und `after` (was er draußen
+  schrieb); `undoPlan` vergleicht `worldNow` mit `after`.
+- Abwehr ist ein Objekt (`Defense`: immun, resistent, verwundbar, Hinweis) – Resistenz und
+  Verwundbarkeit zugleich gelten beide (½, dann ×2).
+- Dauer „bis zum Ende des nächsten Zuges von X“: `endsAtNext` zählt den laufenden Zug nicht mit.
+- Wer verzögert und in der Runde nicht mehr handelt, hat sie ausgelassen (Meldung
+  `delayed-missed`); in der neuen Runde ist er wieder an seinem Platz.
+- `takeFightTime` merkt die Minuten und gibt sie zurück; die Weltzeit stellt die Oberfläche über
+  `advanceAndReport` vor (wie beim Dungeon). `fightView`, `turnBlock`, `fightHints`,
+  `suggestedOutcome` stehen in `domain/fight.ts`.
+- Platzhalter-Wesen (Risiko oben): im Kampf erlaubt, ohne EP, TP frei über „TP hier führen“
+  (`holdHpHere`) – Bestätigung des Spielleiters steht noch aus.
+
 ## 6. Risiken und offene Fragen
 
 - **Platzhalter-Wesen in Begegnungen**: Entscheidung vom 28. 11. – ein Platzhalter wird „nie in

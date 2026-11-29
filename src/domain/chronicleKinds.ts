@@ -62,7 +62,7 @@ export interface RecordInput {
   attitude?: { fromId: string; toId: string; value: number | null };
   /** `sort: 'job'` = ein Auftrag an die Gruppe (Auftraggeber ist refs[0]). */
   promise?: { due?: WorldTime | null; outcome?: PromiseOutcome; sort?: PromiseSort };
-  fight?: { outcome?: FightOutcome; encounterId?: string | null };
+  fight?: { outcome?: FightOutcome; encounterId?: string | null; fightId?: string | null };
   rest?: { long: boolean };
   /** Für Personen und Gefährten. */
   fate?: { entityId: string; status: PersonStatus };

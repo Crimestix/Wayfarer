@@ -13,8 +13,8 @@ export const PARTY_ID = 'party';
  * Felder wegspeichert, die er nicht kennt. `DATA_SHAPE` ist der Fingerabdruck der Gestalt – der
  * Test `dataVersion.test.ts` sagt, wann beides neu zu setzen ist.
  */
-export const DATA_VERSION = 52;
-export const DATA_SHAPE = 'd837a48310b0ef90';
+export const DATA_VERSION = 53;
+export const DATA_SHAPE = '01305943dbb41add';
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 
@@ -1236,6 +1236,8 @@ export const ChronicleEntrySchema = z.object({
     .object({
       outcome: z.enum(FIGHT_OUTCOMES).default('open'),
       encounterId: id.nullable().default(null),
+      /** Der Kampf (`fights/`), dessen Logbuch zu dieser Zeile gehört. */
+      fightId: id.nullable().default(null),
     })
     .nullable()
     .default(null),
@@ -3926,6 +3928,191 @@ export const DungeonSchema = z.object({
 });
 export type Dungeon = z.infer<typeof DungeonSchema>;
 
+// ── Kampf ──────────────────────────────────────────────────────────────────
+
+/** Wie ein Zustand im Kampf endet: am Anfang oder Ende eines Zuges von `of`, nach `after` solchen Zügen. */
+export const FightEndsSchema = z.object({
+  at: z.enum(['start', 'end']),
+  /** Kennung des Kämpfers, an dessen Zug es hängt. */
+  of: id,
+  /** Wie viele solcher Zuganfänge bzw. -enden noch kommen, bis er endet. */
+  after: z.number().int().min(1).max(1000).default(1),
+});
+export type FightEnds = z.infer<typeof FightEndsSchema>;
+
+/** Ein Zustand im Kampf – mit Dauer (`domain/fightTurn.ts`). Das Wort ist frei. */
+export const FightConditionSchema = z.object({
+  id,
+  label: z.string(),
+  /** Bei einer Truppe: welcher Kopf (Kennung des Exemplars); null = der ganze Kämpfer. */
+  who: id.nullable().default(null),
+  /** null = bis von Hand entfernt. */
+  ends: FightEndsSchema.nullable().default(null),
+  /** Runde, in der er begann. */
+  since: z.number().int().nonnegative().default(0),
+});
+export type FightCondition = z.infer<typeof FightConditionSchema>;
+
+/** Wer im Kampf steht: ein Gefährte, ein Exemplar oder eine Truppe der Begegnung, eine freie Figur. */
+export const CombatantRefSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('character'), id }),
+  z.object({ kind: z.literal('foes'), foeIds: z.array(id).min(1) }),
+  z.object({ kind: z.literal('free') }),
+]);
+export type CombatantRef = z.infer<typeof CombatantRefSchema>;
+
+const hpPair = z.object({
+  hp: z.number().int().nonnegative(),
+  max: z.number().int().positive(),
+});
+
+export const CombatantSchema = z.object({
+  id,
+  side: z.enum(['party', 'foe', 'ally']).default('foe'),
+  ref: CombatantRefSchema,
+  /** „Duergar-Truppe“ – frei änderbar. */
+  name: z.string().default(''),
+  /** Initiative; null = noch nicht festgelegt. */
+  init: z.number().int().min(-20).max(99).nullable().default(null),
+  initBonus: z.number().int().min(-20).max(40).default(0),
+  /** Rang bei gleicher Initiative – nur gesetzt, wenn ein Verzögernder dazwischen handelt. */
+  tie: z.number().int().default(0),
+  /** Wer mitten in einer Runde dazukommt, handelt ab dieser Runde. */
+  joinedRound: z.number().int().nonnegative().default(0),
+  /** Hat verzögert und wartet auf seinen Moment. */
+  delayed: z.boolean().default(false),
+  /** Von Hand aus dem Kampf genommen (geflohen, aufgegeben …). */
+  out: z.boolean().default(false),
+  /**
+   * Trefferpunkte, die nur im Kampf geführt werden – je Kopf ('self' oder Kennung des Exemplars):
+   * eine freie Figur, ein Gefährte ohne TP-Wert („TP hier führen“), ein Wesen ohne Werte. Wer sie
+   * anderswo hat (Exemplar, Einzelner, Gefährte), führt sie dort – nie doppelt.
+   */
+  own: z.record(z.string(), hpPair).default({}),
+  /** Temporäre Trefferpunkte je Kopf. */
+  temp: z.record(z.string(), z.number().int().nonnegative()).default({}),
+  conditions: z.array(FightConditionSchema).default([]),
+  /** Konzentration; bei Gefährten oft der Zauber (Wirkung der Art `spell`). */
+  concentration: z
+    .object({ label: z.string().default(''), timerId: id.nullable().default(null) })
+    .nullable()
+    .default(null),
+  /** Todesrettungswürfe (Gefährten bei 0 TP). */
+  death: z
+    .object({
+      ok: z.number().int().min(0).max(3).default(0),
+      fail: z.number().int().min(0).max(3).default(0),
+      stable: z.boolean().default(false),
+    })
+    .nullable()
+    .default(null),
+  legendary: z
+    .object({
+      max: z.number().int().min(0).max(10),
+      left: z.number().int().min(0).max(10),
+    })
+    .nullable()
+    .default(null),
+  /** Aufladen je Fähigkeit: bereit, und der letzte Wurf. */
+  recharge: z
+    .record(
+      z.string(),
+      z.object({ ready: z.boolean(), roll: z.number().int().nullable().default(null) }),
+    )
+    .default({}),
+  /** Reaktion verbraucht – nur ein Hinweis, bis zu seinem nächsten Zug. */
+  reaction: z.boolean().default(false),
+  note: z.string().default(''),
+});
+export type Combatant = z.infer<typeof CombatantSchema>;
+
+/** Was ein Schritt außerhalb des Kampfes geändert hat: Trefferpunkte und Wirkungen. */
+export const FightWorldSchema = z.object({
+  /** Exemplar der Begegnung → Trefferpunkte (auch die eines Einzelnen). */
+  foes: z.record(z.string(), z.number().int().nonnegative()).default({}),
+  /** Gefährte → `character.hp`. */
+  characters: z.record(z.string(), z.number().int().nonnegative().nullable()).default({}),
+  /** Wirkung → beendet. */
+  timers: z.record(z.string(), z.boolean()).default({}),
+});
+export type FightWorld = z.infer<typeof FightWorldSchema>;
+
+const fightCore = {
+  round: z.number().int().nonnegative().default(0),
+  /** Wer dran ist: Kennung eines Kämpfers oder 'lair' (Hortaktion); null = noch nicht begonnen. */
+  turn: z.string().nullable().default(null),
+  combatants: z.array(CombatantSchema).default([]),
+  /** Hortaktion: eine Zeile bei Initiative 20, die jeden Gleichstand verliert. */
+  lair: z
+    .object({
+      text: z.string().default(''),
+      usedRound: z.number().int().nullable().default(null),
+    })
+    .nullable()
+    .default(null),
+};
+
+export const FightCoreSchema = z.object(fightCore);
+export type FightCore = z.infer<typeof FightCoreSchema>;
+
+export const FIGHT_STEP_KINDS = [
+  'damage',
+  'heal',
+  'temp',
+  'condition',
+  'turn',
+  'init',
+  'death',
+  'concentration',
+  'legendary',
+  'recharge',
+  'join',
+  'note',
+  'edit',
+] as const;
+export type FightStepKind = (typeof FIGHT_STEP_KINDS)[number];
+
+/** Ein Schritt im Logbuch des Kampfes – mit dem, was er überschrieb, damit „Zurück“ ihn zurücknimmt. */
+export const FightStepSchema = z.object({
+  id,
+  round: z.number().int().nonnegative(),
+  /** Sekunden seit Beginn. */
+  at: z.number().int().nonnegative().default(0),
+  kind: z.enum(FIGHT_STEP_KINDS),
+  text: z.string(),
+  /** Was der Schritt überschrieb – null, wenn er zu alt ist (`pruneSteps`). */
+  before: z.object({ fight: FightCoreSchema, world: FightWorldSchema }).nullable().default(null),
+  /** Was er außerhalb des Kampfes schrieb – „Zurück“ gilt nur, solange es noch so steht. */
+  after: FightWorldSchema.nullable().default(null),
+  undone: z.boolean().default(false),
+});
+export type FightStep = z.infer<typeof FightStepSchema>;
+
+/**
+ * Ein Kampf: ein Lauf einer Begegnung (`domain/fight.ts`). Hält, was nur im Kampf gilt – Reihe,
+ * Runde, Zustände mit Dauer, Logbuch. Trefferpunkte bleiben, wo sie sonst stehen.
+ */
+export const FightSchema = z.object({
+  ...base,
+  encounterId: id,
+  status: z.enum(['running', 'ended']).default('running'),
+  placeId: id.nullable().default(null),
+  storyId: id.nullable().default(null),
+  sessionId: id.nullable().default(null),
+  /** Weltzeit beim Beginn. */
+  startedAt: worldTime.default(0),
+  /** Sekunden des Kampfes, die schon in der Weltzeit stehen (nur auf Klick). */
+  syncedSeconds: z.number().int().nonnegative().default(0),
+  ...fightCore,
+  /** Die optionale Karte, auf der die Figuren stehen. */
+  board: z
+    .object({ kind: z.enum(['dungeon', 'hex']), id })
+    .nullable()
+    .default(null),
+  log: z.array(FightStepSchema).default([]),
+});
+export type Fight = z.infer<typeof FightSchema>;
+
 export const COLLECTION_SCHEMAS = {
   entities: EntitySchema,
   relations: RelationSchema,
@@ -3962,6 +4149,7 @@ export const COLLECTION_SCHEMAS = {
   assortments: ShopTemplateSchema,
   versions: ArticleVersionSchema,
   dungeons: DungeonSchema,
+  fights: FightSchema,
 } as const;
 
 export type CollectionName = keyof typeof COLLECTION_SCHEMAS;
@@ -3998,6 +4186,7 @@ export const LATER_COLLECTIONS: readonly CollectionName[] = [
   'assortments',
   'versions',
   'dungeons',
+  'fights',
 ];
 
 export type CollectionTypes = {
@@ -4220,4 +4409,9 @@ export function createTimer(
 ): Timer {
   const stamp = nowIso();
   return TimerSchema.parse({ id: newId(), created: stamp, updated: stamp, ...init });
+}
+
+export function createFight(init: Partial<Fight> & { encounterId: string }): Fight {
+  const stamp = nowIso();
+  return FightSchema.parse({ id: newId(), created: stamp, updated: stamp, ...init });
 }

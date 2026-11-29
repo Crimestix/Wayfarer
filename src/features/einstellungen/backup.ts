@@ -84,6 +84,7 @@ export const COLLECTION_LABEL: Record<CollectionName, [one: string, many: string
   assortments: ['Ladenvorlage', 'Ladenvorlagen'],
   versions: ['Frühere Fassung eines Artikels', 'Frühere Fassungen der Artikel'],
   dungeons: ['Dungeon', 'Dungeons'],
+  fights: ['Kampf', 'Kämpfe'],
 };
 
 export function createBackup(data: CampaignData, exportedAt: string = nowIso()): BackupFile {

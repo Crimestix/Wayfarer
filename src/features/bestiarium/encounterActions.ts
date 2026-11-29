@@ -227,7 +227,7 @@ export function removeEncounter(db: CampaignDb, id: string): void {
 export function recordFight(
   db: CampaignDb,
   encounterId: string,
-  options: { outcome: FightOutcome; book: boolean },
+  options: { outcome: FightOutcome; book: boolean; fightId?: string | null },
 ): { entryId: string; booked: number; undo: () => void } | { problem: string } {
   const data = db.getSnapshot();
   const encounter = data.encounters[encounterId];
@@ -242,7 +242,7 @@ export function recordFight(
       text: encounter.name,
       ...(placeId ? { placeId } : {}),
       storyId: encounterStoryId(data, encounterId),
-      fight: { outcome: options.outcome, encounterId },
+      fight: { outcome: options.outcome, encounterId, fightId: options.fightId ?? null },
     });
     if ('problem' in recorded) return recorded;
     const losses = options.book ? bookLosses(db, encounterId) : null;

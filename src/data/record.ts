@@ -215,7 +215,10 @@ function prepare(data: CampaignData, input: RecordInput, strictOrder: boolean): 
       const encounterId = input.fight?.encounterId ?? null;
       if (encounterId && !data.encounters[encounterId])
         return { problem: 'Diese Begegnung gibt es nicht mehr.' };
-      return { entry: probe({ placeId, refs, fight: { outcome, encounterId }, ...rest() }) };
+      const fightId = input.fight?.fightId ?? null;
+      return {
+        entry: probe({ placeId, refs, fight: { outcome, encounterId, fightId }, ...rest() }),
+      };
     }
     case 'rest':
       return {

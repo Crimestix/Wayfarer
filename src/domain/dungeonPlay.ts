@@ -9,6 +9,7 @@
  * Der Stand (`dungeon.play`) liegt neben dem Gebauten und ändert es nie: Türen, die die Gruppe
  * öffnet, stehen in `play.doors`; gelesen wird die Ebene dann über `playLevel`.
  */
+import { rollMissing } from './fight';
 import {
   SAVE_LABEL,
   STAIR_LABEL,
@@ -1870,12 +1871,7 @@ export function rollInits(
   die: (sides: number) => number,
   bonusOf: (token: DungeonToken) => number,
 ): DungeonPlay {
-  return {
-    ...play,
-    tokens: play.tokens.map((token) =>
-      token.init === null ? { ...token, init: die(20) + bonusOf(token) } : token,
-    ),
-  };
+  return { ...play, tokens: rollMissing(play.tokens, die, bonusOf) };
 }
 
 /** Ganze Minuten im Dungeon, die noch nicht in die Weltzeit übernommen sind. */
@@ -1924,7 +1920,9 @@ export function dungeonReport(dungeon: Dungeon, minutes: number): DungeonReport 
   const roomNames = named(rooms.map((id) => roomById.get(id)?.name ?? ''));
   const nameless = rooms.filter((id) => !(roomById.get(id)?.name ?? '').trim()).length;
   const foeNames = named(down.map((id) => play.tokens.find((t) => t.id === id)?.name ?? ''));
-  const foesNameless = down.length - down.filter((id) => (play.tokens.find((t) => t.id === id)?.name ?? '').trim()).length;
+  const foesNameless =
+    down.length -
+    down.filter((id) => (play.tokens.find((t) => t.id === id)?.name ?? '').trim()).length;
   const trapNames = named(sprung.map((id) => trapById.get(id)?.name ?? ''));
   const trapsNameless = sprung.filter((id) => !(trapById.get(id)?.name ?? '').trim()).length;
   const list = (names: string[], rest: number, one: string, many: string) =>
@@ -1934,8 +1932,7 @@ export function dungeonReport(dungeon: Dungeon, minutes: number): DungeonReport 
   ];
   if (rooms.length)
     parts.push(`Räume: ${list(roomNames, nameless, 'ein Raum ohne Namen', 'Räume ohne Namen')}.`);
-  if (down.length)
-    parts.push(`Besiegt: ${list(foeNames, foesNameless, 'ein Gegner', 'Gegner')}.`);
+  if (down.length) parts.push(`Besiegt: ${list(foeNames, foesNameless, 'ein Gegner', 'Gegner')}.`);
   if (sprung.length)
     parts.push(
       `Fallen ausgelöst: ${list(trapNames, trapsNameless, 'eine Falle ohne Namen', 'Fallen ohne Namen')}.`,
@@ -2112,9 +2109,7 @@ export const tokensOnLevel = (dungeon: Pick<Dungeon, 'play'>, levelId: string): 
  * Figuren auf Ebenen, die es nicht mehr gibt (`levelIds`; fehlt es, zählt jede Ebene).
  */
 export function turnTakers(play: DungeonPlay, levelIds?: ReadonlySet<string>): DungeonToken[] {
-  return turnOrder(play).filter(
-    (t) => t.hp !== 0 && (!levelIds || levelIds.has(t.levelId)),
-  );
+  return turnOrder(play).filter((t) => t.hp !== 0 && (!levelIds || levelIds.has(t.levelId)));
 }
 
 /** Beginnt Runden: Der Erste der Reihenfolge ist am Zug. */

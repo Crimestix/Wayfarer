@@ -1,0 +1,311 @@
+/**
+ * Befehle für den Kampf (`domain/fight.ts`, `domain/fightTurn.ts`): Jeder ist ein `db.batch` –
+ * die reine Rechnung sagt, was sich ändert, hier wird es geschrieben: Trefferpunkte dorthin, wo
+ * sie stehen (`setFoeHp`, `character.hp`), beendete Wirkungen an die Wirkung, der Kampf mit
+ * seinem Schritt im Logbuch. „Zurück“ (`undoFightStep`) nimmt den jüngsten Schritt zurück.
+ */
+import type { CampaignDb } from '../../data/db';
+import type { DamageType } from '../../domain/damage';
+import {
+  addCondition,
+  combatantOfCharacter,
+  combatantOfFoes,
+  concentrationCheck,
+  editCombatant,
+  formTroop,
+  freeCombatant,
+  joinFight,
+  keepCondition,
+  markFightSynced,
+  noteLine,
+  planDamage,
+  planDeathSave,
+  planHeal,
+  planTemp,
+  removeCombatant,
+  removeCondition,
+  rollInitiative,
+  runningFight,
+  setConcentration,
+  setDeath,
+  setInit,
+  setLair,
+  setLegendary,
+  setOwnHp,
+  setRecharge,
+  splitTroop,
+  startFight,
+  undoPlan,
+  unsyncedFightMinutes,
+  useLegendary,
+  withStep,
+  type Die,
+  type FightNote,
+  type FightResult,
+  type HpTarget,
+  type StartOptions,
+} from '../../domain/fight';
+import { delay, nextTurn, resumeHere } from '../../domain/fightTurn';
+import { sessionAt } from '../../domain/history';
+import type {
+  CampaignData,
+  Combatant,
+  Fight,
+  FightCondition,
+  FightEnds,
+  FightWorld,
+} from '../../domain/schema';
+import { encounterStoryId, fairDie } from '../bestiarium/model';
+import { setFoeHp } from '../bestiarium/encounterActions';
+import { patchCharacter } from '../gruppe/actions';
+
+export type FightOutcomeOf = { notes: FightNote[]; text: string } | { problem: string };
+
+/** Schreibt, was ein Schritt außerhalb des Kampfes ändert. */
+function applyWorld(db: CampaignDb, encounterId: string, world: FightWorld): void {
+  for (const [foeId, hp] of Object.entries(world.foes)) setFoeHp(db, encounterId, foeId, hp);
+  for (const [id, hp] of Object.entries(world.characters)) patchCharacter(db, id, { hp });
+  for (const [id, done] of Object.entries(world.timers))
+    if (db.getSnapshot().timers[id]) db.patch('timers', id, { done });
+}
+
+/** Rechnet über den gespeicherten Stand und schreibt Kampf, Schritt und Trefferpunkte zusammen. */
+function commit(
+  db: CampaignDb,
+  fightId: string,
+  plan: (data: CampaignData, fight: Fight) => FightResult,
+): FightOutcomeOf {
+  const data = db.getSnapshot();
+  const fight = data.fights[fightId];
+  if (!fight) return { problem: 'Diesen Kampf gibt es nicht mehr.' };
+  const result = plan(data, fight);
+  if ('problem' in result) return result;
+  const next = withStep(data, fight, result);
+  db.batch(() => {
+    applyWorld(db, fight.encounterId, result.world);
+    db.put('fights', next);
+  });
+  return { notes: result.notes, text: result.text };
+}
+
+/**
+ * Beginnt einen Kampf aus einer Begegnung – läuft für sie schon einer, ist es dieser. Am Ort der
+ * Begegnung (sonst der Gruppe), bei ihrer Geschichte, im laufenden Abend.
+ */
+export function beginFight(
+  db: CampaignDb,
+  encounterId: string,
+  options: Omit<StartOptions, 'at'> = {},
+): Fight | { problem: string } {
+  const data = db.getSnapshot();
+  const already = Object.values(data.fights).find(
+    (fight) => fight.status === 'running' && fight.encounterId === encounterId,
+  );
+  if (already) return already;
+  const fight = startFight(data, encounterId, {
+    placeId: data.encounters[encounterId]?.placeId ?? data.state.placeId,
+    storyId: encounterStoryId(data, encounterId),
+    sessionId: sessionAt(data, data.state.now)?.id ?? null,
+    ...options,
+    at: data.state.now,
+  });
+  if ('problem' in fight) return fight;
+  return db.put('fights', fight);
+}
+
+/** Wer dazukommt: ein Gefährte, Exemplare der Begegnung (auch als Truppe) oder eine freie Figur. */
+export function addCombatant(
+  db: CampaignDb,
+  fightId: string,
+  who:
+    | { kind: 'character'; id: string }
+    | { kind: 'foes'; foeIds: readonly string[] }
+    | { kind: 'free'; name: string; side?: Combatant['side']; hp?: number | null },
+): FightOutcomeOf {
+  return commit(db, fightId, (data, fight) => {
+    let c: Combatant | null = null;
+    if (who.kind === 'character') {
+      const entity = data.entities[who.id];
+      if (entity?.kind === 'character') c = combatantOfCharacter(entity);
+    } else if (who.kind === 'foes') {
+      const encounter = data.encounters[fight.encounterId];
+      if (encounter) c = combatantOfFoes(data, encounter, who.foeIds);
+    } else c = freeCombatant(who.name, { side: who.side ?? 'ally', hp: who.hp ?? null });
+    return c ? joinFight(fight, c) : { problem: 'Wer soll dazukommen?' };
+  });
+}
+
+export const removeFromFight = (db: CampaignDb, fightId: string, id: string) =>
+  commit(db, fightId, (_, fight) => removeCombatant(fight, id));
+
+export const editFightRow = (
+  db: CampaignDb,
+  fightId: string,
+  id: string,
+  patch: Parameters<typeof editCombatant>[2],
+) => commit(db, fightId, (_, fight) => editCombatant(fight, id, patch));
+
+export const setFightInit = (db: CampaignDb, fightId: string, id: string, value: number | null) =>
+  commit(db, fightId, (_, fight) => setInit(fight, id, value));
+
+export const rollFightInits = (db: CampaignDb, fightId: string, die: Die = fairDie) =>
+  commit(db, fightId, (data, fight) => rollInitiative(data, fight, die));
+
+/** Nächster Zug – würfelt dabei Aufladen (`fairDie`). */
+export const nextFightTurn = (db: CampaignDb, fightId: string, die: Die = fairDie) =>
+  commit(db, fightId, (data, fight) => nextTurn(data, fight, die));
+
+export const delayFightTurn = (db: CampaignDb, fightId: string, id: string, die: Die = fairDie) =>
+  commit(db, fightId, (data, fight) => delay(data, fight, id, die));
+
+export const resumeFightTurn = (db: CampaignDb, fightId: string, id: string) =>
+  commit(db, fightId, (_, fight) => resumeHere(fight, id));
+
+export const applyDamageTo = (
+  db: CampaignDb,
+  fightId: string,
+  input: {
+    amount: number;
+    type: DamageType | null;
+    crit?: boolean;
+    targets: readonly HpTarget[];
+    by?: string;
+  },
+) => commit(db, fightId, (data, fight) => planDamage(data, fight, input));
+
+export const healTo = (
+  db: CampaignDb,
+  fightId: string,
+  input: { amount: number; targets: readonly HpTarget[] },
+) => commit(db, fightId, (data, fight) => planHeal(data, fight, input));
+
+export const giveTempHp = (
+  db: CampaignDb,
+  fightId: string,
+  input: { amount: number; targets: readonly HpTarget[]; force?: boolean },
+) => commit(db, fightId, (data, fight) => planTemp(data, fight, input));
+
+export const holdHpHere = (
+  db: CampaignDb,
+  fightId: string,
+  id: string,
+  head: string,
+  value: { hp: number; max: number } | null,
+) => commit(db, fightId, (_, fight) => setOwnHp(fight, id, head, value));
+
+export const setFightCondition = (
+  db: CampaignDb,
+  fightId: string,
+  id: string,
+  input: { label: string; who?: string | null; ends?: FightEnds | null },
+) => commit(db, fightId, (_, fight) => addCondition(fight, id, input));
+
+export const endFightCondition = (
+  db: CampaignDb,
+  fightId: string,
+  id: string,
+  conditionId: string,
+) => commit(db, fightId, (_, fight) => removeCondition(fight, id, conditionId));
+
+export const keepFightCondition = (
+  db: CampaignDb,
+  fightId: string,
+  id: string,
+  condition: FightCondition,
+) => commit(db, fightId, (_, fight) => keepCondition(fight, id, condition));
+
+export const recordDeathSave = (db: CampaignDb, fightId: string, id: string, roll: number) =>
+  commit(db, fightId, (data, fight) => planDeathSave(data, fight, id, roll));
+
+export const setDeathSaves = (
+  db: CampaignDb,
+  fightId: string,
+  id: string,
+  death: { ok: number; fail: number; stable: boolean } | null,
+) => commit(db, fightId, (_, fight) => setDeath(fight, id, death));
+
+export const setFightConcentration = (
+  db: CampaignDb,
+  fightId: string,
+  id: string,
+  value: { label: string; timerId?: string | null } | null,
+) => commit(db, fightId, (_, fight) => setConcentration(fight, id, value));
+
+/** „Gehalten“ / „Verloren“ am Hinweis zur Konzentration. */
+export const concentrationResult = (db: CampaignDb, fightId: string, id: string, kept: boolean) =>
+  commit(db, fightId, (data, fight) => concentrationCheck(data, fight, id, kept));
+
+export const spendLegendary = (db: CampaignDb, fightId: string, id: string, cost = 1) =>
+  commit(db, fightId, (_, fight) => useLegendary(fight, id, cost));
+
+export const setFightLegendary = (
+  db: CampaignDb,
+  fightId: string,
+  id: string,
+  value: { max: number; left: number } | null,
+) => commit(db, fightId, (_, fight) => setLegendary(fight, id, value));
+
+export const setFightRecharge = (
+  db: CampaignDb,
+  fightId: string,
+  id: string,
+  featureId: string,
+  ready: boolean,
+) => commit(db, fightId, (data, fight) => setRecharge(data, fight, id, featureId, ready));
+
+export const setFightLair = (db: CampaignDb, fightId: string, text: string | null) =>
+  commit(db, fightId, (_, fight) => setLair(fight, text));
+
+export const groupTroop = (db: CampaignDb, fightId: string, ids: readonly string[]) =>
+  commit(db, fightId, (data, fight) => formTroop(data, fight, ids));
+
+export const ungroupTroop = (
+  db: CampaignDb,
+  fightId: string,
+  id: string,
+  foeIds: readonly string[],
+) => commit(db, fightId, (_, fight) => splitTroop(fight, id, foeIds));
+
+export const writeFightNote = (db: CampaignDb, fightId: string, text: string) =>
+  commit(db, fightId, (_, fight) => noteLine(fight, text));
+
+/**
+ * „Zug zurück“: nimmt den jüngsten Schritt zurück – den Kampf und was er draußen schrieb. Steht
+ * draußen inzwischen etwas anderes, bleibt alles stehen (`problem`).
+ */
+export function undoFightStep(
+  db: CampaignDb,
+  fightId: string,
+): { text: string } | { problem: string } {
+  const data = db.getSnapshot();
+  const fight = data.fights[fightId];
+  if (!fight) return { problem: 'Diesen Kampf gibt es nicht mehr.' };
+  const plan = undoPlan(data, fight);
+  if ('problem' in plan) return plan;
+  db.batch(() => {
+    applyWorld(db, fight.encounterId, plan.world);
+    db.put('fights', plan.fight);
+  });
+  return { text: plan.text };
+}
+
+/**
+ * Merkt, dass die Minuten des Kampfes in der Weltzeit stehen, und gibt sie zurück – vorgestellt
+ * wird die Weltzeit von der Oberfläche (`advanceAndReport`), nur auf Klick, wie beim Dungeon.
+ */
+export function takeFightTime(db: CampaignDb, fightId: string): number {
+  const fight = db.getSnapshot().fights[fightId];
+  if (!fight) return 0;
+  const minutes = unsyncedFightMinutes(fight);
+  if (minutes > 0) db.put('fights', markFightSynced(fight, minutes));
+  return minutes;
+}
+
+/** Beendet den Kampf (das Logbuch bleibt). Festgehalten wird über „Begegnung beenden“. */
+export function endFight(db: CampaignDb, fightId: string): void {
+  const fight = db.getSnapshot().fights[fightId];
+  if (fight && fight.status === 'running') db.patch('fights', fightId, { status: 'ended' });
+}
+
+/** Der laufende Kampf (für Bühne und Fach). */
+export const currentFight = (data: CampaignData): Fight | null => runningFight(data);
