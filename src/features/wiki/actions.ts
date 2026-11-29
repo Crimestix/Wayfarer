@@ -818,8 +818,13 @@ export function syncFacts(
           const now = db.getSnapshot();
           const active = activeRelation(now, wish.from, wish.to);
           if (active && !active.articleId) continue;
-          if (!active && findRelation(now, wish.from, wish.to)) {
-            const fresh = db.put('relations', createRelation({ ...wish, articleId: article.id }));
+          const ended = active ? undefined : findRelation(now, wish.from, wish.to);
+          if (ended) {
+            // Die Haltung ist keine Sache der Beziehungsart: Sie geht auf die neue über.
+            const fresh = db.put(
+              'relations',
+              createRelation({ ...wish, attitude: ended.attitude, articleId: article.id }),
+            );
             addedRelations.push(fresh.id);
             continue;
           }
@@ -1023,7 +1028,10 @@ export function acceptHint(db: CampaignDb, hint: RelationHint): () => void {
   db.batch(() => {
     const label = hint.type === 'custom' ? (hint.label ?? '').trim() : '';
     const relation = onlyEnded
-      ? db.put('relations', createRelation({ from, to, type: hint.type, label }))
+      ? db.put(
+          'relations',
+          createRelation({ from, to, type: hint.type, label, attitude: onlyEnded.attitude }),
+        )
       : relate(db, { from, to, type: hint.type, label: hint.label ?? '' })?.relation;
     if (!relation || hint.type !== 'family') return;
     const kin = kinInSentence(hint.sentence)?.kin;

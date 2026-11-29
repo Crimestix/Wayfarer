@@ -522,8 +522,19 @@ export function openPromises(data: CampaignData, entityId?: string): ChronicleEn
 
 // ── Beziehungen ────────────────────────────────────────────────────────────
 
+/**
+ * Die Beziehung dieser Richtung. Steht neben einer beendeten eine laufende (Steckbrief oder
+ * angenommener Satz legen sie daneben an), gilt immer die laufende; sonst die beendete mit der
+ * kleinsten Kennung – nie die Reihenfolge der Dateien.
+ */
 export function findRelation(data: CampaignData, from: string, to: string): Relation | undefined {
-  return Object.values(data.relations).find((r) => r.from === from && r.to === to);
+  let found: Relation | undefined;
+  for (const r of Object.values(data.relations)) {
+    if (r.from !== from || r.to !== to) continue;
+    if (!r.ended) return r;
+    if (!found || r.id < found.id) found = r;
+  }
+  return found;
 }
 
 /** Die laufende (nicht beendete) Beziehung dieser Richtung – eine beendete ist Geschichte. */
@@ -552,9 +563,17 @@ export function relationPairs(data: CampaignData, entityId: string): RelationPai
     if (!p) pairs.set(otherId, (p = { otherId, outgoing: null, incoming: null }));
     return p;
   };
+  // Je Richtung die, die `findRelation` nimmt: die laufende vor der beendeten.
+  const better = (now: Relation | null, next: Relation) =>
+    !now || (now.ended && (!next.ended || next.id < now.id)) ? next : now;
   for (const relation of Object.values(data.relations)) {
-    if (relation.from === entityId) pair(relation.to).outgoing = relation;
-    else if (relation.to === entityId) pair(relation.from).incoming = relation;
+    if (relation.from === entityId) {
+      const p = pair(relation.to);
+      p.outgoing = better(p.outgoing, relation);
+    } else if (relation.to === entityId) {
+      const p = pair(relation.from);
+      p.incoming = better(p.incoming, relation);
+    }
   }
   return [...pairs.values()].sort((a, b) => {
     if (a.otherId === PARTY_ID) return -1;

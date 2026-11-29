@@ -186,13 +186,30 @@ export function resetEncounter(db: CampaignDb, id: string): void {
   const data = db.getSnapshot();
   const encounter = data.encounters[id];
   if (!encounter) return;
+  const healed = new Set(
+    encounter.foes
+      .filter((foe) => !foe.booked && data.creatures[foe.creatureId]?.kind === 'individual')
+      .map((foe) => foe.creatureId),
+  );
   db.batch(() => {
-    for (const foe of encounter.foes)
-      if (!foe.booked && data.creatures[foe.creatureId]?.kind === 'individual')
-        db.patch('creatures', foe.creatureId, { hpNow: null });
+    for (const creatureId of healed) db.patch('creatures', creatureId, { hpNow: null });
     db.patch('encounters', id, {
       foes: encounter.foes.map((foe) => (foe.booked ? foe : { ...foe, hp: null, struck: false })),
     });
+    // Ältere Stände führten die Wunden eines Einzelnen auch an Exemplaren anderer Begegnungen:
+    // Geheilt ist er überall – dort bleibt nur, dass er getroffen wurde.
+    for (const other of Object.values(db.getSnapshot().encounters))
+      if (
+        other.id !== id &&
+        other.foes.some((foe) => healed.has(foe.creatureId) && !foe.booked && foe.hp !== null)
+      )
+        db.patch('encounters', other.id, {
+          foes: other.foes.map((foe) =>
+            healed.has(foe.creatureId) && !foe.booked && foe.hp !== null
+              ? { ...foe, hp: null, struck: true }
+              : foe,
+          ),
+        });
   });
 }
 

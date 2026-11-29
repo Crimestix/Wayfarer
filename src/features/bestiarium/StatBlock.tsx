@@ -12,6 +12,7 @@ import {
   SECTION_LABEL,
   attackMath,
   crCheck,
+  individualHpOf,
   saveDcOf,
   sensesText,
   signed,
@@ -76,7 +77,7 @@ export function StatBlock({
   const add = (roll: Roll) => setRolls((before) => [roll, ...before].slice(0, 6));
   const parent = chain.length > 1 ? chain[chain.length - 2]! : null;
   const own = [...resolved.own].map((key) => FIELD_LABEL[key]).filter(Boolean);
-  const hpNow = creature.hpNow ?? stats.hp;
+  const hpNow = individualHpOf(data, creature.id) ?? stats.hp;
   const change = (sign: 1 | -1) => {
     const value = Number(amount);
     if (!Number.isFinite(value) || value <= 0) return;

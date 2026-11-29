@@ -1345,7 +1345,9 @@ nicht übernommen.
 - Beziehungen als Befehl: `relate(db, { from, to, type, … })` und `unrelate`
   (`features/welt/actions.ts`) – je Richtung höchstens eine Beziehung (die vorhandene bekommt
   die neue Art), die Haltung zur Gruppe läuft dabei über `setAttitude`. Der Dialog nutzt
-  denselben Befehl; nie Beziehungen an ihm vorbei anlegen. Auch der Steckbrief (`syncFacts`, danach
+  denselben Befehl; nie Beziehungen an ihm vorbei anlegen. Neben einer beendeten kann eine laufende
+  derselben Richtung stehen (Steckbrief, angenommener Satz – die Haltung geht mit über);
+  `findRelation` und `relationPairs` nehmen dann immer die laufende. Auch der Steckbrief (`syncFacts`, danach
   `articleId`) und angenommene Sätze (`acceptHint`, Verwandtschaft über `setKin`) gehen über
   `relate`. Ändert der Spielleiter die Art einer Beziehung aus dem Steckbrief, setzt `relate`
   `articleId: null` – sie gehört dann ihm, das Neulesen des Artikels nimmt sie nicht weg. Eine von Hand angelegte

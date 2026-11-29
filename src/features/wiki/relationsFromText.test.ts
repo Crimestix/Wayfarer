@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { CampaignDb } from '../../data/db';
 import { elarisCampaign } from '../../data/seed';
 import { MemoryStore } from '../../data/store';
+import { setAttitude } from '../../data/actions';
+import { findRelation, relationPairs } from '../../domain/derive';
 import { createEntity, createRelation, type Entity } from '../../domain/schema';
 import { relate } from '../welt/actions';
 import { acceptHint, createArticle, savePageText, syncFacts } from './actions';
@@ -161,5 +163,55 @@ describe('Vorschläge aus Sätzen laufen über relate', () => {
     expect(hints().map((h) => h.type)).toContain('friend');
     db.put('relations', createRelation({ from: odo.id, to: mira.id, type: 'friend' }));
     expect(hints().map((h) => h.type)).not.toContain('friend');
+  });
+});
+
+describe('neben einer beendeten Beziehung gilt die laufende', () => {
+  it('Lesen, Ändern und Haltung treffen die neue, die beendete bleibt Geschichte', async () => {
+    const { db, between } = await setup();
+    const guild = db.put('entities', createEntity({ kind: 'faction', name: 'Graue Gilde' }));
+    const odo = db.put('entities', createEntity({ kind: 'person', name: 'Odo Brack' }));
+    const old = db.put(
+      'relations',
+      createRelation({ from: odo.id, to: guild.id, type: 'enemy', note: 'alt', attitude: 2 }),
+    );
+    db.patch('relations', old.id, { ended: true });
+    const article = createArticle(db, {
+      title: 'Odo Brack',
+      text: '> [!steckbrief]\n> Fraktion: Graue Gilde',
+    })!;
+    syncFacts(db, [article.id]);
+    const fresh = between(odo, guild).find((r) => r.id !== old.id)!;
+    expect(fresh).toMatchObject({ type: 'member', ended: false, attitude: 2 });
+
+    const data = db.getSnapshot();
+    expect(findRelation(data, odo.id, guild.id)?.id).toBe(fresh.id);
+    expect(relationPairs(data, odo.id).find((p) => p.otherId === guild.id)?.outgoing?.id).toBe(
+      fresh.id,
+    );
+
+    // Das Fenster speichert über relate: Die neue bekommt die Art, die alte bleibt beendet.
+    relate(db, { from: odo.id, to: guild.id, type: 'leads' });
+    setAttitude(db, odo.id, guild.id, 4, '', 'given');
+    const now = db.getSnapshot().relations;
+    expect(now[fresh.id]).toMatchObject({ type: 'leads', ended: false, attitude: 4 });
+    expect(now[old.id]).toMatchObject({ type: 'enemy', ended: true, note: 'alt', attitude: 2 });
+  });
+
+  it('ein angenommener Satz neben einer beendeten wird nicht wieder vorgeschlagen', async () => {
+    const { db } = await setup();
+    const mira = db.put('entities', createEntity({ kind: 'person', name: 'Mira Hollen' }));
+    const odo = db.put('entities', createEntity({ kind: 'person', name: 'Odo Hollen' }));
+    db.put('relations', createRelation({ from: mira.id, to: odo.id, type: 'enemy', ended: true }));
+    const hint = {
+      key: `family:${mira.id}>${odo.id}`,
+      from: mira,
+      to: odo,
+      type: 'family',
+      sentence: 'Mira ist die Schwester von Odo Hollen.',
+    };
+    acceptHint(db, hint);
+    const found = findRelation(db.getSnapshot(), mira.id, odo.id);
+    expect(found).toMatchObject({ type: 'family', ended: false });
   });
 });

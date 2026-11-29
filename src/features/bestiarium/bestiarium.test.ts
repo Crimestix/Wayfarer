@@ -7,6 +7,7 @@ import {
   creatureUses,
   creatureUsesText,
   encounterView,
+  individualHpOf,
   partyLevels,
   resolveCreature,
   statsOf,
@@ -331,6 +332,31 @@ describe('Begegnungen', () => {
     setCreatureHp(db, tooth.id, 18);
     expect(data().encounters[fight.id]!.foes[0]).toMatchObject({ hp: null, struck: true });
     expect(encounterView(data(), data().encounters[fight.id]!).foes[0]!.hp).toBe(18);
+  });
+
+  it('2.3: ältere Stände – „Von vorn“ heilt überall, Ändern im Bestiarium rechnet von der Wunde', async () => {
+    const { db, data, tooth } = await setup();
+    const a = newEncounter(db, 'Am Kai');
+    addFoes(db, a.id, tooth.id);
+    const b = newEncounter(db, 'Im Lager');
+    addFoes(db, b.id, tooth.id);
+    const foeA = data().encounters[a.id]!.foes[0]!;
+    db.patch('encounters', a.id, { foes: [{ ...foeA, hp: 5 }] });
+    // An seiner Seite steht die alte Wunde, nicht volle Trefferpunkte.
+    expect(individualHpOf(data(), tooth.id)).toBe(5);
+    resetEncounter(db, b.id);
+    expect(individualHpOf(data(), tooth.id)).toBeNull();
+    const max = encounterView(data(), data().encounters[a.id]!).foes[0]!.max;
+    expect(encounterView(data(), data().encounters[a.id]!).foes[0]!.hp).toBe(max);
+    expect(data().encounters[a.id]!.foes[0]).toMatchObject({ hp: null, struck: true });
+
+    // Ohne „Von vorn“: Ein Schlag im Bestiarium geht von der alten Wunde aus.
+    const c = newEncounter(db, 'Am Tor');
+    addFoes(db, c.id, tooth.id);
+    const foeC = data().encounters[c.id]!.foes[0]!;
+    db.patch('encounters', c.id, { foes: [{ ...foeC, hp: 5 }] });
+    setCreatureHp(db, tooth.id, (individualHpOf(data(), tooth.id) ?? max) - 2);
+    expect(data().creatures[tooth.id]!.hpNow).toBe(3);
   });
 
   it('2.3: ein Einzelner aus einem Bestand zählt als Verlust, wenn er selbst bei 0 steht', async () => {

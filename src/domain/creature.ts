@@ -721,6 +721,26 @@ export function foeHpOf(
   return creature?.kind === 'individual' ? (creature.hpNow ?? foe.hp) : foe.hp;
 }
 
+/**
+ * Die Trefferpunkte eines Einzelnen, wie sie an seiner Seite stehen (null = unverletzt):
+ * `creature.hpNow`, sonst die Wunde aus einem älteren Stand, die noch an einem Exemplar steht
+ * (die tiefste) – so geht sie beim nächsten Ändern nicht still verloren.
+ */
+export function individualHpOf(
+  data: Pick<CampaignData, 'creatures' | 'encounters'>,
+  creatureId: string,
+): number | null {
+  const creature = data.creatures[creatureId];
+  if (!creature) return null;
+  if (creature.hpNow !== null || creature.kind !== 'individual') return creature.hpNow;
+  let low: number | null = null;
+  for (const encounter of Object.values(data.encounters))
+    for (const foe of encounter.foes)
+      if (foe.creatureId === creatureId && foe.hp !== null && (low === null || foe.hp < low))
+        low = foe.hp;
+  return low;
+}
+
 /** Eine Begegnung zum Ansehen: jedes Exemplar mit seinen Trefferpunkten, dazu EP und Schwierigkeit. */
 export function encounterView(
   data: Pick<CampaignData, 'creatures' | 'entities'>,
