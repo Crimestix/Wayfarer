@@ -49,6 +49,8 @@ export interface RecordInput {
   refs?: string[];
   /** Nur für die Spielleitung. */
   secret?: boolean;
+  /** Von Wayfarer selbst geschrieben (`entry.auto`). */
+  auto?: boolean;
   /** undefined = bei Hinweis und Aufgedecktem die Geschichte des Fadens bzw. Geheimnisses. */
   storyId?: string | null;
   /** undefined = nachgetragen, wenn `at` vor jetzt liegt. */

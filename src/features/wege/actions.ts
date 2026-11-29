@@ -113,7 +113,51 @@ export function walk(
      * des letzten Tages (`marchOfWay`); 0 = gar nichts (eine Überfahrt, Warten am Anleger).
      */
     march?: number;
+    /**
+     * Die Wege, die dabei gegangen werden: Ein geheimer Weg ist danach bekannt
+     * (`path.secret = false`) – „Rückgängig“ macht ihn wieder geheim.
+     */
+    pathIds?: readonly string[];
   } = {},
+): WalkResult {
+  return db.batch(() => {
+    const result = walkOnly(db, toId, minutes, note, who, options);
+    const reveal = revealPaths(db, options.pathIds ?? []);
+    if (!reveal) return result;
+    return {
+      ...result,
+      undo: () =>
+        db.batch(() => {
+          result.undo();
+          reveal();
+        }),
+    };
+  });
+}
+
+/**
+ * Macht geheime Wege bekannt, die die Gruppe gegangen ist. Gibt `undo` zurück – null, wenn keiner
+ * geheim war.
+ */
+export function revealPaths(db: CampaignDb, pathIds: readonly string[]): (() => void) | null {
+  const data = db.getSnapshot();
+  const secret = [...new Set(pathIds)].filter((id) => data.paths[id]?.secret);
+  if (!secret.length) return null;
+  for (const id of secret) db.patch('paths', id, { secret: false });
+  return () =>
+    db.batch(() => {
+      for (const id of secret)
+        if (db.getSnapshot().paths[id]) db.patch('paths', id, { secret: true });
+    });
+}
+
+function walkOnly(
+  db: CampaignDb,
+  toId: string,
+  minutes: number,
+  note: string,
+  who: readonly string[],
+  options: { march?: number },
 ): WalkResult {
   const length = Math.max(0, Math.round(minutes));
   const marched = Math.max(0, Math.round(options.march ?? marchOfWay(length)));
@@ -183,7 +227,9 @@ export function walkRoute(db: CampaignDb, route: Route): WalkResult {
   ]
     .filter(Boolean)
     .join(' · ');
-  return walk(db, route.toId, route.minutes, note);
+  return walk(db, route.toId, route.minutes, note, [], {
+    pathIds: route.legs.map((leg) => leg.path.id),
+  });
 }
 
 /**

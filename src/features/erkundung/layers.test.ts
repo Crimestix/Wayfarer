@@ -17,6 +17,7 @@ import { dayIndexOf } from '../../domain/time/calendar';
 import { placeParty, rerollArea, searchHex, travelTo } from './actions';
 import { searchMinutes } from './travel';
 import { searchOnJourney, travelOn } from '../reise/actions';
+import { knownPlaceIds } from '../../domain/playerBook';
 
 const dice = (...values: number[]): Roll => {
   const queue = [...values];
@@ -184,6 +185,23 @@ describe('Unterwegs: in Sicht und durchsuchen', () => {
     const kinds: string[] = [];
     while (journeyUnderway(data())) kinds.push(travelOn(db, dice())!.halt.kind);
     expect(kinds).not.toContain('sighted');
+  });
+
+  it('macht einen Ort, der in Sicht kommt, zur Entdeckung für das Spielerbuch', async () => {
+    const { db, data } = await journey();
+    const tower = db.put('entities', createEntity({ kind: 'place', name: 'Schiefer Turm' }));
+    const area = data().areas.karte!;
+    db.patch('areas', 'karte', {
+      hexes: area.hexes.map((hex) => (hex.q === 5 ? { ...hex, placeId: tower.id } : hex)),
+    });
+    expect(knownPlaceIds(data()).has(tower.id)).toBe(false);
+    const result = travelOn(db, dice())!;
+    expect(result.halt).toMatchObject({ kind: 'sighted', placeIds: [tower.id] });
+    const line = Object.values(data().chronicle).find((entry) => entry.kind === 'discovery')!;
+    expect(line).toMatchObject({ placeId: tower.id, refs: [tower.id], auto: true, secret: false });
+    expect(knownPlaceIds(data()).has(tower.id)).toBe(true);
+    result.undo();
+    expect(knownPlaceIds(data()).has(tower.id)).toBe(false);
   });
 
   it('durchsucht das Feld, auf dem die Reise steht, ohne voranzukommen', async () => {

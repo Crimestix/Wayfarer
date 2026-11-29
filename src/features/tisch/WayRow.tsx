@@ -73,7 +73,9 @@ export function WayRow({ placeId }: { placeId: string }) {
     ]
       .filter(Boolean)
       .join(' · ');
-    walkAndReport(db, () => walk(db, way.toId, way.minutes ?? 0, note));
+    walkAndReport(db, () =>
+      walk(db, way.toId, way.minutes ?? 0, note, [], { pathIds: [way.path.id] }),
+    );
   };
   const label = (way: Way) => data.entities[way.toId]?.name ?? 'Unbekannter Ort';
   const hint = (way: Way) =>

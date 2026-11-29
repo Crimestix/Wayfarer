@@ -986,6 +986,8 @@ export interface LogInput {
   due?: WorldTime | null;
   /** Nur für die Spielleitung. */
   secret?: boolean;
+  /** Von Wayfarer selbst geschrieben (`entry.auto`). */
+  auto?: boolean;
   /** Die Geschichte, zu der die Notiz gehört. */
   storyId?: string | null;
   /** Der Zug dieser Bastion. */
@@ -1007,6 +1009,7 @@ export function logEntry(db: CampaignDb, input: LogInput): ChronicleEntry {
       refs: [...new Set(input.refs ?? [])],
       promise: kind === 'promise' ? { due: input.due ?? null, done: false, failed: false } : null,
       secret: input.secret ?? false,
+      auto: input.auto ?? false,
       storyId: input.storyId ?? null,
       bastionId: input.bastionId ?? null,
     }),

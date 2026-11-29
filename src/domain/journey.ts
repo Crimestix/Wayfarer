@@ -433,11 +433,31 @@ export interface Halt {
   /** Bei einer Begegnung aus der Tabelle: welches Wesen und wie viele (`meetingOf`). */
   foe?: { creatureId: string; count: number } | null;
   /**
+   * Orte der Welt, die bei diesem Halt in Sicht kommen („In Sicht“) oder entdeckt werden (eine
+   * Entdeckung aus der Tabelle, die genau einen Ort nennt) – sie werden Entdeckungen der Chronik.
+   */
+  placeIds?: string[];
+  /**
    * Reiseminuten seit der letzten Prüfung auf Begegnungen, wenn dieser Halt erreicht ist. Fiel
    * eine Prüfung auf dieselbe Minute wie der Halt, steht sie noch aus (vier Stunden und mehr) und
    * wird als Erstes gewürfelt, sobald es weitergeht. Fehlt die Angabe, ist keine Zeit vergangen.
    */
   sinceCheck?: number;
+}
+
+/**
+ * Der Ort, den eine Zeile genau mit Namen nennt (ohne Groß und Klein, auch ein Zweitname) – nur,
+ * wenn es genau einen gibt; nie ein ähnlicher.
+ */
+export function placeOfWords(data: CampaignData, words: string): string | null {
+  const key = words.trim().replace(/\s+/g, ' ').toLocaleLowerCase('de');
+  if (!key) return null;
+  const same = (name: string) => name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('de') === key;
+  const matches = Object.values(data.entities).filter(
+    (entity) =>
+      entity.kind === 'place' && (same(entity.name) || entity.aliases.some((alias) => same(alias))),
+  );
+  return matches.length === 1 ? matches[0]!.id : null;
 }
 
 /**
@@ -513,9 +533,9 @@ export function nextHalt(
       arrives: false,
     };
   const horizon = Math.min(HALT_HORIZON, limit ?? HALT_HORIZON);
-  const candidates: { at: number; kind: HaltKind; text: string }[] = [];
-  const add = (at: number, kind: HaltKind, text: string) => {
-    if (at > 0 && at <= horizon) candidates.push({ at, kind, text });
+  const candidates: { at: number; kind: HaltKind; text: string; placeIds?: string[] }[] = [];
+  const add = (at: number, kind: HaltKind, text: string, placeIds?: string[]) => {
+    if (at > 0 && at <= horizon) candidates.push({ at, kind, text, placeIds });
   };
   const last = journey.progress.leg === journey.legs.length - 1;
   const target = leg.toId ? (data.entities[leg.toId]?.name ?? '') : '';
@@ -574,7 +594,13 @@ export function nextHalt(
       // Was von hier aus zum ersten Mal in der Ferne auftaucht – die Gruppe kann hingehen.
       const sights = newSightings(area, [hex]).filter((sight) => !shownFar.has(sight.hex));
       for (const sight of sights) shownFar.add(sight.hex);
-      if (sights.length) add(at, 'sighted', sights.map(sightingLine).join(' · '));
+      if (sights.length)
+        add(
+          at,
+          'sighted',
+          sights.map(sightingLine).join(' · '),
+          sights.flatMap((sight) => (sight.hex.placeId ? [sight.hex.placeId] : [])),
+        );
     });
   // Acht Stunden seit der Rast: nur, wenn die Grenze unterwegs erreicht wird – an Bord eines
   // Schiffes marschiert niemand.
@@ -631,10 +657,13 @@ export function nextHalt(
       quietChecks++;
       continue;
     }
+    const discovered =
+      found.table.kind === 'discovery' ? placeOfWords(data, found.meeting.what) : null;
     return {
       kind: found.table.kind === 'discovery' ? 'discovery' : 'encounter',
       minutes: at,
       text: found.text,
+      ...(discovered ? { placeIds: [discovered] } : {}),
       roll: `${found.table.name}: ${found.rolled}`,
       quietChecks,
       arrives: at >= left && left > 0,
@@ -659,6 +688,7 @@ export function nextHalt(
     kind: first.kind,
     minutes: first.at,
     text: first.text,
+    ...(first.placeIds?.length ? { placeIds: [...new Set(first.placeIds)] } : {}),
     roll: '',
     quietChecks,
     arrives: isArrival(first),

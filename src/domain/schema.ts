@@ -13,8 +13,8 @@ export const PARTY_ID = 'party';
  * Felder wegspeichert, die er nicht kennt. `DATA_SHAPE` ist der Fingerabdruck der Gestalt – der
  * Test `dataVersion.test.ts` sagt, wann beides neu zu setzen ist.
  */
-export const DATA_VERSION = 49;
-export const DATA_SHAPE = '1364a24839c5318c';
+export const DATA_VERSION = 50;
+export const DATA_SHAPE = 'a398bf0fdee2a4c7';
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 
@@ -1205,6 +1205,11 @@ export const ChronicleEntrySchema = z.object({
   secret: z.boolean().default(false),
   /** Nachgetragen: später festgehalten, als es geschah. */
   backfilled: z.boolean().default(false),
+  /**
+   * Von Wayfarer selbst geschrieben (eine Zeile der Reise: „Acht Stunden unterwegs“, „In Sicht“):
+   * wiegt im Rückblick weniger und zählt im Spielerbuch nicht zu den letzten Zeilen eines Ortes.
+   */
+  auto: z.boolean().default(false),
   /** Wie genau `at` bekannt ist. */
   precision: z.enum(CHRONICLE_PRECISIONS).default('exact'),
   /**

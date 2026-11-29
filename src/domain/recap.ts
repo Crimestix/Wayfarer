@@ -63,6 +63,15 @@ export const RECAP_WEIGHT: Record<ChronicleKind, number> = {
   event: 0,
 };
 
+/** So viel weniger wiegt eine Zeile, die Wayfarer selbst geschrieben hat (`entry.auto`). */
+export const AUTO_DISCOUNT = 2;
+
+/** Was ein Eintrag im Rückblick wiegt – eine Zeile von Wayfarer weniger als eine eigene. */
+export function recapWeight(entry: ChronicleEntry): number {
+  const weight = RECAP_WEIGHT[entry.kind];
+  return entry.auto && weight > 0 ? Math.max(1, weight - AUTO_DISCOUNT) : weight;
+}
+
 export interface RecapAhead {
   key: string;
   at: WorldTime;
@@ -150,9 +159,7 @@ export function recapEntries(
   const chosen = [...all]
     .sort(
       (a, b) =>
-        RECAP_WEIGHT[b.kind] - RECAP_WEIGHT[a.kind] ||
-        b.at - a.at ||
-        b.created.localeCompare(a.created),
+        recapWeight(b) - recapWeight(a) || b.at - a.at || b.created.localeCompare(a.created),
     )
     .slice(0, Math.max(0, limit))
     .sort((a, b) => a.at - b.at || a.created.localeCompare(b.created));
@@ -224,12 +231,12 @@ export function recap(
 }
 
 /**
- * Hat der Spielleiter in diesem Abend schon etwas festgehalten? Eingetretene Termine und Schritte
- * von Uhren zählen nicht – wer zu Beginn die Zeit vorstellt, sieht den Rückblick weiter.
+ * Hat der Spielleiter in diesem Abend schon etwas festgehalten? Eingetretene Termine, Schritte
+ * von Uhren und Zeilen, die Wayfarer selbst schreibt (`entry.auto`), zählen nicht – wer zu Beginn die Zeit vorstellt, sieht den Rückblick weiter.
  */
 export function hasRecorded(data: CampaignData, sessionId: string): boolean {
   return Object.values(data.chronicle).some(
-    (entry) => entry.sessionId === sessionId && isOwnEntry(entry),
+    (entry) => entry.sessionId === sessionId && isOwnEntry(entry) && !entry.auto,
   );
 }
 

@@ -36,6 +36,7 @@ import {
   type Yield,
 } from '../../domain/schema';
 import { walk } from '../wege/actions';
+import { recordEntry } from '../../data/record';
 import { presentGroups } from '../../domain/party';
 import { ledFigureGroup } from '../../domain/partyMap';
 import { addFoes, newEncounter } from '../bestiarium/encounterActions';
@@ -101,6 +102,7 @@ export function startJourney(
     const line = logEntry(db, {
       text: `Aufbruch${from ? ` aus ${from.name}` : ''}, Richtung ${to?.name ?? 'Ziel'}`,
       refs: [input.toId],
+      auto: true,
     });
     return {
       journey,
@@ -124,6 +126,12 @@ function journeyWho(data: CampaignData, journey: Journey): string[] {
   if (!groupId) return [];
   return presentGroups(data).find((group) => group.id === groupId)?.memberIds ?? [];
 }
+
+/**
+ * Halte, deren Zeile nur die Spielleitung sieht: Vorbereitetes am Weg, eine Gefahr und eine
+ * Begegnung (mit Spuren und Bau). Für die Spieler entsteht daraus keine Zeile.
+ */
+export const SECRET_HALTS: ReadonlySet<Halt['kind']> = new Set(['prepared', 'hazard', 'encounter']);
 
 export interface TravelResult {
   halt: Halt;
@@ -175,7 +183,7 @@ export function travelOn(
           left,
           path?.name ? `über ${path.name}` : 'unterwegs',
           journeyWho(data, journey),
-          { march: aboard ? 0 : left },
+          { march: aboard ? 0 : left, pathIds: leg.pathId ? [leg.pathId] : [] },
         );
         undos.push(walked.undo);
         progress = { leg: journey.progress.leg + 1, minutes: 0, km: 0 };
@@ -196,6 +204,7 @@ export function travelOn(
       encounter: `Begegnung unterwegs: ${halt.text}`,
       discovery: `Entdeckung unterwegs: ${halt.text}`,
       prepared: `Am Weg: ${halt.text}`,
+      hazard: `Gefahr am Weg: ${halt.text}`,
       feature: `Unterwegs: ${halt.text}`,
       light: `Licht erlischt: ${halt.text}`,
       river: `Am Fluss: ${halt.text}`,
@@ -203,7 +212,35 @@ export function travelOn(
       rest: 'Acht Stunden unterwegs seit der letzten Rast',
     };
     const text = lineFor[halt.kind];
-    const line = text ? logEntry(db, { text, refs: leg.toId ? [leg.toId] : [] }) : null;
+    // Die Zeile steht in der Gegend des Abschnitts – angekommen am Ort, an dem die Gruppe jetzt ist.
+    const placeId = halt.arrives ? undefined : (leg.regionId ?? undefined);
+    const discovered =
+      halt.kind === 'sighted' || halt.kind === 'discovery' ? (halt.placeIds ?? []) : [];
+    const lines: string[] = [];
+    if (text && discovered.length) {
+      // Ein Ort kam in Sicht oder wurde entdeckt: eine Entdeckung je Ort (für das Spielerbuch).
+      for (const id of discovered) {
+        const made = recordEntry(db, {
+          kind: 'discovery',
+          text,
+          placeId: id,
+          refs: [id],
+          auto: true,
+        });
+        if ('entry' in made) lines.push(made.entry.id);
+      }
+    } else if (text)
+      lines.push(
+        logEntry(db, {
+          text,
+          refs: leg.toId ? [leg.toId] : [],
+          placeId,
+          auto: true,
+          // Was am Weg wartet, eine Gefahr und eine Begegnung mit Spuren und Bau weiß nur die
+          // Spielleitung – nie im Spielerbuch.
+          secret: SECRET_HALTS.has(halt.kind),
+        }).id,
+      );
     // Eine Begegnung mit einem Wesen des Bestiariums wird gleich eine Begegnung zum Führen:
     // mit Anzahl und eigenen Trefferpunkten (Bestiarium → Begegnungen).
     let encounterId: string | null = null;
@@ -242,7 +279,7 @@ export function travelOn(
       backOnWay,
       undo: () =>
         db.batch(() => {
-          if (line && db.getSnapshot().chronicle[line.id]) db.remove('chronicle', line.id);
+          for (const id of lines) if (db.getSnapshot().chronicle[id]) db.remove('chronicle', id);
           for (const undo of undos.reverse()) undo();
           db.put('journeys', journey);
           if (areaBefore) db.put('areas', areaBefore);
@@ -289,6 +326,8 @@ export function searchOnJourney(db: CampaignDb, roll: Roll): JourneySearch | nul
         ? `Beim Durchsuchen gefunden: ${found}`
         : 'Die Gegend durchsucht – nichts gefunden',
       refs: leg.toId ? [leg.toId] : [],
+      placeId: hex.regionId ?? leg.regionId ?? undefined,
+      auto: true,
     });
     const at = db.getSnapshot().state.now;
     db.patch('journeys', journey.id, {
@@ -334,8 +373,11 @@ function detour(db: CampaignDb, journey: Journey): TravelResult {
       journey.lostHeading !== null && journey.lostHeading !== undefined
         ? `nach ${HEADING_LABEL[journey.lostHeading]} abgekommen – `
         : '';
+    const region = journey.legs[journey.progress.leg]?.regionId;
     const line = logEntry(db, {
       text: `Verirrt: ${heading}etwa ${formatWayTime(minutes)} Umweg`,
+      placeId: region ?? undefined,
+      auto: true,
     });
     const next = db.patch('journeys', journey.id, {
       lostMinutes: 0,

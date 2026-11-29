@@ -392,6 +392,11 @@ nicht übernommen.
   Tabellen der Gegend (`tables/`, `tablesAt`, als Text `tableText`/`tableFromText`, W20 ab einem
   Wert) – mit `fairDie`, nur als Vorschlag, als Halt und Zeile der Chronik. Vorräte sind eine
   Leiste in Tagen (`journey.supplies`, nach Kalendertagen), nur ein Hinweis.
+  **Zeilen der Reise** schreibt Wayfarer mit `auto` (im Rückblick leichter, `recapWeight`; im
+  Spielerbuch nie unter den letzten Zeilen eines Ortes) und in die Gegend des Abschnitts
+  (`leg.regionId`); Vorbereitetes, Gefahr und Begegnung sind geheim (`SECRET_HALTS`). Was in Sicht
+  kommt oder entdeckt wird und ein Ort ist (`halt.placeIds`), wird eine Entdeckung. Wer einen Weg
+  geht, gibt ihn `walk` mit (`pathIds`): Ein geheimer Weg ist danach bekannt (`revealPaths`).
   **Regeln unterwegs mit fertig gerechnetem SG** (Wunsch 17. 11.: „Dinge, die mit Hand nervig
   sind, erleichtert Wayfarer – nach den Regeln von D&D“, `domain/travelRules.ts`, SRD 5.2.1):
   weitere Halte in `nextHalt` – `march` (am Ende jeder Stunde nach der achten, SG 10 + Stunden

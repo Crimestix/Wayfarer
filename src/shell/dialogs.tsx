@@ -1018,7 +1018,9 @@ function MovePartyDialog({
       db,
       () => {
         if (!route && remember && here && minutes > 0) rememberWay(db, here, placeId, minutes);
-        return walk(db, placeId, minutes, note, part ? goers : []);
+        return walk(db, placeId, minutes, note, part ? goers : [], {
+          pathIds: route ? route.legs.map((leg) => leg.path.id) : [],
+        });
       },
       part ? goers.map((id) => entityName(data, id)).join(', ') : undefined,
       placeId,

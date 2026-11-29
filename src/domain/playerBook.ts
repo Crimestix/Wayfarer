@@ -216,9 +216,11 @@ function linesOf(data: CampaignData, known: ChronicleEntry[], id: string): Chron
   if (data.stories[id]) return known.filter((entry) => entry.storyId === id);
   if (data.entities[id]?.kind === 'place') {
     const ids = placeSubtreeIds(data, id);
+    // Zeilen, die Wayfarer unterwegs selbst schreibt, verdrängen nicht die eigenen.
     return known.filter(
       (entry) =>
-        (entry.placeId !== null && ids.has(entry.placeId)) || entry.refs.some((r) => ids.has(r)),
+        !entry.auto &&
+        ((entry.placeId !== null && ids.has(entry.placeId)) || entry.refs.some((r) => ids.has(r))),
     );
   }
   return known.filter((entry) => entry.refs.includes(id));

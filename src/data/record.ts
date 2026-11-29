@@ -135,6 +135,7 @@ function prepare(data: CampaignData, input: RecordInput, strictOrder: boolean): 
     at,
     text,
     secret: input.secret ?? false,
+    auto: input.auto ?? false,
     backfilled: input.backfilled ?? at < now,
     precision: input.precision ?? 'exact',
     created: stamp(data, at),
