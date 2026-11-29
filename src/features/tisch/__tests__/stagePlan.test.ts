@@ -15,6 +15,7 @@ import {
   HexSchema,
   PartyGroupSchema,
   createDungeon,
+  createEncounter,
   createEntity,
   createPath,
   createStory,
@@ -26,6 +27,7 @@ import { placeParty } from '../../erkundung/actions';
 import { startJourney } from '../../reise/actions';
 import { hexMapForWay, withHexes } from '../../reise/hexway';
 import { addNet, addPoint, connectPoints } from '../../wegenetz/actions';
+import { beginFight, endFight } from '../../kampf/actions';
 import {
   dungeonOnStage,
   hereSummary,
@@ -186,6 +188,34 @@ describe('Bühne des Spieltischs', () => {
     expect(stagePlan(data()).dungeon).toBeNull();
   });
 
+  it('Kampf: ein Reiter nur, solange er läuft – dann liegt er vorn, danach wieder der Ort', async () => {
+    const { db, data, city } = await setup();
+    moveParty(db, city.id);
+    expect(stagePlan(data()).fight).toBeNull();
+    expect(stageAvailable(stagePlan(data()), 'fight')).toBe(false);
+    const encounter = db.put('encounters', createEncounter({ name: 'Am Brunnen' }));
+    const fight = beginFight(db, encounter.id);
+    if ('problem' in fight) throw new Error(fight.problem);
+    let plan = stagePlan(data());
+    expect(plan.fight).toEqual({ fightId: fight.id, name: 'Am Brunnen', round: 0, minutes: 0 });
+    expect(stageFront(plan)).toBe('fight');
+    expect(stageTabs(data(), plan).at(-1)).toMatchObject({
+      key: 'fight',
+      label: 'Kampf',
+      sub: 'Initiative festlegen · Am Brunnen',
+    });
+    // Eine eigene Wahl vor dem Kampf: Beginnt er, liegt einmal er vorn.
+    const before = stageShown(stagePlan(data()), { chosen: 'board', front: 'place' });
+    expect(before.shown).toBe('fight');
+    db.patch('fights', fight.id, { round: 3 });
+    plan = stagePlan(data());
+    expect(stageTabs(data(), plan).at(-1)!.label).toBe('Kampf · Runde 3');
+    endFight(db, fight.id);
+    plan = stagePlan(data());
+    expect(plan.fight).toBeNull();
+    expect(stageShown(plan, { chosen: 'fight', front: 'fight' }).shown).toBe('place');
+  });
+
   it('die eigene Wahl gilt, bis sich die Front ändert – dann einmal die neue Front', async () => {
     const { db, data, city, goal } = await setup();
     const area = mapWith(db, city.id, goal.id);
@@ -225,10 +255,7 @@ describe('Bühne des Spieltischs', () => {
     const { db, data, city, goal } = await setup();
     moveParty(db, city.id);
     // Wohnt hier, ohne dass etwas anderes bekannt ist: vermutlich zu Hause.
-    db.put(
-      'entities',
-      createEntity({ kind: 'person', name: 'Mira', person: { homeId: city.id } }),
-    );
+    db.put('entities', createEntity({ kind: 'person', name: 'Mira', person: { homeId: city.id } }));
     const lines = hereSummary(data())?.lines ?? [];
     expect(lines).toContain('1 Person hier');
     startJourney(db, { toId: goal.id, plan: planJourney(data(), city.id, goal.id)!, minutes: 240 });

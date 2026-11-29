@@ -1,6 +1,6 @@
 /**
  * Die Bühne des Spieltischs: die große Fläche in der Mitte mit Reitern – Ort (oder Unterwegs),
- * Hexkarte, Wegenetz, Fadenbrett und, wenn am Tisch einer läuft, Dungeon. Hier steht, was jeder
+ * Hexkarte, Wegenetz, Fadenbrett und, wenn am Tisch einer läuft, Dungeon und Kampf. Hier steht, was jeder
  * Reiter zeigt (`stagePlan`), welcher von selbst vorn liegt (`stageFront`) und welcher gerade
  * gezeigt wird (`stageShown`: die eigene Wahl – bis sich die Lage der Gruppe ändert).
  *
@@ -8,6 +8,7 @@
  */
 import { entityName } from '../../domain/derive';
 import { inTrial, unsyncedMinutes } from '../../domain/dungeonPlay';
+import { runningFight, unsyncedFightMinutes } from '../../domain/fight';
 import { tableDungeons, tableHexSpot } from '../../domain/hexSpots';
 import { journeyUnderway } from '../../domain/journey';
 import { netsOfPlace } from '../../domain/net';
@@ -21,7 +22,7 @@ import { scenesHere } from '../../domain/scenesHere';
 import { waysFrom } from '../../domain/ways';
 import { castHereCount, castView } from './model';
 
-export const STAGE_KEYS = ['place', 'hex', 'net', 'board', 'dungeon'] as const;
+export const STAGE_KEYS = ['place', 'hex', 'net', 'board', 'dungeon', 'fight'] as const;
 export type StageKey = (typeof STAGE_KEYS)[number];
 
 export interface StageHex {
@@ -46,6 +47,8 @@ export interface StagePlan {
   board: { focus: string[]; now: boolean };
   /** Ein Dungeon des Ortes mit einem Stand am Tisch (nicht im Probelauf). */
   dungeon: { dungeonId: string; name: string; minutes: number } | null;
+  /** Der laufende Kampf (`runningFight`) – solange er läuft, liegt er vorn. */
+  fight: { fightId: string; name: string; round: number; minutes: number } | null;
 }
 
 const underground = (area: Area) => area.hexes.some(isUnderground);
@@ -94,6 +97,7 @@ export function stagePlan(data: CampaignData): StagePlan {
 
   const dungeon =
     tableDungeons(data, placeId).find((entry) => entry.play && !inTrial(entry)) ?? null;
+  const fight = runningFight(data);
 
   return {
     placeId,
@@ -108,19 +112,29 @@ export function stagePlan(data: CampaignData): StagePlan {
           minutes: unsyncedMinutes(dungeon.play!),
         }
       : null,
+    fight: fight
+      ? {
+          fightId: fight.id,
+          name: data.encounters[fight.encounterId]?.name.trim() || 'Kampf',
+          round: fight.round,
+          minutes: unsyncedFightMinutes(fight),
+        }
+      : null,
   };
 }
 
-/** Steht dieser Reiter gerade da? Alle außer dem Dungeon stehen immer da. */
+/** Steht dieser Reiter gerade da? Alle außer Dungeon und Kampf stehen immer da. */
 export const stageAvailable = (plan: StagePlan, key: StageKey): boolean =>
-  key !== 'dungeon' || plan.dungeon !== null;
+  key === 'dungeon' ? plan.dungeon !== null : key === 'fight' ? plan.fight !== null : true;
 
 /**
- * Was von selbst vorn liegt: ein Dungeon, solange darin Zeit offen ist (noch nicht in der
- * Weltzeit), sonst die Hexkarte, auf der die Gruppe steht, sonst der Ort. Ein Stand am Tisch bleibt
+ * Was von selbst vorn liegt: ein laufender Kampf, sonst ein Dungeon, solange darin Zeit offen ist
+ * (noch nicht in der Weltzeit), sonst die Hexkarte, auf der die Gruppe steht, sonst der Ort. Ein
+ * Stand am Tisch bleibt
  * nach dem Spielen stehen – er allein holt den Dungeon nie nach vorn, sonst verdeckte er den Ort.
  */
 export function stageFront(plan: StagePlan): StageKey {
+  if (plan.fight) return 'fight';
   if (plan.dungeon && plan.dungeon.minutes >= 1) return 'dungeon';
   if (plan.hex?.onIt) return 'hex';
   return 'place';
@@ -185,6 +199,12 @@ export function stageTabs(data: CampaignData, plan: StagePlan): StageTab[] {
     },
   ];
   if (plan.dungeon) tabs.push({ key: 'dungeon', label: 'Dungeon', sub: plan.dungeon.name });
+  if (plan.fight)
+    tabs.push({
+      key: 'fight',
+      label: plan.fight.round > 0 ? `Kampf · Runde ${plan.fight.round}` : 'Kampf',
+      sub: plan.fight.round > 0 ? plan.fight.name : `Initiative festlegen · ${plan.fight.name}`,
+    });
   return tabs;
 }
 
@@ -213,9 +233,7 @@ export function hereSummary(data: CampaignData): HereSummary | null {
   const ways = waysFrom(data, placeId).length;
   const board = foundAt(data, placeId).length;
   const lines = [
-    people
-      ? counted(people, 'Person hier', 'Personen hier')
-      : 'niemand eingetragen',
+    people ? counted(people, 'Person hier', 'Personen hier') : 'niemand eingetragen',
     [scenes ? counted(scenes, 'Szene', 'Szenen') : '', open ? `${open} offen` : '']
       .filter(Boolean)
       .join(' · '),

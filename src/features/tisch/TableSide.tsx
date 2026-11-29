@@ -1,16 +1,18 @@
 /**
  * Die rechte Spalte des Spieltischs: oben immer die Mitschrift (`JournalPanel`), darunter die
- * Fächer Im Spiel, Hier, Dieser Abend, Sonst noch und Verlauf. Höchstens eines ist offen und füllt
- * den Rest der Spalte als einzige Rollfläche; die anderen sagen in einer Zeile, was drin ist
- * (`folds.ts`). Welches offen ist, merkt `foldView.ts` im Arbeitsspeicher.
+ * Fächer Kampf (das Logbuch, solange einer läuft), Im Spiel, Hier, Dieser Abend, Sonst noch und
+ * Verlauf. Höchstens eines ist offen und füllt den Rest der Spalte als einzige Rollfläche; die
+ * anderen sagen in einer Zeile, was drin ist (`folds.ts`). Welches offen ist, merkt `foldView.ts`
+ * im Arbeitsspeicher.
  */
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { useData } from '../../data/hooks';
 import { cx } from '../../ui';
+import { FightLog } from '../kampf/FightLog';
 import { AgendaList } from './Agenda';
 import { EveningBlock } from './EveningBlock';
-import { defaultFold, foldInput, foldLines, hereMode, toggleFold, type FoldKey } from './folds';
+import { foldInput, foldLines, hereMode, shownFold, toggleFold, type FoldKey } from './folds';
 import { setOpenFold, useFoldMemo } from './foldView';
 import { HereFold } from './HereFold';
 import { JournalLog, JournalPanel } from './Journal';
@@ -26,10 +28,17 @@ export function TableSide() {
   const input = useMemo(() => foldInput(data, mode), [data, mode]);
   const heads = useMemo(() => foldLines(input), [input]);
   const memo = useFoldMemo();
-  const open = memo.open === undefined ? defaultFold(input) : memo.open;
+  const open = shownFold(memo.open, input);
+  // Beginnt ein Kampf, liegt sein Logbuch offen – auch wenn vorher ein anderes Fach gewählt war.
+  const fightId = plan.fight?.fightId ?? null;
+  useEffect(() => {
+    if (fightId) setOpenFold('fight');
+  }, [fightId]);
 
   const body = (key: FoldKey) => {
     switch (key) {
+      case 'fight':
+        return fightId ? <FightLog fightId={fightId} /> : null;
       case 'play':
         return <PlayFold />;
       case 'here':

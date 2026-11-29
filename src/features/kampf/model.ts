@@ -1,0 +1,429 @@
+/**
+ * Was die Oberfläche des Kampfes zeigt, in Worten und Zahlen – reine Rechnung über `fightView`,
+ * `turnBlock` und `fightHints` (`domain/fight.ts`). Die Komponenten unter `features/kampf` rechnen
+ * nicht selbst: Ziele wählen, Lebensbalken, Zeilen der Reihe, Dauer eines Zustands, Würfe der
+ * Angriffe, Tasten und die Meldung nach einem Schritt stehen hier.
+ */
+import { activeParty } from '../../domain/derive';
+import { parseDice } from '../../domain/creature';
+import {
+  DAMAGE_TYPES,
+  damageTypeOf,
+  defenseWords,
+  type DamageFactor,
+  type DamageType,
+} from '../../domain/damage';
+import {
+  combatantById,
+  creatureIdOf,
+  defenseAt,
+  endsAtNext,
+  headsOf,
+  SELF,
+  type Die,
+  type FightNote,
+  type FightRow,
+  type FightView,
+  type Head,
+  type HpTarget,
+  type TurnAttack,
+} from '../../domain/fight';
+import type {
+  CampaignData,
+  Character,
+  Fight,
+  FightCondition,
+  FightEnds,
+  FightStep,
+} from '../../domain/schema';
+import { fairDie, rollAttack, rollDamage, type Roll } from '../bestiarium/model';
+
+// ── Lebensbalken ───────────────────────────────────────────────────────────
+
+export type HpTone = 'ok' | 'mid' | 'low' | 'down';
+
+/** Über der Hälfte gut, bis ein Viertel angeschlagen, darunter Gefahr (Blutrot), bei 0 liegend. */
+export function hpTone(now: number, max: number): HpTone {
+  if (now <= 0) return 'down';
+  const share = max > 0 ? now / max : 1;
+  if (share > 0.5) return 'ok';
+  if (share > 0.25) return 'mid';
+  return 'low';
+}
+
+/** Breite des Balkens in Prozent (0–100). */
+export const hpPercent = (now: number, max: number): number =>
+  max > 0 ? Math.max(0, Math.min(100, Math.round((now / max) * 100))) : 0;
+
+/** Die Zahl rechts an einer Zeile: „41/52“, „41/52 +5“, bei einer Truppe „6 stehen“. */
+export function hpText(row: FightRow): string {
+  if (row.kind === 'lair') return '';
+  const live = row.heads.filter((head) => !head.gone);
+  if (live.length > 1) {
+    const standing = live.filter((head) => !head.down).length;
+    return standing === 0 ? 'alle liegen' : `${standing} ${standing === 1 ? 'steht' : 'stehen'}`;
+  }
+  if (!row.hp) return 'TP frei';
+  return `${row.hp.now}/${row.hp.max}${row.hp.temp ? ` +${row.hp.temp}` : ''}`;
+}
+
+/** Die kleine Zeile unter dem Namen: Truppe, wartet, verzögert, aus dem Kampf. */
+export function rowSub(row: FightRow): string {
+  if (row.kind === 'lair')
+    return row.lairText ? `${row.lairText} – einmal je Runde` : 'einmal je Runde';
+  const parts: string[] = [];
+  const live = row.heads.filter((head) => !head.gone);
+  if (live.length > 1) parts.push(`${live.length} Köpfe · gemeinsamer Zug`);
+  if (row.waiting) parts.push('kommt in der nächsten Runde dazu');
+  if (row.delayed) parts.push('verzögert');
+  if (row.out && row.kind === 'combatant') parts.push('aus dem Kampf');
+  if (!row.hp && live.length <= 1 && row.side !== null) parts.push('Trefferpunkte nicht geführt');
+  return parts.join(' · ');
+}
+
+// ── Zustände ───────────────────────────────────────────────────────────────
+
+/** „bis zum Ende von Neils nächstem Zug“, „noch 3 Züge von Neil“. */
+export function endsWords(fight: Pick<Fight, 'combatants'>, ends: FightEnds | null): string {
+  if (!ends) return 'bis entfernt';
+  const of = fight.combatants.find((c) => c.id === ends.of)?.name ?? 'jemandem';
+  const at = ends.at === 'start' ? 'Anfang' : 'Ende';
+  return ends.after > 1
+    ? `bis zum ${at} des ${ends.after}. Zuges von ${of}`
+    : `bis zum ${at} des nächsten Zuges von ${of}`;
+}
+
+/** Das Schild eines Zustands an einer Zeile – bei einer Truppe mit der Nummer des Kopfes. */
+export function conditionTag(
+  fight: Fight,
+  combatantId: string,
+  condition: FightCondition,
+): { label: string; title: string } {
+  const c = combatantById(fight, combatantId);
+  const index =
+    condition.who && c?.ref.kind === 'foes' && c.ref.foeIds.length > 1
+      ? c.ref.foeIds.indexOf(condition.who)
+      : -1;
+  const label = index >= 0 ? `${index + 1}: ${condition.label}` : condition.label;
+  return { label, title: `${label} – ${endsWords(fight, condition.ends)}` };
+}
+
+/** Die Wahl der Dauer im Fenster „Zustand“. */
+export type DurationChoice =
+  | { kind: 'none' }
+  | { kind: 'turn'; at: FightEnds['at']; of: string; turns: number }
+  | { kind: 'rounds'; rounds: number };
+
+/**
+ * Die Dauer, wie sie gespeichert wird. „Nach N Runden“ hängt am Ende des Zuges dessen, der gerade
+ * dran ist (eine Runde später ist er wieder an derselben Stelle) – ohne Zug am Ziel selbst.
+ */
+export function durationOf(
+  fight: Pick<Fight, 'turn'>,
+  choice: DurationChoice,
+  targetId: string,
+): FightEnds | null {
+  if (choice.kind === 'none') return null;
+  if (choice.kind === 'turn') return endsAtNext(fight, choice.of, choice.at, choice.turns);
+  const of = fight.turn && fight.turn !== 'lair' ? fight.turn : targetId;
+  return endsAtNext(fight, of, 'end', Math.max(1, Math.floor(choice.rounds)));
+}
+
+// ── Ziele ──────────────────────────────────────────────────────────────────
+
+const sameTarget = (a: HpTarget, b: { combatantId: string; head?: string | null }) =>
+  a.combatantId === b.combatantId && (a.head ?? null) === (b.head ?? null);
+
+/**
+ * Ein Klick auf eine Zeile oder einen Kopf: dazu, oder – war er schon gewählt – wieder weg. Wer
+ * eine ganze Truppe wählt, löst die einzelnen Köpfe derselben Truppe und umgekehrt.
+ */
+export function toggleTarget(
+  targets: readonly HpTarget[],
+  combatantId: string,
+  head: string | null = null,
+): HpTarget[] {
+  if (targets.some((t) => sameTarget(t, { combatantId, head })))
+    return targets.filter((t) => !sameTarget(t, { combatantId, head }));
+  const others = targets.filter(
+    (t) => t.combatantId !== combatantId || (head !== null && (t.head ?? null) !== null),
+  );
+  return [...others, { combatantId, head, factor: 1 }];
+}
+
+/** ½ → ×2 → voll: ein Klick am Ziel. */
+export const cycleFactor = (factor: DamageFactor | undefined): DamageFactor =>
+  factor === 0.5 ? 2 : factor === 2 ? 1 : 0.5;
+
+export function setFactor(
+  targets: readonly HpTarget[],
+  index: number,
+  factor: DamageFactor,
+): HpTarget[] {
+  return targets.map((t, i) => (i === index ? { ...t, factor } : t));
+}
+
+/** Ist diese Zeile (oder dieser Kopf) gewählt? */
+export const isTarget = (
+  targets: readonly HpTarget[],
+  combatantId: string,
+  head: string | null = null,
+): boolean => targets.some((t) => sameTarget(t, { combatantId, head }));
+
+/** Was in der Schaden-Leiste je Ziel steht: Name, ½/×2, Abwehr gegen die gewählte Art. */
+export interface TargetChip {
+  index: number;
+  label: string;
+  factor: DamageFactor;
+  /** „resistent“, „immun“ … gegen die gewählte Art; leer = keine. */
+  defense: string;
+  /** Ein Hinweis, den Wayfarer nicht rechnet („nichtmagisch“). */
+  note: string | null;
+}
+
+export function targetChips(
+  data: CampaignData,
+  fight: Fight,
+  targets: readonly HpTarget[],
+  type: DamageType | null,
+): TargetChip[] {
+  return targets.flatMap((target, index) => {
+    const c = combatantById(fight, target.combatantId);
+    if (!c) return [];
+    const heads = headsOf(data, fight, c);
+    const head = target.head ? heads.find((entry) => entry.key === target.head) : null;
+    const position = head ? heads.indexOf(head) + 1 : 0;
+    const label = head && heads.length > 1 ? `${c.name} ${position}` : c.name;
+    const defense = type ? defenseAt(data, fight, c, type) : null;
+    return [
+      {
+        index,
+        label,
+        factor: target.factor ?? 1,
+        defense: defense ? defenseWords(defense) : '',
+        note: defense?.note ?? null,
+      },
+    ];
+  });
+}
+
+/** Lassen sich die gewählten Zeilen zu einer Truppe fassen? Dann ihre Kennungen. */
+export function troopCandidate(
+  data: CampaignData,
+  fight: Fight,
+  targets: readonly HpTarget[],
+): string[] | null {
+  const ids = [...new Set(targets.map((t) => t.combatantId))];
+  if (ids.length < 2) return null;
+  const rows = ids.map((id) => combatantById(fight, id));
+  if (rows.some((c) => !c || c.ref.kind !== 'foes')) return null;
+  const kinds = new Set(rows.map((c) => creatureIdOf(data, fight, c!)));
+  return kinds.size === 1 && !kinds.has(null) ? ids : null;
+}
+
+/** Eine getippte Zahl: ganze Zahl ab 0, sonst null. */
+export function parseAmount(text: string): number | null {
+  const clean = text.trim().replace(/[^\d-]/g, '');
+  if (!clean) return null;
+  const value = Number(clean);
+  return Number.isFinite(value) && value >= 0 ? Math.floor(value) : null;
+}
+
+/** Die Schadensarten zur Wahl – in der Reihenfolge der Regeln, deutsch. */
+export const DAMAGE_CHOICES = (Object.keys(DAMAGE_TYPES) as DamageType[])
+  .map((key) => ({ key, label: DAMAGE_TYPES[key].label }))
+  .sort((a, b) => a.label.localeCompare(b.label, 'de'));
+
+// ── Köpfe einer Truppe ─────────────────────────────────────────────────────
+
+export interface HeadChip {
+  key: string;
+  /** Nummer in der Truppe. */
+  number: number;
+  label: string;
+  hp: number | null;
+  tone: HpTone | 'free';
+  hurt: boolean;
+}
+
+/** Die Köpfe einer Truppe als kleine Schilder: Nummer und TP. */
+export function headChips(heads: readonly Head[]): HeadChip[] {
+  return heads
+    .filter((head) => !head.gone)
+    .map((head, i) => ({
+      key: head.key,
+      number: i + 1,
+      label: head.hp === null ? `${i + 1}` : head.down ? `${i + 1}` : `${i + 1} · ${head.hp}`,
+      hp: head.hp,
+      tone: head.hp === null || head.max === null ? 'free' : hpTone(head.hp, head.max),
+      hurt: head.hp !== null && head.max !== null && head.hp < head.max && head.hp > 0,
+    }));
+}
+
+// ── Kopf des Kampfes ───────────────────────────────────────────────────────
+
+/** Wie weit die Runde ist: Anteil der Zeilen, deren Zug vorbei ist (0–100). */
+export function roundProgress(fight: Pick<Fight, 'acted' | 'round'>, view: FightView): number {
+  if (fight.round === 0) return 0;
+  const active = view.rows.filter((row) => !row.waiting && !row.out);
+  if (!active.length) return 0;
+  const acted = new Set(fight.acted);
+  return Math.round((active.filter((row) => acted.has(row.key)).length / active.length) * 100);
+}
+
+/** „dran: Duergar-Truppe · danach Naelmira“ – in Teilen für die Anzeige. */
+export function turnWords(view: FightView): { now: string | null; next: string | null } {
+  return { now: view.current?.name ?? null, next: view.next?.name ?? null };
+}
+
+// ── Würfeln am Zug ─────────────────────────────────────────────────────────
+
+export interface AttackRoll {
+  /** Je angreifendem Kopf ein Treffer- und ein Schadenswurf. */
+  hits: { attack: Roll; damage: Roll | null }[];
+  /** Summe des Schadens aller Würfe (für die Leiste) – kritische mit doppelten Würfeln. */
+  damage: number;
+  type: DamageType | null;
+}
+
+/**
+ * Würfelt einen Angriff – bei einer Truppe für jeden Kopf, der steht. Nur angezeigt; was trifft,
+ * entscheidet der Spielleiter, der Schaden kommt auf Klick in die Leiste.
+ */
+export function rollAttackOf(attack: TurnAttack, times = 1, die: Die = fairDie): AttackRoll {
+  const dice = parseDice(attack.formula);
+  const type = damageTypeOf(attack.type);
+  const hits = Array.from({ length: Math.max(1, times) }, () => {
+    const hit = rollAttack(attack.name, attack.bonus, die);
+    const damage = dice
+      ? rollDamage(attack.name, dice, attack.type, hit.mark === 'crit', die)
+      : null;
+    return { attack: hit, damage };
+  });
+  return {
+    hits,
+    damage: hits.reduce(
+      (sum, hit) => sum + (hit.attack.mark === 'fumble' ? 0 : (hit.damage?.total ?? 0)),
+      0,
+    ),
+    type,
+  };
+}
+
+// ── Dazu ───────────────────────────────────────────────────────────────────
+
+export interface AddChoices {
+  /** Gefährten, die noch nicht im Kampf stehen (aktive zuerst). */
+  characters: Character[];
+  /** Exemplare der Begegnung ohne Zeile – je Wesen gesammelt. */
+  foes: { creatureId: string; name: string; foeIds: string[] }[];
+}
+
+/** Wer dazukommen kann: Gefährten ohne Zeile, Exemplare der Begegnung ohne Zeile. */
+export function addChoices(data: CampaignData, fight: Fight): AddChoices {
+  const inFight = new Set(
+    fight.combatants.flatMap((c) =>
+      c.ref.kind === 'character' ? [c.ref.id] : c.ref.kind === 'foes' ? c.ref.foeIds : [],
+    ),
+  );
+  const active = new Set(activeParty(data).map((entity) => entity.id));
+  const characters = Object.values(data.entities)
+    .filter((entity): entity is Character => entity.kind === 'character' && !inFight.has(entity.id))
+    .sort(
+      (a, b) =>
+        Number(active.has(b.id)) - Number(active.has(a.id)) || a.name.localeCompare(b.name, 'de'),
+    );
+  const groups = new Map<string, { creatureId: string; name: string; foeIds: string[] }>();
+  for (const foe of data.encounters[fight.encounterId]?.foes ?? []) {
+    if (inFight.has(foe.id) || foe.booked) continue;
+    const group = groups.get(foe.creatureId) ?? {
+      creatureId: foe.creatureId,
+      name: data.creatures[foe.creatureId]?.name ?? foe.name,
+      foeIds: [],
+    };
+    group.foeIds.push(foe.id);
+    groups.set(foe.creatureId, group);
+  }
+  return { characters, foes: [...groups.values()] };
+}
+
+// ── Logbuch ────────────────────────────────────────────────────────────────
+
+export interface LogLine {
+  id: string;
+  /** „R3“, vor Beginn „–“. */
+  round: string;
+  text: string;
+  undone: boolean;
+  kind: FightStep['kind'];
+}
+
+/** Das Logbuch, das Neueste oben; Züge ohne Gewicht („ist dran“) bleiben drin, leiser. */
+export function logLines(fight: Pick<Fight, 'log'>, limit = 200): LogLine[] {
+  return [...fight.log]
+    .reverse()
+    .slice(0, limit)
+    .map((step) => ({
+      id: step.id,
+      round: step.round > 0 ? `R${step.round}` : '–',
+      text: step.text,
+      undone: step.undone,
+      kind: step.kind,
+    }));
+}
+
+/** Der Schritt, den „Zug zurück“ nehmen würde – für den Titel des Knopfes. */
+export function undoTitle(fight: Pick<Fight, 'log'>): string | null {
+  const step = [...fight.log].reverse().find((entry) => !entry.undone && entry.before);
+  return step ? step.text : null;
+}
+
+// ── Meldungen ──────────────────────────────────────────────────────────────
+
+/**
+ * Was nach einem Schritt als kurze Meldung steht: alles, was nicht ohnehin als offener Hinweis am
+ * Kampf steht (Konzentration, geendete Zustände) oder am Zug angezeigt wird (Aufladen, Hortaktion).
+ * Tot und massiver Schaden in Blutrot – entschieden wird nichts.
+ */
+export function noteToast(notes: readonly FightNote[]): { body: string[]; danger: boolean } | null {
+  const shown = notes.filter(
+    (note) => !note.pendingId && note.kind !== 'recharge' && note.kind !== 'lair',
+  );
+  if (!shown.length) return null;
+  return {
+    body: shown.map((note) => note.text),
+    danger: shown.some((note) => note.kind === 'dead' || note.kind === 'massive'),
+  };
+}
+
+// ── Tasten ─────────────────────────────────────────────────────────────────
+
+export type FightKey = 'next' | 'undo' | 'clear' | null;
+
+/**
+ * Tasten nur zusätzlich: „N“ außerhalb von Feldern = Nächster Zug, Strg+Z = Zug zurück (in einem
+ * Feld nimmt es das Getippte zurück), Escape hebt die Ziele auf.
+ */
+export function fightKey(
+  event: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean },
+  typing: boolean,
+): FightKey {
+  if (event.key === 'Escape') return typing ? null : 'clear';
+  if (typing || event.altKey) return null;
+  const mod = event.ctrlKey || event.metaKey;
+  if (mod && !event.shiftKey && event.key.toLowerCase() === 'z') return 'undo';
+  if (!mod && (event.key === 'n' || event.key === 'N')) return 'next';
+  return null;
+}
+
+/** Steht der Fokus in einem Feld, in dem getippt wird? */
+export function isTyping(target: EventTarget | null): boolean {
+  if (!target || typeof (target as HTMLElement).tagName !== 'string') return false;
+  const el = target as HTMLElement;
+  const tag = el.tagName.toLowerCase();
+  return tag === 'input' || tag === 'textarea' || tag === 'select' || el.isContentEditable;
+}
+
+/** Der Kopf eines Einzelnen (für Konzentration und Todesrettungswürfe). */
+export const selfHead = (row: FightRow): Head | null =>
+  row.heads.find((head) => head.key === SELF) ?? row.heads[0] ?? null;

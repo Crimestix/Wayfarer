@@ -64,6 +64,15 @@
   color: var(--gold-bright);
   box-shadow: inset 0 -2px 0 var(--gold-deep);
 }
+/* Der Kampf ist Gefahr: Blutrot statt Messing, solange er läuft. */
+.wf-tisch-stage__tab--fight {
+  color: var(--blood-bright);
+}
+.wf-tisch-stage__tab--fight[aria-pressed='true'] {
+  color: var(--blood-bright);
+  border-bottom-color: var(--blood-bright);
+  box-shadow: inset 0 -2px 0 var(--blood-bright);
+}
 .wf-tisch-stage__tab > svg {
   flex: none;
   width: 18px;

@@ -1,5 +1,6 @@
 /**
- * Die rechte Spalte des Spieltischs: oben die Mitschrift, darunter Fächer – Im Spiel, Hier, Dieser
+ * Die rechte Spalte des Spieltischs: oben die Mitschrift, darunter Fächer – Kampf (nur, solange einer
+ * läuft), Im Spiel, Hier, Dieser
  * Abend, Sonst noch, Verlauf. Höchstens eines ist offen; die anderen sagen in einer Zeile, was
  * drin ist. Hier steht, was jede Zeile sagt (`foldLines`), welches Fach von selbst offen ist
  * (`defaultFold`) und wie ein Klick wirkt (`toggleFold`).
@@ -7,6 +8,7 @@
  * Reine Rechnung; gezählt wird nur, was die Rechnungen der Fächer schon liefern. Welches Fach offen
  * ist, ist Ansicht und lebt im Arbeitsspeicher (`foldView.ts`).
  */
+import { fightView, runningFight } from '../../domain/fight';
 import { eveningLoot } from '../../domain/loot';
 import { nextUp, playClaims, playView } from '../../domain/play';
 import {
@@ -20,10 +22,11 @@ import type { CampaignData } from '../../domain/schema';
 import { buildAgenda, journal, type AgendaItem } from './model';
 import { hereSummary, type StageKey, type StagePlan } from './stagePlan';
 
-export const FOLD_KEYS = ['play', 'here', 'evening', 'agenda', 'log'] as const;
+export const FOLD_KEYS = ['fight', 'play', 'here', 'evening', 'agenda', 'log'] as const;
 export type FoldKey = (typeof FOLD_KEYS)[number];
 
 export const FOLD_LABEL: Record<FoldKey, string> = {
+  fight: 'Kampf',
   play: 'Im Spiel',
   here: 'Hier',
   evening: 'Dieser Abend',
@@ -52,6 +55,8 @@ export function hereMode(plan: Pick<StagePlan, 'placeId' | 'journey'>, shown: St
 
 /** Was jedes Fach in seiner Kopfzeile sagt – in Zahlen und Titeln, die es schon gibt. */
 export interface FoldInput {
+  /** Der laufende Kampf – null: das Fach steht nicht da. */
+  fight?: { round: number; fallen: number; steps: number } | null;
   play: { count: number; lead: string | null; next: string | null };
   here: { name: string; lines: string[] } | null;
   hereMode: HereMode;
@@ -75,7 +80,15 @@ export interface FoldHead {
 /** Die Kopfzeilen der Fächer in ihrer Reihenfolge. */
 export function foldLines(input: FoldInput): FoldHead[] {
   const { play, here, evening, agenda, log } = input;
+  const fight = input.fight ?? null;
   const line: Record<FoldKey, string> = {
+    fight: fight
+      ? fight.round > 0
+        ? [`Runde ${fight.round}`, fight.fallen ? `${fight.fallen} gefallen` : '']
+            .filter(Boolean)
+            .join(' · ')
+        : 'Initiative wird festgelegt'
+      : '',
     play: play.count
       ? `${play.lead ?? ''}${play.next ? `: ${play.next}` : ''}`
       : 'noch keine Geschichte im Spiel',
@@ -103,13 +116,14 @@ export function foldLines(input: FoldInput): FoldHead[] {
           : `Session ${log.session}: noch leer`,
   };
   const count: Record<FoldKey, number | null> = {
+    fight: null,
     play: play.count || null,
     here: null,
     evening: null,
     agenda: agenda.count || null,
     log: log.count || null,
   };
-  return FOLD_KEYS.map((key) => ({
+  return FOLD_KEYS.filter((key) => key !== 'fight' || fight !== null).map((key) => ({
     key,
     label: FOLD_LABEL[key],
     line: line[key],
@@ -119,11 +133,12 @@ export function foldLines(input: FoldInput): FoldHead[] {
 }
 
 /**
- * Das Fach, das von selbst offen ist: Im Spiel, wenn etwas im Spiel ist; sonst Dieser Abend, wenn
+ * Das Fach, das von selbst offen ist: das Logbuch, solange ein Kampf läuft; sonst Im Spiel, wenn etwas im Spiel ist; sonst Dieser Abend, wenn
  * das Blatt etwas hat und der Einstieg noch nicht gespielt ist; sonst Hier – nur, wenn es den Ort
  * zeigt (nicht auf der Bühne, nicht unterwegs); sonst der Verlauf.
  */
 export function defaultFold(input: FoldInput): FoldKey {
+  if (input.fight) return 'fight';
   if (input.play.count > 0) return 'play';
   if (!input.evening.blank && !input.evening.started) return 'evening';
   if (input.here && input.hereMode === 'place') return 'here';
@@ -136,6 +151,15 @@ export function defaultFold(input: FoldInput): FoldKey {
  */
 export const foldAfterStart = (open: FoldKey | null | undefined): FoldKey | null | undefined =>
   open === 'evening' ? undefined : open;
+
+/**
+ * Welches Fach offen ist: die eigene Wahl – außer dem Kampf, wenn keiner mehr läuft (dann gilt
+ * wieder `defaultFold`).
+ */
+export function shownFold(open: FoldKey | null | undefined, input: FoldInput): FoldKey | null {
+  if (open === undefined || (open === 'fight' && !input.fight)) return defaultFold(input);
+  return open;
+}
 
 /** Ein Klick auf eine Kopfzeile: dieses Fach auf (die anderen zu) – oder, war es offen, zu. */
 export const toggleFold = (open: FoldKey | null, key: FoldKey): FoldKey | null =>
@@ -185,7 +209,15 @@ export function foldInput(data: CampaignData, mode: HereMode): FoldInput {
   const lead = view.cards[0];
   const agenda = sideAgenda(data);
   const log = journal(data, 1);
+  const fight = runningFight(data);
   return {
+    fight: fight
+      ? {
+          round: fight.round,
+          fallen: fightView(data, fight).fallen,
+          steps: fight.log.filter((step) => !step.undone).length,
+        }
+      : null,
     play: {
       count: view.cards.length,
       lead: lead ? lead.card.title : null,

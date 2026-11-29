@@ -308,6 +308,36 @@ Zeile der Chronik (auch `recordFight(…, { fightId })`), `domain/damage.ts`, `d
 - Platzhalter-Wesen (Risiko oben): im Kampf erlaubt, ohne EP, TP frei über „TP hier führen“
   (`holdHpHere`) – Bestätigung des Spielleiters steht noch aus.
 
+## Stand nach K2 (29. 11. 2026) – Abweichungen vom Plan oben
+
+Gebaut: Reiter „Kampf“ auf der Bühne (`STAGE_KEYS` + `'fight'`, `stagePlan().fight`, vorn solange
+er läuft, Titel „Kampf · Runde 3“, vor Runde 1 nur „Kampf“; blutrot), Fach „Kampf“ rechts zuoberst
+(nur solange einer läuft, von selbst offen – auch wenn vorher ein anderes Fach gewählt war;
+`shownFold` fällt nach dem Ende auf `defaultFold` zurück). `features/kampf/`: `FightStage`,
+`InitiativeRail`, `TurnPanel`, `FightHints`, `DamageDock` (mit Fenster „Zustand“), `FightLog`,
+`model.ts` (alle Worte und Rechnungen der Oberfläche, getestet), `report.ts` (Meldungen an einer
+Stelle). `FightDialog` steht jetzt in `bestiarium/FightDialog.tsx` (mit `fightId`, `onSaved`,
+Platz für Zusatzangaben). Abweichend bzw. dazu:
+
+- **Ein Eingang schon in K2**: „Kampf am Tisch“ auf der Seite der Begegnung (`beginFight`,
+  Bühne auf „Kampf“, zum Spieltisch) – sonst wäre die Oberfläche nicht zu erreichen. Die übrigen
+  Eingänge (Abend-Blatt, Geschichte, Halt unterwegs, Hexkarte, Dungeon, „/kampf …“) bleiben K3.
+- **Kampf beenden**: das vorhandene Fenster mit Haken „Die Zeit des Kampfes übernehmen“
+  (vorgewählt) und „Ohne Zeile beenden“; danach `endFight`, „Rückgängig“ nimmt Zeile und Ende
+  zurück. Daneben im Kopf „Zeit übernehmen“, sobald eine Minute offen ist.
+- **Ziele**: Klick auf Zeile oder Kopf einer Truppe; Truppe und einzelne Köpfe derselben Truppe
+  schließen sich aus (`toggleTarget`). Zwei gleiche Wesen gewählt → „Zur Truppe fassen“;
+  herauslösen je Kopf im Menü der Zeile.
+- **Angriffe würfeln** (`rollAttackOf`): je stehendem Kopf Treffer und Schaden, ein Patzer zählt
+  nicht zur Summe, „N in die Leiste“ setzt Zahl und Art – getroffen wird nie von selbst.
+- **Todesrettungswurf**: im Hinweis „Würfeln“ (`fairDie`), am Zug ein Feld für den Wurf vom Tisch
+  und „Stabil“.
+- **Hinweise ohne Entscheidung** (legendär, Nachzügler, verwaiste Dauer) lassen sich nur für die
+  Ansicht wegklicken (ihr Schlüssel trägt Runde und Zug) – kein `SUGGESTION`-Schlüssel nötig.
+- „Auf der Karte“ steht nur mit `fight.board` (kommt mit K3).
+- Tasten: N, Strg+Z, Escape außerhalb von Feldern (`fightKey`), Eingabe/Umschalt+Eingabe in der
+  Zahl der Leiste; nicht, solange ein Fenster offen ist.
+
 ## 6. Risiken und offene Fragen
 
 - **Platzhalter-Wesen in Begegnungen**: Entscheidung vom 28. 11. – ein Platzhalter wird „nie in

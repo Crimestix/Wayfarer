@@ -18,6 +18,7 @@ import {
   foldInput,
   foldLines,
   hereMode,
+  shownFold,
   toggleFold,
   type FoldInput,
   type FoldKey,
@@ -124,6 +125,20 @@ describe('Welches Fach offen ist', () => {
     expect(foldAfterStart(null)).toBeNull();
   });
 
+  it('ein Kampf: sein Logbuch steht oben und ist von selbst offen – endet er, gilt wieder die Vorgabe', () => {
+    const fight = { round: 3, fallen: 2, steps: 9 };
+    const heads = foldLines(input({ fight }));
+    expect(heads[0]).toMatchObject({ key: 'fight', label: 'Kampf', line: 'Runde 3 · 2 gefallen' });
+    expect(
+      lineOf(foldLines(input({ fight: { round: 0, fallen: 0, steps: 0 } })), 'fight').line,
+    ).toBe('Initiative wird festgelegt');
+    expect(defaultFold(input({ fight, play: { count: 1, lead: 'A', next: null } }))).toBe('fight');
+    expect(shownFold(undefined, input({ fight }))).toBe('fight');
+    expect(shownFold('log', input({ fight }))).toBe('log');
+    expect(shownFold('fight', input())).toBe('log');
+    expect(shownFold(null, input())).toBeNull();
+  });
+
   it('höchstens eines; ein Klick auf das offene schließt es', () => {
     expect(toggleFold(null, 'here')).toBe('here');
     expect(toggleFold('play', 'here')).toBe('here');
@@ -167,7 +182,10 @@ describe('Unterwegs und Abend aus dem Spielstand', () => {
     const from = place('Kesselbrück');
     const to = place('Nachtzinne');
     moveParty(db, from.id);
-    db.put('entities', createEntity({ kind: 'person', name: 'Brann', person: { placeId: from.id } }));
+    db.put(
+      'entities',
+      createEntity({ kind: 'person', name: 'Brann', person: { placeId: from.id } }),
+    );
     startJourney(db, { toId: to.id, plan: planJourney(data(), from.id, to.id)!, minutes: 240 });
     // Der Ort der Gruppe ist noch der Abreiseort – sie ist aber unterwegs.
     expect(data().state.placeId).toBe(from.id);

@@ -1,6 +1,6 @@
 /**
  * Die Bühne des Spieltischs: eine große Fläche mit Reitern – Ort (oder Unterwegs), Hexkarte,
- * Wegenetz, Fadenbrett und, wenn am Tisch einer läuft, Dungeon. Was jeder Reiter zeigt, rechnet
+ * Wegenetz, Fadenbrett und, wenn am Tisch einer läuft, Dungeon und Kampf. Was jeder Reiter zeigt, rechnet
  * `stagePlan.ts`; welcher gewählt ist, merkt `stageView.ts` (Arbeitsspeicher). Nur der gewählte Reiter
  * ist gemountet – so horchen eingebettete Seiten nur auf Tasten, solange sie zu sehen sind.
  * Der Kurzblick legt sich über die Fläche; danach steht derselbe Reiter wieder da.
@@ -16,6 +16,7 @@ import {
   MapPin,
   Plus,
   Route as RouteIcon,
+  Swords,
   Waypoints,
   X,
 } from 'lucide-react';
@@ -30,6 +31,7 @@ import { Button, EmptyState, IconButton, cx, toast } from '../../ui';
 import { syncDungeon } from '../dungeons/playWorld';
 import { AreaView, type HexTarget } from '../erkundung/AreaView';
 import { CreateDialog } from '../erkundung/CreateDialog';
+import { FightStage } from '../kampf/FightStage';
 import FaedenPage from '../faeden';
 import { TravelPanel } from '../reise/TravelPanel';
 import { NetSheet } from '../wegenetz';
@@ -49,6 +51,7 @@ const TAB_ICON: Record<StageKey, typeof MapPin> = {
   net: RouteIcon,
   board: Waypoints,
   dungeon: Castle,
+  fight: Swords,
 };
 
 export function Stage() {
@@ -73,7 +76,10 @@ export function Stage() {
               <button
                 key={tab.key}
                 type="button"
-                className="wf-tisch-stage__tab"
+                className={cx(
+                  'wf-tisch-stage__tab',
+                  tab.key === 'fight' && 'wf-tisch-stage__tab--fight',
+                )}
                 aria-pressed={shown === tab.key}
                 title={`${tab.label}: ${tab.sub}`}
                 aria-label={`${tab.label}: ${tab.sub}`}
@@ -93,7 +99,7 @@ export function Stage() {
           <ResumeLine />
           <DungeonLine />
           {/* Am Ort steht „Weiterziehen“ schon in seinem Kopf. */}
-          {shown !== 'place' && !plan.journey && plan.placeId && (
+          {shown !== 'place' && shown !== 'fight' && !plan.journey && plan.placeId && (
             <Button
               size="sm"
               icon={<Footprints />}
@@ -108,7 +114,7 @@ export function Stage() {
       </div>
       <div className={cx('wf-tisch-stage__surface', `wf-tisch-stage__surface--${shown}`)}>
         <StageSurface shown={shown} plan={plan} />
-        {shown !== 'place' && shown !== 'dungeon' && <StageHere />}
+        {shown !== 'place' && shown !== 'dungeon' && shown !== 'fight' && <StageHere />}
         {peek.id && (
           <div className="wf-tisch-stage__peek">
             <PeekPanel />
@@ -136,6 +142,10 @@ function StageSurface({ shown, plan }: { shown: StageKey; plan: StagePlan }) {
       );
     case 'dungeon':
       return <DungeonStage plan={plan} />;
+    case 'fight':
+      return plan.fight ? (
+        <FightStage key={plan.fight.fightId} fightId={plan.fight.fightId} />
+      ) : null;
     default:
       return <PlaceStage />;
   }

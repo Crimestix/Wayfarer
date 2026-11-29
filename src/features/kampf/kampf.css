@@ -1,0 +1,608 @@
+/* Der Kampf auf der Bühne des Spieltischs (Probe docs/proben/kampf.html). */
+
+.wf-kampf {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  gap: var(--s-3);
+  padding: var(--s-2) 0 0;
+  font-size: var(--text-md);
+}
+
+.wf-kampf-h {
+  margin: 0;
+  font-family: var(--font-caps);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.wf-kampf-none {
+  margin: 0;
+  padding: var(--s-3);
+  color: var(--ink-mute);
+}
+
+.wf-kampf .wf-btn[aria-pressed='true'] {
+  border-color: var(--line-strong);
+  background: var(--bg-3);
+  color: var(--gold-bright);
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / 45%);
+}
+
+/* ── Kopf: Runde, Zug zurück, wer dran ist, Nächster Zug ─────────────────── */
+
+.wf-kampf-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--line);
+  background: var(--bg-1);
+}
+.wf-kampf-bar__round {
+  flex: none;
+  min-width: 2.2em;
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  line-height: 1;
+  text-align: center;
+  color: var(--ink);
+}
+.wf-kampf-bar__round small {
+  display: block;
+  font-family: var(--font-caps);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.wf-kampf-bar__progress {
+  position: relative;
+  flex: 1 1 60px;
+  min-width: 40px;
+  height: 6px;
+  background: var(--bg-3);
+}
+.wf-kampf-bar__progress i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--gold-deep);
+  transition: width 0.2s var(--ease);
+}
+.wf-kampf-bar__who {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink-soft);
+}
+.wf-kampf-bar__who b {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* ── Arena: links die Reihe, Mitte wer dran ist ──────────────────────────── */
+
+.wf-kampf-arena {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+  gap: var(--s-3);
+  min-height: 0;
+}
+
+.wf-kampf-order,
+.wf-kampf-actor {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--line);
+  background: var(--bg-1);
+}
+.wf-kampf-order__head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border-bottom: 1px solid var(--line-faint);
+}
+.wf-kampf-order__troop {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border-bottom: 1px solid var(--line-faint);
+  background: var(--bg-2);
+  color: var(--ink-soft);
+}
+.wf-kampf-order__troop span {
+  flex: 1;
+}
+.wf-kampf-order__list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.wf-kampf-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-1) var(--s-2) var(--s-1) var(--s-3);
+  border-bottom: 1px solid var(--line-faint);
+}
+.wf-kampf-row.is-now {
+  background: linear-gradient(90deg, var(--gold-glow), transparent 80%);
+  box-shadow: inset 3px 0 var(--gold);
+}
+.wf-kampf-row.is-target {
+  background: var(--blood-wash);
+  box-shadow: inset 3px 0 var(--blood-bright);
+}
+.wf-kampf-row.is-now.is-target {
+  box-shadow:
+    inset 3px 0 var(--gold),
+    inset 6px 0 var(--blood-bright);
+}
+.wf-kampf-row.is-out {
+  opacity: 0.55;
+}
+.wf-kampf-row.is-waiting .wf-kampf-row__name {
+  color: var(--ink-mute);
+}
+.wf-kampf-row--lair {
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+}
+.wf-kampf-row__ini,
+.wf-kampf-row .wf-kampf-row__ini-input {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  text-align: right;
+  color: var(--ink-mute);
+}
+.wf-kampf-row--lair .wf-kampf-row__ini {
+  padding-right: var(--s-2);
+  color: var(--ember);
+}
+.wf-kampf-row .wf-kampf-row__ini-input {
+  width: 44px;
+  min-height: 32px;
+  padding: 2px var(--s-1);
+  border-color: transparent;
+  background: transparent;
+}
+.wf-kampf-row .wf-kampf-row__ini-input:hover,
+.wf-kampf-row .wf-kampf-row__ini-input:focus {
+  border-color: var(--line);
+  background: var(--bg-inset);
+  color: var(--ink);
+}
+.wf-kampf-row__main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: var(--s-1) 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.wf-kampf-row__name {
+  overflow: hidden;
+  color: var(--ink);
+  text-overflow: ellipsis;
+}
+.wf-kampf-row__name small {
+  display: block;
+  font-size: var(--text-sm);
+  color: var(--ink-faint);
+}
+.wf-kampf-row__hp {
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  color: var(--ink-soft);
+}
+.wf-kampf-row__conds,
+.wf-kampf-heads,
+.wf-kampf-row__resume {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+  padding: 2px var(--s-3) var(--s-2) calc(44px + var(--s-3) + var(--s-2));
+  border-bottom: 1px solid var(--line-faint);
+}
+
+.wf-kampf-bar-hp {
+  display: block;
+  height: 4px;
+  background: var(--bg-3);
+}
+.wf-kampf-bar-hp i {
+  display: block;
+  height: 100%;
+  background: var(--moss);
+}
+.wf-kampf-bar-hp i[data-tone='mid'] {
+  background: var(--ember);
+}
+.wf-kampf-bar-hp i[data-tone='low'],
+.wf-kampf-bar-hp i[data-tone='down'] {
+  background: var(--blood-bright);
+}
+
+.wf-kampf-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+}
+.wf-kampf-tag {
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  background: none;
+  color: var(--ink-mute);
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+}
+button.wf-kampf-tag {
+  cursor: pointer;
+}
+.wf-kampf-tag--conc {
+  border-color: var(--gold-deep);
+  color: var(--gold-bright);
+}
+.wf-kampf-tag--cond {
+  border-color: var(--ember);
+  color: var(--ember);
+}
+
+.wf-kampf-head {
+  padding: 1px 7px;
+  border: 1px solid var(--line-faint);
+  background: var(--bg-2);
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.wf-kampf-head[data-hurt] {
+  border-color: var(--ember);
+}
+.wf-kampf-head[data-tone='low'] {
+  border-color: var(--blood-bright);
+}
+.wf-kampf-head[data-tone='down'] {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+.wf-kampf-head[aria-pressed='true'] {
+  border-color: var(--blood-bright);
+  background: var(--blood-wash);
+  color: var(--ink);
+}
+
+/* ── Wer dran ist ────────────────────────────────────────────────────────── */
+
+.wf-kampf-actor {
+  overflow-y: auto;
+}
+.wf-kampf-actor__head {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--s-4);
+  padding: var(--s-3) var(--s-4);
+  border-bottom: 1px solid var(--line-faint);
+}
+.wf-kampf-actor__name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: 600;
+  line-height: 1;
+  color: var(--ink);
+}
+.wf-kampf-actor__name small {
+  display: block;
+  margin-top: var(--s-1);
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  color: var(--ink-faint);
+}
+.wf-kampf-actor__intro {
+  padding: var(--s-4);
+  color: var(--ink-soft);
+  line-height: 1.5;
+}
+.wf-kampf-actor__intro p {
+  max-width: 60ch;
+}
+.wf-kampf-actor__foot {
+  display: flex;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-4) var(--s-3);
+}
+.wf-kampf-actor__block {
+  padding: 0 var(--s-4) var(--s-4);
+}
+.wf-kampf-stat {
+  text-align: center;
+}
+.wf-kampf-stat b {
+  display: block;
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  line-height: 1;
+  color: var(--ink);
+}
+.wf-kampf-stat span {
+  font-family: var(--font-caps);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.wf-kampf-alerts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-4) 0;
+}
+.wf-kampf-alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--line);
+  background: var(--bg-2);
+}
+.wf-kampf-alert > b {
+  font-family: var(--font-caps);
+  font-size: var(--text-xs);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--ember);
+}
+.wf-kampf-alert--hot {
+  border-color: var(--blood-bright);
+  background: var(--blood-wash);
+}
+.wf-kampf-alert--hot > b {
+  color: var(--blood-bright);
+}
+.wf-kampf-alert__text {
+  flex: 1 1 14em;
+  min-width: 0;
+}
+.wf-kampf-alert__dc {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  white-space: nowrap;
+  color: var(--gold-bright);
+}
+
+.wf-kampf-acts {
+  padding: var(--s-2) var(--s-4);
+}
+.wf-kampf-act {
+  padding: var(--s-2) 0;
+  border-bottom: 1px solid var(--line-faint);
+  color: var(--ink-soft);
+}
+.wf-kampf-act__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+.wf-kampf-act__line b {
+  font-weight: 600;
+  color: var(--ink);
+}
+.wf-kampf-act__roll {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  white-space: nowrap;
+  color: var(--gold-bright);
+}
+.wf-kampf-act__result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+}
+.wf-kampf-act__hit {
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  background: var(--bg-inset);
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  color: var(--ink);
+}
+.wf-kampf-act__hit.is-crit {
+  border-color: var(--gold);
+  color: var(--gold-bright);
+}
+.wf-kampf-act__hit.is-fumble {
+  color: var(--ink-faint);
+  text-decoration: line-through;
+}
+.wf-kampf-act__toggle {
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  background: var(--bg-2);
+  color: var(--ink-faint);
+  font: inherit;
+  cursor: pointer;
+}
+.wf-kampf-act__toggle[aria-pressed='true'] {
+  border-color: var(--gold-deep);
+  color: var(--gold-bright);
+}
+
+.wf-kampf-pips {
+  display: inline-flex;
+  gap: 4px;
+  vertical-align: middle;
+}
+.wf-kampf-pips i {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border: 1px solid var(--gold);
+  transform: rotate(45deg);
+}
+.wf-kampf-pips i[data-full] {
+  background: var(--gold);
+}
+.wf-kampf-pips--blood i {
+  border-color: var(--blood-bright);
+}
+.wf-kampf-pips--blood i[data-full] {
+  background: var(--blood-bright);
+}
+.wf-kampf-death__roll {
+  width: 64px;
+}
+
+/* ── Schaden-Leiste ──────────────────────────────────────────────────────── */
+
+.wf-kampf-dock {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--gold-deep);
+  background: var(--bg-1);
+}
+.wf-kampf-dock .wf-kampf-dock__num {
+  width: 84px;
+  height: 40px;
+  border-color: var(--gold);
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  text-align: center;
+}
+.wf-kampf-dock__targets {
+  display: flex;
+  flex: 1 1 12em;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-2);
+  min-width: 0;
+}
+.wf-kampf-dock__none {
+  color: var(--ink-faint);
+}
+.wf-kampf-target {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  padding: 2px 4px 2px 8px;
+  border: 1px solid var(--blood-bright);
+  background: var(--blood-wash);
+  color: var(--ink);
+}
+.wf-kampf-target em {
+  font-style: normal;
+  font-size: var(--text-sm);
+  color: var(--ink-faint);
+}
+.wf-kampf-target__factor,
+.wf-kampf-target__drop {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  background: none;
+  color: var(--ink-mute);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.wf-kampf-target__factor {
+  border-color: var(--line);
+}
+.wf-kampf-target__drop svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* ── Fenster und Aufklappflächen ─────────────────────────────────────────── */
+
+.wf-kampf-pop {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  padding: var(--s-2);
+}
+.wf-kampf-pop__note {
+  margin: 0 0 var(--s-1);
+  color: var(--ink-mute);
+}
+.wf-kampf-add__free {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  margin-top: var(--s-2);
+  padding-top: var(--s-2);
+  border-top: 1px solid var(--line-faint);
+}
+.wf-kampf-add__row {
+  display: flex;
+  gap: var(--s-1);
+}
+.wf-kampf-add__row .wf-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* ── Logbuch im Fach rechts ──────────────────────────────────────────────── */
+
+.wf-kampf-log {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+}
+.wf-kampf-log__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wf-kampf-log__line {
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line-faint);
+  color: var(--ink-soft);
+  line-height: 1.45;
+}
+.wf-kampf-log__line small {
+  margin-right: 6px;
+  font-family: var(--font-caps);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.1em;
+  color: var(--ink-faint);
+}
+.wf-kampf-log__line.is-turn {
+  color: var(--ink-mute);
+}
+.wf-kampf-log__line.is-undone {
+  color: var(--ink-faint);
+  text-decoration: line-through;
+}
