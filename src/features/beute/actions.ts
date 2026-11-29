@@ -88,18 +88,30 @@ export function saveLoot(db: CampaignDb, input: LootInput, id?: string): Loot | 
  * Chronik. Ein Gegenstand der Welt gehört danach dem, der ihn bekommt. `undo` nimmt genau das
  * zurück.
  */
-export function giveLoot(db: CampaignDb, id: string): (() => void) | null {
+export function giveLoot(
+  db: CampaignDb,
+  id: string,
+  /** Wo es geschah, wenn nicht am Ort der Gruppe – etwa der Ort einer Begegnung. */
+  where: { placeId?: string | null } = {},
+): (() => void) | null {
   const data = db.getSnapshot();
   const loot = data.loot[id];
   if (!loot || loot.given) return null;
+  const placeId =
+    where.placeId && data.entities[where.placeId]?.kind === 'place'
+      ? where.placeId
+      : data.state.placeId;
   db.batch(() => {
-    const entry = logEntry(db, lineOf(data, loot));
+    const entry = logEntry(db, {
+      ...lineOf(data, loot),
+      ...(placeId !== data.state.placeId ? { placeId } : {}),
+    });
     const holderBefore = claimItem(db, loot);
     db.patch('loot', id, {
       given: true,
       at: data.state.now,
       sessionId: data.state.sessionId,
-      placeId: data.state.placeId,
+      placeId,
       chronicleId: entry.id,
       holderBefore,
     });

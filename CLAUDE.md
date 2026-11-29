@@ -332,6 +332,10 @@ nicht übernommen.
   nutzen erfundene Wesen. Würfe am Tisch sind echter Zufall (`fairDie`), kein fester Ausgangswert.
   Begegnungen (`encounters/`) sind Listen von Exemplaren mit eigenen Trefferpunkten; gelesen
   über `encounterView()`, die Schwierigkeit folgt dem EP-Budget der aktiven Gefährten.
+  Am Ende einer Begegnung: „Kampf festhalten“ nur über `recordFight` (Zeile `fight` mit
+  `encounterId` am Ort der Begegnung, Geschichte aus `encounterStoryId`, auf Wunsch `bookLosses`;
+  Löschen der Zeile lässt die Verluste stehen), „Beute ausgeben“ über `LootDialog` mit `placeId`
+  und `storyId` (`giveLoot(…, { placeId })`); ein Fund beim Durchsuchen über `findAsLoot`.
   Ein Einzelner hat seine Trefferpunkte nur an sich (`creature.hpNow`): `setFoeHp` schreibt dort
   hin, sein Exemplar trägt `hp: null`, gelesen über `foeHpOf` – so kommt er verletzt in die
   nächste Begegnung. Steht er schon in einer anderen, meldet `addFoes` das als Hinweis (`hint`).

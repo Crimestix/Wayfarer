@@ -3,6 +3,7 @@
  * Schaden und Heilung führen, zurücksetzen, löschen.
  */
 import type { CampaignDb } from '../../data/db';
+import { recordEntry } from '../../data/record';
 import { hasStatBlock, nextFoeName, resolveCreature, statsOf } from '../../domain/creature';
 import {
   createEncounter,
@@ -10,9 +11,11 @@ import {
   type CampaignData,
   type Encounter,
   type EncounterFoe,
+  type FightOutcome,
 } from '../../domain/schema';
 import { setCreatureHp } from './actions';
-import { fieldFromStock } from './stockActions';
+import { encounterStoryId } from './model';
+import { bookLosses, fieldFromStock } from './stockActions';
 
 export function newEncounter(db: CampaignDb, name = ''): Encounter {
   const count = Object.keys(db.getSnapshot().encounters).length;
@@ -195,4 +198,55 @@ export function resetEncounter(db: CampaignDb, id: string): void {
 
 export function removeEncounter(db: CampaignDb, id: string): void {
   if (db.getSnapshot().encounters[id]) db.remove('encounters', id);
+}
+
+/**
+ * „Kampf festhalten“ am Ende einer Begegnung: eine Zeile der Art „Kampf“ mit dieser Begegnung
+ * (über `recordEntry`, am Ort der Begegnung, bei ihrer Geschichte), auf Wunsch zugleich die
+ * Verluste im Bestand (`bookLosses`). `undo` nimmt beides zurück. Wer die Zeile später in der
+ * Chronik löscht, nimmt nur die Zeile – die Verluste bleiben verbucht (die Zeile hat keine
+ * Wirkung, die Verluste stehen am Bestand).
+ */
+export function recordFight(
+  db: CampaignDb,
+  encounterId: string,
+  options: { outcome: FightOutcome; book: boolean },
+): { entryId: string; booked: number; undo: () => void } | { problem: string } {
+  const data = db.getSnapshot();
+  const encounter = data.encounters[encounterId];
+  if (!encounter) return { problem: 'Diese Begegnung gibt es nicht mehr.' };
+  const placeId =
+    encounter.placeId && data.entities[encounter.placeId]?.kind === 'place'
+      ? encounter.placeId
+      : undefined;
+  return db.batch(() => {
+    const recorded = recordEntry(db, {
+      kind: 'fight',
+      text: encounter.name,
+      ...(placeId ? { placeId } : {}),
+      storyId: encounterStoryId(data, encounterId),
+      fight: { outcome: options.outcome, encounterId },
+    });
+    if ('problem' in recorded) return recorded;
+    const losses = options.book ? bookLosses(db, encounterId) : null;
+    return {
+      entryId: recorded.entry.id,
+      booked: losses?.count ?? 0,
+      undo: () =>
+        db.batch(() => {
+          losses?.undo();
+          if (db.getSnapshot().chronicle[recorded.entry.id]) recorded.undo();
+        }),
+    };
+  });
+}
+
+/** Die Zeilen der Chronik, die diese Begegnung als Kampf festhalten – die jüngste zuerst. */
+export function fightsOf(
+  data: Pick<CampaignData, 'chronicle'>,
+  encounterId: string,
+): CampaignData['chronicle'][string][] {
+  return Object.values(data.chronicle)
+    .filter((entry) => entry.kind === 'fight' && entry.fight?.encounterId === encounterId)
+    .sort((a, b) => b.at - a.at);
 }

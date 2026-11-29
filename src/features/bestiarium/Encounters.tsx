@@ -5,14 +5,29 @@
  */
 import { useMemo, useState } from 'react';
 import { useLocation, useParams } from 'wouter';
-import { BookCheck, Footprints, Minus, Plus, RotateCcw, Swords, Trash2, X } from 'lucide-react';
+import {
+  BookCheck,
+  Coins,
+  Footprints,
+  Minus,
+  Plus,
+  RotateCcw,
+  Swords,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useData, useDb } from '../../data/hooks';
+import { FIGHT_OUTCOME_LABEL } from '../../domain/chronicleKinds';
 import { DIFFICULTY_LABEL, encounterView, type FoeView } from '../../domain/creature';
+import { FIGHT_OUTCOMES, type FightOutcome } from '../../domain/schema';
 import { journeyUnderway } from '../../domain/journey';
 import { fieldedAnywhere, isLairProposal, lossPlan, stockView } from '../../domain/stock';
 import {
   Button,
+  Checkbox,
+  Dialog,
   EmptyState,
+  Field,
   EntityPicker,
   IconButton,
   Input,
@@ -21,16 +36,19 @@ import {
   cx,
   toast,
 } from '../../ui';
+import { LootDialog } from '../beute/LootDialog';
 import {
   addFoes,
+  fightsOf,
   newEncounter,
+  recordFight,
   removeEncounter,
   removeFoe,
   resetEncounter,
   setFoeHp,
   updateEncounter,
 } from './encounterActions';
-import { creatureRows } from './model';
+import { creatureRows, encounterStoryId, suggestedFightOutcome } from './model';
 import { bookLosses, fieldFromStock } from './stockActions';
 import { StatBlock } from './StatBlock';
 import './bestiarium.css';
@@ -55,6 +73,8 @@ export default function EncountersPage() {
   const [pick, setPick] = useState('');
   const [count, setCount] = useState('1');
   const [selected, setSelected] = useState<string | null>(null);
+  /** Das Ende einer Begegnung: „Kampf festhalten“ oder „Beute ausgeben“. */
+  const [ending, setEnding] = useState<'fight' | 'loot' | null>(null);
   const current = view?.foes.find((entry) => entry.foe.id === selected) ?? view?.foes[0] ?? null;
   const open = (id: string | null) => navigate(id ? `/begegnungen/${id}` : '/begegnungen');
   /**
@@ -207,6 +227,27 @@ export default function EncountersPage() {
                   Zurück zur Reise
                 </Button>
               )}
+              <Button
+                size="sm"
+                icon={<Swords aria-hidden />}
+                title={
+                  fightsOf(data, encounter.id).length
+                    ? 'Schon in der Chronik festgehalten – noch einmal festhalten'
+                    : 'Den Kampf in der Chronik festhalten, auf Wunsch mit den Verlusten'
+                }
+                disabled={!view.foes.length}
+                onClick={() => setEnding('fight')}
+              >
+                Kampf festhalten
+              </Button>
+              <Button
+                size="sm"
+                icon={<Coins aria-hidden />}
+                title="Beute aus dieser Begegnung ausgeben – mit Ort und Geschichte"
+                onClick={() => setEnding('loot')}
+              >
+                Beute ausgeben
+              </Button>
               {losses > 0 && (
                 <Button
                   size="sm"
@@ -323,10 +364,121 @@ export default function EncountersPage() {
                 )}
               </div>
             </div>
+            {ending === 'fight' && (
+              <FightDialog
+                key={encounter.id}
+                encounterId={encounter.id}
+                name={encounter.name}
+                outcome={suggestedFightOutcome(view)}
+                losses={losses}
+                onClose={() => setEnding(null)}
+                onLoot={() => setEnding('loot')}
+              />
+            )}
+            {ending === 'loot' && (
+              <LootDialog
+                give
+                storyId={encounterStoryId(data, encounter.id)}
+                placeId={encounter.placeId}
+                preset={{ text: '', gold: null, toId: null, source: encounter.name }}
+                onClose={() => setEnding(null)}
+              />
+            )}
           </>
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * „Kampf festhalten“: der Ausgang (vorgewählt aus den Trefferpunkten, frei änderbar) und, wenn es
+ * welche gibt, die Verluste im Bestand gleich mit. Danach lässt sich die Beute ausgeben.
+ */
+function FightDialog({
+  encounterId,
+  name,
+  outcome: suggested,
+  losses,
+  onClose,
+  onLoot,
+}: {
+  encounterId: string;
+  name: string;
+  outcome: FightOutcome;
+  /** Wie viele Besiegte aus einem Bestand noch nicht verbucht sind. */
+  losses: number;
+  onClose: () => void;
+  onLoot: () => void;
+}) {
+  const db = useDb();
+  const [outcome, setOutcome] = useState<FightOutcome>(suggested);
+  const [book, setBook] = useState(losses > 0);
+  const save = () => {
+    const done = recordFight(db, encounterId, { outcome, book: book && losses > 0 });
+    if ('problem' in done) {
+      toast({ title: 'Nicht festgehalten', body: done.problem, tone: 'danger' });
+      return;
+    }
+    onClose();
+    toast({
+      title: 'Kampf festgehalten',
+      body: done.booked
+        ? `Steht in der Chronik. ${done.booked === 1 ? 'Ein Verlust' : `${done.booked} Verluste`} im Bestand verbucht.`
+        : 'Steht in der Chronik.',
+      action: { label: 'Rückgängig', run: done.undo },
+    });
+  };
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Kampf festhalten: ${name}`}
+      width={480}
+      footer={
+        <>
+          <Button
+            icon={<Coins aria-hidden />}
+            style={{ marginRight: 'auto' }}
+            title="Ohne Kampfzeile gleich die Beute ausgeben"
+            onClick={onLoot}
+          >
+            Nur Beute
+          </Button>
+          <Button onClick={onClose}>Abbrechen</Button>
+          <Button variant="primary" onClick={save}>
+            Festhalten
+          </Button>
+        </>
+      }
+    >
+      <div className="wf-col" style={{ gap: 'var(--s-4)' }}>
+        <Field label="Wie ging es aus">
+          <Select
+            value={outcome}
+            aria-label="Wie ging es aus"
+            onChange={(event) => setOutcome(event.target.value as FightOutcome)}
+          >
+            {FIGHT_OUTCOMES.map((entry) => (
+              <option key={entry} value={entry}>
+                {FIGHT_OUTCOME_LABEL[entry]}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        {losses > 0 && (
+          <Checkbox checked={book} onChange={setBook}>
+            {losses === 1
+              ? 'Den Verlust im Bestand verbuchen'
+              : `Die ${losses} Verluste im Bestand verbuchen`}
+          </Checkbox>
+        )}
+        <p className="wf-mute">
+          Die Zeile steht danach in der Chronik, am Ort der Begegnung. Löschst du sie später, bleiben
+          verbuchte Verluste stehen.
+        </p>
+      </div>
+    </Dialog>
   );
 }
 

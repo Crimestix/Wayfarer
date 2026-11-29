@@ -22,9 +22,20 @@ import {
   setCreatureHp,
   type CreatureInput,
 } from './actions';
-import { addFoes, newEncounter, removeFoe, resetEncounter, setFoeHp } from './encounterActions';
+import {
+  addFoes,
+  fightsOf,
+  newEncounter,
+  recordFight,
+  removeFoe,
+  resetEncounter,
+  setFoeHp,
+} from './encounterActions';
+import { removeRecorded } from '../../data/record';
+import { giveLoot, saveLoot } from '../beute/actions';
+import { findAsLoot } from '../erkundung/actions';
 import { fielded, lossPlan, stockSummary, stockView, stocksHere } from '../../domain/stock';
-import { createEntity } from '../../domain/schema';
+import { createEntity, createStory } from '../../domain/schema';
 import { encounterFought } from '../../domain/prep';
 import { animalsOfCreature, creatureOfAnimal } from '../../domain/nature';
 import { animalPreset } from './draft';
@@ -36,7 +47,15 @@ import {
   newStock,
   updateStock,
 } from './stockActions';
-import { NO_FILTER, creatureFacets, creatureRows, rollAttack, rollDamage } from './model';
+import {
+  NO_FILTER,
+  creatureFacets,
+  creatureRows,
+  encounterStoryId,
+  rollAttack,
+  rollDamage,
+  suggestedFightOutcome,
+} from './model';
 import { parseStatblock } from './parse';
 
 /** Erfundene Wesen: Grubenschleicher (mit Treiber und Krummzahn) und der Aalwächter. */
@@ -535,5 +554,119 @@ describe('Kampfwerte eines Tieres', () => {
     removeCreature(db, creature.id);
     const after = data().entities[wolf.id]!;
     expect(after.kind === 'animal' && after.animal.creatureId).toBeNull();
+  });
+});
+
+describe('Ende einer Begegnung', () => {
+  it('„Kampf festhalten“: eine Zeile „Kampf“ mit der Begegnung, Verluste gebucht', async () => {
+    const { db, data, base } = await setup();
+    const cave = db.put('entities', createEntity({ kind: 'place', name: 'Brutkammer-Grotte' }));
+    const den = newStock(db, 'Brutkammer');
+    addGroup(db, den.id, base.id, 4);
+    const fight = newEncounter(db, 'Hinterhalt in der Grotte');
+    db.patch('encounters', fight.id, { placeId: cave.id });
+    fieldFromStock(db, fight.id, den.id, base.id, 3);
+    for (const foe of data().encounters[fight.id]!.foes) setFoeHp(db, fight.id, foe.id, 0);
+    const view = encounterView(data(), data().encounters[fight.id]!);
+    expect(suggestedFightOutcome(view)).toBe('won');
+    const done = recordFight(db, fight.id, { outcome: 'won', book: true });
+    if ('problem' in done) throw new Error(done.problem);
+    expect(done.booked).toBe(3);
+    const entry = data().chronicle[done.entryId]!;
+    expect(entry).toMatchObject({
+      kind: 'fight',
+      placeId: cave.id,
+      text: 'Hinterhalt in der Grotte',
+      fight: { outcome: 'won', encounterId: fight.id },
+    });
+    expect(fightsOf(data(), fight.id).map((line) => line.id)).toEqual([entry.id]);
+    const alive = () => stockView(data(), data().stocks[den.id]!).alive;
+    expect(alive()).toBe(1);
+    // Rückgängig nimmt beides zurück.
+    done.undo();
+    expect(data().chronicle[entry.id]).toBeUndefined();
+    expect(alive()).toBe(4);
+  });
+
+  it('ohne Wunsch bleiben die Verluste offen; ein Ausgang ist nur Vorwahl', async () => {
+    const { db, data, base } = await setup();
+    const den = newStock(db, 'Brutkammer');
+    addGroup(db, den.id, base.id, 2);
+    const fight = newEncounter(db);
+    fieldFromStock(db, fight.id, den.id, base.id, 2);
+    expect(suggestedFightOutcome(encounterView(data(), data().encounters[fight.id]!))).toBe('open');
+    setFoeHp(db, fight.id, data().encounters[fight.id]!.foes[0]!.id, 0);
+    const done = recordFight(db, fight.id, { outcome: 'fled', book: false });
+    if ('problem' in done) throw new Error(done.problem);
+    expect(done.booked).toBe(0);
+    expect(stockView(data(), data().stocks[den.id]!).alive).toBe(2);
+    expect(recordFight(db, 'gibt-es-nicht', { outcome: 'won', book: true })).toHaveProperty(
+      'problem',
+    );
+  });
+
+  it('Löschen der Kampfzeile nimmt nur die Zeile – die Verluste bleiben verbucht', async () => {
+    const { db, data, base } = await setup();
+    const den = newStock(db, 'Brutkammer');
+    addGroup(db, den.id, base.id, 4);
+    const fight = newEncounter(db);
+    fieldFromStock(db, fight.id, den.id, base.id, 2);
+    for (const foe of data().encounters[fight.id]!.foes) setFoeHp(db, fight.id, foe.id, 0);
+    const done = recordFight(db, fight.id, { outcome: 'won', book: true });
+    if ('problem' in done) throw new Error(done.problem);
+    expect(removeRecorded(db, done.entryId)).not.toBeNull();
+    expect(data().chronicle[done.entryId]).toBeUndefined();
+    expect(stockView(data(), data().stocks[den.id]!).alive).toBe(2);
+    expect(data().encounters[fight.id]!.foes.every((foe) => foe.booked)).toBe(true);
+  });
+
+  it('Beute aus der Begegnung: mit Ort und Geschichte, ausgegeben mit Zeile der Chronik', async () => {
+    const { db, data } = await setup();
+    const cave = db.put('entities', createEntity({ kind: 'place', name: 'Brutkammer-Grotte' }));
+    const fight = newEncounter(db, 'Hinterhalt in der Grotte');
+    db.patch('encounters', fight.id, { placeId: cave.id });
+    const story = db.put(
+      'stories',
+      createStory({
+        title: 'Die Brut',
+        scenes: [{ id: 'sz', text: 'Hinterhalt', encounterId: fight.id } as never],
+      }),
+    );
+    expect(encounterStoryId(data(), fight.id)).toBe(story.id);
+    expect(encounterStoryId(data(), 'andere')).toBeNull();
+    const loot = saveLoot(db, {
+      text: 'Ein Beutel Pilzsporen',
+      gold: 12,
+      itemId: null,
+      toId: null,
+      source: 'Hinterhalt in der Grotte',
+      storyId: encounterStoryId(data(), fight.id),
+    })!;
+    const undo = giveLoot(db, loot.id, { placeId: cave.id })!;
+    const given = data().loot[loot.id]!;
+    expect(given).toMatchObject({ given: true, placeId: cave.id, storyId: story.id });
+    const line = data().chronicle[given.chronicleId!]!;
+    expect(line.text).toContain('Ein Beutel Pilzsporen');
+    expect(line).toMatchObject({ placeId: cave.id, storyId: story.id });
+    undo();
+    expect(data().loot[loot.id]!.given).toBe(false);
+    expect(data().chronicle[line.id]).toBeUndefined();
+  });
+
+  it('ein Fund beim Durchsuchen ist als Beute vorbelegt – mit dem Ort des Feldes', () => {
+    const at = { q: 1, r: 0 };
+    const data = {
+      state: { placeId: 'start' },
+      areas: {
+        karte: { hexes: [{ q: 1, r: 0, level: 0, placeId: null, regionId: 'wald' }] },
+      },
+    } as never;
+    expect(findAsLoot(data, 'karte', at, '  Ein  rostiger Schlüssel ')).toEqual({
+      text: 'Ein rostiger Schlüssel',
+      source: 'Beim Durchsuchen',
+      placeId: 'wald',
+    });
+    expect(findAsLoot(data, 'karte', at, null)).toBeNull();
+    expect(findAsLoot(data, 'karte', { q: 9, r: 9 }, 'Ein Fund')?.placeId).toBe('start');
   });
 });

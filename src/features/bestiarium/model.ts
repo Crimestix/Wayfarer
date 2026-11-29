@@ -178,3 +178,34 @@ export function rollDamage(
     mark: null,
   };
 }
+
+/**
+ * Die Geschichte, zu der eine Begegnung gehört: die Geschichte, deren Szene sie vorbereitet hat
+ * (eine im Spiel zuerst), sonst die einer Szene auf einem Abend-Blatt. null = zu keiner.
+ */
+export function encounterStoryId(
+  data: Pick<CampaignData, 'stories' | 'preps'>,
+  encounterId: string,
+): string | null {
+  const stories = Object.values(data.stories).filter((story) =>
+    story.scenes.some((scene) => scene.encounterId === encounterId),
+  );
+  const story = stories.find((entry) => entry.inPlay) ?? stories[0];
+  if (story) return story.id;
+  for (const prep of Object.values(data.preps))
+    for (const scene of prep.scenes)
+      if (scene.encounterId === encounterId && scene.storyId && data.stories[scene.storyId])
+        return scene.storyId;
+  return null;
+}
+
+/**
+ * Was „Kampf festhalten“ als Ausgang vorschlägt: Sind alle Gegner besiegt, gewonnen – sonst offen.
+ * Nur eine Vorwahl, der Spielleiter wählt frei.
+ */
+export function suggestedFightOutcome(view: {
+  foes: readonly unknown[];
+  standing: number;
+}): 'won' | 'open' {
+  return view.foes.length > 0 && view.standing === 0 ? 'won' : 'open';
+}

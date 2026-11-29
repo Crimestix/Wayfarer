@@ -662,6 +662,27 @@ export function searchHex(db: CampaignDb, areaId: string): SearchResult | null {
 }
 
 /**
+ * „Als Beute ausgeben“ nach einem Fund beim Durchsuchen: was im Beute-Dialog vorbelegt steht –
+ * der Fund in den Worten der Tabelle bzw. des Feldes, „Beim Durchsuchen“ als Herkunft und der Ort
+ * (der Ort auf dem Feld, sonst seine Gegend, sonst der Ort der Gruppe). Null ohne Fund.
+ */
+export function findAsLoot(
+  data: Pick<CampaignData, 'areas' | 'state'>,
+  areaId: string,
+  at: HexCoord,
+  found: string | null,
+): { text: string; source: string; placeId: string | null } | null {
+  const text = found?.replace(/\s+/g, ' ').trim();
+  if (!text) return null;
+  const hex = data.areas[areaId]?.hexes.find((entry) => sameHex(entry, at));
+  return {
+    text,
+    source: 'Beim Durchsuchen',
+    placeId: hex?.placeId ?? hex?.regionId ?? data.state.placeId,
+  };
+}
+
+/**
  * Was sich aus gewürfelten Zeilen gleich als Begegnung anlegen lässt: `ready` nennt ein Wesen mit
  * Werten (wie unterwegs in `nextHalt`), `noStats` ein Platzhalter-Wesen, dem die Werte noch fehlen –
  * dort steht kein Knopf, nur ein Hinweis.

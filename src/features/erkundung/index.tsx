@@ -54,6 +54,7 @@ import {
   toast,
   useHoldDraft,
 } from '../../ui';
+import { LootDialog } from '../beute/LootDialog';
 import {
   placeParty,
   removeArea,
@@ -63,6 +64,7 @@ import {
   setAllDiscovered,
   travelTo,
   searchHex,
+  findAsLoot,
   encounterFromHex,
   meetingsToField,
   type TravelResult,
@@ -505,6 +507,8 @@ function AreaView({
     [area, goal, by, data],
   );
   const [last, setLast] = useState<TravelResult | null>(null);
+  /** Ein Fund beim Durchsuchen, der gerade als Beute ausgegeben wird. */
+  const [findLoot, setFindLoot] = useState<ReturnType<typeof findAsLoot>>(null);
   const move = (coord: HexCoord) => {
     const result = travelTo(db, area.id, coord);
     if (typeof result === 'string') {
@@ -561,6 +565,15 @@ function AreaView({
         .join(' '),
       action: { label: 'Rückgängig', run: result.undo },
     });
+    // Ein Fund lässt sich gleich als Beute ausgeben – mit Ort und Herkunft vorbelegt.
+    const asLoot = findAsLoot(db.getSnapshot(), area.id, result.search.hex, result.search.found);
+    if (asLoot)
+      toast({
+        slot: 'hexkarte-fund',
+        title: 'Fund als Beute?',
+        body: asLoot.text,
+        action: { label: 'Als Beute ausgeben', run: () => setFindLoot(asLoot) },
+      });
     // Nennt die Zeile ein Wesen mit Werten, lässt sie sich gleich als Begegnung anlegen.
     const creatures = db.getSnapshot().creatures;
     const meetings = meetingsToField(creatures, result.search.encounters);
@@ -1063,6 +1076,14 @@ function AreaView({
           </>
         )}
       </aside>
+      {findLoot && (
+        <LootDialog
+          give
+          placeId={findLoot.placeId}
+          preset={{ text: findLoot.text, gold: null, toId: null, source: findLoot.source }}
+          onClose={() => setFindLoot(null)}
+        />
+      )}
     </>
   );
 }

@@ -17,6 +17,7 @@ export function LootDialog({
   give,
   storyId,
   preset,
+  placeId,
   onSaved,
   onClose,
 }: {
@@ -27,7 +28,9 @@ export function LootDialog({
   /** Für einen neuen Eintrag: die Geschichte, zu der er gehört. */
   storyId?: string | null;
   /** Für einen neuen Eintrag: was die Mitschrift schon sagt („/beute 30 Gold für Mira“). */
-  preset?: { text: string; gold: number | null; toId: string | null };
+  preset?: { text: string; gold: number | null; toId: string | null; source?: string };
+  /** Beim Ausgeben: wo es geschah, wenn nicht am Ort der Gruppe (etwa der Ort einer Begegnung). */
+  placeId?: string | null;
   /** Nach dem Speichern (etwa: die Zeile der Mitschrift leeren) – nie beim Abbrechen. */
   onSaved?: () => void;
   onClose: () => void;
@@ -44,7 +47,7 @@ export function LootDialog({
   );
   const [itemId, setItemId] = useState<string | null>(loot?.itemId ?? null);
   const [toId, setToId] = useState<string | null>(loot?.toId ?? preset?.toId ?? null);
-  const [source, setSource] = useState(loot?.source ?? '');
+  const [source, setSource] = useState(loot?.source ?? preset?.source ?? '');
   const [story, setStory] = useState<string | null>(loot?.storyId ?? storyId ?? null);
   /**
    * Was, Gold, für wen reichen fast immer. Gegenstand der Welt, Herkunft und Geschichte stehen
@@ -75,7 +78,7 @@ export function LootDialog({
     onClose();
     if (saved) onSaved?.();
     if (!saved || !give || loot) return;
-    const undo = giveLoot(db, saved.id);
+    const undo = giveLoot(db, saved.id, { placeId });
     toast({
       title: 'Beute ausgegeben',
       body: 'Steht im Beute-Buch und in der Mitschrift.',
