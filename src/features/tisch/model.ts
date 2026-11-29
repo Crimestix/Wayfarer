@@ -241,6 +241,17 @@ export function castRowOf(data: CampaignData, id: string): CastRow | null {
   };
 }
 
+/**
+ * Wer hier wohnt und von dem nichts anderes bekannt ist, ist vermutlich da – nur wer nachweislich
+ * woanders ist (oder wessen Schicksal ungewiss ist), gilt als fort.
+ */
+export const atHomeRows = (cast: CastView): CastRow[] =>
+  cast.away.filter((row) => row.whereId === null && !row.fate);
+
+/** Wer an diesem Ort ist – so, wie „Wer hier ist“ zählt: anwesend und vermutlich zu Hause. */
+export const castHereCount = (cast: CastView): number =>
+  cast.present.length + atHomeRows(cast).length;
+
 export function castView(data: CampaignData, placeId: string): CastView {
   const cast = placeCast(data, placeId);
   const placeName = (id: string | null) => (id ? (data.entities[id]?.name ?? null) : null);

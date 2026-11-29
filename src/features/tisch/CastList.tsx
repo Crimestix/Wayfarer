@@ -20,7 +20,7 @@ import {
   openPeek,
   usePeek,
 } from './peek';
-import { castRowOf, castView, type CastRow } from './model';
+import { atHomeRows, castRowOf, castView, type CastRow } from './model';
 
 function CastLine({
   row,
@@ -230,7 +230,7 @@ export function CastList({ placeId, inViewOnly }: { placeId: string; inViewOnly?
   // Wer hier wohnt und von dem nichts anderes bekannt ist, ist vermutlich da – nur wer
   // nachweislich woanders ist (oder wessen Schicksal ungewiss ist), gilt als fort. Tote und
   // Verschollene stehen für sich (`cast.lost`).
-  const atHomeAll = cast.away.filter((row) => row.whereId === null && !row.fate);
+  const atHomeAll = atHomeRows(cast);
   const goneAll = cast.away.filter((row) => row.whereId !== null || row.fate);
   // Große Orte (Menzoberranzan …): ein Suchfeld und Abschnitte nach den Orten darin. Die Suche
   // grenzt nur die Ansicht ein – nichts wird weggenommen.

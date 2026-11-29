@@ -220,6 +220,21 @@ describe('Bühne des Spieltischs', () => {
     expect(here.lines).toContain('1 Person hier');
     expect(here.lines.some((line) => line.includes('1 Weg'))).toBe(true);
   });
+
+  it('„hier“ zählt wie „Wer hier ist“ auch, wer hier wohnt – und schweigt unterwegs', async () => {
+    const { db, data, city, goal } = await setup();
+    moveParty(db, city.id);
+    // Wohnt hier, ohne dass etwas anderes bekannt ist: vermutlich zu Hause.
+    db.put(
+      'entities',
+      createEntity({ kind: 'person', name: 'Mira', person: { homeId: city.id } }),
+    );
+    const lines = hereSummary(data())?.lines ?? [];
+    expect(lines).toContain('1 Person hier');
+    startJourney(db, { toId: goal.id, plan: planJourney(data(), city.id, goal.id)!, minutes: 240 });
+    expect(data().state.placeId).toBe(city.id);
+    expect(hereSummary(data())).toBeNull();
+  });
 });
 
 describe('Einpassen auf der Bühne', () => {

@@ -24,6 +24,7 @@ import { EntityLink, toast } from '../../ui';
 import { setSceneDone, setSecretRevealed, setStartDone } from '../abend/actions';
 import { spareNames } from '../abend/model';
 import { spareToTable } from './commands';
+import { foldAfterStartPlayed } from './foldView';
 import { openPeek } from './peek';
 import { LootDialog } from '../beute/LootDialog';
 import { useGiveLoot } from '../beute/useGive';
@@ -85,6 +86,8 @@ export function EveningBlock() {
   };
   const began = () => {
     setStartDone(db, true);
+    // Der Abend läuft: das Fach klappt zu (Rückgängig klappt es nicht wieder auf).
+    foldAfterStartPlayed();
     toast({
       title: 'Einstieg gespielt',
       body: 'Der Abend läuft.',

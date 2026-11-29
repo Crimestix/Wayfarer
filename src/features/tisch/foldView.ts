@@ -4,7 +4,7 @@
  * Spielleiter nichts gewählt hat, gilt `defaultFold`.
  */
 import { useSyncExternalStore } from 'react';
-import type { FoldKey } from './folds';
+import { foldAfterStart, type FoldKey } from './folds';
 
 export interface FoldMemo {
   /** undefined = noch nicht gewählt (dann gilt `defaultFold`), null = alle zu. */
@@ -22,6 +22,14 @@ export const foldMemo = (): FoldMemo => memo;
 /** Ein Fach öffnen (null: alle schließen). */
 export function setOpenFold(open: FoldKey | null): void {
   if (memo.open === open) return;
+  memo = { ...memo, open };
+  emit();
+}
+
+/** Der Einstieg ist gespielt: „Dieser Abend“ klappt zu (`foldAfterStart`). */
+export function foldAfterStartPlayed(): void {
+  const open = foldAfterStart(memo.open);
+  if (open === memo.open) return;
   memo = { ...memo, open };
   emit();
 }

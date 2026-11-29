@@ -19,7 +19,7 @@ import { foundAt } from '../../domain/boardFacts';
 import { looseEndsHere } from '../../domain/looseEnds';
 import { scenesHere } from '../../domain/scenesHere';
 import { waysFrom } from '../../domain/ways';
-import { castView } from './model';
+import { castHereCount, castView } from './model';
 
 export const STAGE_KEYS = ['place', 'hex', 'net', 'board', 'dungeon'] as const;
 export type StageKey = (typeof STAGE_KEYS)[number];
@@ -198,18 +198,23 @@ export interface HereSummary {
 
 const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** Das Wichtigste vom Ort der Gruppe in Zahlen – null ohne Ort. Nichts wird neu gerechnet, nur gezählt. */
+/**
+ * Das Wichtigste vom Ort der Gruppe in Zahlen – null ohne Ort und unterwegs (beim Aufbruch bleibt
+ * `state.placeId` der Ort, von dem sie aufbrach, bis der erste Abschnitt endet; dort ist sie nicht
+ * mehr). Nichts wird neu gerechnet, nur gezählt.
+ */
 export function hereSummary(data: CampaignData): HereSummary | null {
   const placeId = data.state.placeId;
-  if (!placeId || !data.entities[placeId]) return null;
+  if (!placeId || !data.entities[placeId] || journeyUnderway(data)) return null;
   const cast = castView(data, placeId);
+  const people = castHereCount(cast);
   const scenes = scenesHere(data).length;
   const open = looseEndsHere(data).length;
   const ways = waysFrom(data, placeId).length;
   const board = foundAt(data, placeId).length;
   const lines = [
-    cast.present.length
-      ? counted(cast.present.length, 'Person hier', 'Personen hier')
+    people
+      ? counted(people, 'Person hier', 'Personen hier')
       : 'niemand eingetragen',
     [scenes ? counted(scenes, 'Szene', 'Szenen') : '', open ? `${open} offen` : '']
       .filter(Boolean)

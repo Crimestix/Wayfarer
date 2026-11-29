@@ -280,7 +280,8 @@ function PlayStory({
     : null;
   /** Zugeklappt: „Als Nächstes“ und das Wichtigste in einer Zeile. */
   const upNext = nextUp(play, now, data.encounters);
-  const line = playLine(play);
+  // Die Nähe steht im Kopf (bei „hier“ in Gold), die Zeile nur zugeklappt – aufgeklappt steht alles darunter.
+  const line = open ? '' : playLine(play, { where: false });
 
   const settle = (entry: ChronicleEntry, outcome: 'kept' | 'failed') => {
     setPromiseOutcome(db, entry.id, outcome);
@@ -329,6 +330,7 @@ function PlayStory({
       >
         {open ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />}
         <span className="wf-tisch-gesch__title wf-clamp-2">{card.title}</span>
+        {play.where && <span className="wf-tisch-gesch__where">{play.where}</span>}
       </button>
       {!open && upNext && (
         <div className="wf-tisch-gesch__next wf-clamp-2" title={upNext.text}>

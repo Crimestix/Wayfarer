@@ -1226,8 +1226,9 @@ nicht übernommen.
   jüngsten Abends wieder frei. Geschrieben wird über `features/abend/actions.ts` (`patchPrep`
   legt das Blatt mit dem ersten Wort an). Frühere Blätter sind von der Session in der Chronik
   aus zu lesen (`PrepSheetDialog`), dasselbe schlichte Blatt wird gedruckt (`PrepPaper`); die Suche findet,
-  was auf Blättern steht. Am Spieltisch klappt „Dieser Abend“ zu, sobald der Einstieg gespielt
-  ist (`prep.startDone`); Szenen mit Ort stehen nur links, Szenen einer Geschichte im Spiel und
+  was auf Blättern steht. Am Spieltisch klappt das Fach „Dieser Abend“ zu, sobald der Einstieg
+  gespielt ist (`prep.startDone`; `foldAfterStart`, `defaultFold` öffnet es danach nicht mehr von
+  selbst); Szenen mit Ort stehen beim Ort (Bühne oder Fach „Hier“), Szenen einer Geschichte im Spiel und
   Hinweise, die dort als „liegt hier“ stehen, nur bei ihr (`playClaims`). Personen und Orte des
   Blatts zählen als Inhalt (`prepHasContent`) und stehen dort als Verweise in den Kurzblick,
   darunter die Notfall-Namen – ein Klick macht über `spareToTable` (`tisch/commands.ts`) eine
@@ -1553,12 +1554,14 @@ nicht übernommen.
   Lage unter `tisch:buehne:*`. Kurzblick und das Schild „hier“ (`hereSummary`, öffnet das Fach
   „Hier“) liegen über der Bühne. **Rechts eine Spalte** (`TableSide`): oben die Mitschrift (Zeile
   und die letzten zwei Einträge, `JournalPanel`), darunter Fächer – **„Im Spiel“** (`PlayFold`),
-  „Hier“ (`HereFold`: `CastList`, Szenen, Brett, Wege; steht der Ort auf der Bühne, nur der
-  Hinweis – nie doppelt), „Dieser Abend“, „Sonst noch“ (`AgendaList`, `sideAgenda`), „Verlauf“
+  „Hier“ (`HereFold`: `CastList`, Szenen, Brett, Wege; was es zeigt, sagt `hereMode` – steht der
+  Ort auf der Bühne, nur der Hinweis, nie doppelt; unterwegs nie den Ort, von dem die Gruppe
+  aufbrach, auch wenn `state.placeId` noch auf ihn zeigt – ebenso `hereSummary`), „Dieser Abend“, „Sonst noch“ (`AgendaList`, `sideAgenda`), „Verlauf“
   (`JournalLog`). Höchstens eines offen, die anderen sagen eine Zeile (`folds.ts`: `foldLines`,
   `defaultFold`, `toggleFold`; offen und aufgeklappte Geschichte nur im Arbeitsspeicher,
   `foldView.ts`). Eine Geschichte steht zugeklappt mit „Als Nächstes“ (`nextUp`) und einer Zeile
-  (`playLine`, beide `domain/play.ts`); aufgeklappt höchstens eine. Im Spiel ist, was
+  (`playLine`, beide `domain/play.ts`; die Nähe steht im Kopf, bei „hier“ in Gold); aufgeklappt
+  höchstens eine. Die Spalte ist eine Fläche (`wf-panel`). Im Spiel ist, was
   der Spielleiter hereinnimmt (`story.inPlay`, bei losen Fäden `thread.inPlay`, gesetzt über
   `setInPlay`) – nie von selbst. Was an einer Geschichte hängt (Uhr, was am Ort bereitliegt,
   wer hier ist, Fäden, Abmachungen, Termine, Notizen, Merkzettel `story.memo`), sammelt

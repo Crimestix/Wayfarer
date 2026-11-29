@@ -435,13 +435,13 @@ const counted = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` 
 /**
  * Das Wichtigste einer zugeklappten Geschichte in einer Zeile: wie nah, wie ihre Uhr steht, was
  * hier bereitliegt, Fäden, Abmachungen und wer von ihren Leuten hier ist. Den Schritt der Uhr
- * selbst sagt `nextUp`.
+ * selbst sagt `nextUp`. Steht die Nähe schon im Kopf der Geschichte, lässt `where: false` sie weg.
  */
-export function playLine(play: PlayLineSource): string {
+export function playLine(play: PlayLineSource, opts: { where?: boolean } = {}): string {
   const ready = play.hints.length + play.entries.length;
   const loose = play.card.threads[0];
   return [
-    play.where,
+    opts.where !== false && play.where,
     play.card.story
       ? play.card.pace !== 'none' && `Uhr ${PACE_LABEL[play.card.pace]}`
       : loose && `loser Faden, ${THREAD_STATE_LABEL[loose.state].toLowerCase()}`,

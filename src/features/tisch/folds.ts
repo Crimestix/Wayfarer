@@ -18,7 +18,7 @@ import {
 } from '../../domain/prep';
 import type { CampaignData } from '../../domain/schema';
 import { buildAgenda, journal, type AgendaItem } from './model';
-import { hereSummary } from './stagePlan';
+import { hereSummary, type StageKey, type StagePlan } from './stagePlan';
 
 export const FOLD_KEYS = ['play', 'here', 'evening', 'agenda', 'log'] as const;
 export type FoldKey = (typeof FOLD_KEYS)[number];
@@ -36,14 +36,27 @@ export const AGENDA_DAYS = 7;
 
 const counted = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
 
+/**
+ * Was das Fach „Hier“ zeigt: `place` – den Ort der Gruppe (wer hier ist, Szenen, Brett, Wege);
+ * `stage` – nur, dass der Ort groß auf der Bühne steht (nie doppelt); `journey` – die Gruppe ist
+ * unterwegs, an keinem Ort (auch wenn `state.placeId` noch der Ort ist, von dem sie aufbrach);
+ * `none` – kein Ort.
+ */
+export type HereMode = 'place' | 'stage' | 'journey' | 'none';
+
+export function hereMode(plan: Pick<StagePlan, 'placeId' | 'journey'>, shown: StageKey): HereMode {
+  if (plan.journey) return 'journey';
+  if (plan.placeId === null) return 'none';
+  return shown === 'place' ? 'stage' : 'place';
+}
+
 /** Was jedes Fach in seiner Kopfzeile sagt – in Zahlen und Titeln, die es schon gibt. */
 export interface FoldInput {
   play: { count: number; lead: string | null; next: string | null };
   here: { name: string; lines: string[] } | null;
-  /** Steht der Ort der Gruppe schon groß auf der Bühne? Dann sagt das Fach es nur. */
-  placeOnStage: boolean;
-  journey: boolean;
-  evening: { blank: boolean; line: string };
+  hereMode: HereMode;
+  /** `started`: der Einstieg ist gespielt – dann klappt das Fach nicht mehr von selbst auf. */
+  evening: { blank: boolean; started: boolean; line: string };
   agenda: { count: number; overdue: number; first: string | null };
   log: { count: number; session: number | null };
 }
@@ -66,13 +79,14 @@ export function foldLines(input: FoldInput): FoldHead[] {
     play: play.count
       ? `${play.lead ?? ''}${play.next ? `: ${play.next}` : ''}`
       : 'noch keine Geschichte im Spiel',
-    here: input.placeOnStage
-      ? 'steht auf der Bühne'
-      : here
-        ? here.lines.join(' · ') || here.name
-        : input.journey
+    here:
+      input.hereMode === 'stage'
+        ? 'steht auf der Bühne'
+        : input.hereMode === 'journey'
           ? 'unterwegs, an keinem Ort'
-          : 'kein Ort',
+          : here && input.hereMode === 'place'
+            ? here.lines.join(' · ') || here.name
+            : 'kein Ort',
     evening: evening.blank ? 'noch nichts vorbereitet' : evening.line || 'vorbereitet',
     agenda: agenda.count
       ? [agenda.overdue ? `${agenda.overdue} überfällig` : '', agenda.first ?? '']
@@ -106,14 +120,22 @@ export function foldLines(input: FoldInput): FoldHead[] {
 
 /**
  * Das Fach, das von selbst offen ist: Im Spiel, wenn etwas im Spiel ist; sonst Dieser Abend, wenn
- * das Blatt etwas hat; sonst Hier – außer der Ort steht schon auf der Bühne, dann der Verlauf.
+ * das Blatt etwas hat und der Einstieg noch nicht gespielt ist; sonst Hier – nur, wenn es den Ort
+ * zeigt (nicht auf der Bühne, nicht unterwegs); sonst der Verlauf.
  */
 export function defaultFold(input: FoldInput): FoldKey {
   if (input.play.count > 0) return 'play';
-  if (!input.evening.blank) return 'evening';
-  if (input.here && !input.placeOnStage) return 'here';
+  if (!input.evening.blank && !input.evening.started) return 'evening';
+  if (input.here && input.hereMode === 'place') return 'here';
   return 'log';
 }
+
+/**
+ * Der Einstieg ist gespielt: „Dieser Abend“ klappt zu. Stand es offen (gewählt oder von selbst),
+ * gilt danach wieder `defaultFold` (undefined); ein anderes gewähltes Fach bleibt.
+ */
+export const foldAfterStart = (open: FoldKey | null | undefined): FoldKey | null | undefined =>
+  open === 'evening' ? undefined : open;
 
 /** Ein Klick auf eine Kopfzeile: dieses Fach auf (die anderen zu) – oder, war es offen, zu. */
 export const toggleFold = (open: FoldKey | null, key: FoldKey): FoldKey | null =>
@@ -126,11 +148,17 @@ export function sideAgenda(data: CampaignData): AgendaItem[] {
 }
 
 /** „Dieser Abend“ in einer Zeile – und ob auf dem Blatt überhaupt etwas liegt. */
-export function eveningSummary(data: CampaignData): { blank: boolean; line: string } {
+export function eveningSummary(data: CampaignData): {
+  blank: boolean;
+  started: boolean;
+  line: string;
+} {
   const { content } = prepView(data);
   const loot = eveningLoot(data);
-  if (!prepHasContent(data, content) && loot.length === 0) return { blank: true, line: '' };
   const start = content.start.trim();
+  const started = start !== '' && content.startDone;
+  if (!prepHasContent(data, content) && loot.length === 0)
+    return { blank: true, started, line: '' };
   const scenes = openScenes(content).length;
   const secrets = openSecrets(content).length;
   const encounters = readyEncounters(data, content).length;
@@ -148,14 +176,11 @@ export function eveningSummary(data: CampaignData): { blank: boolean; line: stri
   ]
     .filter(Boolean)
     .join(' · ');
-  return { blank: false, line };
+  return { blank: false, started, line };
 }
 
 /** Die Eingaben der Kopfzeilen aus dem Spielstand. */
-export function foldInput(
-  data: CampaignData,
-  stage: { placeOnStage: boolean; journey: boolean },
-): FoldInput {
+export function foldInput(data: CampaignData, mode: HereMode): FoldInput {
   const view = playView(data);
   const lead = view.cards[0];
   const agenda = sideAgenda(data);
@@ -166,9 +191,8 @@ export function foldInput(
       lead: lead ? lead.card.title : null,
       next: lead ? (nextUp(lead, data.state.now, data.encounters)?.text ?? null) : null,
     },
-    here: hereSummary(data),
-    placeOnStage: stage.placeOnStage,
-    journey: stage.journey,
+    here: mode === 'place' ? hereSummary(data) : null,
+    hereMode: mode,
     evening: eveningSummary(data),
     agenda: {
       count: agenda.length,

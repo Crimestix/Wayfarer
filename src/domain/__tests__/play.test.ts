@@ -118,4 +118,8 @@ describe('playLine', () => {
       ),
     ).toBe('loser Faden, aktiv');
   });
+
+  it('lässt die Nähe weg, wenn sie schon im Kopf steht', () => {
+    expect(playLine(line({ threads: [1] }), { where: false })).toBe('Uhr läuft · 1 Faden');
+  });
 });

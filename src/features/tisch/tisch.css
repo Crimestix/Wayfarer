@@ -255,11 +255,12 @@
   height: 1em;
   flex: none;
 }
+/* Die rechte Spalte ist eine Fläche (Leder, `wf-panel`): Mitschrift und Fächer liegen ohne Lücke aneinander. */
 .wf-tisch__side {
   grid-area: 1 / 2;
   display: flex;
   flex-direction: column;
-  gap: var(--s-4);
+  gap: 0;
   min-width: 0;
   min-height: 0;
 }
@@ -1395,6 +1396,13 @@ button.wf-tisch-story__title:enabled:hover b {
 .wf-tisch-fold__head:hover .wf-tisch-fold__label,
 .wf-tisch-fold__head:focus-visible .wf-tisch-fold__label {
   color: var(--gold-bright);
+}
+/* Niedriges Fenster (MacBook 13" im Fenster): die zugeklappten Fächer rücken zusammen, damit dem offenen Platz bleibt. */
+@media (max-height: 860px) {
+  .wf-tisch-fold__head {
+    min-height: 36px;
+    padding-block: var(--s-1);
+  }
 }
 .wf-tisch-fold--open > .wf-tisch-fold__head {
   border-bottom: 1px solid var(--line-faint);

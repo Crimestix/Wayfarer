@@ -10,7 +10,7 @@ import { useData } from '../../data/hooks';
 import { cx } from '../../ui';
 import { AgendaList } from './Agenda';
 import { EveningBlock } from './EveningBlock';
-import { defaultFold, foldInput, foldLines, toggleFold, type FoldKey } from './folds';
+import { defaultFold, foldInput, foldLines, hereMode, toggleFold, type FoldKey } from './folds';
 import { setOpenFold, useFoldMemo } from './foldView';
 import { HereFold } from './HereFold';
 import { JournalLog, JournalPanel } from './Journal';
@@ -22,11 +22,8 @@ export function TableSide() {
   const data = useData();
   const plan = useMemo(() => stagePlan(data), [data]);
   const { shown } = stageShown(plan, useStageMemo());
-  const placeOnStage = shown === 'place' && !plan.journey && plan.placeId !== null;
-  const input = useMemo(
-    () => foldInput(data, { placeOnStage, journey: plan.journey }),
-    [data, placeOnStage, plan.journey],
-  );
+  const mode = hereMode(plan, shown);
+  const input = useMemo(() => foldInput(data, mode), [data, mode]);
   const heads = useMemo(() => foldLines(input), [input]);
   const memo = useFoldMemo();
   const open = memo.open === undefined ? defaultFold(input) : memo.open;
@@ -36,7 +33,7 @@ export function TableSide() {
       case 'play':
         return <PlayFold />;
       case 'here':
-        return <HereFold placeOnStage={placeOnStage} journey={plan.journey} />;
+        return <HereFold mode={mode} />;
       case 'evening':
         return <EveningBlock />;
       case 'agenda':
@@ -47,7 +44,7 @@ export function TableSide() {
   };
 
   return (
-    <div className="wf-tisch__side">
+    <div className="wf-panel wf-tisch__side">
       <JournalPanel />
       <div className="wf-tisch-folds">
         {heads.map((head) => {
