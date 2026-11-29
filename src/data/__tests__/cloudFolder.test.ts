@@ -1,0 +1,229 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { demoCampaign } from '../__fixtures__/demoWorld';
+import {
+  MachineMarker,
+  machineIdentity,
+  markMachine,
+  renameMachine,
+  type ConfigPort,
+  type MarkerClock,
+} from '../cloudFolder';
+import { CampaignDb } from '../db';
+import type { AppConfig } from '../platform';
+import { MemoryStore } from '../store';
+import { detectTestMode, endTestMode, realSnapshot, startTestMode } from '../testMode';
+import {
+  HEARTBEAT_MS,
+  SAVED_DELAY_MS,
+  machinePath,
+  readMachineMark,
+} from '../../domain/cloudFolder';
+import { createEntity, DATA_VERSION } from '../../domain/schema';
+import { isSyncedPath } from '../../domain/sync';
+import { snapshotFiles } from '../../domain/testMode';
+import { serializeBackup } from '../../features/einstellungen/backup';
+
+const ID = 'ab12cd34ef56';
+const OTHER = 'zz99yy88xx77';
+const self = { id: ID, name: 'PC', dataVersion: DATA_VERSION };
+
+/** Eine Uhr zum Stellen: `tick(ms)` lässt Zeit vergehen und ruft fällige Zeitgeber. */
+function handClock(start = Date.parse('2026-11-29T20:14:00.000Z')) {
+  let now = start;
+  const timers: { at: number; every: number | null; fn: () => void; on: boolean }[] = [];
+  const clock: MarkerClock = {
+    now: () => new Date(now).toISOString(),
+    every: (ms, fn) => {
+      const timer = { at: now + ms, every: ms, fn, on: true };
+      timers.push(timer);
+      return () => void (timer.on = false);
+    },
+    after: (ms, fn) => {
+      const timer = { at: now + ms, every: null, fn, on: true };
+      timers.push(timer);
+      return () => void (timer.on = false);
+    },
+  };
+  const tick = (ms: number) => {
+    const end = now + ms;
+    for (;;) {
+      const due = timers.filter((t) => t.on && t.at <= end).sort((a, b) => a.at - b.at)[0];
+      if (!due) break;
+      now = due.at;
+      if (due.every) due.at += due.every;
+      else due.on = false;
+      due.fn();
+    }
+    now = end;
+  };
+  return { clock, tick };
+}
+
+function configPort(initial: AppConfig = { campaignDir: 'D:/Kampagne' }) {
+  let config: AppConfig = { ...initial };
+  const port: ConfigPort = {
+    get: async () => ({ ...config }),
+    // Wie `config::merged` auf der Rust-Seite: Kennung und Name bleiben, wenn sie fehlen.
+    set: async (next) => {
+      config = {
+        campaignDir: next.campaignDir,
+        lastRoute: next.lastRoute ?? null,
+        machineId: next.machineId ?? config.machineId ?? null,
+        machineName:
+          next.machineName === undefined || next.machineName === null
+            ? (config.machineName ?? null)
+            : next.machineName || null,
+      };
+    },
+  };
+  return { port, config: () => config };
+}
+
+async function setup() {
+  const store = new MemoryStore();
+  const db = await CampaignDb.create(store, demoCampaign());
+  await db.flush();
+  return { store, db };
+}
+
+afterEach(async () => {
+  await detectTestMode(new MemoryStore());
+});
+
+describe('Name und Kennung dieses Rechners', () => {
+  it('vergibt die Kennung einmal und behält sie, der Ordner bleibt gemerkt', async () => {
+    const { port, config } = configPort({ campaignDir: 'D:/Kampagne', lastRoute: '/tisch' });
+    const first = await machineIdentity(port, 'Windows', () => new Array(16).fill(7));
+    expect(first).toEqual({ id: 'hhhhhhhhhhhh', name: 'PC', ownName: null });
+    expect(config()).toMatchObject({ campaignDir: 'D:/Kampagne', lastRoute: '/tisch' });
+    const again = await machineIdentity(port, 'Windows', () => {
+      throw new Error('keine neue Kennung');
+    });
+    expect(again.id).toBe(first.id);
+  });
+
+  it('heißt am Mac von selbst „MacBook“ und lässt sich umbenennen', async () => {
+    const { port, config } = configPort({ campaignDir: 'D:/K', machineId: ID });
+    expect((await machineIdentity(port, 'Macintosh')).name).toBe('MacBook');
+    expect(await renameMachine(port, '  Laptop  im Wohnzimmer ', 'Macintosh')).toBe(
+      'Laptop im Wohnzimmer',
+    );
+    expect(config()).toMatchObject({ campaignDir: 'D:/K', machineId: ID });
+    expect(await machineIdentity(port, 'Macintosh')).toMatchObject({
+      name: 'Laptop im Wohnzimmer',
+    });
+    expect(await renameMachine(port, '', 'Macintosh')).toBe('MacBook');
+    expect((await machineIdentity(port, 'Macintosh')).ownName).toBeNull();
+  });
+});
+
+describe('Das Zeichen im Ordner', () => {
+  it('offen seit, Herzschlag, zuletzt gespeichert, geschlossen', async () => {
+    const store = new MemoryStore();
+    const { clock, tick } = handClock();
+    const marker = await MachineMarker.start(store, self, clock);
+    const read = () => readMachineMark(store.files.get(machinePath(ID)));
+    expect(read()).toMatchObject({ openSince: '2026-11-29T20:14:00.000Z', savedAt: null });
+    tick(HEARTBEAT_MS);
+    await marker.settled();
+    expect(read()?.heartbeat).toBe('2026-11-29T20:15:00.000Z');
+    marker.noteSaved();
+    marker.noteSaved();
+    expect(read()?.savedAt).toBeNull();
+    tick(SAVED_DELAY_MS);
+    await marker.settled();
+    expect(read()?.savedAt).toBe('2026-11-29T20:15:00.000Z');
+    await marker.stop();
+    expect(read()?.openSince).toBeNull();
+    // Nach dem Schließen schlägt nichts mehr.
+    const closed = store.files.get(machinePath(ID));
+    tick(HEARTBEAT_MS * 3);
+    await marker.settled();
+    expect(store.files.get(machinePath(ID))).toBe(closed);
+  });
+
+  it('stört nie, wenn es sich nicht schreiben lässt', async () => {
+    const store = new MemoryStore();
+    store.write = async () => {
+      throw new Error('Laufwerk weg');
+    };
+    const { clock, tick } = handClock();
+    const marker = await MachineMarker.start(store, self, clock);
+    tick(HEARTBEAT_MS);
+    await expect(marker.stop()).resolves.toBeUndefined();
+  });
+
+  it('folgt dem Speichern der Datenbank', async () => {
+    const { store, db } = await setup();
+    const { clock, tick } = handClock();
+    const unmark = markMachine(db, Promise.resolve({ id: ID, name: 'PC', ownName: null }), clock);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    db.put('entities', createEntity({ kind: 'place', name: 'Neuer Ort' }));
+    await db.flush();
+    tick(SAVED_DELAY_MS);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(readMachineMark(store.files.get(machinePath(ID)))?.savedAt).toBe(
+      '2026-11-29T20:14:00.000Z',
+    );
+    await unmark();
+    const mark = readMachineMark(store.files.get(machinePath(ID)));
+    expect(mark).toMatchObject({ openSince: null, dataVersion: DATA_VERSION });
+  });
+});
+
+describe('Das Zeichen gehört nie zum Spielstand', () => {
+  async function withMarks() {
+    const { store, db } = await setup();
+    const marker = await MachineMarker.start(store, self, handClock().clock);
+    await store.write(machinePath(OTHER), '{"format":"wayfarer-rechner","id":"zz99yy88xx77"}');
+    await store.write('rechner-zz99yy88xx77 (1).json', 'kaputt');
+    return { store, db, marker };
+  }
+
+  it('wird nicht geladen und nie als Ladeproblem gemeldet', async () => {
+    const { store } = await withMarks();
+    const reopened = await CampaignDb.open(store);
+    expect(reopened.problems).toEqual([]);
+    expect(reopened.getSnapshot()).toEqual((await CampaignDb.open(store)).getSnapshot());
+    const paths = [...store.files.keys()].filter((path) => path.startsWith('rechner-'));
+    expect(paths).toHaveLength(3);
+    for (const path of paths) expect(isSyncedPath(path)).toBe(false);
+  });
+
+  it('löst über die Dateiüberwachung kein Neuladen aus', async () => {
+    const { store, db } = await withMarks();
+    let notified = 0;
+    db.subscribe(() => notified++);
+    const reads: string[] = [];
+    const read = store.read.bind(store);
+    store.read = async (path) => {
+      reads.push(path);
+      return read(path);
+    };
+    store.externalWrite(
+      machinePath(OTHER),
+      '{"format":"wayfarer-rechner","id":"zz99yy88xx77","heartbeat":"x"}',
+    );
+    store.externalWrite('rechner-zz99yy88xx77 (2).json', 'kaputt');
+    store.externalWrite(machinePath(OTHER), null);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(notified).toBe(0);
+    expect(reads).toEqual([]);
+    expect(db.problems).toEqual([]);
+  });
+
+  it('steht nicht in der Sicherung und nicht im Stand des Testmodus', async () => {
+    const { store, db } = await withMarks();
+    expect(serializeBackup(db.getSnapshot())).not.toContain('rechner');
+    expect(serializeBackup(db.getSnapshot())).not.toContain(ID);
+    const { manifest, parts } = snapshotFiles(db.getSnapshot(), '2026-11-29T20:00:00.000Z');
+    expect([manifest, ...parts].join('')).not.toContain(ID);
+    await startTestMode(db);
+    expect(JSON.stringify(await realSnapshot(db))).not.toContain(ID);
+    // Aus- und wieder eingesetzt: Das Zeichen bleibt liegen, wie es war.
+    const before = store.files.get(machinePath(ID));
+    await endTestMode(db);
+    expect(store.files.get(machinePath(ID))).toBe(before);
+    expect(db.problems).toEqual([]);
+  });
+});

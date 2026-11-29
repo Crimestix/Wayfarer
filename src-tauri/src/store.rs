@@ -134,6 +134,17 @@ pub fn check_rel_path(path: &str) -> Result<Vec<&str>, String> {
     Ok(parts)
 }
 
+/// Das Zeichen eines Rechners oben im Kampagnenordner (`rechner-<kennung>.json`, auch Kopien
+/// davon) – nie Teil des Spielstands, nie in einer Kopie. Dasselbe Muster prüft `isMachineFile`
+/// in `src/domain/cloudFolder.ts`.
+pub fn is_machine_file(path: &str) -> bool {
+    let lower = path.to_ascii_lowercase();
+    lower.len() >= "rechner-.json".len()
+        && lower.starts_with("rechner-")
+        && lower.ends_with(".json")
+        && !path.contains(['/', '\\'])
+}
+
 /// Löst einen relativen Pfad innerhalb des (bereits geprüften) Kampagnenordners auf.
 /// Verknüpfungen auf dem Weg werden abgelehnt, damit nichts nach draußen zeigen kann.
 pub fn resolve(root: &Path, path: &str) -> Result<PathBuf, String> {
@@ -399,6 +410,17 @@ pub fn remove(root: &str, path: &str) -> Result<(), String> {
 mod tests {
     use super::*;
     use tempfile::TempDir;
+
+    #[test]
+    fn zeichen_der_rechner_wie_auf_der_typescript_seite() {
+        for yes in ["rechner-ab12cd34ef56.json", "rechner-ab12cd34ef56 (1).json", "Rechner-X.JSON"] {
+            assert!(is_machine_file(yes), "{yes}");
+            assert!(!crate::sync::local::is_synced_path(yes), "{yes}");
+        }
+        for no in ["entities/rechner-ab12.json", "rechner.json", "rechner-ab12.txt", "campaign.json"] {
+            assert!(!is_machine_file(no), "{no}");
+        }
+    }
 
     fn campaign() -> (TempDir, String) {
         let dir = TempDir::new().unwrap();

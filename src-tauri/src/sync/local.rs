@@ -1169,6 +1169,7 @@ mod tests {
             "media/x.png",
             ".abgleich/stand.json",
             "wayfarer.json",
+            "rechner-ab12cd34ef56.json",
             "README.md",
         ] {
             assert!(!is_synced_path(no), "{no}");

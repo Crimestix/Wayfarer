@@ -57,12 +57,16 @@ async fn config_set<R: Runtime>(
     app: AppHandle<R>,
     campaign_dir: Option<String>,
     last_route: Option<String>,
+    machine_id: Option<String>,
+    machine_name: Option<String>,
 ) -> Result<(), String> {
     let dir = config_dir(&app)?;
-    let campaign_dir = campaign_dir.filter(|dir| !dir.trim().is_empty());
-    // Ohne Kampagnenordner gibt es auch keine Adresse, zu der man zurückkehrt.
-    let last_route = last_route.filter(|route| campaign_dir.is_some() && route.starts_with('/'));
-    blocking(move || config::save(&dir, &AppConfig { campaign_dir, last_route })).await
+    // Kennung und Name des Rechners bleiben, wenn sie fehlen (`config::merged`).
+    blocking(move || {
+        let next = config::merged(&config::load(&dir), campaign_dir, last_route, machine_id, machine_name);
+        config::save(&dir, &next)
+    })
+    .await
 }
 
 // ── Kampagnenordner ──────────────────────────────────────────────────────────

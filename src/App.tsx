@@ -5,6 +5,7 @@ import { adoptOldStays } from './data/actions';
 import { CampaignDb, CampaignMissingError } from './data/db';
 import { DbContext } from './data/hooks';
 import { loadLocalMedia } from './data/media';
+import { machineIdentity, markMachine } from './data/cloudFolder';
 import { SyncInterruptedError, openCampaign } from './data/openCampaign';
 import {
   getConfig,
@@ -120,6 +121,12 @@ export function App() {
     // Die offene Adresse merkt sich die App auf diesem Rechner, nie im Spielstand.
     if (isDesktopApp() && !probe)
       setRouteMemory(routeMemory(db.store.location, { get: getConfig, set: setConfig }));
+    // Das Zeichen dieses Rechners im Ordner (offen seit, Herzschlag, zuletzt gespeichert) – nie
+    // Teil des Spielstands (`domain/cloudFolder.ts`).
+    const unmark =
+      isDesktopApp() && !probe
+        ? markMachine(db, machineIdentity({ get: getConfig, set: setConfig }))
+        : async () => undefined;
     // Erst geben offene Editoren ab, was noch nicht geschrieben ist – dann wird gespeichert.
     // Sonst ginge beim Schließen oder Neuladen kurz nach dem Tippen der letzte Satz verloren (K08).
     const flush = () => {
@@ -136,7 +143,11 @@ export function App() {
     window.addEventListener('beforeunload', unload);
     window.addEventListener('blur', flush);
     // Installierte App: Das Fenster schließt erst, wenn alles geschrieben ist.
-    const offClosing = onAppClosing(() => saveBeforeClosing(db));
+    const offClosing = onAppClosing(async () => {
+      const saved = await saveBeforeClosing(db);
+      await unmark();
+      return saved;
+    });
     // Abgleich (nur installierte App, nur mit Verbindung für diesen Ordner; sonst tut er nichts).
     // Im Testmodus ruht er: Nichts davon darf den anderen Rechner erreichen.
     const sync = testing
@@ -175,6 +186,7 @@ export function App() {
       document.removeEventListener('visibilitychange', visibility);
       window.clearInterval(clock);
       setRouteMemory(null);
+      void unmark();
       stopSync();
       window.removeEventListener('beforeunload', unload);
       window.removeEventListener('blur', flush);

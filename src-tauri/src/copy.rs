@@ -4,7 +4,8 @@
 //! Abgleichs (`.abgleich/` – eine geöffnete Kopie würde sonst als dieselbe Kampagne abgleichen).
 //! Der beiseitegelegte Stand des Testmodus (`testmodus*.json`) geht mit: Läuft der Testmodus,
 //! steht der echte Stand nur dort – die Kopie öffnet sich dann im Testmodus, und ausgeschaltet gilt
-//! in ihr der echte Stand. Der Zugangsschlüssel liegt nie im Ordner. Wiederhergestellt wird, indem
+//! in ihr der echte Stand. Ebenso ausgelassen: die Zeichen der Rechner (`rechner-*.json`) – eine
+//! Kopie ist kein Rechner, der gerade geöffnet hat. Der Zugangsschlüssel liegt nie im Ordner. Wiederhergestellt wird, indem
 //! man die Kopie als Kampagne öffnet.
 
 use std::fs;
@@ -26,9 +27,9 @@ pub struct CopyReport {
     pub bytes: u64,
 }
 
-/// Bleibt in der Kopie außen vor.
-fn skipped(name: &str) -> bool {
-    name == crate::sync::local::DIR
+/// Bleibt in der Kopie außen vor (`top`: oben im Kampagnenordner).
+fn skipped(name: &str, top: bool) -> bool {
+    name == crate::sync::local::DIR || (top && store::is_machine_file(name))
 }
 
 /// Kopiert die Kampagne `root` in einen neuen Unterordner von `target`. Der Name des neuen
@@ -68,7 +69,7 @@ fn copy_dir(from: &Path, to: &Path, top: bool, in_media: bool, report: &mut Copy
     for entry in entries {
         let entry = entry.map_err(|e| format!("Ein Ordner der Kampagne ließ sich nicht lesen: {e}"))?;
         let name = entry.file_name().to_string_lossy().into_owned();
-        if skipped(&name) {
+        if skipped(&name, top) {
             continue;
         }
         let kind = entry.file_type().map_err(|e| format!("„{name}“ ließ sich nicht lesen: {e}"))?;
@@ -122,6 +123,8 @@ mod tests {
         write(&campaign.path().join("entities/a.json"), "{}");
         write(&campaign.path().join("media/bild.webp"), "BILD");
         write(&campaign.path().join(".abgleich/stand.json"), "{}");
+        write(&campaign.path().join("rechner-ab12cd34ef56.json"), "{}");
+        write(&campaign.path().join("rechner-ab12cd34ef56 (1).json"), "{}");
         let report = copy_campaign(
             campaign.path().to_str().unwrap(),
             elsewhere.path().to_str().unwrap(),
@@ -134,6 +137,8 @@ mod tests {
         assert_eq!(fs::read_to_string(folder.join("media/bild.webp")).unwrap(), "BILD");
         assert!(folder.join("entities/a.json").is_file());
         assert!(!folder.join(".abgleich").exists());
+        assert!(!folder.join("rechner-ab12cd34ef56.json").exists());
+        assert!(!folder.join("rechner-ab12cd34ef56 (1).json").exists());
     }
 
     #[test]

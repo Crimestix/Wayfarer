@@ -27,6 +27,7 @@ import {
 import { partyStamp } from '../domain/party';
 import { NEVER_DELETED, isSyncedPath } from '../domain/sync';
 import { checkIncoming } from '../domain/syncMerge';
+import { isMachineFile } from '../domain/cloudFolder';
 import type { CampaignStore, StoredFile } from './store';
 
 export type SaveStatus = 'saved' | 'saving' | 'error';
@@ -158,6 +159,8 @@ export class CampaignDb {
     const next = { ...data } as Record<string, unknown>;
     for (const name of COLLECTION_NAMES) next[name] = {};
     for (const file of files) {
+      // Das Zeichen eines Rechners (`domain/cloudFolder.ts`) gehört nicht zum Spielstand.
+      if (isMachineFile(file.path)) continue;
       if (!file.problem) db.lastWritten.set(file.path, file.content);
       const parsed = db.parseDoc(file);
       if (parsed) (next[parsed.collection] as Record<string, unknown>)[parsed.doc.id] = parsed.doc;
@@ -567,6 +570,8 @@ export class CampaignDb {
   private async reload(paths: string[]) {
     let changed = false;
     for (const path of paths) {
+      // Herzschläge der Rechner im Ordner lösen nie ein Neuladen des Spielstands aus.
+      if (isMachineFile(path)) continue;
       if (this.pending.has(path)) continue;
       const before = this.lastWritten.get(path);
       let content: string | null;
