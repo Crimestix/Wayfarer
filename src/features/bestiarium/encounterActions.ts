@@ -3,7 +3,7 @@
  * Schaden und Heilung führen, zurücksetzen, löschen.
  */
 import type { CampaignDb } from '../../data/db';
-import { nextFoeName, resolveCreature, statsOf } from '../../domain/creature';
+import { hasStatBlock, nextFoeName, resolveCreature, statsOf } from '../../domain/creature';
 import {
   createEncounter,
   newId,
@@ -12,6 +12,7 @@ import {
   type EncounterFoe,
 } from '../../domain/schema';
 import { setCreatureHp } from './actions';
+import { fieldFromStock } from './stockActions';
 
 export function newEncounter(db: CampaignDb, name = ''): Encounter {
   const count = Object.keys(db.getSnapshot().encounters).length;
@@ -80,7 +81,51 @@ export function addFoes(
     if (single) break;
   }
   db.patch('encounters', id, { foes });
-  return { hint: single ? elsewhereHint(creature.name, individualElsewhere(data, creatureId, id)) : null };
+  return {
+    hint: single ? elsewhereHint(creature.name, individualElsewhere(data, creatureId, id)) : null,
+  };
+}
+
+/** Was eine Zeile einer Würfeltabelle an Gegnern bringt: Wesen, Anzahl und Bau (`meeting.lair`). */
+export interface MeetingFoe {
+  creatureId: string;
+  count: number;
+  /** Der Bau, aus dem sie kommen – dann stehen sie über `fieldFromStock` in der Begegnung. */
+  stockId: string | null;
+}
+
+/**
+ * Macht aus einer gewürfelten Zeile eine Begegnung zum Führen (Reise, Lager, Hexkarte): mit Bau
+ * über `fieldFromStock` – so zählen die Verluste danach am Bau (`bookLosses`) –, was der Bau nicht
+ * mehr hergibt, und ohne Bau über `addFoes`. Ein Platzhalter-Wesen ohne Werte wird keine
+ * Begegnung (null). `placeId` ist die Gegend, in der es geschieht.
+ */
+export function encounterFromMeeting(
+  db: CampaignDb,
+  name: string,
+  foe: MeetingFoe,
+  placeId: string | null = null,
+): { encounterId: string; fromStock: number; undo: () => void } | null {
+  const data = db.getSnapshot();
+  if (!data.creatures[foe.creatureId] || !hasStatBlock(data.creatures, foe.creatureId)) return null;
+  // Ein Einzelner kommt einmal.
+  const single = data.creatures[foe.creatureId]!.kind === 'individual';
+  const count = single ? 1 : Math.max(1, Math.round(foe.count));
+  return db.batch(() => {
+    const made = newEncounter(db, name);
+    if (placeId) db.patch('encounters', made.id, { placeId });
+    const fromStock = foe.stockId
+      ? fieldFromStock(db, made.id, foe.stockId, foe.creatureId, count)
+      : 0;
+    if (count > fromStock) addFoes(db, made.id, foe.creatureId, count - fromStock);
+    return {
+      encounterId: made.id,
+      fromStock,
+      undo: () => {
+        if (db.getSnapshot().encounters[made.id]) db.remove('encounters', made.id);
+      },
+    };
+  });
 }
 
 /** „Krummzahn steht schon in „Hinterhalt am Kai“.“ – oder null. */
@@ -143,9 +188,7 @@ export function resetEncounter(db: CampaignDb, id: string): void {
       if (!foe.booked && data.creatures[foe.creatureId]?.kind === 'individual')
         db.patch('creatures', foe.creatureId, { hpNow: null });
     db.patch('encounters', id, {
-      foes: encounter.foes.map((foe) =>
-        foe.booked ? foe : { ...foe, hp: null, struck: false },
-      ),
+      foes: encounter.foes.map((foe) => (foe.booked ? foe : { ...foe, hp: null, struck: false })),
     });
   });
 }

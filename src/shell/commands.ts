@@ -95,6 +95,8 @@ export interface RestDisturbance {
   hour: number;
   /** Was stört – steht mit der Rast in der Chronik. */
   reason: string;
+  /** Wird die Rast abgebrochen: nimmt zurück, was die Störung angelegt hat (die Begegnung). */
+  onCancel?: () => void;
 }
 /**
  * Öffnet die Rast: Kurze oder Lange Rast mit Wachplan. `disturbed` wählt die Störung vor – die

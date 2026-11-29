@@ -63,6 +63,7 @@ import {
   setAllDiscovered,
   travelTo,
   searchHex,
+  encounterFromHex,
   type TravelResult,
 } from './actions';
 import { CreateDialog } from './CreateDialog';
@@ -399,7 +400,10 @@ function AreaView({
       } else if (action.type === 'focusLine') {
         // Mit Pinsel hat „Was ist hier?“ den Fokus nicht – die Eingabetaste bringt ihn hin. Auf
         // einem Knopf oder Verweis gehört die Eingabetaste ihm.
-        if (target instanceof Element && target.closest('button, a[href], [role="button"], [role="option"]'))
+        if (
+          target instanceof Element &&
+          target.closest('button, a[href], [role="button"], [role="option"]')
+        )
           return;
         if (pickedNow.current.length === 1 && focusHexAddLine()) event.preventDefault();
       } else if (action.type === 'nextProposal') {
@@ -467,7 +471,13 @@ function AreaView({
     setPicked([to]);
     const done = dropPlaceOnField(db, area.id, placeId, to);
     if (done.type === 'ask')
-      setPendingDrop({ areaId: area.id, placeId, to, otherId: done.otherId, canSwap: done.canSwap });
+      setPendingDrop({
+        areaId: area.id,
+        placeId,
+        to,
+        otherId: done.otherId,
+        canSwap: done.canSwap,
+      });
     else setPendingDrop(null);
     if (done.type === 'problem') toast({ slot: 'hexkarte', title: done.title, body: done.body });
     if (done.type === 'done') {
@@ -549,6 +559,29 @@ function AreaView({
         .join(' '),
       action: { label: 'Rückgängig', run: result.undo },
     });
+    // Nennt die Zeile ein Wesen mit Werten, lässt sie sich gleich als Begegnung anlegen.
+    const meet = result.search.encounters.find(
+      (found) => found.creatureId && db.getSnapshot().creatures[found.creatureId],
+    );
+    if (meet)
+      toast({
+        slot: 'hexkarte-begegnung',
+        title: 'Begegnung beim Durchsuchen',
+        body: meet.text,
+        action: {
+          label: 'Begegnung anlegen',
+          run: () => {
+            const done = encounterFromHex(db, area.id, result.search.hex, meet);
+            if (done)
+              toast({
+                slot: 'hexkarte-begegnung',
+                title: 'Begegnung angelegt',
+                body: 'Mit Anzahl und eigenen Trefferpunkten. Die Zeile steht nur für dich in der Chronik.',
+                action: { label: 'Rückgängig', run: done.undo },
+              });
+          },
+        },
+      });
   };
 
   const reroll = async () => {

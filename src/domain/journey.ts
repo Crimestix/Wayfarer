@@ -430,8 +430,13 @@ export interface Halt {
   quietChecks: number;
   /** Der Halt liegt am Ende des laufenden Abschnitts (die Gruppe erreicht einen Ort). */
   arrives: boolean;
-  /** Bei einer Begegnung aus der Tabelle: welches Wesen und wie viele (`meetingOf`). */
-  foe?: { creatureId: string; count: number } | null;
+  /**
+   * Bei einer Begegnung aus der Tabelle: welches Wesen, wie viele und aus welchem Bau
+   * (`meetingOf`, `meeting.lair`) – mit Bau zählen die Verluste danach dort.
+   */
+  foe?: { creatureId: string; count: number; stockId: string | null } | null;
+  /** Die vorbereitete Begegnung am Weg (`path.encounterId`) beim Halt `prepared`. */
+  encounterId?: string | null;
   /**
    * Orte der Welt, die bei diesem Halt in Sicht kommen („In Sicht“) oder entdeckt werden (eine
    * Entdeckung aus der Tabelle, die genau einen Ort nennt) – sie werden Entdeckungen der Chronik.
@@ -519,6 +524,7 @@ export function nextHalt(
       roll: '',
       quietChecks: 0,
       arrives: false,
+      encounterId: path?.encounterId ?? null,
     };
   // Eine Gefahr auf dem Weg (Abhang, Kletterei): zu Beginn des Abschnitts – einmal, auch gleich
   // nach dem Vorbereiteten (`legSeen` verhindert ein zweites Halten).
@@ -673,7 +679,11 @@ export function nextHalt(
         found.table.kind !== 'discovery' &&
         found.creatureId &&
         hasStatBlock(data.creatures, found.creatureId)
-          ? { creatureId: found.creatureId, count: found.meeting.count ?? 1 }
+          ? {
+              creatureId: found.creatureId,
+              count: found.meeting.count ?? 1,
+              stockId: found.meeting.lair?.stock.id ?? null,
+            }
           : null,
     };
   }

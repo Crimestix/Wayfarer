@@ -415,7 +415,13 @@ nicht übernommen.
   (`journey.pace`, `PACE_EFFECT`, Tagesstrecke nach `DAY_KM`) und für eine freie Strecke, was
   dazwischen liegt (Landschaft oder Gelände für die Hexkarte, `wayWithHexMap(…, ground)`). Eine
   Begegnung aus einer Tabellenzeile mit Wesen wird gleich eine Begegnung mit Anzahl
-  (`halt.foe` → `newEncounter`/`addFoes`, `journey.halt.encounterId`); der Halt nennt, wer wen
+  (`halt.foe` → `newEncounter`/`addFoes`, `journey.halt.encounterId`) – immer über
+  `encounterFromMeeting` (`bestiarium/encounterActions.ts`): mit Bau (`halt.foe.stockId`, aus
+  `meeting.lair`) über `fieldFromStock`, damit die Verluste dort zählen, nie still über `addFoes`
+  allein; so auch im Lager (`campCheck` gibt `undo`, „Abbrechen“ der Rast räumt die Begegnung weg,
+  `RestDisturbance.onCancel`) und auf der Hexkarte („Begegnung anlegen“ nach Schritt und Durchsuchen,
+  `encounterFromHex` mit geheimer Zeile in der Gegend; `rollEncounters` liefert `creatureId`,
+  `count`, `stockId`). Vorbereitetes am Weg trägt `path.encounterId` im Halt; der Halt nennt, wer wen
   bemerkt (beste passive Wahrnehmung gegen Heimlichkeit, überrascht = Nachteil auf Initiative).
   Halte zu Beginn eines Abschnitts (Vorbereitetes, Gefahr am Weg) halten genau einmal – gemerkt in
   `journey.legSeen` (`legSeenKey`), nie am gezeigten Halt abgelesen: „Zur Kenntnis“ nimmt ihn weg.

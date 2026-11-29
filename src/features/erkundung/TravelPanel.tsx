@@ -4,8 +4,8 @@
  * gebracht hat – Entdecktes, Vorbereitetes, Würfe auf Tabellen, eingetretene Termine.
  */
 import { kindLabelOf } from '../../domain/hexKinds';
-import { useMemo } from 'react';
-import { Footprints, Flag, MapPin, TriangleAlert, Undo2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Footprints, Flag, MapPin, Swords, TriangleAlert, Undo2 } from 'lucide-react';
 import { useData, useDb } from '../../data/hooks';
 import { entityName } from '../../domain/derive';
 import { marchRule, marchedMinutes } from '../../domain/march';
@@ -24,6 +24,7 @@ import { TravelBy } from '../fortbewegung/TravelBy';
 import { WeatherIcon } from '../wetter/WeatherChip';
 import { useLocation } from 'wouter';
 import {
+  encounterFromHex,
   journeyOnMap,
   placeParty,
   setLost,
@@ -54,7 +55,10 @@ function spotName(data: CampaignData, hex: Hex | undefined): string {
 function LastStep({ area, last, onUndo }: { area: Area; last: TravelResult; onUndo: () => void }) {
   const db = useDb();
   const data = useData();
+  const [, navigate] = useLocation();
   const { step, time } = last;
+  // Begegnungen, die aus diesem Schritt angelegt wurden (je Tabelle) – dann steht dort „öffnen“.
+  const [made, setMade] = useState<Record<string, string>>({});
   // Seither ist Zeit vergangen (Weltleiste, Rast …): Zurücknehmen stellt dann nur die Gruppe zurück.
   const keepsTime = !timeGoesBack(data, time);
   const undo = () => {
@@ -156,6 +160,44 @@ function LastStep({ area, last, onUndo }: { area: Area; last: TravelResult; onUn
           <span>{line.text}</span>
         </div>
       ))}
+      {step.encounters
+        .filter((found) => found.creatureId && data.creatures[found.creatureId])
+        .map((found) => {
+          const id = made[found.table.id];
+          const name = data.creatures[found.creatureId!]!.name;
+          return id && data.encounters[id] ? (
+            <Button
+              key={`meet-${found.table.id}`}
+              size="sm"
+              className="wf-erk-wrap"
+              icon={<Swords />}
+              onClick={() => navigate(`/begegnungen/${id}`)}
+            >
+              Begegnung öffnen: {name}
+            </Button>
+          ) : (
+            <Button
+              key={`meet-${found.table.id}`}
+              size="sm"
+              className="wf-erk-wrap"
+              icon={<Swords />}
+              title="Legt die Begegnung mit Anzahl und eigenen Trefferpunkten an – aus einem Bau gezählt, die Verluste zählen dort"
+              onClick={() => {
+                const done = encounterFromHex(db, area.id, hex, found);
+                if (!done) return;
+                setMade((before) => ({ ...before, [found.table.id]: done.encounterId }));
+                toast({
+                  slot: 'hexkarte',
+                  title: 'Begegnung angelegt',
+                  body: `${name} – mit Anzahl und eigenen Trefferpunkten. Die Zeile steht nur für dich in der Chronik.`,
+                  action: { label: 'Rückgängig', run: done.undo },
+                });
+              }}
+            >
+              Begegnung anlegen: {name}
+            </Button>
+          );
+        })}
       {step.arrivedAt && data.state.placeId === step.arrivedAt && (
         <div className="wf-erk-last__line">
           Angekommen in {entityName(data, step.arrivedAt)} – der Ortswechsel steht in der Chronik.
@@ -265,8 +307,8 @@ export function TravelPanel({
           Hier steht die Figur einer anderen Teilgruppe
           {owners.length ? ` (${owners.join(', ')})` : ''}. Schalte am Spieltisch auf sie um, dann
           zieht sie weiter. „Gruppe hierher setzen“ an einem Feld stellt stattdessen die geleitete
-          Teilgruppe auf – die Figur der anderen geht dabei mit ihren Schritten von der Karte
-          (mit Rückgängig).
+          Teilgruppe auf – die Figur der anderen geht dabei mit ihren Schritten von der Karte (mit
+          Rückgängig).
         </p>
       </Panel>
     );
@@ -423,7 +465,14 @@ export function TravelPanel({
           </Button>
         )}
 
-        {last && <LastStep area={area} last={last} onUndo={onUndo} />}
+        {last && (
+          <LastStep
+            key={`${last.time.from}-${last.time.to}`}
+            area={area}
+            last={last}
+            onUndo={onUndo}
+          />
+        )}
       </div>
     </Panel>
   );

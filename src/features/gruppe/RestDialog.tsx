@@ -41,7 +41,7 @@ export function RestDialog({
 }: {
   kind?: Rest['kind'];
   /** Eine Störung, die schon feststeht (Nachtprüfung im Lager): vorgewählt, abwählbar. */
-  disturbed?: { hour: number; reason: string };
+  disturbed?: { hour: number; reason: string; onCancel?: () => void };
   onClose: () => void;
   /** Die Rast ist vorbei (oder gestört) – zum Melden, was in der Zeit eingetreten ist. */
   onDone: (result: RestResult) => void;
@@ -135,16 +135,21 @@ export function RestDialog({
     onDone(result);
   };
 
+  // Abbrechen nimmt auch zurück, was die vorgewählte Störung angelegt hat (die Begegnung der Nacht).
+  const cancel = () => {
+    disturbed?.onCancel?.();
+    onClose();
+  };
   const place = entityName(data, data.state.placeId);
   return (
     <Dialog
       open
-      onClose={onClose}
+      onClose={cancel}
       title="Rast"
       width={680}
       footer={
         <>
-          <Button onClick={onClose}>Abbrechen</Button>
+          <Button onClick={cancel}>Abbrechen</Button>
           <Button
             variant="primary"
             icon={kind === 'long' ? <Moon /> : <Tent />}

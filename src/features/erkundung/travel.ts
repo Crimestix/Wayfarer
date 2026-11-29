@@ -36,12 +36,7 @@ import { isNightAt, meetingLine, meetingOf, pickRow } from '../../domain/roaming
 import type { Area, CampaignData, Hex, Mount, Pace, RollTable } from '../../domain/schema';
 import { isLedFigure, ledFigureGroup } from '../../domain/partyMap';
 import { dayIndexOf } from '../../domain/time/calendar';
-import {
-  forcedMarch,
-  marchedMinutes,
-  recentLegs,
-  type ForcedMarch,
-} from '../../domain/march';
+import { forcedMarch, marchedMinutes, recentLegs, type ForcedMarch } from '../../domain/march';
 
 export { TRAVEL_HOURS, forcedMarch, type ForcedMarch } from '../../domain/march';
 
@@ -123,12 +118,7 @@ export function replacedFigureText(names: string[]): string {
 }
 
 export type StepProblem =
-  | 'no-party'
-  | 'other-group'
-  | 'not-adjacent'
-  | 'off-map'
-  | 'impassable'
-  | 'wall';
+  'no-party' | 'other-group' | 'not-adjacent' | 'off-map' | 'impassable' | 'wall';
 
 export const STEP_PROBLEM: Record<StepProblem, string> = {
   'no-party': 'Die Gruppe steht noch nicht auf dieser Karte.',
@@ -165,6 +155,12 @@ export interface Encounter {
   /** Die Zeile mit Anzahl, Spuren und Bau aus dem Bestiarium, als ein Satz. */
   text: string;
   refs: string[];
+  /** Das Wesen des Bestiariums, wenn die Zeile eines nennt – daraus wird „Begegnung anlegen“. */
+  creatureId: string | null;
+  /** Wie viele (aus dem Bestiarium gewürfelt); null = nicht bekannt. */
+  count: number | null;
+  /** Der Bau, aus dem sie kommen (`meeting.lair`) – dann zählen die Verluste dort. */
+  stockId: string | null;
 }
 
 export interface FieldTables {
@@ -218,6 +214,9 @@ export function rollEncounters(data: CampaignData, area: Area, hex: Hex, at: num
       from: picked.from,
       text: meetingLine(meeting),
       refs: picked.row.refs,
+      creatureId: picked.row.creatureId ?? null,
+      count: meeting.count,
+      stockId: meeting.lair?.stock.id ?? null,
     });
   }
   return out;
@@ -414,7 +413,6 @@ export function planSearch(data: CampaignData, area: Area, now: number): SearchP
     encounters: rollEncounters(data, area, hex, now + minutes),
   };
 }
-
 
 export interface Route {
   /** Die Felder des Wegs ab dem ersten Schritt, das Ziel eingeschlossen. */

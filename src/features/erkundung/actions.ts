@@ -41,6 +41,7 @@ import {
 } from '../../domain/landscape';
 import { isLairProposal } from '../../domain/stock';
 import { addFromWriting } from '../welt/writing';
+import { encounterFromMeeting } from '../bestiarium/encounterActions';
 import { SIX_MILES_KM, generateHexes, groundOf, recognize, type GenerateInput } from './generate';
 import { generatorTables } from './tables';
 import { unlinkAreaWays } from './wayLink';
@@ -62,6 +63,7 @@ import {
   revertStepHexes,
   seenFrom,
   type SearchPlan,
+  type Encounter as TableEncounter,
   type StepProblem,
   type TravelStep,
 } from './travel';
@@ -221,7 +223,9 @@ export function rerollArea(
         // Die eigene Art bleibt nur, wo auch die Gestalt bleibt (gegraben) oder das neue Netz
         // dieselbe Gestalt hat – sonst stünde eine Höhle im Fels oder ein Gang im Massivfels.
         kind:
-          before.manual && (dug(before) || shapeOf(before) === shapeOf(hex)) ? before.kind : hex.kind,
+          before.manual && (dug(before) || shapeOf(before) === shapeOf(hex))
+            ? before.kind
+            : hex.kind,
         ...(before.declined?.length ? { declined: before.declined } : {}),
         manual: before.manual,
         dug: before.dug,
@@ -230,8 +234,7 @@ export function rerollArea(
       // „Karte füllen“ es auch täte: nicht auf Feldern mit Ort, Notiz oder Vorbereitetem, nicht für
       // einen Teil mit eigenem Text und kein Verborgenes bei einer eigenen Fundstelle. Was
       // weggeklickt wurde, bleibt weggeklickt.
-      const own =
-        !!merged.placeId || merged.note.trim() !== '' || merged.prepared.trim() !== '';
+      const own = !!merged.placeId || merged.note.trim() !== '' || merged.prepared.trim() !== '';
       const site = hasValid(merged, 'site');
       return {
         ...merged,
@@ -418,7 +421,8 @@ export function placeParty(db: CampaignDb, areaId: string, coord: HexCoord | nul
       arrivedAt: null,
       replaced,
       undo: () => {
-        if (!db.getSnapshot().areas[areaId]?.party) db.patch('areas', areaId, { party: area.party });
+        if (!db.getSnapshot().areas[areaId]?.party)
+          db.patch('areas', areaId, { party: area.party });
       },
     };
   }
@@ -651,6 +655,51 @@ export function searchHex(db: CampaignDb, areaId: string): SearchResult | null {
                 sameHex(hex, search.hex) ? { ...hex, searched: search.hex.searched } : hex,
               ),
             });
+        }),
+    };
+  });
+}
+
+/**
+ * „Begegnung anlegen“ nach einem Schritt oder beim Durchsuchen: Aus der gewürfelten Zeile wird
+ * eine Begegnung zum Führen – mit Bau über `fieldFromStock` (die Verluste zählen dort), sonst über
+ * `addFoes`, wie unterwegs (`encounterFromMeeting`). Dazu eine geheime Zeile der Chronik in der
+ * Gegend des Feldes. Null, wenn die Zeile kein Wesen mit Werten nennt.
+ */
+export function encounterFromHex(
+  db: CampaignDb,
+  areaId: string,
+  at: HexCoord,
+  found: Pick<TableEncounter, 'creatureId' | 'count' | 'stockId' | 'text' | 'table'>,
+): { encounterId: string; undo: () => void } | null {
+  const data = db.getSnapshot();
+  const area = data.areas[areaId];
+  const creature = found.creatureId ? data.creatures[found.creatureId] : undefined;
+  if (!area || !creature) return null;
+  const hex = area.hexes.find((entry) => sameHex(entry, at));
+  const regionId = hex?.regionId ?? found.table.placeId ?? data.state.placeId;
+  return db.batch(() => {
+    const made = encounterFromMeeting(
+      db,
+      area.name ? `${area.name}: ${creature.name}` : creature.name,
+      { creatureId: creature.id, count: found.count ?? 1, stockId: found.stockId },
+      regionId,
+    );
+    if (!made) return null;
+    // Spuren und Bau weiß nur die Spielleitung – nie im Spielerbuch.
+    const line = logEntry(db, {
+      text: `Begegnung: ${found.text}`,
+      placeId: regionId,
+      refs: hex?.placeId ? [hex.placeId] : [],
+      secret: true,
+      auto: true,
+    });
+    return {
+      encounterId: made.encounterId,
+      undo: () =>
+        db.batch(() => {
+          if (db.getSnapshot().chronicle[line.id]) db.remove('chronicle', line.id);
+          made.undo();
         }),
     };
   });
@@ -1090,7 +1139,11 @@ export function proposeDwellers(
         ).id,
     );
     // Ausdrücklich gefragt: Was hier weggeklickt war, gilt nicht mehr.
-    if (at && made.length && before.some((hex) => sameHex(hex, at) && hex.declined?.includes('dweller'))) {
+    if (
+      at &&
+      made.length &&
+      before.some((hex) => sameHex(hex, at) && hex.declined?.includes('dweller'))
+    ) {
       after = before.map((hex) =>
         sameHex(hex, at) && hex.declined?.includes('dweller')
           ? { ...hex, declined: hex.declined.filter((part) => part !== 'dweller') }
@@ -1226,7 +1279,12 @@ export function declineLair(db: CampaignDb, stockId: string): (() => void) | nul
  * Nimmt an einer Karte nur zurück, was ein Schritt an Feldern geändert hat (`revertStep`) – was
  * seither an anderen Feldern geschah, bleibt.
  */
-function revertHexes(db: CampaignDb, areaId: string, before: readonly Hex[], after: readonly Hex[]) {
+function revertHexes(
+  db: CampaignDb,
+  areaId: string,
+  before: readonly Hex[],
+  after: readonly Hex[],
+) {
   const now = db.getSnapshot().areas[areaId];
   if (now) db.patch('areas', areaId, { hexes: revertStep(before, after, now.hexes) });
 }

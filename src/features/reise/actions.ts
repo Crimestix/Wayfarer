@@ -39,8 +39,7 @@ import { walk } from '../wege/actions';
 import { recordEntry } from '../../data/record';
 import { presentGroups } from '../../domain/party';
 import { ledFigureGroup } from '../../domain/partyMap';
-import { addFoes, newEncounter } from '../bestiarium/encounterActions';
-import { hasStatBlock } from '../../domain/creature';
+import { encounterFromMeeting } from '../bestiarium/encounterActions';
 import { markSighted } from '../../domain/afar';
 import { hexMinutes, searchMinutes, seenFrom } from '../erkundung/travel';
 import { hexAtProgress } from './hexway';
@@ -243,15 +242,24 @@ export function travelOn(
       );
     // Eine Begegnung mit einem Wesen des Bestiariums wird gleich eine Begegnung zum Führen:
     // mit Anzahl und eigenen Trefferpunkten (Bestiarium → Begegnungen).
-    let encounterId: string | null = null;
+    // Kommen sie aus einem Bau, stehen sie über `fieldFromStock` darin – die Verluste zählen dort.
+    // Am Weg Vorbereitetes bringt seine Begegnung mit (`path.encounterId`).
+    let encounterId: string | null =
+      halt.kind === 'prepared' && halt.encounterId && data.encounters[halt.encounterId]
+        ? halt.encounterId
+        : null;
     if (halt.kind === 'encounter' && halt.foe && data.creatures[halt.foe.creatureId]) {
       const creature = data.creatures[halt.foe.creatureId]!;
-      const made = newEncounter(db, `Unterwegs: ${creature.name}`);
-      addFoes(db, made.id, creature.id, halt.foe.count);
-      encounterId = made.id;
-      undos.push(() => {
-        if (db.getSnapshot().encounters[made.id]) db.remove('encounters', made.id);
-      });
+      const made = encounterFromMeeting(
+        db,
+        `Unterwegs: ${creature.name}`,
+        halt.foe,
+        leg.regionId ?? data.state.placeId,
+      );
+      if (made) {
+        encounterId = made.encounterId;
+        undos.push(made.undo);
+      }
     }
     const next = db.patch('journeys', journey.id, {
       progress,
@@ -542,6 +550,8 @@ export interface CampResult extends TableResult {
   hour: number;
   /** Die Begegnung zum Führen, wenn die Zeile ein Wesen des Bestiariums nennt. */
   encounterId: string | null;
+  /** Nimmt die Nachtprüfung zurück: die Begegnung weg, die Reise wie davor. */
+  undo: () => void;
 }
 
 /** Die Rast ist acht Stunden lang: Eine Störung fällt auf das Ende der ersten bis siebten Stunde. */
@@ -565,13 +575,21 @@ export function campCheck(db: CampaignDb, roll: Roll): CampResult | null {
   const hour = Math.max(1, Math.min(NIGHT_HOURS, roll(NIGHT_HOURS)));
   return db.batch(() => {
     const creature = found.creatureId ? data.creatures[found.creatureId] : undefined;
-    let encounterId: string | null = null;
-    // Ein Platzhalter-Wesen ohne Werte wird keine Begegnung – nur die Zeile (wie unterwegs).
-    if (creature && hasStatBlock(data.creatures, creature.id)) {
-      const made = newEncounter(db, `Nachts im Lager: ${creature.name}`);
-      addFoes(db, made.id, creature.id, found.meeting.count ?? 1);
-      encounterId = made.id;
-    }
+    // Ein Platzhalter-Wesen ohne Werte wird keine Begegnung – nur die Zeile (wie unterwegs). Aus
+    // einem Bau stehen sie darin (`fieldFromStock`).
+    const made = creature
+      ? encounterFromMeeting(
+          db,
+          `Nachts im Lager: ${creature.name}`,
+          {
+            creatureId: creature.id,
+            count: found.meeting.count ?? 1,
+            stockId: found.meeting.lair?.stock.id ?? null,
+          },
+          db.getSnapshot().state.placeId,
+        )
+      : null;
+    const encounterId = made?.encounterId ?? null;
     db.patch('journeys', journey.id, {
       sinceCheck: 0,
       halt: {
@@ -582,7 +600,17 @@ export function campCheck(db: CampaignDb, roll: Roll): CampResult | null {
         encounterId,
       },
     });
-    return { ...found, hour, encounterId };
+    return {
+      ...found,
+      hour,
+      encounterId,
+      // Bricht die Rast ab, geht die Begegnung wieder weg – und die Reise steht wie davor.
+      undo: () =>
+        db.batch(() => {
+          made?.undo();
+          if (db.getSnapshot().journeys[journey.id]) db.put('journeys', journey);
+        }),
+    };
   });
 }
 

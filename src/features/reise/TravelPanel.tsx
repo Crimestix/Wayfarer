@@ -129,7 +129,14 @@ export function TravelPanel({ journey }: { journey: Journey }) {
     // Die Begegnung trifft die Wache dieser Stunde: Die Rast ist dort schon als gestört vorgewählt.
     openRest(
       'long',
-      found ? { hour: found.hour, reason: `Begegnung in der Nacht: ${found.text}` } : undefined,
+      found
+        ? {
+            hour: found.hour,
+            reason: `Begegnung in der Nacht: ${found.text}`,
+            // Bricht der Spielleiter die Rast ab, geht auch die Begegnung der Nacht wieder weg.
+            onCancel: found.undo,
+          }
+        : undefined,
     );
   };
   const search = () => {
@@ -241,16 +248,18 @@ export function TravelPanel({ journey }: { journey: Journey }) {
                 </Button>
               </>
             )}
-            {halt.kind === 'encounter' && halt.encounterId && data.encounters[halt.encounterId] && (
-              <Button
-                size="sm"
-                icon={<Swords />}
-                onClick={() => navigate(`/begegnungen/${halt.encounterId}`)}
-                title="Die Begegnung mit Anzahl und eigenen Trefferpunkten – Schwierigkeit gegen die Gruppe"
-              >
-                Begegnung öffnen
-              </Button>
-            )}
+            {(halt.kind === 'encounter' || halt.kind === 'prepared') &&
+              halt.encounterId &&
+              data.encounters[halt.encounterId] && (
+                <Button
+                  size="sm"
+                  icon={<Swords />}
+                  onClick={() => navigate(`/begegnungen/${halt.encounterId}`)}
+                  title="Die Begegnung mit Anzahl und eigenen Trefferpunkten – Schwierigkeit gegen die Gruppe"
+                >
+                  Begegnung öffnen
+                </Button>
+              )}
             {(halt.kind === 'encounter' ||
               halt.kind === 'discovery' ||
               halt.kind === 'prepared' ||
