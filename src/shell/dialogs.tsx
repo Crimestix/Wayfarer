@@ -234,7 +234,7 @@ export function walkAndReport(
     const result = db.batch(go);
     const data = db.getSnapshot();
     const name = entityName(data, goers ? (toId ?? null) : data.state.placeId);
-    // Seit der letzten Langen Rast über acht Stunden unterwegs: nur ein Hinweis, nie ein Halt.
+    // Seit der letzten Nachtruhe über acht Stunden unterwegs: nur ein Hinweis, nie ein Halt.
     const march =
       !goers && result.minutes > 0 ? forcedMarch(marchedMinutes(data, data.state.now)) : null;
     const news = result.advance && happened(result.advance);

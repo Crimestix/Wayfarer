@@ -232,7 +232,7 @@ describe('Gestalt je Art', () => {
     // Ohne Text steht die leere Seite ebenso gleich unter dem Steckbrief.
     expect(pagePlan(db.getSnapshot(), stadt, { hasText: false }).main[1]).toBe('text');
     expect(plan.side.slice(0, 3)).toEqual(['party', 'changes', 'cast']);
-    expect(plan.add).toEqual(['shop', 'rooms', 'travel', 'notes', 'secret']);
+    expect(plan.add).toEqual(['shop', 'rooms', 'travel', 'rest', 'notes', 'secret']);
     // Ein Ort ohne Orte darin zeigt keinen leeren Abschnitt „Darin“.
     const leaf = pagePlan(db.getSnapshot(), schmiede, { hasText: true });
     expect(leaf.main).not.toContain('places');

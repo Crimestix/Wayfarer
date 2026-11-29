@@ -256,7 +256,7 @@ export interface JourneyView {
   day: number;
   /** Die Orte der Reise in Reihenfolge: Start, Orte am Weg, Ziel – mit „schon erreicht“. */
   stops: { placeId: string; reached: boolean; current: boolean }[];
-  /** Gereist seit der letzten Langen Rast (Gewaltmarsch ab acht Stunden). */
+  /** Gereist seit der letzten Nachtruhe – Lange Rast oder Lager (Gewaltmarsch ab acht Stunden). */
   sinceRest: number;
   /** Das Gelände, durch das die Reise gerade geht: gemalt auf das Feld, sonst das des Abschnitts. */
   ground: { word: string; slow: boolean } | null;

@@ -1669,3 +1669,21 @@
   color: var(--ink-soft);
   font-size: var(--text-sm);
 }
+
+/* Rast nach Nimble: ein ruhiger Hinweis (kein sicherer Ort) und die Zeile „mit Vorteil“. */
+.wf-gruppe-rest__note {
+  margin: 0;
+  padding: 6px var(--s-3);
+  border-left: 2px solid var(--line-strong);
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+}
+
+.wf-gruppe-rest__advantage {
+  margin: 0;
+  padding: 6px var(--s-3);
+  border-left: 2px solid var(--gold);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: var(--text-md);
+}

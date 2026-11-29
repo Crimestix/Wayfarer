@@ -13,8 +13,8 @@ export const PARTY_ID = 'party';
  * Felder wegspeichert, die er nicht kennt. `DATA_SHAPE` ist der Fingerabdruck der Gestalt – der
  * Test `dataVersion.test.ts` sagt, wann beides neu zu setzen ist.
  */
-export const DATA_VERSION = 51;
-export const DATA_SHAPE = '75e709a5c4e02606';
+export const DATA_VERSION = 52;
+export const DATA_SHAPE = 'd837a48310b0ef90';
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 
@@ -527,6 +527,12 @@ const PlaceDetails = z.object({
    * um sich nicht zu verirren. null = Vorschlag nach Gelände (`navDc`), 0 = nie prüfen.
    */
   navDc: z.number().int().min(0).max(30).nullable().default(null),
+  /**
+   * Hier ist eine Lange Rast möglich – ein sicherer Ort nach dem Wort des Spielleiters (Rasten nach
+   * Nimble: Gasthaus, eigenes Haus). null = nicht festgelegt; ein Raum oder eine Etage gilt dann wie
+   * das Haus, in dem sie liegt. Gefragt wird immer über `safeRestAt()` (`domain/restPlace.ts`).
+   */
+  safeRest: z.boolean().nullable().default(null),
   /** Was die Gegend für die Nahrungssuche hergibt; null = nicht festgelegt (gilt dann von darüber). */
   yield: z.enum(YIELDS).nullable().default(null),
   /** Gibt es hier Trinkwasser (Bäche, Quellen)? null = nicht festgelegt. */
@@ -2933,7 +2939,7 @@ export const AreaSchema = z.object({
       groupId: id.nullable().default(null),
       /**
        * Die Schritte der letzten 24 Stunden: Ende und Dauer – für den Gewaltmarsch, der seit der
-       * letzten Langen Rast zählt (`domain/march.ts`), nicht ab Mitternacht.
+       * letzten Nachtruhe zählt (`domain/march.ts`), nicht ab Mitternacht.
        */
       legs: z
         .array(z.object({ at: worldTime, minutes: z.number().int().nonnegative() }))
@@ -3088,6 +3094,14 @@ export type Article = z.infer<typeof ArticleSchema>;
 export const RestSchema = z.object({
   ...base,
   kind: z.enum(['short', 'long']).default('long'),
+  /**
+   * Eine Kurze Rast als Lager über Nacht (Rasten nach Nimble): Feuer und mindestens sechs Stunden
+   * Schlaf – die Trefferwürfel werden mit Vorteil gewürfelt. Beendet den Reisetag wie eine Lange
+   * Rast, löst aber nichts aus, was an der Langen Rast hängt. Gilt nur bei `kind: 'short'`.
+   */
+  camp: z.boolean().default(false),
+  /** Wie lange die Rast dauern sollte, in Minuten; null = nach der Art (eine bzw. acht Stunden). */
+  planned: z.number().int().positive().nullable().default(null),
   /** Rastende Gefährten; leer = die ganze aktive Gruppe. */
   participants: z.array(id).default([]),
   placeId: id.nullable().default(null),

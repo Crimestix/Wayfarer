@@ -20,6 +20,8 @@ import {
   type RecordPart,
 } from '../chronik/recordDraft';
 import { isUnmetPerson } from '../../domain/known';
+import type { RestMode } from '../../domain/rest';
+import { defaultRestMode } from '../../domain/restPlace';
 import { unknownNames } from '../../domain/readNames';
 import type { CampaignDb } from '../../data/db';
 import { recordFiled } from '../chronik/actions';
@@ -238,9 +240,34 @@ export function placeIn(data: CampaignData, text: string, refs: readonly string[
   return whole[0]?.id ?? null;
 }
 
-/** Kurze oder Lange Rast – lang, außer der Satz sagt „kurz“. */
-export const restKindIn = (text: string): 'short' | 'long' =>
-  /\bkurze?n?\b/i.test(text) ? 'short' : 'long';
+/**
+ * Welche Rast der Satz meint: „kurz“ = Kurze Rast, „Lager“, „Feuer“, „Zelt“, „unter freiem Himmel“
+ * = Lager über Nacht, „lang“ = Lange Rast. Sonst null – dann wählt die Rast nach dem Ort vor
+ * (Rasten nach Nimble: am sicheren Ort die Lange Rast, `defaultRestMode`).
+ */
+export const restKindIn = (text: string): RestMode | null =>
+  /\bkurze?n?\b/i.test(text)
+    ? 'short'
+    : /(lager|feuer|zelt|unter freiem himmel)/i.test(text)
+      ? 'camp'
+      : /\blange?n?\b/i.test(text)
+        ? 'long'
+        : null;
+
+/**
+ * Die Rast zu einem erkannten Satz: ein Lager bleibt ein Lager, ausdrücklich „Lange Rast“ bleibt
+ * lang; eine Nacht ohne nähere Angabe („über Nacht“) richtet sich nach dem Ort – am sicheren Ort
+ * die Lange Rast, sonst das Lager. Eine Kurze Rast bleibt kurz.
+ */
+export function restModeOfRecognized(
+  data: Pick<CampaignData, 'entities' | 'journeys' | 'state'>,
+  text: string,
+  rest: { long: boolean; camp?: boolean } | undefined,
+): RestMode {
+  if (rest?.camp) return 'camp';
+  if (!rest?.long) return 'short';
+  return restKindIn(text) === 'long' ? 'long' : defaultRestMode(data, true);
+}
 
 export type QuickPlan =
   /** Nichts fehlt: so festhalten. */
@@ -365,17 +392,21 @@ export function quickSuggestions(
   }));
   // Namen, die es in der Welt noch nicht gibt – nur, was eindeutig ein Name ist (`clear`: Vor- und
   // Nachname mitten im Satz, „namens …“), nie geraten.
-  const fresh: Recognized[] = unknownNames(data, [{ text, line: 0 }], [], NEW_NAMES_SHOWN, true).map(
-    (name) => ({
-      kind: 'meeting',
-      label: `„${name.name}“ neu anlegen als Begegnung`,
-      payload: {},
-      refs: [],
-      from: text.length,
-      to: text.length,
-      newName: name.name,
-    }),
-  );
+  const fresh: Recognized[] = unknownNames(
+    data,
+    [{ text, line: 0 }],
+    [],
+    NEW_NAMES_SHOWN,
+    true,
+  ).map((name) => ({
+    kind: 'meeting',
+    label: `„${name.name}“ neu anlegen als Begegnung`,
+    payload: {},
+    refs: [],
+    from: text.length,
+    to: text.length,
+    newName: name.name,
+  }));
   return [...found, ...meetings, ...fresh];
 }
 

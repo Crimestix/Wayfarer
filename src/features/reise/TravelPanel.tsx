@@ -27,6 +27,7 @@ import { searchMinutes } from '../erkundung/travel';
 import { hexAtProgress } from './hexway';
 import { TRAVEL_HOURS, forcedMarch, marchRule } from '../../domain/march';
 import { partyMeans } from '../../domain/mounts';
+import { defaultRestMode } from '../../domain/restPlace';
 import type { Journey } from '../../domain/schema';
 import { isUnderground, lightStatus } from '../../domain/underground';
 import { formatWayTime } from '../../domain/ways';
@@ -127,8 +128,10 @@ export function TravelPanel({ journey }: { journey: Journey }) {
         : 'Die Prüfung im Lager ergab nichts.',
     });
     // Die Begegnung trifft die Wache dieser Stunde: Die Rast ist dort schon als gestört vorgewählt.
+    // Nach Nimble ist das Nachtlager eine Kurze Rast mit Vorteil – nur an einem sicheren Ort am
+    // Weg (die Gruppe steht dort, nicht mitten auf dem Weg) die Lange Rast.
     openRest(
-      'long',
+      defaultRestMode(db.getSnapshot(), true),
       found
         ? {
             hour: found.hour,
@@ -299,7 +302,12 @@ export function TravelPanel({ journey }: { journey: Journey }) {
         <Button size="sm" onClick={() => go(60)}>
           1 Stunde
         </Button>
-        <Button size="sm" icon={<Tent />} onClick={camp} title="Nachtprüfung, dann die Rast">
+        <Button
+          size="sm"
+          icon={<Tent />}
+          onClick={camp}
+          title="Nachtprüfung, dann das Lager über Nacht"
+        >
           Lager aufschlagen
         </Button>
         <Button

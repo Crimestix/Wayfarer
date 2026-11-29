@@ -29,6 +29,7 @@ import {
 import { factField, type FactField } from '../wiki/facts';
 import { missingScaffold } from '../wiki/scaffold';
 import type { WorldEntity } from './model';
+import { lodgingSuggested, safeRestFrom } from '../../domain/restPlace';
 
 // ── Der Steckbrief als Kasten ──────────────────────────────────────────────
 
@@ -190,6 +191,7 @@ export type AddKey =
   | 'promise'
   | 'combat'
   | 'travel'
+  | 'rest'
   | 'notes'
   | 'secret';
 
@@ -205,6 +207,7 @@ export const ADD_LABEL: Record<AddKey, string> = {
   promise: 'Abmachung',
   combat: 'Kampfwerte',
   travel: 'Unterwegs hier',
+  rest: 'Lange Rast',
   notes: 'Notiz',
   secret: 'Geheimnis',
 };
@@ -221,6 +224,7 @@ export type MainBlock =
   | 'shopsHere'
   | 'rooms'
   | 'travel'
+  | 'rest'
   | 'items'
   | 'magic'
   | 'recipe'
@@ -336,6 +340,15 @@ export function pagePlan(
           entity.place.navDc !== null ||
           Object.values(data.tables).some((table) => table.placeId === entity.id),
         () => main.push('travel'),
+      );
+      // Rasten nach Nimble: Ist hier eine Lange Rast möglich? Steht da, wenn festgelegt (auch
+      // über das Haus) oder der Ort nach einer Unterkunft klingt – sonst unter „Hinzufügen“.
+      maybe(
+        'rest',
+        entity.place.safeRest !== null ||
+          safeRestFrom(data, entity) !== null ||
+          lodgingSuggested(data, entity),
+        () => main.push('rest'),
       );
       main.push('items');
       side.push('party');

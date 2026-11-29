@@ -32,7 +32,8 @@ export interface RecognizedPayload {
   /** `value`: die Stufe, wenn ihr Name wörtlich im Satz steht („feindselig“) – sonst null. */
   attitude?: { fromId: string | null; toId: string | null; value: number | null };
   fight?: { outcome: FightOutcome };
-  rest?: { long: boolean };
+  /** `camp`: ein Lager über Nacht – nach Nimble eine Kurze Rast (mit Vorteil). */
+  rest?: { long: boolean; camp?: boolean };
   fate?: { entityId: string | null; status: PersonStatus };
   whereabouts?: { entityId: string | null; placeId: string | null };
   rumor?: { sourceId: string | null };
@@ -901,15 +902,22 @@ function restRules(ctx: Context, out: Draft[]) {
   // Rastet eine Person der Welt („Lando übernachtet in Hohenfurt“), rastet nicht die Gruppe.
   const actor = actorBefore(ctx, cue.from, { kinds: ['person', 'faction', 'family'] });
   if (actor && !actor.party) return;
+  const short = words('kurze Rast|kurz').test(text);
+  // Rasten nach Nimble: Ein Lager draußen ist eine Kurze Rast über Nacht, keine Lange Rast.
+  const camp =
+    !short &&
+    !words('lange Rast').test(text) &&
+    words(
+      'lagern|lagerten|lagert|Nachtlager|Lager|Lagerfeuer|am Feuer|unter freiem Himmel|zelten|zelteten|Zelt\\p{L}*',
+    ).test(text);
   const long =
-    !words('kurze Rast|kurz').test(text) &&
-    words('lange Rast|übernacht\\p{L}*|schlafen|schliefen|Nachtlager|die Nacht|über Nacht').test(
-      text,
-    );
+    !short &&
+    !camp &&
+    words('lange Rast|übernacht\\p{L}*|schlafen|schliefen|die Nacht|über Nacht').test(text);
   out.push({
     kind: 'rest',
-    label: long ? 'Lange Rast' : 'Kurze Rast',
-    payload: { rest: { long } },
+    label: camp ? 'Lager über Nacht' : long ? 'Lange Rast' : 'Kurze Rast',
+    payload: { rest: camp ? { long: false, camp: true } : { long } },
     refs: [],
     at: cue,
   });

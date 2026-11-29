@@ -52,6 +52,7 @@ import {
   meetNewName,
   quickSuggestions,
   restKindIn,
+  restModeOfRecognized,
   routeOf,
   slashOf,
   type QuickChoice,
@@ -472,11 +473,11 @@ function useQuickRun() {
         return;
       }
       case 'rest': {
-        const long =
+        openRest(
           action.type === 'recognized'
-            ? (action.item.payload.rest?.long ?? true)
-            : restKindIn(text) === 'long';
-        openRest(long ? 'long' : 'short');
+            ? restModeOfRecognized(data, text, action.item.payload.rest)
+            : restKindIn(text),
+        );
         return;
       }
       case 'downtime':

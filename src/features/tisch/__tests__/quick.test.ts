@@ -20,6 +20,7 @@ import {
   quickPlan,
   quickSuggestions,
   restKindIn,
+  restModeOfRecognized,
   routeOf,
   slashOf,
 } from '../quick';
@@ -76,7 +77,9 @@ describe('Kurzwahl „/“ in der Mitschrift', () => {
     expect(routeOf('spell')).toBe('spell');
     expect(routeOf('fate')).toBe('record');
     expect(restKindIn('kurze Rast am Fluss')).toBe('short');
-    expect(restKindIn('Rast')).toBe('long');
+    expect(restKindIn('Rast')).toBe(null);
+    expect(restKindIn('Lager am Fluss')).toBe('camp');
+    expect(restKindIn('lange Rast')).toBe('long');
   });
 });
 
@@ -325,5 +328,29 @@ describe('Ein spontaner Name entsteht, wo er genannt wird (Vision 5.2)', () => {
     met.undo();
     expect(db.getSnapshot().entities[hagrim.id]).toBeUndefined();
     expect(Object.keys(db.getSnapshot().chronicle).length).toBe(before);
+  });
+});
+
+describe('Rast aus der Mitschrift (Rasten nach Nimble)', () => {
+  it('richtet eine Nacht ohne nähere Angabe nach dem Ort', () => {
+    const base = {
+      entities: {
+        inn: {
+          id: 'inn',
+          kind: 'place',
+          name: 'Gasthaus',
+          place: { safeRest: true, room: false, parentId: null },
+        },
+      },
+      journeys: {},
+      state: { placeId: 'inn', groups: [], leadId: null },
+    } as unknown as Parameters<typeof restModeOfRecognized>[0];
+    expect(restModeOfRecognized(base, 'Wir rasten über Nacht', { long: true })).toBe('long');
+    expect(restModeOfRecognized(base, 'Nachtlager', { long: false, camp: true })).toBe('camp');
+    expect(restModeOfRecognized(base, 'kurze Rast', { long: false })).toBe('short');
+    const wild = { ...base, state: { ...base.state, placeId: null } };
+    expect(restModeOfRecognized(wild, 'Wir rasten über Nacht', { long: true })).toBe('camp');
+    // Ausdrücklich „Lange Rast“ bleibt lang – auch ohne sicheren Ort (nie einschränken).
+    expect(restModeOfRecognized(wild, 'Lange Rast', { long: true })).toBe('long');
   });
 });

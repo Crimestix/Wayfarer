@@ -1,28 +1,35 @@
 /**
- * Rast: Kurze oder Lange Rast für die Gruppe, mit Wachplan. Zeigt vorab, was sich ändert, und
- * lässt die Rast auch gestört enden – dann steht da, wer gerade wacht.
+ * Rast: Kurze Rast, Lager über Nacht oder Lange Rast für die Gruppe, mit Wachplan (Rasten nach
+ * Nimble: Die Lange Rast ist nur an einem sicheren Ort vorgewählt, `defaultRestMode`). Zeigt vorab,
+ * was sich ändert, und lässt die Rast auch gestört enden – dann steht da, wer gerade wacht.
  */
 import { useMemo, useState } from 'react';
-import { Moon, Tent } from 'lucide-react';
+import { Flame, Moon, Tent } from 'lucide-react';
 import { useData, useDb } from '../../data/hooks';
 import { entityName } from '../../domain/derive';
 import {
-  LONG_REST_MINUTES,
-  SHORT_REST_MINUTES,
-  WATCH_MINUTES,
+  CAMP_SLEEP_MINUTES,
+  campEffects,
   changesSomething,
+  defaultRestMinutes,
   longRestEffects,
   minutesUntilLongRest,
   proposeWatches,
   remainingMinutes,
+  restMinutes,
+  restModeOf,
+  restedMinutes,
   restingParty,
   resumableRest,
   watchAt,
+  watchLimit,
   watchMinutes,
   watchViews,
+  type RestMode,
   type Watch,
 } from '../../domain/rest';
-import { newId, type Rest } from '../../domain/schema';
+import { defaultRestMode, partyCanLongRest } from '../../domain/restPlace';
+import { newId } from '../../domain/schema';
 import { formatClock, formatDate, formatDuration, weekdayName } from '../../domain/time/calendar';
 import { Button, Checkbox, Dialog, Field, Input, Select, Tabs, cx } from '../../ui';
 import { joinNames } from './model';
@@ -33,13 +40,24 @@ const KINDS = [
   { id: 'long', label: 'Lange Rast' },
 ] as const;
 
+/** Wählbare Dauer einer Kurzen Rast oder eines Lagers, in Stunden. */
+const HOUR_CHOICES = Array.from({ length: 12 }, (_, i) => i + 1);
+
+const DESCRIPTION: Record<RestMode, string> = {
+  short:
+    'Mindestens eine Stunde Ruhe. Danach gibt jeder beliebig viele Trefferwürfel aus; Termine in dieser Zeit treten ein.',
+  camp: 'Eine Kurze Rast über Nacht: Mit Feuer und mindestens sechs Stunden Schlaf werden die Trefferwürfel mit Vorteil gewürfelt. Sie beendet den Reisetag, ist aber keine Lange Rast.',
+  long: 'Acht Stunden, davon mindestens sechs Schlaf. Danach sind die Trefferpunkte voll und die Erschöpfung sinkt um eine Stufe.',
+};
+
 export function RestDialog({
-  kind: initialKind = 'long',
+  kind: initialKind = null,
   disturbed,
   onClose,
   onDone,
 }: {
-  kind?: Rest['kind'];
+  /** Vorgewählte Art; ohne Angabe nach dem Ort (am sicheren Ort die Lange Rast). */
+  kind?: RestMode | null;
   /** Eine Störung, die schon feststeht (Nachtprüfung im Lager): vorgewählt, abwählbar. */
   disturbed?: { hour: number; reason: string; onCancel?: () => void };
   onClose: () => void;
@@ -53,27 +71,36 @@ export function RestDialog({
   const party = useMemo(() => restingParty(data), [data]);
   const rests = useMemo(() => Object.values(data.rests), [data.rests]);
   const open = useMemo(() => resumableRest(rests, now), [rests, now]);
+  const safe = useMemo(() => partyCanLongRest(data), [data]);
 
-  const [kind, setKind] = useState<Rest['kind']>(open ? 'long' : initialKind);
+  const [first] = useState<RestMode>(() =>
+    open ? restModeOf(open) : (initialKind ?? defaultRestMode(data)),
+  );
+  const [tab, setTab] = useState<'short' | 'long'>(first === 'long' ? 'long' : 'short');
+  const [camp, setCamp] = useState(first === 'camp');
+  const [hours, setHours] = useState({ short: 1, camp: 8 });
+  const mode: RestMode = tab === 'long' ? 'long' : camp ? 'camp' : 'short';
+  const watched = mode !== 'short';
   const [resume, setResume] = useState(open !== null);
   const [chosen, setChosen] = useState<string[]>(() => party.map((c) => c.id));
   const [edited, setEdited] = useState<Watch[] | null>(null);
   const [stopHours, setStopHours] = useState(disturbed?.hour ?? 0);
   const [reason, setReason] = useState(disturbed?.reason ?? '');
 
-  const resuming = kind === 'long' && resume && open !== null;
+  const resuming = resume && open !== null && restModeOf(open) === mode;
   const total = resuming
     ? remainingMinutes(open)
-    : kind === 'long'
-      ? LONG_REST_MINUTES
-      : SHORT_REST_MINUTES;
+    : restMinutes(mode, mode === 'long' ? null : hours[mode] * 60);
+  // Wie lange jeder wachen kann – im Lager so, dass über die ganze Nacht sechs Stunden Schlaf bleiben.
+  const length = resuming ? (open.planned ?? defaultRestMinutes(mode)) : total;
+  const limit = watchLimit(mode, length);
   const participants = party.filter((c) => chosen.includes(c.id));
   const end = now + total;
 
   // Der Wachplan folgt den Teilnehmern, bis er von Hand geändert wird.
   const proposed = useMemo(
     () =>
-      kind === 'long'
+      watched
         ? proposeWatches(
             now,
             participants.map((c) => c.id),
@@ -83,28 +110,40 @@ export function RestDialog({
             resuming
               ? Object.fromEntries(party.map((c) => [c.id, watchMinutes(open.watches, c.id)]))
               : {},
+            limit,
           )
         : [],
     // Die Kennungen der Teilnehmer genügen als Auslöser.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [kind, now, total, resuming, chosen.join('|')],
+    [mode, now, total, limit, resuming, chosen.join('|')],
   );
   const watches = edited ?? proposed;
+  const allWatches = resuming ? [...open.watches, ...watches] : watches;
   const views = watchViews(watches, participants);
-  const effects =
-    kind === 'long'
-      ? longRestEffects(participants, resuming ? [...open.watches, ...watches] : watches)
-      : [];
+  const effects = mode === 'long' ? longRestEffects(participants, allWatches) : [];
   const changed = effects.filter(changesSomething);
   const overWatched = effects.filter((e) => e.overWatched);
-  const wait = kind === 'long' && !resuming ? minutesUntilLongRest(rests, now) : 0;
+  // Im Lager zählt der Schlaf der ganzen Nacht, auch vor einer Unterbrechung.
+  const slept = (resuming ? restedMinutes(open) : 0) + total;
+  const campers = mode === 'camp' ? campEffects(participants, slept, allWatches) : [];
+  const lucky = campers.filter((e) => e.advantage);
+  const unlucky = campers.filter((e) => !e.advantage);
+  const wait = mode === 'long' && !resuming ? minutesUntilLongRest(rests, now) : 0;
   // Eine vorgewählte Störung passt immer in die Rast – auch in den Rest einer fortgesetzten.
   const stopAt = Math.min(stopHours, Math.max(0, Math.ceil(total / 60) - 1));
-  const stop = kind === 'long' && stopAt > 0 ? stopAt * 60 : null;
+  const stop = watched && stopAt > 0 ? stopAt * 60 : null;
   const stopWatch = stop === null ? undefined : watchAt(watches, now + stop - 1);
   const stopView = stopWatch ? views.find((view) => view.watch.id === stopWatch.id) : undefined;
-  const hours = Array.from({ length: Math.max(0, Math.ceil(total / 60) - 1) }, (_, i) => i + 1);
+  const stopChoices = Array.from(
+    { length: Math.max(0, Math.ceil(total / 60) - 1) },
+    (_, i) => i + 1,
+  );
 
+  /** Art, Dauer oder Lager geändert: Wachplan und Störung neu. */
+  const reset = () => {
+    setEdited(null);
+    setStopHours(0);
+  };
   const toggle = (id: string) => {
     setEdited(null);
     setChosen((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]));
@@ -125,7 +164,8 @@ export function RestDialog({
 
   const start = () => {
     const result = takeRest(db, {
-      kind,
+      mode,
+      ...(mode !== 'long' ? { minutes: total } : {}),
       participants: participants.map((c) => c.id),
       watches,
       ...(stop !== null ? { interruptedAfter: stop, reason } : {}),
@@ -141,6 +181,7 @@ export function RestDialog({
     onClose();
   };
   const place = entityName(data, data.state.placeId);
+  const hourKey = camp ? 'camp' : 'short';
   return (
     <Dialog
       open
@@ -152,7 +193,7 @@ export function RestDialog({
           <Button onClick={cancel}>Abbrechen</Button>
           <Button
             variant="primary"
-            icon={kind === 'long' ? <Moon /> : <Tent />}
+            icon={mode === 'long' ? <Moon /> : mode === 'camp' ? <Flame /> : <Tent />}
             disabled={!participants.length}
             onClick={start}
             data-autofocus
@@ -167,34 +208,68 @@ export function RestDialog({
       <div className="wf-col" style={{ gap: 'var(--s-4)' }}>
         <Tabs
           tabs={KINDS.map((entry) => ({ id: entry.id, label: entry.label }))}
-          value={kind}
+          value={tab}
           onChange={(next) => {
-            setKind(next);
-            setEdited(null);
-            setStopHours(0);
+            setTab(next);
+            reset();
           }}
         />
 
         <p className="wf-soft">
           {place ? `${place} · ` : ''}
           {formatClock(now)} bis {formatClock(end)} ({weekdayName(cal, end)}, {formatDate(cal, end)}
-          ).{' '}
-          {kind === 'short'
-            ? 'Eine Stunde Ruhe; Termine in dieser Zeit treten ein.'
-            : 'Acht Stunden, davon mindestens sechs Schlaf. Danach sind die Trefferpunkte voll und die Erschöpfung sinkt um eine Stufe.'}
+          ). {DESCRIPTION[mode]}
         </p>
 
-        {open && kind === 'long' && (
+        {tab === 'long' && !safe && (
+          <p className="wf-gruppe-rest__note">
+            Hier ist kein sicherer Ort für eine Lange Rast eingetragen – nach euren Regeln wäre das
+            ein Lager über Nacht. Du kannst sie trotzdem gewähren.
+          </p>
+        )}
+
+        {tab === 'short' && (
+          <div className="wf-row" style={{ gap: 'var(--s-4)', flexWrap: 'wrap' }}>
+            <Checkbox
+              checked={camp}
+              onChange={(next) => {
+                setCamp(next);
+                reset();
+              }}
+            >
+              Lager über Nacht (Feuer, mindestens 6 Stunden Schlaf)
+            </Checkbox>
+            {!resuming && (
+              <Field label={camp ? 'Dauer der Nacht' : 'Dauer'}>
+                <Select
+                  value={String(hours[hourKey])}
+                  onChange={(e) => {
+                    const value = Number(e.target.value);
+                    setHours((prev) => ({ ...prev, [hourKey]: value }));
+                    reset();
+                  }}
+                >
+                  {HOUR_CHOICES.map((hour) => (
+                    <option key={hour} value={hour}>
+                      {formatDuration(hour * 60)}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            )}
+          </div>
+        )}
+
+        {open && restModeOf(open) === mode && (
           <Checkbox
             checked={resume}
             onChange={(next) => {
               setResume(next);
-              setEdited(null);
-              setStopHours(0);
+              reset();
             }}
           >
-            Die unterbrochene Rast fortsetzen – noch {formatDuration(remainingMinutes(open))} (je
-            Unterbrechung eine Stunde mehr)
+            Die unterbrochene Rast fortsetzen – noch {formatDuration(remainingMinutes(open))}
+            {mode === 'long' ? ' (je Unterbrechung eine Stunde mehr)' : ''}
           </Checkbox>
         )}
         {wait > 0 && (
@@ -227,12 +302,16 @@ export function RestDialog({
           )}
         </div>
 
-        {kind === 'long' && participants.length > 0 && (
+        {watched && participants.length > 0 && (
           <div>
             <div className="wf-gruppe-rest__label">
               Wachplan
               <span className="wf-gruppe-rest__hint">
-                anklicken, wer wann wacht – höchstens {formatDuration(WATCH_MINUTES)} je Gefährte
+                {mode === 'long'
+                  ? `anklicken, wer wann wacht – höchstens ${formatDuration(limit)} je Gefährte`
+                  : limit > 0
+                    ? `anklicken, wer wann wacht – wer mehr als ${formatDuration(limit)} wacht, schläft keine sechs Stunden`
+                    : 'anklicken, wer wann wacht – wer wacht, schläft keine sechs Stunden'}
               </span>
             </div>
             <div className="wf-gruppe-rest__watches">
@@ -279,19 +358,18 @@ export function RestDialog({
             {overWatched.length > 0 && (
               <p className="wf-gruppe-rest__warn">
                 {joinNames(overWatched.map((e) => e.name))}{' '}
-                {overWatched.length === 1 ? 'wacht' : 'wachen'} länger als{' '}
-                {formatDuration(WATCH_MINUTES)} und{' '}
-                {overWatched.length === 1 ? 'erholt' : 'erholen'} sich deshalb nicht.
+                {overWatched.length === 1 ? 'wacht' : 'wachen'} länger als {formatDuration(limit)}{' '}
+                und {overWatched.length === 1 ? 'erholt' : 'erholen'} sich deshalb nicht.
               </p>
             )}
           </div>
         )}
 
-        {kind === 'long' && participants.length > 0 && (
+        {watched && participants.length > 0 && (
           <Field label="Verlauf der Nacht">
             <Select value={String(stopAt)} onChange={(e) => setStopHours(Number(e.target.value))}>
               <option value="0">Ungestört bis zum Ende</option>
-              {hours.map((hour) => (
+              {stopChoices.map((hour) => (
                 <option key={hour} value={hour}>
                   Störung nach {formatDuration(hour * 60)} – um {formatClock(now + hour * 60)}
                 </option>
@@ -320,8 +398,35 @@ export function RestDialog({
               onChange={(e) => setReason(e.target.value)}
             />
           </div>
+        ) : mode === 'camp' ? (
+          participants.length > 0 && (
+            <div className="wf-col" style={{ gap: 'var(--s-2)' }}>
+              <div className="wf-gruppe-rest__label">Nach der Rast</div>
+              {lucky.length ? (
+                <p className="wf-gruppe-rest__advantage">
+                  Trefferwürfel mit Vorteil
+                  {unlucky.length ? ` – ${joinNames(lucky.map((e) => e.name))}` : ''}
+                </p>
+              ) : (
+                <p className="wf-gruppe-rest__note">
+                  {slept < CAMP_SLEEP_MINUTES
+                    ? 'Unter sechs Stunden Schlaf: Die Trefferwürfel werden ohne Vorteil gewürfelt.'
+                    : 'Niemand schläft sechs Stunden: Die Trefferwürfel werden ohne Vorteil gewürfelt.'}
+                </p>
+              )}
+              {lucky.length > 0 && unlucky.length > 0 && (
+                <p className="wf-gruppe-rest__note">
+                  Ohne Vorteil, weil keine sechs Stunden Schlaf:{' '}
+                  {joinNames(unlucky.map((e) => e.name))}.
+                </p>
+              )}
+              <p className="wf-mute">
+                Jeder gibt beliebig viele Trefferwürfel aus – gewürfelt wird am Tisch.
+              </p>
+            </div>
+          )
         ) : (
-          kind === 'long' &&
+          mode === 'long' &&
           participants.length > 0 && (
             <div>
               <div className="wf-gruppe-rest__label">Nach der Rast</div>

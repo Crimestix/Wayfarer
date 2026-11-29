@@ -418,10 +418,29 @@ nicht übernommen.
   Rechnung wie `withHexes`; Gegenrichtung über `reverse`) – `path.distanceKm` ist dann nur Ansicht. Wer im Viertel steht, steht auch in der Stadt: `routeBetween`
   nimmt die Wege der Orte darüber, wenn vom Ort selbst keiner zum Ziel führt, und lässt am Ziel
   den Ort gelten, in dem es liegt – angekommen ist die Gruppe bei `route.toId`.
-  Gewaltmarsch (`domain/march.ts`): gezählt seit der letzten Langen Rast, höchstens über 24
+  Gewaltmarsch (`domain/march.ts`): gezählt seit der letzten Nachtruhe (Lange Rast oder Lager über
+  Nacht, `lastNightRestEnd`), höchstens über 24
   Stunden, nie ab Mitternacht – Wege (`travel.minutes` am Ortswechsel, gesetzt von `walk`) und
   Schritte der Hexkarten (`area.party.legs`) zusammen: `marchedMinutes`, vorab `marchAfter`, in
   Worten `marchRule`. Nur ein Hinweis (Weg, Dialog, Meldung nach der Ankunft), nie ein Halt.
+- **Rasten nach Nimble** (Hausregel des Spielleiters, 29. 11. 2026; Erschöpfung und Sterben nach
+  den normalen Regeln): Eine **Lange Rast** gibt es nur an einem Ort, den der Spielleiter als sicher
+  bestimmt (`place.safeRest`, Abschnitt „Lange Rast“ auf der Seite des Ortes, `SafeRestSection`,
+  `setSafeRest`) – gefragt immer über `safeRestAt()` (`domain/restPlace.ts`). Vererbt wird nur ins
+  Haus hinein: Ein Raum oder eine Etage ohne eigene Angabe gilt wie ihr Haus (`safeRestFrom`), von
+  Stadt oder Gegend erbt nichts. Klingt ein Ort nach Unterkunft (Gasthaus, Taverne, Herberge …,
+  `soundsLikeLodging`), ist das nur ein Vorschlag (`lodgingSuggested`, `SUGGESTION.lodging`, „×“).
+  Die **Kurze Rast** dauert mindestens eine Stunde (`restMinutes`), danach Trefferwürfel nach
+  Belieben; als **Lager über Nacht** (`rest.camp`, `kind: 'short'`, `planned`; Feuer, mindestens
+  sechs Stunden Schlaf) mit Vorteil – je Gefährte, wer nach seinen Wachen sechs Stunden schlief
+  (`campEffects`, `watchLimit`). Arten über `restModeOf`/`restKindOf` (`short`, `camp`, `long`).
+  Der Dialog wählt vor über `defaultRestMode(data, night)` (sicherer Ort → Lange Rast; auf einer
+  Reise nur, wenn die Gruppe an einem Ort steht, `restSpot`); die Lange Rast bleibt überall wählbar,
+  sonst mit ruhigem Hinweis. Das Lager löst nichts aus, was an der Langen Rast hängt (Trefferpunkte,
+  Erschöpfung, 24-Stunden-Regel `lastLongRestEnd`, Ladungen „nach einer Langen Rast“), beendet aber
+  den Reisetag wie sie (`lastNightRestEnd` → Gewaltmarsch, „acht Stunden seit der Rast“). Ein
+  gestörtes Lager lässt sich fortsetzen (ohne Strafstunde). Mitschrift: `restKindIn`,
+  `restModeOfRecognized`; `recognizeEntry` erkennt „Lager“ als `rest.camp`.
 - **Unterwegs** (Station 2, Entscheidungen des Spielleiters 17. 11., `domain/journey.ts`,
   `features/reise`): Eine Reise (`journeys/`, `status: 'underway'`) ist ein Zustand des
   Spieltischs – solange sie läuft, steht links `TravelPanel` statt des Ortes. Angetreten über
@@ -477,7 +496,8 @@ nicht übernommen.
   die achte Stunde), bleibt fällig (`halt.sinceCheck`, `journey.sinceCheck` ≥ vier Stunden) und
   wird als Erstes gewürfelt, sobald es weitergeht – nie mit Modulo wegrechnen. Die Nachtprüfung im
   Lager (`campCheck`) würfelt auch die Stunde der Rast und öffnet die Rast mit dieser Störung
-  vorgewählt (`openRest('long', { hour, reason })`): Die Rast zeigt, wer dann wacht; in die Chronik
+  vorgewählt (`openRest(defaultRestMode(data, true), { hour, reason })` – das Lager über Nacht,
+  am sicheren Ort die Lange Rast): Die Rast zeigt, wer dann wacht; in die Chronik
   schreibt erst sie. Reist die Gruppe mit Tieren, erinnert `animalFeedText` (Reise antreten, Halt
   bei Hunger und Durst) an Futter und Wasser – nur ein Hinweis. Ein Weg hat eine feste Dauer oder
   eine Länge in Meilen (Fenster „Weg“): Ohne feste Dauer rechnet Wayfarer nach Tempo und Reittier.

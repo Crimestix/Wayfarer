@@ -300,7 +300,7 @@ export function Overview({
         </div>
         <Button
           icon={<Tent />}
-          onClick={() => openRest('long')}
+          onClick={() => openRest()}
           disabled={!active.length}
           title="Kurze oder Lange Rast: Die Zeit vergeht, die Gruppe erholt sich"
         >

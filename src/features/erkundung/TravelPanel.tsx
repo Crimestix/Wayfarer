@@ -170,41 +170,41 @@ function LastStep({ area, last, onUndo }: { area: Area; last: TravelResult; onUn
         </div>
       ))}
       {meetings.ready.map((found) => {
-          const id = made[found.table.id];
-          const name = data.creatures[found.creatureId!]!.name;
-          return id && data.encounters[id] ? (
-            <Button
-              key={`meet-${found.table.id}`}
-              size="sm"
-              className="wf-erk-wrap"
-              icon={<Swords />}
-              onClick={() => navigate(`/begegnungen/${id}`)}
-            >
-              Begegnung öffnen: {name}
-            </Button>
-          ) : (
-            <Button
-              key={`meet-${found.table.id}`}
-              size="sm"
-              className="wf-erk-wrap"
-              icon={<Swords />}
-              title="Legt die Begegnung mit Anzahl und eigenen Trefferpunkten an – aus einem Bau gezählt, die Verluste zählen dort"
-              onClick={() => {
-                const done = encounterFromHex(db, area.id, hex, found);
-                if (!done) return;
-                setMade((before) => ({ ...before, [found.table.id]: done.encounterId }));
-                toast({
-                  slot: 'hexkarte',
-                  title: 'Begegnung angelegt',
-                  body: `${name} – mit Anzahl und eigenen Trefferpunkten. Die Zeile steht nur für dich in der Chronik.`,
-                  action: { label: 'Rückgängig', run: done.undo },
-                });
-              }}
-            >
-              Begegnung anlegen: {name}
-            </Button>
-          );
-        })}
+        const id = made[found.table.id];
+        const name = data.creatures[found.creatureId!]!.name;
+        return id && data.encounters[id] ? (
+          <Button
+            key={`meet-${found.table.id}`}
+            size="sm"
+            className="wf-erk-wrap"
+            icon={<Swords />}
+            onClick={() => navigate(`/begegnungen/${id}`)}
+          >
+            Begegnung öffnen: {name}
+          </Button>
+        ) : (
+          <Button
+            key={`meet-${found.table.id}`}
+            size="sm"
+            className="wf-erk-wrap"
+            icon={<Swords />}
+            title="Legt die Begegnung mit Anzahl und eigenen Trefferpunkten an – aus einem Bau gezählt, die Verluste zählen dort"
+            onClick={() => {
+              const done = encounterFromHex(db, area.id, hex, found);
+              if (!done) return;
+              setMade((before) => ({ ...before, [found.table.id]: done.encounterId }));
+              toast({
+                slot: 'hexkarte',
+                title: 'Begegnung angelegt',
+                body: `${name} – mit Anzahl und eigenen Trefferpunkten. Die Zeile steht nur für dich in der Chronik.`,
+                action: { label: 'Rückgängig', run: done.undo },
+              });
+            }}
+          >
+            Begegnung anlegen: {name}
+          </Button>
+        );
+      })}
       {step.arrivedAt && data.state.placeId === step.arrivedAt && (
         <div className="wf-erk-last__line">
           Angekommen in {entityName(data, step.arrivedAt)} – der Ortswechsel steht in der Chronik.
@@ -338,7 +338,7 @@ export function TravelPanel({
     : routeMinutes <= Math.max(0, left)
       ? ` · Ankunft gegen ${formatClock(now + routeMinutes)}`
       : routeMinutes <= TRAVEL_HOURS * 60
-        ? ' · ohne Lange Rast nur noch als Gewaltmarsch'
+        ? ' · ohne Nachtruhe nur noch als Gewaltmarsch'
         : ` · ${Math.ceil(routeMinutes / (TRAVEL_HOURS * 60))} Reisetage zu acht Stunden`;
   const limited = here?.terrain && effectivePace(here.terrain, party.pace) !== party.pace;
 

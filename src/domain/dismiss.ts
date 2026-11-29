@@ -16,6 +16,8 @@ export const SUGGESTION = {
   room: (placeId: string) => `room:${placeId}`,
   /** Orte unter einem Ort sehen aus wie seine Etagen. */
   floor: (placeId: string) => `floor:${placeId}`,
+  /** Ein Ort klingt nach einer Unterkunft – ist hier eine Lange Rast möglich? */
+  lodging: (placeId: string) => `lodging:${placeId}`,
   /** Ein Beruf, den Wayfarer im Text gefunden hat. */
   profession: (name: string) => `profession:${name.trim().toLocaleLowerCase('de')}`,
   /** Familien aus Nachnamen anlegen. */
@@ -63,6 +65,7 @@ export const SUGGESTION_SORTS: Record<string, string> = {
   here: 'Geschichten und Fäden am Ort der Gruppe',
   room: 'Orte, die wie ein Raum aussehen',
   floor: 'Orte, die wie eine Etage aussehen',
+  lodging: 'Orte, die nach einer Unterkunft klingen (Lange Rast)',
   profession: 'Berufe aus dem Text',
   drift: 'Steckbrief und Welt stehen verschieden',
   family: 'Familien aus Nachnamen',

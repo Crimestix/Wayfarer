@@ -3,6 +3,7 @@
  * festhalten, Haltung ändern, Ort wechseln, suchen. So sehen diese Handgriffe überall gleich aus.
  */
 import { useSyncExternalStore } from 'react';
+import type { RestMode } from '../domain/rest';
 import type { ChronicleKind, ChroniclePrecision } from '../domain/schema';
 import type { WorldTime } from '../domain/time/calendar';
 import type { RecordPart } from '../features/chronik/recordDraft';
@@ -59,7 +60,7 @@ export type ShellRequest =
   | { type: 'search' }
   | { type: 'journey'; toId: string | null }
   | { type: 'time' }
-  | { type: 'rest'; kind: 'short' | 'long'; disturbed?: RestDisturbance }
+  | { type: 'rest'; kind: RestMode | null; disturbed?: RestDisturbance }
   | { type: 'downtime' }
   | { type: 'shop'; shopId: string | null; direction: 'buy' | 'sell' }
   | null;
@@ -99,10 +100,12 @@ export interface RestDisturbance {
   onCancel?: () => void;
 }
 /**
- * Öffnet die Rast: Kurze oder Lange Rast mit Wachplan. `disturbed` wählt die Störung vor – die
- * Rast zeigt dann gleich, wer zu der Stunde wacht; der Spielleiter kann sie abwählen.
+ * Öffnet die Rast: Kurze Rast, Lager über Nacht oder Lange Rast mit Wachplan. Ohne Art wählt der
+ * Dialog nach dem Ort vor (`defaultRestMode`: am sicheren Ort die Lange Rast). `disturbed` wählt
+ * die Störung vor – die Rast zeigt dann gleich, wer zu der Stunde wacht; der Spielleiter kann sie
+ * abwählen.
  */
-export const openRest = (kind: 'short' | 'long' = 'long', disturbed?: RestDisturbance) =>
+export const openRest = (kind: RestMode | null = null, disturbed?: RestDisturbance) =>
   set({ type: 'rest', kind, ...(disturbed ? { disturbed } : {}) });
 /** Öffnet „Freie Zeit“: Tage vergehen, die Gefährten gehen ihren Vorhaben nach. */
 export const openDowntime = () => set({ type: 'downtime' });

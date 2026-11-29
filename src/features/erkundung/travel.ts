@@ -231,7 +231,7 @@ export interface TravelStep {
   pace: Pace;
   /** Die Gruppe wurde vom Gelände gebremst. */
   slowed: boolean;
-  /** Reisezeit seit der letzten Langen Rast nach dem Schritt, in Minuten (Wege und Hexkarten). */
+  /** Reisezeit seit der letzten Nachtruhe nach dem Schritt, in Minuten (Wege und Hexkarten). */
   marched: number;
   march: ForcedMarch | null;
   /** Felder, die mit diesem Schritt neu ins Blickfeld kamen. */
@@ -355,7 +355,7 @@ export function planStep(
       groupId: ledFigureGroup(data),
     },
   };
-  // Seit der letzten Langen Rast gereist – über Wege und alle Hexkarten, mit diesem Schritt.
+  // Seit der letzten Nachtruhe gereist – über Wege und alle Hexkarten, mit diesem Schritt.
   const marched = marchedMinutes(data, arrival, moved);
   return {
     area: moved,

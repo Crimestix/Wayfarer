@@ -301,6 +301,13 @@ describe('Erkennen: am Tisch', () => {
     expect(recognizeEntry(w.data, 'Kurze Rast am Fluss.')).toMatchObject([
       { kind: 'rest', payload: { rest: { long: false } } },
     ]);
+    // Rasten nach Nimble: Ein Lager draußen ist eine Kurze Rast über Nacht.
+    expect(recognizeEntry(w.data, 'Wir schlagen ein Nachtlager am Fluss auf.')).toMatchObject([
+      { kind: 'rest', label: 'Lager über Nacht', payload: { rest: { long: false, camp: true } } },
+    ]);
+    expect(recognizeEntry(w.data, 'Wir lagern unter freiem Himmel.')).toMatchObject([
+      { kind: 'rest', payload: { rest: { camp: true } } },
+    ]);
   });
 
   it('Zitat mit dem, der es sagte', () => {

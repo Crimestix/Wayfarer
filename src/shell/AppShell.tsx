@@ -319,6 +319,9 @@ function WorldBar() {
           >
             <MenuItem onClick={more(() => pass(10))}>10 Minuten</MenuItem>
             <MenuItem onClick={more(() => openRest('short'))}>Kurze Rast · 1 Stunde …</MenuItem>
+            <MenuItem onClick={more(() => openRest('camp'))}>
+              Lager über Nacht · 8 Stunden …
+            </MenuItem>
             <MenuItem onClick={more(() => openRest('long'))}>Lange Rast · 8 Stunden …</MenuItem>
             <div className="wf-menu-sep" />
             <MenuItem onClick={more(() => advanceAndReport(db, nextTimeOfDay(now, 6)))}>

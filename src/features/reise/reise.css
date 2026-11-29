@@ -396,3 +396,12 @@
 .wf-reise-body--all {
   align-items: flex-end;
 }
+.wf-reise-section__suggest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+}

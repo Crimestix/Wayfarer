@@ -109,6 +109,7 @@ import { MadeBy, RecipeSection, UsedIn } from './RecipeSection';
 import { RelationsTab } from './RelationsTab';
 import { RoomsSection } from './RoomsSection';
 import { TravelSection } from '../reise/TravelSection';
+import { SafeRestSection } from '../reise/SafeRestSection';
 import { Schemes } from './Schemes';
 import { finishStub } from './writing';
 import { isUnmetPerson } from '../../domain/known';
@@ -243,6 +244,7 @@ export function Dossier({
     shopsHere: () => <ShopsHere shops={shops.listed} />,
     rooms: () => entity.kind === 'place' && <RoomsSection place={entity} />,
     travel: () => entity.kind === 'place' && <TravelSection place={entity} />,
+    rest: () => entity.kind === 'place' && <SafeRestSection place={entity} />,
     items: () => entity.kind === 'place' && <PlaceItems place={entity} />,
     magic: () => entity.kind === 'item' && <MagicSection item={entity} />,
     recipe: () => entity.kind === 'item' && <RecipeSection item={entity} />,

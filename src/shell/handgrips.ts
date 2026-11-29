@@ -18,7 +18,7 @@ export type GripRun =
   | { type: 'journey'; toId?: string }
   | { type: 'pass'; minutes: number }
   | { type: 'time' }
-  | { type: 'rest'; kind: 'short' | 'long' }
+  | { type: 'rest'; kind: 'short' | 'camp' | 'long' }
   | { type: 'downtime' }
   | { type: 'spell' }
   | { type: 'shop' }
@@ -121,14 +121,21 @@ export const HANDGRIPS: readonly Handgrip[] = [
     key: 'shortRest',
     label: 'Kurze Rast',
     home: 'Weltleiste · Zeit',
-    words: ['Rast', 'ausruhen', 'Pause'],
+    words: ['Rast', 'ausruhen', 'Pause', 'Trefferwürfel'],
     run: { type: 'rest', kind: 'short' },
+  },
+  {
+    key: 'campRest',
+    label: 'Lager über Nacht',
+    home: 'Weltleiste · Zeit',
+    words: ['Rast', 'Nachtlager', 'Lager', 'Feuer', 'Wildnis', 'schlafen'],
+    run: { type: 'rest', kind: 'camp' },
   },
   {
     key: 'longRest',
     label: 'Lange Rast',
     home: 'Weltleiste · Zeit',
-    words: ['Rast', 'schlafen', 'Nachtlager', 'Lager'],
+    words: ['Rast', 'schlafen', 'Gasthaus', 'übernachten'],
     run: { type: 'rest', kind: 'long' },
   },
   {

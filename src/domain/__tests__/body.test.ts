@@ -87,7 +87,7 @@ describe('Zwei Gefährten, ein Körper', () => {
     const { db, ilo, ila, brom, sef } = await setup();
     db.patch('entities', ilo.id, { character: { ...char(db, ilo.id).character, hp: 10 } });
     takeRest(db, {
-      kind: 'long',
+      mode: 'long',
       participants: activeParty(db.getSnapshot()).map((c) => c.id),
     });
     expect(char(db, ilo.id).character.hp).toBe(40);

@@ -1,10 +1,11 @@
 /**
- * Gewaltmarsch: Wie lange die Gruppe schon reist. Gezählt wird seit dem Ende der letzten Langen
- * Rast – höchstens über die letzten 24 Stunden, damit eine vergessene Rast keinen Marsch über
- * Tage ergibt – und über alle Arten zu reisen zusammen: Wege (Minuten am Ortswechsel,
+ * Gewaltmarsch: Wie lange die Gruppe schon reist. Gezählt wird seit dem Ende der letzten
+ * Nachtruhe – einer Langen Rast oder eines Lagers über Nacht (`lastNightRestEnd`; nach Nimble ist
+ * das Lager eine Kurze Rast, beendet den Reisetag aber ebenso) – höchstens über die letzten 24
+ * Stunden, damit eine vergessene Rast keinen Marsch über Tage ergibt – und über alle Arten zu reisen zusammen: Wege (Minuten am Ortswechsel,
  * `travel.minutes`) und Schritte auf Hexkarten (`area.party.legs`). Nie über Mitternacht.
  */
-import { lastLongRestEnd } from './rest';
+import { lastNightRestEnd } from './rest';
 import { journeyGroup } from './journey';
 import { ledMembers, touches, whoOf } from './party';
 import { isLedFigure, ledFigureGroup } from './partyMap';
@@ -52,10 +53,10 @@ export function forcedMarch(minutes: number): ForcedMarch | null {
 type MarchData = Pick<CampaignData, 'rests' | 'chronicle' | 'areas' | 'state' | 'entities'> &
   Partial<Pick<CampaignData, 'journeys'>>;
 
-/** Ab wann Reisezeit zur Zeit `at` zählt: Ende der letzten Langen Rast, höchstens 24 Stunden. */
+/** Ab wann Reisezeit zur Zeit `at` zählt: Ende der letzten Nachtruhe, höchstens 24 Stunden. */
 export function marchStart(data: Pick<CampaignData, 'rests'>, at: WorldTime): WorldTime {
   const rests = Object.values(data.rests).filter((rest) => rest.end !== null && rest.end <= at);
-  return Math.max(lastLongRestEnd(rests) ?? -Infinity, at - MINUTES_PER_DAY);
+  return Math.max(lastNightRestEnd(rests) ?? -Infinity, at - MINUTES_PER_DAY);
 }
 
 /** Der Teil einer Reise, die um `end` endete und `minutes` dauerte, der nach `from` liegt. */
@@ -108,4 +109,4 @@ export const recentLegs = (legs: readonly { at: WorldTime; minutes: number }[], 
 
 /** Sichtbare Regel zum Gewaltmarsch, in Worten. */
 export const marchRule = (march: ForcedMarch): string =>
-  `Gewaltmarsch: ${march.hours === 1 ? 'eine Stunde' : `${march.hours} Stunden`} über acht seit der letzten Langen Rast. Am Ende jeder dieser Stunden legt jeder einen Konstitutionsrettungswurf ab (jetzt SG ${march.dc}) oder erhält eine Stufe Erschöpfung.`;
+  `Gewaltmarsch: ${march.hours === 1 ? 'eine Stunde' : `${march.hours} Stunden`} über acht seit der letzten Nachtruhe. Am Ende jeder dieser Stunden legt jeder einen Konstitutionsrettungswurf ab (jetzt SG ${march.dc}) oder erhält eine Stufe Erschöpfung.`;

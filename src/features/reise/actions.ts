@@ -554,7 +554,7 @@ export interface CampResult extends TableResult {
   undo: () => void;
 }
 
-/** Die Rast ist acht Stunden lang: Eine Störung fällt auf das Ende der ersten bis siebten Stunde. */
+/** Das Lager dauert in der Vorgabe acht Stunden: Eine Störung fällt auf das Ende der ersten bis siebten Stunde. */
 const NIGHT_HOURS = 7;
 
 /**
@@ -793,4 +793,20 @@ export function addSupplies(db: CampaignDb, food: number, water: number): (() =>
         if (db.getSnapshot().chronicle[line.id]) db.remove('chronicle', line.id);
       });
   });
+}
+
+/**
+ * Rasten nach Nimble: Ist an diesem Ort eine Lange Rast möglich? `null` nimmt die eigene Angabe
+ * weg (ein Raum gilt dann wieder wie sein Haus). Gelesen wird über `safeRestAt`. Gibt „Rückgängig“.
+ */
+export function setSafeRest(db: CampaignDb, placeId: string, value: boolean | null): () => void {
+  const place = db.getSnapshot().entities[placeId];
+  if (place?.kind !== 'place') return () => {};
+  const before = place.place.safeRest;
+  db.patch('entities', placeId, { place: { ...place.place, safeRest: value } });
+  return () => {
+    const now = db.getSnapshot().entities[placeId];
+    if (now?.kind === 'place' && now.place.safeRest === value)
+      db.patch('entities', placeId, { place: { ...now.place, safeRest: before } });
+  };
 }

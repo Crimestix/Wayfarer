@@ -111,7 +111,7 @@ describe('Lange Rast', () => {
       ids(),
     );
 
-    const result = takeRest(db, { kind: 'long', participants: party.map((c) => c.id), watches });
+    const result = takeRest(db, { mode: 'long', participants: party.map((c) => c.id), watches });
     expect(db.getSnapshot().state.now).toBe(now + 480);
     expect(hero(db, 'Tomlin').character).toMatchObject({ hp: 30, exhaustion: 0 });
     // Wer keine Trefferpunkte mitführt, bekommt auch keine eingetragen.
@@ -168,7 +168,7 @@ describe('Lange Rast', () => {
     const third = watches[1]!.characterIds.map((id) => db.getSnapshot().entities[id]!.name);
 
     const first = takeRest(db, {
-      kind: 'long',
+      mode: 'long',
       participants: party.map((c) => c.id),
       watches,
       interruptedAfter: 180,
@@ -209,7 +209,7 @@ describe('Lange Rast', () => {
     expect(more.flatMap((w) => w.characterIds).sort()).toEqual([...rested].sort());
 
     const second = takeRest(db, {
-      kind: 'long',
+      mode: 'long',
       participants: party.map((c) => c.id),
       watches: more,
       resumeId: open.id,
@@ -239,7 +239,7 @@ describe('Lange Rast', () => {
     const db = await demoDb();
     const tomlin = hero(db, 'Tomlin');
     patchCharacter(db, tomlin.id, { hpMax: 30, hp: 11, exhaustion: 2 });
-    const result = takeRest(db, { kind: 'long', participants: [tomlin.id] });
+    const result = takeRest(db, { mode: 'long', participants: [tomlin.id] });
     patchCharacter(db, tomlin.id, { hp: 20, exhaustion: 4 });
     result.undo();
     expect(hero(db, 'Tomlin').character).toMatchObject({ hp: 20, exhaustion: 4 });
@@ -252,9 +252,9 @@ describe('Kurze Rast', () => {
     const tomlin = hero(db, 'Tomlin');
     patchCharacter(db, tomlin.id, { hpMax: 30, hp: 11, exhaustion: 1 });
     const now = db.getSnapshot().state.now;
-    const result = takeRest(db, { kind: 'short', participants: [tomlin.id] });
+    const result = takeRest(db, { mode: 'short', participants: [tomlin.id] });
     expect(db.getSnapshot().state.now).toBe(now + 60);
-    expect(result.text).toBe('Kurze Rast (1 Std.).');
+    expect(result.text).toBe('Kurze Rast (1 Std.). Trefferwürfel ausgeben.');
     // Die Kurze Rast ändert von selbst nichts an den Werten.
     expect(hero(db, 'Tomlin').character).toMatchObject({ hp: 11, exhaustion: 1 });
     expect(Object.values(db.getSnapshot().rests)).toMatchObject([
@@ -262,5 +262,70 @@ describe('Kurze Rast', () => {
     ]);
     // Sie sperrt keine Lange Rast.
     expect(minutesUntilLongRest(Object.values(db.getSnapshot().rests), now + 60)).toBe(0);
+  });
+});
+
+describe('Lager über Nacht (Rasten nach Nimble)', () => {
+  it('ist eine Kurze Rast mit Vorteil: keine Heilung, kein Abbau der Erschöpfung', async () => {
+    const db = await demoDb();
+    const party = heroes(db);
+    const [first, second] = party;
+    patchCharacter(db, first!.id, { hpMax: 30, hp: 11, exhaustion: 2 });
+    const now = db.getSnapshot().state.now;
+    const watches = proposeWatches(now, [first!.id], ids(), 480, {}, 120);
+    // Der Zweite wacht die ganze Nacht mit und schläft keine sechs Stunden.
+    const all = watches.map((w) => ({ ...w, characterIds: [...w.characterIds, second!.id] }));
+    const result = takeRest(db, {
+      mode: 'camp',
+      minutes: 480,
+      participants: [first!.id, second!.id],
+      watches: all,
+    });
+    expect(db.getSnapshot().state.now).toBe(now + 480);
+    expect(result.rest).toMatchObject({ kind: 'short', camp: true, planned: 480, status: 'done' });
+    expect(result.effects).toEqual([]);
+    expect(result.camp.map((e) => [e.id, e.advantage])).toEqual([
+      [first!.id, true],
+      [second!.id, false],
+    ]);
+    expect(result.text).toContain('Lager über Nacht (Kurze Rast, 8 Std., mit Feuer).');
+    expect(result.text).toContain(`Trefferwürfel mit Vorteil: ${first!.name}.`);
+    expect(result.text).toContain(`Ohne Vorteil (keine sechs Stunden Schlaf): ${second!.name}.`);
+    // Werte bleiben, wie sie sind; die Lange Rast bleibt frei.
+    expect(hero(db, first!.name).character).toMatchObject({ hp: 11, exhaustion: 2 });
+    expect(minutesUntilLongRest(Object.values(db.getSnapshot().rests), now + 480)).toBe(0);
+    result.undo();
+    expect(db.getSnapshot().state.now).toBe(now);
+    expect(Object.values(db.getSnapshot().rests)).toEqual([]);
+  });
+
+  it('eine Kurze Rast dauert so lange wie gewählt, mindestens eine Stunde', async () => {
+    const db = await demoDb();
+    const [first] = heroes(db);
+    const now = db.getSnapshot().state.now;
+    takeRest(db, { mode: 'short', minutes: 150, participants: [first!.id] });
+    expect(db.getSnapshot().state.now).toBe(now + 150);
+    takeRest(db, { mode: 'short', minutes: 10, participants: [first!.id] });
+    expect(db.getSnapshot().state.now).toBe(now + 210);
+  });
+
+  it('ein gestörtes Lager wird fortgesetzt und zählt den Schlaf beider Teile', async () => {
+    const db = await demoDb();
+    const [first] = heroes(db);
+    const now = db.getSnapshot().state.now;
+    const broken = takeRest(db, {
+      mode: 'camp',
+      participants: [first!.id],
+      interruptedAfter: 180,
+      reason: 'Wölfe',
+    });
+    expect(broken.text).toBe('Lager über Nacht nach 3 Std. unterbrochen: Wölfe.');
+    const open = resumableRest(Object.values(db.getSnapshot().rests), now + 180);
+    expect(open?.id).toBe(broken.rest.id);
+    expect(remainingMinutes(open!)).toBe(300);
+    const done = takeRest(db, { mode: 'camp', participants: [first!.id], resumeId: open!.id });
+    expect(db.getSnapshot().state.now).toBe(now + 480);
+    expect(done.camp).toMatchObject([{ advantage: true, sleptMinutes: 480 }]);
+    expect(done.text).toContain('nach der Unterbrechung abgeschlossen');
   });
 });
