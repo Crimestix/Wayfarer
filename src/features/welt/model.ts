@@ -10,6 +10,7 @@ import {
   entitiesOfKind,
   entityCategory,
   entityName,
+  findRelation,
   placeAncestors,
   personPlace,
   placeSubtreeIds,
@@ -253,8 +254,10 @@ export function worldCounts(
 /** Haltung zur Gruppe je Eintrag, in einem Durchgang; fehlt ein Eintrag, ist sie unbekannt. */
 export function partyAttitudes(data: CampaignData): Map<string, number | null> {
   const map = new Map<string, number | null>();
+  // Neben einer beendeten kann eine laufende Beziehung stehen: Es gilt die, die `findRelation` nimmt.
   for (const relation of Object.values(data.relations))
-    if (relation.to === PARTY_ID) map.set(relation.from, relation.attitude);
+    if (relation.to === PARTY_ID && !map.has(relation.from))
+      map.set(relation.from, findRelation(data, relation.from, PARTY_ID)?.attitude ?? null);
   return map;
 }
 

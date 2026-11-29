@@ -287,9 +287,12 @@ function prepare(data: CampaignData, input: RecordInput, strictOrder: boolean): 
       const ended = b.ended ?? false;
       const relation = b.relationId
         ? data.relations[b.relationId]
-        : Object.values(data.relations).find(
-            (r) => r.from === b.fromId && r.to === b.toId && r.type === type,
-          );
+        : (Object.values(data.relations).find(
+            (r) => r.from === b.fromId && r.to === b.toId && r.type === type && !r.ended,
+          ) ??
+          Object.values(data.relations)
+            .filter((r) => r.from === b.fromId && r.to === b.toId && r.type === type)
+            .sort((x, y) => (x.id < y.id ? -1 : 1))[0]);
       if (b.relationId && !relation) return { problem: 'Diese Beziehung gibt es nicht mehr.' };
       const bond = {
         relationId: relation?.id ?? null,

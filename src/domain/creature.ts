@@ -736,7 +736,12 @@ export function individualHpOf(
   let low: number | null = null;
   for (const encounter of Object.values(data.encounters))
     for (const foe of encounter.foes)
-      if (foe.creatureId === creatureId && foe.hp !== null && (low === null || foe.hp < low))
+      if (
+        foe.creatureId === creatureId &&
+        !foe.booked &&
+        foe.hp !== null &&
+        (low === null || foe.hp < low)
+      )
         low = foe.hp;
   return low;
 }

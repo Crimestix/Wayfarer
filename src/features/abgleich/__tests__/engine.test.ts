@@ -989,7 +989,8 @@ describe('Gegengelesen', () => {
       await mac.timers.advance(20_000);
       // Unter Last braucht WebCrypto länger als ein `settle`: Ein Lauf, der noch läuft, während
       // die (unechte) Uhr weitergeht, verschöbe die Fristen. Erst weiter, wenn er fertig ist.
-      await until(() => mac.engine.view.get().phase !== 'running');
+      // `idle` lässt einen gerade fälligen Lauf erst beginnen und wartet dann, bis er fertig ist.
+      await idle(mac);
     };
     // Alle 20 s ein Wort – nie 30 s Ruhe.
     for (let i = 0; i < 14; i++) await write(i);
