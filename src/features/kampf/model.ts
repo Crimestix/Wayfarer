@@ -27,6 +27,7 @@ import {
   type Head,
   type HpTarget,
   type TurnAttack,
+  untilWords,
 } from '../../domain/fight';
 import type {
   CampaignData,
@@ -83,14 +84,15 @@ export function rowSub(row: FightRow): string {
 
 // ── Zustände ───────────────────────────────────────────────────────────────
 
-/** „bis zum Ende von Neils nächstem Zug“, „noch 3 Züge von Neil“. */
-export function endsWords(fight: Pick<Fight, 'combatants'>, ends: FightEnds | null): string {
-  if (!ends) return 'bis entfernt';
-  const of = fight.combatants.find((c) => c.id === ends.of)?.name ?? 'jemandem';
-  const at = ends.at === 'start' ? 'Anfang' : 'Ende';
-  return ends.after > 1
-    ? `bis zum ${at} des ${ends.after}. Zuges von ${of}`
-    : `bis zum ${at} des nächsten Zuges von ${of}`;
+/**
+ * „bis zum Ende des nächsten Zuges von Neil“ – läuft Neils Zug gerade, zählt er nicht mit
+ * (`untilWords`).
+ */
+export function endsWords(
+  fight: Pick<Fight, 'combatants' | 'turn'>,
+  ends: FightEnds | null,
+): string {
+  return ends ? untilWords(fight, ends) : 'bis entfernt';
 }
 
 /** Das Schild eines Zustands an einer Zeile – bei einer Truppe mit der Nummer des Kopfes. */
@@ -284,7 +286,41 @@ export interface AttackRoll {
   /** Summe des Schadens aller Würfe (für die Leiste) – kritische mit doppelten Würfeln. */
   damage: number;
   type: DamageType | null;
+  /** Ein einzelner Wurf, kritisch – dann steht „Kritisch“ in der Leiste mit. */
+  crit: boolean;
 }
+
+/** Was ein Wurf in die Leiste gibt: Zahl, Art (null = „ohne Art“), kritisch. */
+export interface DockFill {
+  amount: number;
+  type: DamageType | null;
+  crit: boolean;
+}
+
+/**
+ * Je Treffer, was in die Leiste kann – bei einer Truppe jeder Kopf einzeln, denn für die Regeln
+ * ist jeder Treffer ein eigener Schaden (Konzentration je Treffer, am Liegenden je Treffer ein
+ * Fehlschlag). Ein Patzer gibt nichts.
+ */
+export function hitFills(roll: AttackRoll): (DockFill | null)[] {
+  return roll.hits.map((hit) =>
+    hit.attack.mark === 'fumble' || !hit.damage || hit.damage.total <= 0
+      ? null
+      : { amount: hit.damage.total, type: roll.type, crit: hit.attack.mark === 'crit' },
+  );
+}
+
+/** Die Summe in die Leiste – nur, wenn mehr als ein Treffer Schaden macht. */
+export function sumFill(roll: AttackRoll): DockFill | null {
+  const fills = hitFills(roll).filter((fill): fill is DockFill => fill !== null);
+  if (!fills.length) return null;
+  if (fills.length === 1) return fills[0]!;
+  return { amount: roll.damage, type: roll.type, crit: false };
+}
+
+/** Wie viele Treffer Schaden machen – ab zwei warnt die Summe (ein Schaden statt mehrerer). */
+export const damagingHits = (roll: AttackRoll): number =>
+  hitFills(roll).filter((fill) => fill !== null).length;
 
 /**
  * Würfelt einen Angriff – bei einer Truppe für jeden Kopf, der steht. Nur angezeigt; was trifft,
@@ -307,6 +343,7 @@ export function rollAttackOf(attack: TurnAttack, times = 1, die: Die = fairDie):
       0,
     ),
     type,
+    crit: hits.length === 1 && hits[0]!.attack.mark === 'crit',
   };
 }
 
@@ -427,3 +464,71 @@ export function isTyping(target: EventTarget | null): boolean {
 /** Der Kopf eines Einzelnen (für Konzentration und Todesrettungswürfe). */
 export const selfHead = (row: FightRow): Head | null =>
   row.heads.find((head) => head.key === SELF) ?? row.heads[0] ?? null;
+
+// ── Am Zug ─────────────────────────────────────────────────────────────────
+
+/** Was der Kopf am Zug zeigt: „4 von 6 stehen“, die Zahl der Trefferpunkte und ihre Beschriftung. */
+export interface ActorFacts {
+  standing: string;
+  /** „31“, bei einer Truppe der Höchstwert je Kopf („9“ oder „7–9“). */
+  hp: string | null;
+  hpLabel: string;
+  troop: boolean;
+}
+
+export function actorFacts(row: FightRow): ActorFacts {
+  const live = row.heads.filter((head) => !head.gone);
+  const troop = live.length > 1;
+  if (troop) {
+    const maxes = live.map((head) => head.max).filter((max): max is number => max !== null);
+    const low = maxes.length ? Math.min(...maxes) : null;
+    const high = maxes.length ? Math.max(...maxes) : null;
+    return {
+      standing: `${live.filter((head) => !head.down).length} von ${live.length} stehen`,
+      hp: low === null ? null : low === high ? String(low) : `${low}–${high}`,
+      hpLabel: 'TP je Kopf',
+      troop,
+    };
+  }
+  return {
+    standing: '',
+    hp: row.hp ? String(row.hp.now) : null,
+    hpLabel: row.hp ? `von ${row.hp.max}` : 'TP',
+    troop,
+  };
+}
+
+/**
+ * Eine getippte Initiative: leer = noch offen (null), „14“, „-1“, „12,5“ → Zahl; ein Wort ohne
+ * Zahl ändert nichts (`'keep'` – nie still die Initiative wegnehmen).
+ */
+export function parseInit(text: string): number | null | 'keep' {
+  const clean = text.trim();
+  if (!clean) return null;
+  const n = Number(clean.replace(',', '.'));
+  return Number.isFinite(n) ? n : 'keep';
+}
+
+/** Ein getippter Todesrettungswurf: 1–20, sonst null. */
+export function deathRoll(text: string): number | null {
+  const n = parseAmount(text);
+  return n !== null && n >= 1 && n <= 20 ? n : null;
+}
+
+/**
+ * Nach Heilen oder temporären TP, die Wayfarer nicht gesetzt hat (tot, die vorhandenen sind
+ * höher): die Ziele, für die „Trotzdem …“ gilt. Leer = nichts anzubieten.
+ */
+export function forceTargets(
+  notes: readonly FightNote[],
+  targets: readonly HpTarget[],
+  kind: 'heal' | 'temp',
+): HpTarget[] {
+  const blocked = new Set(
+    notes
+      .filter((note) => note.kind === (kind === 'heal' ? 'dead' : 'temp-kept'))
+      .map((note) => note.combatantId)
+      .filter((id): id is string => !!id),
+  );
+  return targets.filter((target) => blocked.has(target.combatantId));
+}

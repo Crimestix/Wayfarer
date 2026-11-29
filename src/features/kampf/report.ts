@@ -8,7 +8,11 @@ import { noteToast } from './model';
 
 const SLOT = 'kampf';
 
-export function report(result: FightOutcomeOf | { problem: string } | { text: string }): boolean {
+export function report(
+  result: FightOutcomeOf | { problem: string } | { text: string },
+  /** Ein Handgriff an der Meldung („Trotzdem heilen“) – nur, wenn es eine Meldung gibt. */
+  offer?: { label: string; run: () => void } | null,
+): boolean {
   if ('problem' in result) {
     toast({ slot: SLOT, title: 'Nicht möglich', body: result.problem, tone: 'danger' });
     return false;
@@ -21,7 +25,8 @@ export function report(result: FightOutcomeOf | { problem: string } | { text: st
         title: shown.danger ? 'Achtung' : 'Im Kampf',
         body: shown.body.join(' '),
         tone: shown.danger ? 'danger' : 'default',
-        duration: shown.danger ? 12000 : 7000,
+        duration: shown.danger || offer ? 12000 : 7000,
+        ...(offer ? { action: offer } : {}),
       });
   }
   return true;

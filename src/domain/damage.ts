@@ -235,6 +235,19 @@ export interface DeathState {
 
 export const FRESH_DEATH: DeathState = { ok: 0, fail: 0, stable: false };
 
+/** Stabil: Erfolge und Fehlschläge stehen wieder bei 0. */
+export const STABLE_DEATH: DeathState = { ok: 0, fail: 0, stable: true };
+
+/** Zählstände sauber halten: Wer stabil ist, hat keine Erfolge und Fehlschläge mehr. */
+export const cleanDeath = (state: DeathState): DeathState =>
+  state.stable
+    ? STABLE_DEATH
+    : {
+        ok: Math.max(0, Math.min(3, Math.floor(state.ok))),
+        fail: Math.max(0, Math.min(3, Math.floor(state.fail))),
+        stable: false,
+      };
+
 export interface DeathSaveResult {
   next: DeathState;
   /** 20: wieder bei 1 Trefferpunkt und wach. */
@@ -256,11 +269,14 @@ export function deathSave(state: DeathState, roll: number): DeathSaveResult {
       dead: false,
       text: `Todesrettungswurf ${roll}: wieder bei 1 Trefferpunkt und bei Bewusstsein.`,
     };
-  const fail = Math.min(3, state.fail + (roll <= 1 ? 2 : roll < 10 ? 1 : 0));
-  const ok = Math.min(3, state.ok + (roll >= 10 ? 1 : 0));
-  const stabilized = ok >= 3 && state.ok < 3;
+  // Wer stabil war, beginnt von vorn (die Zählstände wurden beim Stabilwerden zurückgesetzt).
+  const from = state.stable ? FRESH_DEATH : state;
+  const fail = Math.min(3, from.fail + (roll <= 1 ? 2 : roll < 10 ? 1 : 0));
+  const ok = Math.min(3, from.ok + (roll >= 10 ? 1 : 0));
   const dead = fail >= 3;
-  const next = { ok, fail, stable: state.stable || (ok >= 3 && !dead) };
+  const stabilized = ok >= 3 && !dead;
+  // Stabil: Erfolge und Fehlschläge setzen sich zurück (SRD 5.2.1).
+  const next = stabilized ? STABLE_DEATH : { ok, fail, stable: false };
   const tally = `${ok} Erfolg${ok === 1 ? '' : 'e'}, ${fail} Fehlschl${fail === 1 ? 'ag' : 'äge'}`;
   return {
     next,
@@ -275,7 +291,11 @@ export function deathSave(state: DeathState, roll: number): DeathSaveResult {
   };
 }
 
-/** Schaden an jemandem, der bei 0 liegt: ein Fehlschlag, bei einem kritischen Treffer zwei. Nicht mehr stabil. */
+/**
+ * Schaden an jemandem, der bei 0 liegt: ein Fehlschlag, bei einem kritischen Treffer zwei. Nicht
+ * mehr stabil – wer stabil war, beginnt bei 0 Erfolgen und 0 Fehlschlägen plus diesem.
+ */
 export function deathFromDamage(state: DeathState, crit: boolean): DeathState {
-  return { ok: state.ok, fail: Math.min(3, state.fail + (crit ? 2 : 1)), stable: false };
+  const from = state.stable ? FRESH_DEATH : state;
+  return { ok: from.ok, fail: Math.min(3, from.fail + (crit ? 2 : 1)), stable: false };
 }

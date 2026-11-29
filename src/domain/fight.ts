@@ -18,6 +18,7 @@
 import { bodyPartner } from './body';
 import {
   applyDamage,
+  cleanDeath,
   concentrationDc,
   damageAfter,
   deathFromDamage,
@@ -32,6 +33,7 @@ import {
   setTemp,
   type DamageFactor,
   type DamageType,
+  type DeathState,
   type Defense,
   type HpState,
 } from './damage';
@@ -773,6 +775,25 @@ export function endsAtNext(
   return { at, of, after: Math.min(MAX_AFTER, after) };
 }
 
+/**
+ * Wie viele Züge von X noch gemeint sind, in Worten gezählt: Läuft X' Zug gerade und endet der
+ * Zustand am Ende eines Zuges, zählt der laufende nicht mit (`endsAtNext` hat ihn dazugerechnet).
+ */
+export function endsCount(fight: Pick<Fight, 'turn'>, ends: FightEnds): number {
+  return Math.max(1, ends.after - (ends.at === 'end' && fight.turn === ends.of ? 1 : 0));
+}
+
+/** „ bis zum Ende des nächsten Zuges von Brom“ – die Dauer in Worten (leer ohne Dauer). */
+export function untilWords(
+  fight: Pick<Fight, 'turn' | 'combatants'>,
+  ends: FightEnds | null,
+): string {
+  if (!ends) return '';
+  const of = combatantById(fight as Fight, ends.of)?.name ?? 'jemandem';
+  const count = endsCount(fight, ends);
+  return `bis zum ${ends.at === 'start' ? 'Anfang' : 'Ende'} ${count > 1 ? `des ${count}. Zuges` : 'des nächsten Zuges'} von ${of}`;
+}
+
 /** Setzt einen Zustand – mit Dauer oder bis von Hand entfernt. */
 export function addCondition(
   fight: Fight,
@@ -790,15 +811,36 @@ export function addCondition(
     ends: input.ends ? { ...input.ends, after: clampInt(input.ends.after, 1, MAX_AFTER) } : null,
     since: fight.round,
   };
-  const of = input.ends ? (combatantById(fight, input.ends.of)?.name ?? 'jemand') : null;
-  const until = input.ends
-    ? ` bis zum ${input.ends.at === 'start' ? 'Anfang' : 'Ende'} ${input.ends.after > 1 ? `des ${input.ends.after}. Zuges` : 'des nächsten Zuges'} von ${of}`
-    : '';
+  const until = condition.ends ? ` ${untilWords(fight, condition.ends)}` : '';
   return change(
     patchCombatant(fight, id, { conditions: [...c.conditions, condition] }),
     'condition',
     `${whoName(c, condition.who)}: ${label}${until}.`,
   );
+}
+
+/**
+ * Derselbe Zustand an mehreren Zielen – ein Schritt im Logbuch, ein „Zug zurück“ nimmt alle.
+ * Ziele, die es nicht mehr gibt, fallen weg.
+ */
+export function addConditions(
+  fight: Fight,
+  items: readonly { id: string; label: string; who?: string | null; ends?: FightEnds | null }[],
+): FightResult {
+  let next = fight;
+  const texts: string[] = [];
+  let problem: string | null = null;
+  for (const item of items) {
+    const done = addCondition(next, item.id, item);
+    if ('problem' in done) {
+      problem = done.problem;
+      continue;
+    }
+    next = done.fight;
+    texts.push(done.text.replace(/\.$/, ''));
+  }
+  if (!texts.length) return { problem: problem ?? 'Wen betrifft es?' };
+  return change(next, 'condition', `${texts.join('; ')}.`);
 }
 
 /** Nimmt einen Zustand weg. */
@@ -985,6 +1027,13 @@ export function planDamage(data: CampaignData, fight: Fight, input: DamageInput)
         text: `${name}: Trefferpunkte werden nicht geführt – ${n} Schaden steht im Logbuch.`,
         combatantId: c.id,
       });
+      // Von Hand „liegt bei 0“: Schaden am Liegenden zählt auch ohne geführte TP.
+      if (c.ref.kind === 'character' && c.death && n > 0 && (c.death.fail ?? 0) < 3) {
+        const death = deathFromDamage(c.death, !!input.crit);
+        next = patchCombatant(next, c.id, { death });
+        c = combatantById(next, c.id)!;
+        notes.push(deathNote(name, c.id, death, !!input.crit));
+      }
       for (const conc of concentrating) {
         const asked = askConcentration(next, c, conc.label, n);
         next = asked.fight;
@@ -1014,19 +1063,7 @@ export function planDamage(data: CampaignData, fight: Fight, input: DamageInput)
       else {
         const death = deathFromDamage(c.death ?? FRESH_DEATH, !!input.crit);
         c = { ...c, death };
-        notes.push(
-          death.fail >= 3
-            ? {
-                kind: 'dead',
-                text: `${name}: Schaden am Boden – drei Fehlschläge, tot?`,
-                combatantId: c.id,
-              }
-            : {
-                kind: 'death-save',
-                text: `${name}: Schaden am Boden – ${input.crit ? 'zwei Fehlschläge' : 'ein Fehlschlag'} beim Todesrettungswurf (${death.fail} von 3).`,
-                combatantId: c.id,
-              },
-        );
+        notes.push(deathNote(name, c.id, death, !!input.crit));
       }
     } else if (result.dropped) {
       if (isCharacter) {
@@ -1074,6 +1111,17 @@ export function planDamage(data: CampaignData, fight: Fight, input: DamageInput)
   return change(next, 'damage', `${by ? `${by} → ` : ''}${parts.join('; ')}.`, notes, world);
 }
 
+/** Die Meldung zu Schaden am Liegenden: Fehlschläge beim Todesrettungswurf. */
+function deathNote(name: string, id: string, death: DeathState, crit: boolean): FightNote {
+  return death.fail >= 3
+    ? { kind: 'dead', text: `${name}: Schaden am Boden – drei Fehlschläge, tot?`, combatantId: id }
+    : {
+        kind: 'death-save',
+        text: `${name}: Schaden am Boden – ${crit ? 'zwei Fehlschläge' : 'ein Fehlschlag'} beim Todesrettungswurf (${death.fail} von 3).`,
+        combatantId: id,
+      };
+}
+
 /** Meldung und offener Hinweis: Rettungswurf auf Konzentration mit fertigem SG. */
 function askConcentration(
   fight: Fight,
@@ -1092,6 +1140,32 @@ function askConcentration(
 
 /** Ist ein Gefährte tot (drei Fehlschläge)? Heilung holt ihn nicht von selbst zurück. */
 const isDead = (c: Combatant): boolean => c.ref.kind === 'character' && (c.death?.fail ?? 0) >= 3;
+
+/**
+ * Liegt ein Gefährte bei 0 – und wie steht es um ihn? Mit geführten Trefferpunkten bei 0, ohne
+ * (TP werden nicht geführt) von Hand „liegt bei 0“ (`c.death` gesetzt). `dying` = er würfelt
+ * Todesrettungswürfe, `stable`, `dead` (drei Fehlschläge – nur gemeldet). null = er steht.
+ */
+export function downState(
+  data: CampaignData,
+  fight: Fight,
+  c: Combatant,
+): 'dying' | 'stable' | 'dead' | null {
+  if (c.ref.kind !== 'character') return null;
+  const head = headsOf(data, fight, c)[0];
+  const hp = head ? head.hp : null;
+  const down = hp === null ? c.death !== null : hp <= 0;
+  if (!down) return null;
+  if ((c.death?.fail ?? 0) >= 3) return 'dead';
+  return c.death?.stable ? 'stable' : 'dying';
+}
+
+/** Lässt sich „liegt bei 0“ von Hand setzen? Nur für Gefährten, deren TP nicht geführt werden. */
+export function canMarkDown(data: CampaignData, fight: Fight, c: Combatant): boolean {
+  if (c.ref.kind !== 'character') return false;
+  const head = headsOf(data, fight, c)[0];
+  return !head || head.hp === null;
+}
 
 /**
  * Heilung: nie über das Höchstmaß (ohne bekannten Höchstwert ohne Grenze); wer bei 0 lag, ist
@@ -1135,6 +1209,15 @@ export function planHeal(
         text: `${name}: Trefferpunkte werden nicht geführt – Heilung steht im Logbuch.`,
         combatantId: c.id,
       });
+      // Lag er von Hand bei 0, ist er mit jeder Heilung wieder wach.
+      if (c.death && n > 0) {
+        next = patchCombatant(next, c.id, { death: null });
+        notes.push({
+          kind: 'revived',
+          text: `${name} ist wieder bei Bewusstsein.`,
+          combatantId: c.id,
+        });
+      }
       continue;
     }
     const healed = heal(
@@ -1277,17 +1360,20 @@ export function setDeath(
 ): FightResult {
   const c = combatantById(fight, id);
   if (!c) return { problem: 'Diese Zeile gibt es nicht mehr.' };
-  const clean = death
-    ? {
-        ok: Math.max(0, Math.min(3, death.ok)),
-        fail: Math.max(0, Math.min(3, death.fail)),
-        stable: death.stable,
-      }
-    : null;
+  // Stabil heißt: Erfolge und Fehlschläge stehen wieder bei 0 (`cleanDeath`).
+  const clean = death ? cleanDeath(death) : null;
   return change(
     patchCombatant(fight, id, { death: clean }),
     'death',
-    clean?.stable ? `${c.name} ist stabil.` : `${c.name}: Todesrettungswürfe geändert.`,
+    !clean
+      ? c.death
+        ? `${c.name}: keine Todesrettungswürfe mehr.`
+        : `${c.name}: Todesrettungswürfe geändert.`
+      : clean.stable
+        ? `${c.name} ist stabil.`
+        : !c.death
+          ? `${c.name} liegt bei 0 – Todesrettungswürfe.`
+          : `${c.name}: Todesrettungswürfe geändert.`,
   );
 }
 
@@ -1752,8 +1838,7 @@ export function fightHints(data: CampaignData, fight: Fight): FightHint[] {
   }
   const current = combatantById(fight, fight.turn);
   if (current && current.ref.kind === 'character') {
-    const head = headsOf(data, fight, current)[0];
-    if (head?.hp === 0 && !current.death?.stable && (current.death?.fail ?? 0) < 3)
+    if (downState(data, fight, current) === 'dying')
       hints.push({
         key: `death:${current.id}:${fight.round}`,
         text: `${current.name}: Todesrettungswurf (W20, ab 10 ein Erfolg).`,

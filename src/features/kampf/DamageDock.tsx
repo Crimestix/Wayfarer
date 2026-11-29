@@ -10,12 +10,13 @@ import type { DamageType } from '../../domain/damage';
 import { CONDITION_SUGGESTIONS, combatantById, type HpTarget } from '../../domain/fight';
 import type { Fight } from '../../domain/schema';
 import { Button, Dialog, Field, Input, Select, useHoldDraft } from '../../ui';
-import { applyDamageTo, giveTempHp, healTo, setFightCondition } from './actions';
+import { applyDamageTo, giveTempHp, healTo, setFightConditions } from './actions';
 import type { DockState } from './FightStage';
 import {
   cycleFactor,
   DAMAGE_CHOICES,
   durationOf,
+  forceTargets,
   parseAmount,
   setFactor,
   targetChips,
@@ -59,8 +60,44 @@ export function DamageDock({
         targets,
       }),
     );
-  const heal = () => ready && done(healTo(db, fight.id, { amount: amount!, targets }));
-  const temp = () => ready && done(giveTempHp(db, fight.id, { amount: amount!, targets }));
+  // Was Wayfarer nicht setzt (tot, höhere temporäre TP), bietet die Meldung „Trotzdem …“ an.
+  const heal = () => {
+    if (!ready) return;
+    const n = amount!;
+    const result = healTo(db, fight.id, { amount: n, targets });
+    const again = 'notes' in result ? forceTargets(result.notes, targets, 'heal') : [];
+    if (
+      report(
+        result,
+        again.length
+          ? {
+              label: 'Trotzdem heilen',
+              run: () => report(healTo(db, fight.id, { amount: n, targets: again, force: true })),
+            }
+          : null,
+      )
+    )
+      onDock((d) => ({ ...d, amount: '', crit: false }));
+  };
+  const temp = () => {
+    if (!ready) return;
+    const n = amount!;
+    const result = giveTempHp(db, fight.id, { amount: n, targets });
+    const again = 'notes' in result ? forceTargets(result.notes, targets, 'temp') : [];
+    if (
+      report(
+        result,
+        again.length
+          ? {
+              label: `Trotzdem ${n} setzen`,
+              run: () =>
+                report(giveTempHp(db, fight.id, { amount: n, targets: again, force: true })),
+            }
+          : null,
+      )
+    )
+      onDock((d) => ({ ...d, amount: '', crit: false }));
+  };
 
   return (
     <div className="wf-kampf-dock" aria-label="Schaden und Heilung">
@@ -173,6 +210,7 @@ function ConditionDialog({
     fight.turn && fight.turn !== 'lair' ? fight.turn : firstTarget,
   );
   const [count, setCount] = useState('1');
+  useHoldDraft(label.trim() !== '', 'kampf-zustand');
   const rows = fight.combatants;
   const save = () => {
     if (!label.trim()) return;
@@ -183,18 +221,16 @@ function ConditionDialog({
         : mode === 'rounds'
           ? { kind: 'rounds', rounds: n }
           : { kind: 'turn', at: mode, of, turns: n };
-    for (const target of targets) {
-      const c = combatantById(fight, target.combatantId);
-      if (!c) continue;
-      report(
-        setFightCondition(db, fight.id, c.id, {
-          label: label.trim(),
-          who: target.head ?? null,
-          ends: durationOf(fight, choice, c.id),
-        }),
-      );
-    }
-    onClose();
+    // Alle Ziele in einem Schritt – „Zug zurück“ nimmt sie zusammen zurück.
+    const items = targets
+      .filter((target) => combatantById(fight, target.combatantId))
+      .map((target) => ({
+        id: target.combatantId,
+        label: label.trim(),
+        who: target.head ?? null,
+        ends: durationOf(fight, choice, target.combatantId),
+      }));
+    if (report(setFightConditions(db, fight.id, items))) onClose();
   };
   return (
     <Dialog

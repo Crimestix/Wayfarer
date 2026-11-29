@@ -8,6 +8,7 @@ import type { CampaignDb } from '../../data/db';
 import type { DamageType } from '../../domain/damage';
 import {
   addCondition,
+  addConditions,
   combatantOfCharacter,
   combatantOfFoes,
   concentrationCheck,
@@ -201,6 +202,12 @@ export const setFightCondition = (
   input: { label: string; who?: string | null; ends?: FightEnds | null },
 ) => commit(db, fightId, (_, fight) => addCondition(fight, id, input));
 
+export const setFightConditions = (
+  db: CampaignDb,
+  fightId: string,
+  items: readonly { id: string; label: string; who?: string | null; ends?: FightEnds | null }[],
+) => commit(db, fightId, (_, fight) => addConditions(fight, items));
+
 export const endFightCondition = (
   db: CampaignDb,
   fightId: string,
@@ -310,6 +317,53 @@ export function takeFightTime(db: CampaignDb, fightId: string): number {
 export function endFight(db: CampaignDb, fightId: string): void {
   const fight = db.getSnapshot().fights[fightId];
   if (fight && fight.status === 'running') db.patch('fights', fightId, { status: 'ended' });
+}
+
+/**
+ * „Kampf beenden“ am Spieltisch: auf Wunsch erst die Zeit des Kampfes in die Weltzeit (`advance`
+ * stellt sie vor – die Oberfläche meldet es mit eigenem Rückgängig), dann ist der Kampf zu Ende.
+ * `undo` lässt ihn wieder laufen und nimmt die Zeile der Chronik (`undoLine`) mit zurück; die
+ * Minuten bleiben als übernommen gemerkt, denn die Weltzeit nimmt nur ihr eigenes Rückgängig zurück.
+ */
+export function finishFight(
+  db: CampaignDb,
+  fightId: string,
+  options: {
+    takeTime: boolean;
+    advance: (minutes: number) => void;
+    undoLine?: (() => void) | null;
+  },
+): { taken: number; undo: () => void } {
+  const taken = options.takeTime ? takeFightTime(db, fightId) : 0;
+  if (taken > 0) options.advance(taken);
+  endFight(db, fightId);
+  return {
+    taken,
+    undo: () =>
+      db.batch(() => {
+        options.undoLine?.();
+        if (db.getSnapshot().fights[fightId]?.status === 'ended')
+          db.patch('fights', fightId, { status: 'running' });
+      }),
+  };
+}
+
+/** Ein anderer Kampf, der noch läuft – bevor einer zu einer anderen Begegnung beginnt. */
+export function otherRunningFight(data: CampaignData, encounterId: string): Fight | null {
+  return (
+    Object.values(data.fights).find(
+      (fight) => fight.status === 'running' && fight.encounterId !== encounterId,
+    ) ?? null
+  );
+}
+
+/** Der laufende Kampf einer Begegnung (für „Kampf festhalten“ auf ihrer Seite). */
+export function runningFightOf(data: CampaignData, encounterId: string): Fight | null {
+  return (
+    Object.values(data.fights).find(
+      (fight) => fight.status === 'running' && fight.encounterId === encounterId,
+    ) ?? null
+  );
 }
 
 /** Der laufende Kampf (für Bühne und Fach). */

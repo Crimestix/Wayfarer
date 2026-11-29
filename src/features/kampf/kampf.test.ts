@@ -3,7 +3,7 @@ import { CampaignDb } from '../../data/db';
 import { elarisCampaign } from '../../data/seed';
 import { MemoryStore } from '../../data/store';
 import { encounterView } from '../../domain/creature';
-import { headsOf, runningFight, type Die } from '../../domain/fight';
+import { downState, fightHints, headsOf, runningFight, type Die } from '../../domain/fight';
 import {
   createCreature,
   createEncounter,
@@ -11,18 +11,23 @@ import {
   createTimer,
   type Character,
 } from '../../domain/schema';
-import { addFoes, recordFight, setFoeHp } from '../bestiarium/encounterActions';
+import { addFoes, recordFight, removeEncounter, setFoeHp } from '../bestiarium/encounterActions';
 import {
   addCombatant,
   applyDamageTo,
   beginFight,
   concentrationResult,
   endFight,
+  finishFight,
+  giveTempHp,
   healTo,
   holdHpHere,
   nextFightTurn,
+  recordDeathSave,
   rollFightInits,
+  setDeathSaves,
   setFightCondition,
+  setFightConditions,
   setFightInit,
   takeFightTime,
   undoFightStep,
@@ -198,5 +203,102 @@ describe('Kampf – Befehle', () => {
       outcome: 'won',
       fightId: t.fightId,
     });
+  });
+
+  it('wer die Begegnung löscht, beendet ihren Kampf mit', async () => {
+    const t = await setup();
+    removeEncounter(t.db, t.encounter.id);
+    expect(t.data().fights[t.fightId]!.status).toBe('ended');
+    expect(runningFight(t.data())).toBeNull();
+  });
+
+  it('Kampf beenden: Zeit auf Wunsch, Rückgängig lässt ihn weiterlaufen', async () => {
+    const t = await setup();
+    nextFightTurn(t.db, t.fightId, dice(1));
+    const advanced: number[] = [];
+    const done = finishFight(t.db, t.fightId, {
+      takeTime: true,
+      advance: (minutes) => advanced.push(minutes),
+    });
+    expect(done.taken).toBe(1);
+    expect(advanced).toEqual([1]);
+    expect(t.data().fights[t.fightId]!.status).toBe('ended');
+    done.undo();
+    expect(t.data().fights[t.fightId]!.status).toBe('running');
+    // Die Minuten bleiben als übernommen gemerkt.
+    expect(takeFightTime(t.db, t.fightId)).toBe(0);
+    const without = finishFight(t.db, t.fightId, { takeTime: false, advance: () => {} });
+    expect(without.taken).toBe(0);
+  });
+
+  it('ohne TP: „liegt bei 0“ von Hand, Schaden am Boden zählt, Heilung weckt', async () => {
+    const t = await setup();
+    const sef = t.row('Sef').id;
+    const fight = () => t.data().fights[t.fightId]!;
+    expect(downState(t.data(), fight(), t.row('Sef'))).toBeNull();
+    setDeathSaves(t.db, t.fightId, sef, { ok: 0, fail: 0, stable: false });
+    expect(downState(t.data(), fight(), t.row('Sef'))).toBe('dying');
+    applyDamageTo(t.db, t.fightId, {
+      amount: 3,
+      type: null,
+      crit: true,
+      targets: [{ combatantId: sef }],
+    });
+    expect(t.row('Sef').death).toEqual({ ok: 0, fail: 2, stable: false });
+    healTo(t.db, t.fightId, { amount: 4, targets: [{ combatantId: sef }] });
+    expect(t.row('Sef').death).toBeNull();
+    expect(downState(t.data(), fight(), t.row('Sef'))).toBeNull();
+  });
+
+  it('am Zug des Liegenden steht der Todesrettungswurf an; stabil setzt die Zählung zurück', async () => {
+    const t = await setup();
+    const sef = t.row('Sef').id;
+    setFightInit(t.db, t.fightId, sef, 25);
+    nextFightTurn(t.db, t.fightId, dice(10));
+    setDeathSaves(t.db, t.fightId, sef, { ok: 0, fail: 0, stable: false });
+    const hints = fightHints(t.data(), t.data().fights[t.fightId]!);
+    expect(hints.some((h) => h.key.startsWith('death:'))).toBe(true);
+    recordDeathSave(t.db, t.fightId, sef, 12);
+    recordDeathSave(t.db, t.fightId, sef, 4);
+    recordDeathSave(t.db, t.fightId, sef, 15);
+    recordDeathSave(t.db, t.fightId, sef, 11);
+    expect(t.row('Sef').death).toEqual({ ok: 0, fail: 0, stable: true });
+    // Schaden danach: wieder von vorn, ein misslungener Wurf macht nicht stabil.
+    applyDamageTo(t.db, t.fightId, { amount: 2, type: null, targets: [{ combatantId: sef }] });
+    recordDeathSave(t.db, t.fightId, sef, 5);
+    expect(t.row('Sef').death).toEqual({ ok: 0, fail: 2, stable: false });
+    // „Stabil“ von Hand behält keine Zählstände.
+    setDeathSaves(t.db, t.fightId, sef, { ok: 2, fail: 2, stable: true });
+    expect(t.row('Sef').death).toEqual({ ok: 0, fail: 0, stable: true });
+  });
+
+  it('ein Toter wird nur mit „Trotzdem“ geheilt, niedrigere temporäre TP auch', async () => {
+    const t = await setup();
+    const brom = t.row('Brom').id;
+    applyDamageTo(t.db, t.fightId, { amount: 30, type: null, targets: [{ combatantId: brom }] });
+    setDeathSaves(t.db, t.fightId, brom, { ok: 0, fail: 3, stable: false });
+    const blocked = healTo(t.db, t.fightId, { amount: 5, targets: [{ combatantId: brom }] });
+    expect('notes' in blocked && blocked.notes.some((n) => n.kind === 'dead')).toBe(true);
+    expect((t.data().entities[t.brom.id] as Character).character.hp).toBe(0);
+    healTo(t.db, t.fightId, { amount: 5, targets: [{ combatantId: brom }], force: true });
+    expect((t.data().entities[t.brom.id] as Character).character.hp).toBe(5);
+    giveTempHp(t.db, t.fightId, { amount: 8, targets: [{ combatantId: brom }] });
+    const kept = giveTempHp(t.db, t.fightId, { amount: 3, targets: [{ combatantId: brom }] });
+    expect('notes' in kept && kept.notes.some((n) => n.kind === 'temp-kept')).toBe(true);
+    expect(t.row('Brom').temp.self).toBe(8);
+    giveTempHp(t.db, t.fightId, { amount: 3, targets: [{ combatantId: brom }], force: true });
+    expect(t.row('Brom').temp.self).toBe(3);
+  });
+
+  it('ein Zustand an mehreren Zielen ist ein Schritt', async () => {
+    const t = await setup();
+    const result = setFightConditions(t.db, t.fightId, [
+      { id: t.row('Brom').id, label: 'Vergiftet' },
+      { id: t.row('Sef').id, label: 'Vergiftet' },
+    ]);
+    expect('text' in result && result.text).toBe('Brom: Vergiftet; Sef: Vergiftet.');
+    undoFightStep(t.db, t.fightId);
+    expect(t.row('Brom').conditions).toEqual([]);
+    expect(t.row('Sef').conditions).toEqual([]);
   });
 });

@@ -7,7 +7,8 @@
 import { useRef, useState } from 'react';
 import { Dices, MoreHorizontal, Plus, X } from 'lucide-react';
 import { useData, useDb } from '../../data/hooks';
-import type { FightRow, FightView, HpTarget } from '../../domain/fight';
+import { FRESH_DEATH } from '../../domain/damage';
+import { canMarkDown, type FightRow, type FightView, type HpTarget } from '../../domain/fight';
 import type { Fight } from '../../domain/schema';
 import { BlurInput, Button, IconButton, Input, MenuItem, Popover, Select, cx } from '../../ui';
 import {
@@ -21,6 +22,7 @@ import {
   rollFightInits,
   setFightConcentration,
   setFightInit,
+  setDeathSaves,
   setFightLair,
   ungroupTroop,
 } from './actions';
@@ -33,6 +35,7 @@ import {
   hpTone,
   isTarget,
   parseAmount,
+  parseInit,
   rowSub,
   toggleTarget,
   troopCandidate,
@@ -163,10 +166,8 @@ function Row({
             if (event.key === 'Enter') event.currentTarget.blur();
           }}
           onWrite={(value) => {
-            const n = value.trim() === '' ? null : Number(value.replace(',', '.'));
-            // Kein Zahlwort: nichts ändern (nie still die Initiative wegnehmen).
-            if (n !== null && !Number.isFinite(n)) return;
-            report(setFightInit(db, fight.id, row.key, n));
+            const n = parseInit(value);
+            if (n !== 'keep') report(setFightInit(db, fight.id, row.key, n));
           }}
         />
         <button
@@ -252,6 +253,7 @@ function Row({
 /** Das Menü an einer Zeile: Name, TP hier führen, Konzentration, aus dem Kampf, Köpfe herauslösen. */
 function RowMenu({ fight, row }: { fight: Fight; row: FightRow }) {
   const db = useDb();
+  const data = useData();
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<'name' | 'hp' | 'conc' | null>(null);
@@ -336,6 +338,18 @@ function RowMenu({ fight, row }: { fight: Fight; row: FightRow }) {
                 }}
               >
                 TP nicht mehr führen
+              </MenuItem>
+            )}
+            {canMarkDown(data, fight, c) && (
+              <MenuItem
+                onClick={() => {
+                  report(setDeathSaves(db, fight.id, c.id, c.death ? null : FRESH_DEATH));
+                  close();
+                }}
+              >
+                {c.death
+                  ? 'Steht wieder (keine Todesrettungswürfe)'
+                  : 'Liegt bei 0 (Todesrettungswürfe)'}
               </MenuItem>
             )}
             {c.concentration ? (

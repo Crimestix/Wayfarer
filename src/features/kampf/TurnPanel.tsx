@@ -8,8 +8,13 @@
 import { useState } from 'react';
 import { ArrowDown, Dices, Hourglass } from 'lucide-react';
 import { useData, useDb } from '../../data/hooks';
-import type { DamageType } from '../../domain/damage';
-import { combatantById, turnBlock, type FightRow, type FightView } from '../../domain/fight';
+import {
+  combatantById,
+  downState,
+  turnBlock,
+  type FightRow,
+  type FightView,
+} from '../../domain/fight';
 import type { Fight } from '../../domain/schema';
 import { Button, Input, cx } from '../../ui';
 import { StatBlock } from '../bestiarium/StatBlock';
@@ -21,7 +26,16 @@ import {
   spendLegendary,
 } from './actions';
 import { FightHints } from './FightHints';
-import { parseAmount, rollAttackOf, selfHead, type AttackRoll } from './model';
+import {
+  actorFacts,
+  damagingHits,
+  deathRoll,
+  hitFills,
+  rollAttackOf,
+  sumFill,
+  type AttackRoll,
+  type DockFill,
+} from './model';
 import { report } from './report';
 
 export function TurnPanel({
@@ -32,7 +46,7 @@ export function TurnPanel({
   fight: Fight;
   view: FightView;
   /** Schaden eines Wurfs in die Leiste. */
-  onDamage: (amount: number, type: DamageType | null) => void;
+  onDamage: (fill: DockFill) => void;
 }) {
   const current = view.current;
   return (
@@ -72,7 +86,7 @@ function Actor({
 }: {
   fight: Fight;
   row: FightRow;
-  onDamage: (amount: number, type: DamageType | null) => void;
+  onDamage: (fill: DockFill) => void;
 }) {
   const db = useDb();
   const data = useData();
@@ -81,31 +95,22 @@ function Actor({
   const [block, setBlock] = useState(false);
   if (!c) return null;
   const turn = turnBlock(data, fight, c);
-  const live = row.heads.filter((head) => !head.gone);
-  const troop = live.length > 1;
-  const head = selfHead(row);
-  const atZero = c.ref.kind === 'character' && head?.hp === 0;
+  const facts = actorFacts(row);
+  const down = downState(data, fight, c);
   return (
     <>
       <div className="wf-kampf-actor__head">
         <h3 className="wf-kampf-actor__name">
           {row.name}
           <small>
-            {[
-              turn.resolved?.block.type,
-              troop ? `${live.filter((h) => !h.down).length} von ${live.length} stehen` : '',
-              turn.noStats ? 'Werte fehlen noch' : '',
-            ]
+            {[turn.resolved?.block.type, facts.standing, turn.noStats ? 'Werte fehlen noch' : '']
               .filter(Boolean)
               .join(' · ')}
           </small>
         </h3>
         <span className="wf-grow" />
         <Stat value={turn.ac ?? row.ac} label="RK" />
-        <Stat
-          value={troop ? (live[0]?.max ?? null) : (row.hp?.now ?? null)}
-          label={troop ? 'TP je' : row.hp ? `von ${row.hp.max}` : 'TP'}
-        />
+        <Stat value={facts.hp} label={facts.hpLabel} />
         <Stat value={row.init} label="Initiative" />
       </div>
 
@@ -134,34 +139,7 @@ function Actor({
                   {attack.times > 1 ? `Würfeln × ${attack.times}` : 'Würfeln'}
                 </Button>
               </div>
-              {roll && (
-                <div className="wf-kampf-act__result">
-                  {roll.hits.map((hit, i) => (
-                    <span
-                      key={i}
-                      className={cx(
-                        'wf-kampf-act__hit',
-                        hit.attack.mark === 'crit' && 'is-crit',
-                        hit.attack.mark === 'fumble' && 'is-fumble',
-                      )}
-                      title={`${hit.attack.detail}${hit.damage ? ` · ${hit.damage.detail}` : ''}`}
-                    >
-                      {hit.attack.total} → {hit.damage ? hit.damage.total : '–'}
-                    </span>
-                  ))}
-                  <span className="wf-grow" />
-                  {roll.damage > 0 && (
-                    <Button
-                      size="sm"
-                      icon={<ArrowDown aria-hidden />}
-                      title="Diese Zahl in die Schaden-Leiste – wer getroffen ist, wählst du links"
-                      onClick={() => onDamage(roll.damage, roll.type)}
-                    >
-                      {roll.damage} in die Leiste
-                    </Button>
-                  )}
-                </div>
-              )}
+              {roll && <RollResult roll={roll} onDamage={onDamage} />}
             </div>
           );
         })}
@@ -230,8 +208,8 @@ function Actor({
             </div>
           </div>
         )}
-        {atZero && <DeathSaves fight={fight} id={c.id} death={c.death} />}
-        {!turn.attacks.length && !turn.saves.length && !turn.recharge.length && !atZero && (
+        {down && <DeathSaves fight={fight} id={c.id} death={c.death} dead={down === 'dead'} />}
+        {!turn.attacks.length && !turn.saves.length && !turn.recharge.length && !down && (
           <p className="wf-kampf-none">
             {c.ref.kind === 'character'
               ? 'Die Spieler würfeln am Tisch. Schaden und Heilung trägst du unten ein.'
@@ -266,7 +244,64 @@ function Actor({
   );
 }
 
-function Stat({ value, label }: { value: number | null; label: string }) {
+/**
+ * Das Ergebnis eines Wurfs. Bei mehreren Treffern (Truppe) geht jeder einzeln in die Leiste – für
+ * die Regeln ist jeder ein eigener Schaden (Konzentration, Fehlschläge am Liegenden); die Summe
+ * steht daneben mit diesem Hinweis.
+ */
+function RollResult({ roll, onDamage }: { roll: AttackRoll; onDamage: (fill: DockFill) => void }) {
+  const fills = hitFills(roll);
+  const several = roll.hits.length > 1;
+  const sum = sumFill(roll);
+  return (
+    <div className="wf-kampf-act__result">
+      {roll.hits.map((hit, i) => {
+        const fill = fills[i];
+        const label = `${hit.attack.total} → ${hit.damage ? hit.damage.total : '–'}`;
+        const className = cx(
+          'wf-kampf-act__hit',
+          hit.attack.mark === 'crit' && 'is-crit',
+          hit.attack.mark === 'fumble' && 'is-fumble',
+        );
+        const title = `${hit.attack.detail}${hit.damage ? ` · ${hit.damage.detail}` : ''}`;
+        return several && fill ? (
+          <button
+            key={i}
+            type="button"
+            className={className}
+            title={`${title} – dieser Treffer in die Leiste`}
+            onClick={() => onDamage(fill)}
+          >
+            {label}
+          </button>
+        ) : (
+          <span key={i} className={className} title={title}>
+            {label}
+          </span>
+        );
+      })}
+      <span className="wf-grow" />
+      {sum && (
+        <Button
+          size="sm"
+          icon={<ArrowDown aria-hidden />}
+          title={
+            damagingHits(roll) > 1
+              ? 'Die Summe als ein Schaden – trifft sie jemanden, der sich konzentriert oder am Boden liegt, besser jeden Treffer einzeln (Klick auf den Treffer)'
+              : 'Diese Zahl in die Schaden-Leiste – wer getroffen ist, wählst du links'
+          }
+          onClick={() => onDamage(sum)}
+        >
+          {damagingHits(roll) > 1
+            ? `Summe ${sum.amount} in die Leiste`
+            : `${sum.amount} in die Leiste`}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function Stat({ value, label }: { value: number | string | null; label: string }) {
   return (
     <div className="wf-kampf-stat">
       <b>{value ?? '–'}</b>
@@ -280,17 +315,20 @@ function DeathSaves({
   fight,
   id,
   death,
+  dead,
 }: {
   fight: Fight;
   id: string;
   death: { ok: number; fail: number; stable: boolean } | null;
+  /** Drei Fehlschläge – nur gemeldet, das Schicksal schreibt der Spielleiter. */
+  dead: boolean;
 }) {
   const db = useDb();
   const [roll, setRoll] = useState('');
   const state = death ?? { ok: 0, fail: 0, stable: false };
   const enter = () => {
-    const value = parseAmount(roll);
-    if (value === null || value < 1 || value > 20) return;
+    const value = deathRoll(roll);
+    if (value === null) return;
     report(recordDeathSave(db, fight.id, id, value));
     setRoll('');
   };
@@ -313,7 +351,9 @@ function DeathSaves({
           </span>
         </span>
         <span className="wf-grow" />
-        {state.stable ? (
+        {dead ? (
+          <span className="wf-kampf-death__dead">drei Fehlschläge – tot?</span>
+        ) : state.stable ? (
           <span>stabil</span>
         ) : (
           <>
@@ -328,13 +368,15 @@ function DeathSaves({
                 if (event.key === 'Enter') enter();
               }}
             />
-            <Button size="sm" onClick={enter} disabled={parseAmount(roll) === null}>
+            <Button size="sm" onClick={enter} disabled={deathRoll(roll) === null}>
               Eintragen
             </Button>
             <Button
               size="sm"
               title="Stabil – ohne weitere Würfe (Heilkunde, Zauber)"
-              onClick={() => report(setDeathSaves(db, fight.id, id, { ...state, stable: true }))}
+              onClick={() =>
+                report(setDeathSaves(db, fight.id, id, { ok: 0, fail: 0, stable: true }))
+              }
             >
               Stabil
             </Button>

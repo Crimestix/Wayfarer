@@ -33,7 +33,7 @@ import {
   toast,
 } from '../../ui';
 import { LootDialog } from '../beute/LootDialog';
-import { beginFight } from '../kampf/actions';
+import { beginFight, endFight, otherRunningFight, runningFightOf } from '../kampf/actions';
 import { chooseStage } from '../tisch/stageView';
 import { FightDialog } from './FightDialog';
 import {
@@ -128,7 +128,9 @@ export default function EncountersPage() {
     if (!encounter) return;
     const ok = await confirmDialog({
       title: `„${encounter.name}“ löschen?`,
-      body: 'Die Begegnung verschwindet mit dem Stand ihrer Trefferpunkte. Die Wesen im Bestiarium bleiben.',
+      body: runningFightOf(data, encounter.id)
+        ? 'Die Begegnung verschwindet mit dem Stand ihrer Trefferpunkte; ihr Kampf am Spieltisch endet mit (das Logbuch bleibt). Die Wesen im Bestiarium bleiben.'
+        : 'Die Begegnung verschwindet mit dem Stand ihrer Trefferpunkte. Die Wesen im Bestiarium bleiben.',
       confirmLabel: 'Löschen',
       danger: true,
     });
@@ -238,7 +240,19 @@ export default function EncountersPage() {
                     ? 'Der Kampf läuft am Spieltisch – dorthin'
                     : 'Am Spieltisch: Initiative, Züge, Schaden und Logbuch'
                 }
-                onClick={() => {
+                onClick={async () => {
+                  const other = otherRunningFight(data, encounter.id);
+                  if (other) {
+                    const name =
+                      data.encounters[other.encounterId]?.name ?? 'eine andere Begegnung';
+                    const ok = await confirmDialog({
+                      title: `Am Spieltisch läuft noch der Kampf „${name}“`,
+                      body: 'Er wird beendet (ohne Zeile in der Chronik, das Logbuch bleibt), und dieser beginnt. Festhalten lässt er sich vorher am Spieltisch über „Kampf beenden …“.',
+                      confirmLabel: 'Beenden und hier beginnen',
+                    });
+                    if (!ok) return;
+                    endFight(db, other.id);
+                  }
                   const fight = beginFight(db, encounter.id);
                   if ('problem' in fight) {
                     toast({ title: 'Kein Kampf', body: fight.problem, tone: 'danger' });
@@ -402,8 +416,34 @@ export default function EncountersPage() {
                 name={encounter.name}
                 outcome={suggestedFightOutcome(view)}
                 losses={losses}
+                fightId={runningFightOf(data, encounter.id)?.id ?? null}
                 onClose={() => setEnding(null)}
                 onLoot={() => setEnding('loot')}
+                onSaved={
+                  runningFightOf(data, encounter.id)
+                    ? (undoLine) => {
+                        // Läuft ihr Kampf am Spieltisch, endet er mit – die Zeile führt zu seinem Logbuch.
+                        const running = runningFightOf(db.getSnapshot(), encounter.id);
+                        if (running) endFight(db, running.id);
+                        toast({
+                          title: 'Kampf festgehalten',
+                          body: 'Steht in der Chronik; der Kampf am Spieltisch ist damit beendet.',
+                          action: {
+                            label: 'Rückgängig',
+                            run: () =>
+                              db.batch(() => {
+                                undoLine();
+                                if (
+                                  running &&
+                                  db.getSnapshot().fights[running.id]?.status === 'ended'
+                                )
+                                  db.patch('fights', running.id, { status: 'running' });
+                              }),
+                          },
+                        });
+                      }
+                    : undefined
+                }
               />
             )}
             {ending === 'loot' && (

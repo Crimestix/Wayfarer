@@ -13,7 +13,7 @@ import { FightLog } from '../kampf/FightLog';
 import { AgendaList } from './Agenda';
 import { EveningBlock } from './EveningBlock';
 import { foldInput, foldLines, hereMode, shownFold, toggleFold, type FoldKey } from './folds';
-import { setOpenFold, useFoldMemo } from './foldView';
+import { openFoldForFight, setOpenFold, useFoldMemo } from './foldView';
 import { HereFold } from './HereFold';
 import { JournalLog, JournalPanel } from './Journal';
 import { PlayFold } from './PlayPanel';
@@ -32,7 +32,7 @@ export function TableSide() {
   // Beginnt ein Kampf, liegt sein Logbuch offen – auch wenn vorher ein anderes Fach gewählt war.
   const fightId = plan.fight?.fightId ?? null;
   useEffect(() => {
-    if (fightId) setOpenFold('fight');
+    if (fightId) openFoldForFight(fightId);
   }, [fightId]);
 
   const body = (key: FoldKey) => {

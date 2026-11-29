@@ -4,6 +4,7 @@ import {
   concentrationDc,
   damageAfter,
   damageTypeOf,
+  cleanDeath,
   deathFromDamage,
   deathSave,
   defenseOf,
@@ -113,14 +114,30 @@ describe('Todesrettungswürfe', () => {
   it('drei Erfolge stabil, drei Fehlschläge tot (nur gemeldet)', () => {
     const stable = deathSave({ ok: 2, fail: 1, stable: false }, 14);
     expect(stable.stabilized).toBe(true);
-    expect(stable.next.stable).toBe(true);
+    expect(stable.next).toEqual({ ok: 0, fail: 0, stable: true });
     const dead = deathSave({ ok: 1, fail: 2, stable: false }, 4);
     expect(dead.dead).toBe(true);
     expect(dead.text).toContain('tot?');
   });
+  it('stabil setzt zurück: Schaden danach und ein misslungener Wurf machen nicht wieder stabil', () => {
+    const stable = deathSave({ ok: 2, fail: 2, stable: false }, 12).next;
+    expect(stable).toEqual({ ok: 0, fail: 0, stable: true });
+    const hurt = deathFromDamage(stable, false);
+    expect(hurt).toEqual({ ok: 0, fail: 1, stable: false });
+    const miss = deathSave(hurt, 5);
+    expect(miss.next).toEqual({ ok: 0, fail: 2, stable: false });
+    expect(miss.stabilized).toBe(false);
+    expect(cleanDeath({ ok: 3, fail: 1, stable: true })).toEqual({ ok: 0, fail: 0, stable: true });
+  });
   it('Schaden am Liegenden: ein Fehlschlag, kritisch zwei', () => {
-    expect(deathFromDamage({ ok: 2, fail: 0, stable: true }, false)).toEqual({
+    expect(deathFromDamage({ ok: 2, fail: 0, stable: false }, false)).toEqual({
       ok: 2,
+      fail: 1,
+      stable: false,
+    });
+    // Wer stabil war, beginnt von vorn.
+    expect(deathFromDamage({ ok: 0, fail: 0, stable: true }, false)).toEqual({
+      ok: 0,
       fail: 1,
       stable: false,
     });

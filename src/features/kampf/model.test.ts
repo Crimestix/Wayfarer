@@ -11,8 +11,15 @@ import { createCreature, createEncounter, createEntity, type Character } from '.
 import { addFoes } from '../bestiarium/encounterActions';
 import { beginFight, nextFightTurn, setFightInit } from './actions';
 import {
+  actorFacts,
   addChoices,
   cycleFactor,
+  damagingHits,
+  deathRoll,
+  forceTargets,
+  hitFills,
+  parseInit,
+  sumFill,
   durationOf,
   endsWords,
   fightKey,
@@ -189,6 +196,16 @@ describe('Dauer eines Zustands', () => {
       'bis zum Ende des nächsten Zuges von Brom',
     );
     expect(endsWords(t.now(), null)).toBe('bis entfernt');
+    // Gespeichert „2“, gemeint ist der nächste Zug – so steht es auch da.
+    expect(endsWords(t.now(), { at: 'end', of: brom, after: 2 })).toBe(
+      'bis zum Ende des nächsten Zuges von Brom',
+    );
+    expect(endsWords(t.now(), { at: 'end', of: brom, after: 4 })).toBe(
+      'bis zum Ende des 3. Zuges von Brom',
+    );
+    expect(endsWords(t.now(), { at: 'start', of: brom, after: 2 })).toBe(
+      'bis zum Anfang des 2. Zuges von Brom',
+    );
   });
 });
 
@@ -211,10 +228,28 @@ describe('Würfeln am Zug', () => {
     expect(roll.type).toBe('piercing');
   });
 
-  it('ein kritischer Treffer würfelt doppelt', () => {
+  it('ein kritischer Treffer würfelt doppelt – und bringt „Kritisch“ in die Leiste', () => {
     const roll = rollAttackOf({ ...attack, times: 1 }, 1, dice(20, 4, 6));
     expect(roll.hits[0]!.attack.mark).toBe('crit');
     expect(roll.damage).toBe(12);
+    expect(sumFill(roll)).toEqual({ amount: 12, type: 'piercing', crit: true });
+  });
+
+  it('eine Truppe: jeder Treffer einzeln, die Summe nur mit Hinweis', () => {
+    // Kopf 1: 15 → 7; Kopf 2: 12 → 5 + 2; Kopf 3: Patzer.
+    const roll = rollAttackOf({ ...attack, times: 3 }, 3, dice(15, 5, 12, 5, 1, 3));
+    expect(hitFills(roll)).toEqual([
+      { amount: 7, type: 'piercing', crit: false },
+      { amount: 7, type: 'piercing', crit: false },
+      null,
+    ]);
+    expect(damagingHits(roll)).toBe(2);
+    expect(sumFill(roll)).toEqual({ amount: 14, type: 'piercing', crit: false });
+  });
+
+  it('ohne erkannte Art geht „ohne Art“ in die Leiste, nie die vorige', () => {
+    const roll = rollAttackOf({ ...attack, type: 'Sonderbar', times: 1 }, 1, dice(15, 5));
+    expect(sumFill(roll)?.type).toBeNull();
   });
 });
 
@@ -288,5 +323,50 @@ describe('Meldungen und Tasten', () => {
     expect(fightKey(key('Escape'), false)).toBe('clear');
     expect(fightKey(key('x'), false)).toBeNull();
     expect(isTyping(null)).toBe(false);
+  });
+});
+
+describe('Am Zug und Eingaben', () => {
+  it('Kopf am Zug: TP je Kopf, auch verschieden; „N von M stehen“', async () => {
+    const t = await setup();
+    const view = fightView(t.data(), t.now());
+    const brom = view.rows.find((row) => row.name === 'Brom')!;
+    expect(actorFacts(brom)).toMatchObject({ hp: '30', hpLabel: 'von 30', troop: false });
+    const troop = {
+      ...brom,
+      heads: [
+        { ...brom.heads[0]!, key: 'a', max: 7, hp: 7, down: false },
+        { ...brom.heads[0]!, key: 'b', max: 9, hp: 0, down: true },
+      ],
+    };
+    expect(actorFacts(troop)).toEqual({
+      standing: '1 von 2 stehen',
+      hp: '7–9',
+      hpLabel: 'TP je Kopf',
+      troop: true,
+    });
+  });
+
+  it('Initiative und Todesrettungswurf aus dem Getippten', () => {
+    expect(parseInit('')).toBeNull();
+    expect(parseInit(' 14 ')).toBe(14);
+    expect(parseInit('-1')).toBe(-1);
+    expect(parseInit('12,5')).toBe(12.5);
+    expect(parseInit('hoch')).toBe('keep');
+    expect(deathRoll('0')).toBeNull();
+    expect(deathRoll('21')).toBeNull();
+    expect(deathRoll('12')).toBe(12);
+    expect(deathRoll('')).toBeNull();
+  });
+
+  it('„Trotzdem …“ nur für die Ziele, die Wayfarer ausgelassen hat', () => {
+    const notes: FightNote[] = [
+      { kind: 'dead', text: 'tot', combatantId: 'a' },
+      { kind: 'temp-kept', text: 'höher', combatantId: 'b' },
+    ];
+    const targets = [{ combatantId: 'a' }, { combatantId: 'b' }, { combatantId: 'c' }];
+    expect(forceTargets(notes, targets, 'heal')).toEqual([{ combatantId: 'a' }]);
+    expect(forceTargets(notes, targets, 'temp')).toEqual([{ combatantId: 'b' }]);
+    expect(forceTargets([], targets, 'heal')).toEqual([]);
   });
 });

@@ -11,9 +11,11 @@ export interface FoldMemo {
   open: FoldKey | null | undefined;
   /** Die aufgeklappte Geschichte in „Im Spiel“ (Schlüssel der Karte) – höchstens eine. */
   story: string | null;
+  /** Der Kampf, für den „Kampf“ schon einmal aufgeklappt wurde (`openFoldForFight`). */
+  fight?: string | null;
 }
 
-let memo: FoldMemo = { open: undefined, story: null };
+let memo: FoldMemo = { open: undefined, story: null, fight: null };
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((listener) => listener());
 
@@ -37,6 +39,16 @@ export function foldAfterStartPlayed(): void {
 /** Von anderswo ein Fach öffnen – etwa das Schild „hier“ über der Karte. */
 export const openFold = (key: FoldKey): void => setOpenFold(key);
 
+/**
+ * Beginnt ein Kampf, klappt „Kampf“ einmal auf – nur beim ersten Mal für diesen Kampf, nicht bei
+ * jedem Zurückkehren zum Spieltisch (dann bleibt, was der Spielleiter geöffnet hat).
+ */
+export function openFoldForFight(fightId: string): void {
+  if (memo.fight === fightId) return;
+  memo = { ...memo, fight: fightId, open: 'fight' };
+  emit();
+}
+
 /** Eine Geschichte in „Im Spiel“ aufklappen (null: alle zu). */
 export function setOpenStory(story: string | null): void {
   if (memo.story === story) return;
@@ -46,7 +58,7 @@ export function setOpenStory(story: string | null): void {
 
 /** Für Tests: alles vergessen. */
 export function resetFoldView(): void {
-  memo = { open: undefined, story: null };
+  memo = { open: undefined, story: null, fight: null };
   emit();
 }
 

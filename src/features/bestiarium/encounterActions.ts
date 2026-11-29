@@ -214,7 +214,15 @@ export function resetEncounter(db: CampaignDb, id: string): void {
 }
 
 export function removeEncounter(db: CampaignDb, id: string): void {
-  if (db.getSnapshot().encounters[id]) db.remove('encounters', id);
+  const data = db.getSnapshot();
+  if (!data.encounters[id]) return;
+  db.batch(() => {
+    // Ein Kampf zu ihr endet mit (sein Logbuch bleibt) – sonst stünde er für immer vorn.
+    for (const fight of Object.values(data.fights))
+      if (fight.encounterId === id && fight.status === 'running')
+        db.patch('fights', fight.id, { status: 'ended' });
+    db.remove('encounters', id);
+  });
 }
 
 /**

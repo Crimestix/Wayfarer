@@ -25,7 +25,7 @@ import { Button, Checkbox, toast } from '../../ui';
 import { LootDialog } from '../beute/LootDialog';
 import { FightDialog } from '../bestiarium/FightDialog';
 import { encounterStoryId } from '../bestiarium/model';
-import { endFight, nextFightTurn, takeFightTime, undoFightStep } from './actions';
+import { finishFight, nextFightTurn, takeFightTime, undoFightStep } from './actions';
 import { DamageDock } from './DamageDock';
 import { InitiativeRail } from './InitiativeRail';
 import { fightKey, isTyping, roundProgress, undoTitle } from './model';
@@ -86,15 +86,15 @@ export function FightStage({ fightId }: { fightId: string }) {
   const lastStep = undoTitle(fight);
   const progress = roundProgress(fight, view);
 
+  const advance = (taken: number) => advanceAndReport(db, db.getSnapshot().state.now + taken);
   const take = () => {
     const taken = takeFightTime(db, fightId);
-    if (taken > 0) advanceAndReport(db, db.getSnapshot().state.now + taken);
+    if (taken > 0) advance(taken);
     return taken;
   };
 
-  const finish = (undoLine: (() => void) | null) => {
-    const taken = takeTime ? take() : 0;
-    endFight(db, fightId);
+  const finish = (undoLine: (() => void) | null, withTime = takeTime) => {
+    const done = finishFight(db, fightId, { takeTime: withTime, advance, undoLine });
     toast({
       slot: 'kampf',
       title: undoLine ? 'Kampf festgehalten' : 'Kampf beendet',
@@ -102,19 +102,13 @@ export function FightStage({ fightId }: { fightId: string }) {
         undoLine
           ? 'Die Zeile steht in der Chronik; das Logbuch liest man von dort.'
           : 'Das Logbuch bleibt.',
-        taken ? `${formatDuration(taken)} in die Weltzeit übernommen.` : '',
+        done.taken
+          ? `${formatDuration(done.taken)} in die Weltzeit übernommen – „Rückgängig“ hier lässt den Kampf weiterlaufen, die Weltzeit nimmt ihre eigene Meldung zurück.`
+          : '',
       ]
         .filter(Boolean)
         .join(' '),
-      action: {
-        label: 'Rückgängig',
-        run: () =>
-          db.batch(() => {
-            undoLine?.();
-            if (db.getSnapshot().fights[fightId])
-              db.patch('fights', fightId, { status: 'running' });
-          }),
-      },
+      action: { label: 'Rückgängig', run: done.undo },
     });
   };
 
@@ -180,10 +174,14 @@ export function FightStage({ fightId }: { fightId: string }) {
         <Button
           size="sm"
           icon={<Flag aria-hidden />}
-          title="Den Kampf beenden – mit Ausgang, Verlusten und Beute in der Chronik"
-          onClick={() => setEnding('fight')}
+          title={
+            encounter
+              ? 'Den Kampf beenden – mit Ausgang, Verlusten und Beute in der Chronik'
+              : 'Die Begegnung gibt es nicht mehr – der Kampf endet ohne Zeile, das Logbuch bleibt'
+          }
+          onClick={() => (encounter ? setEnding('fight') : finish(null, false))}
         >
-          Kampf beenden …
+          {encounter ? 'Kampf beenden …' : 'Kampf beenden'}
         </Button>
         <Button
           variant="primary"
@@ -200,8 +198,9 @@ export function FightStage({ fightId }: { fightId: string }) {
         <TurnPanel
           fight={fight}
           view={view}
-          onDamage={(amount, type) =>
-            setDock((d) => ({ ...d, amount: String(amount), type: type ?? d.type }))
+          onDamage={(fill) =>
+            // Die Art des Wurfs gilt – ohne erkannte Art „ohne Art“, nie die des vorigen Schritts.
+            setDock({ amount: String(fill.amount), type: fill.type, crit: fill.crit })
           }
         />
       </div>
