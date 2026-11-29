@@ -1,5 +1,9 @@
 # Abgleich ausprobieren – Anleitung für die erste Probe
 
+> **Hinweis (29. 11. 2026):** Der Weg zwischen den Rechnern ist jetzt der Kampagnenordner in
+> Google Drive (`docs/CLOUD-ORDNER.md`, Anleitung `docs/ANLEITUNG-GOOGLE-DRIVE.md`). Der Abgleich
+> über GitHub bleibt im Code, ruht aber, sobald der Ordner in einer Cloud liegt.
+
 Ziel: den Abgleich einmal gefahrlos ausprobieren, **bevor** dein echter Spielstand daran hängt.
 Dafür nimmst du einen Testordner und eine leere Wegwerf-Ablage bei GitHub. Dein echter
 Kampagnenordner bleibt dabei unberührt. Nimm dir eine halbe Stunde, nicht kurz vor einem Abend.

@@ -18,6 +18,7 @@ import {
   monthRows,
   moonCycleText,
   moonRows,
+  testModeReachText,
   seasonSettings,
   weekdayRows,
 } from '../model';
@@ -207,5 +208,18 @@ describe('Jahreszeiten in den Einstellungen', () => {
 
     setSeasons(db, []);
     expect(seasonSettings(db.getSnapshot()).own).toBe(false);
+  });
+});
+
+describe('testModeReachText', () => {
+  it('sagt ohne Cloud, dass der Abgleich ruht', () => {
+    expect(testModeReachText('D:/Kampagnen/Probe')).toContain('ruht');
+    expect(testModeReachText(null)).toContain('ruht');
+  });
+  it('warnt in einer Cloud, dass die Testwelt hinüberkommt', () => {
+    const text = testModeReachText('G:/Meine Ablage/Wayfarer-Cloud/Probe');
+    expect(text).toContain('Google Drive');
+    expect(text).toContain('anderen Rechner');
+    expect(text).not.toContain('ruht');
   });
 });

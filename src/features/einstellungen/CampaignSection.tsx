@@ -7,10 +7,16 @@ import {
   leaveFolder,
   lookAtFolder,
   machineIdentity,
+  renameMachine,
   useFolderNews,
 } from '../../data/cloudFolder';
 import { FolderStore, getConfig, isDesktopApp, pickFolder, setConfig } from '../../data/platform';
-import { lastSaveText, machineSign, switchVerdict } from '../../domain/cloudFolder';
+import {
+  MACHINE_NAME_MAX,
+  lastSaveText,
+  machineSign,
+  switchVerdict,
+} from '../../domain/cloudFolder';
 import { elarisCampaign } from '../../data/seed';
 import { formatDate } from '../../domain/time/calendar';
 import { Button, Dialog, Field, Input, toast } from '../../ui';
@@ -220,6 +226,81 @@ function FolderSwitch() {
   );
 }
 
+/**
+ * Name dieses Rechners – so nennt ihn Wayfarer auf dem anderen („Auf dem PC ist Wayfarer noch
+ * geöffnet“). Steht in der Konfiguration dieses Rechners, nie im Spielstand; leer = Vorgabe.
+ */
+function MachineNameField() {
+  const [stored, setStored] = useState<string | null>(null);
+  const [own, setOwn] = useState('');
+  const [name, setName] = useState('');
+  useEffect(() => {
+    let alive = true;
+    void machineIdentity({ get: getConfig, set: setConfig })
+      .then((self) => {
+        if (!alive) return;
+        setStored(self.name);
+        setOwn(self.ownName ?? '');
+        setName(self.ownName ?? self.name);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (stored === null) return null;
+  const dirty = name.trim() !== (own || stored);
+  const reset = () => setName(own || stored);
+  const save = async () => {
+    if (!dirty) return;
+    try {
+      const shown = await renameMachine({ get: getConfig, set: setConfig }, name);
+      setStored(shown);
+      setOwn(name.trim() ? shown : '');
+      setName(shown);
+      toast({ title: 'Name dieses Rechners geändert', body: shown });
+    } catch (e) {
+      toast({ title: 'Nicht geändert', body: errorText(e), tone: 'danger' });
+    }
+  };
+  return (
+    <form
+      className="wf-einstellungen-name"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+    >
+      <Field
+        label="Name dieses Rechners"
+        className="wf-grow"
+        hint="So heißt dieser Rechner auf dem anderen, etwa „Auf dem PC ist Wayfarer noch geöffnet“. Leer lassen für die Vorgabe."
+      >
+        <Input
+          value={name}
+          maxLength={MACHINE_NAME_MAX}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && dirty) {
+              e.preventDefault();
+              reset();
+            }
+          }}
+          aria-label="Name dieses Rechners"
+        />
+      </Field>
+      {dirty && (
+        <div className="wf-einstellungen-name__actions">
+          <Button type="submit">Speichern</Button>
+          <Button variant="ghost" onClick={reset}>
+            Verwerfen
+          </Button>
+        </div>
+      )}
+    </form>
+  );
+}
+
 /** Was die anderen Rechner im Ordner tun: wer zuletzt gespeichert hat, wer gerade offen ist. */
 function MachineLines() {
   const news = useFolderNews();
@@ -271,6 +352,7 @@ export function CampaignSection() {
 
       {desktop ? (
         <>
+          <MachineNameField />
           <FolderSwitch />
           <MoveCampaign />
         </>

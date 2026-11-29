@@ -19,6 +19,7 @@ import {
   type CopyAge,
   type CopyDifference,
 } from '../../domain/conflictCopy';
+import { CLOUD_NAMES, cloudOf } from '../../domain/cloudFolder';
 import { cleanSeasons, computedSeasons, seasonsFromComputed } from '../../domain/seasons';
 import { warmestMonth } from '../../domain/weatherZone';
 import {
@@ -419,4 +420,18 @@ export function copyView(data: CampaignData, path: string, content: string | nul
     currentWhen: changedAt(current),
     copyWhen: changedAt(copy),
   };
+}
+
+/**
+ * Testmodus: Was mit dem anderen Rechner geschieht. Ohne Cloud ruht der Abgleich, nichts kommt
+ * dort an. Liegt der Ordner in einer Cloud, bringt sie die Testwelt mit hinüber – samt dem
+ * beiseitegelegten Stand; dort läuft der Testmodus dann ebenfalls, und wer ihn auf einem der
+ * beiden Rechner ausschaltet, schaltet ihn für beide aus.
+ */
+export function testModeReachText(dir: string | null | undefined): string {
+  const service = cloudOf(dir);
+  if (!service)
+    return 'Der Abgleich mit dem anderen Rechner ruht solange.';
+  const name = CLOUD_NAMES[service];
+  return `Dieser Ordner liegt in ${name}: ${name} bringt auch die Testwelt zum anderen Rechner, dort läuft der Testmodus dann ebenfalls. Probier am besten nur auf einem Rechner und schalte ihn dort wieder aus, bevor du wechselst.`;
 }

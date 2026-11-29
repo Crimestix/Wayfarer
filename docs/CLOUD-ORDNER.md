@@ -24,7 +24,8 @@ Ein Cloud-Laufwerk kennt nur Dateien. Drei Gefahren muss Wayfarer selbst abfange
 Kampagnenordner (`rechner-<kennung>.json`: Name des Rechners, Datenversion, offen seit, letzter
 Herzschlag, zuletzt gespeichert). Eine Datei je Rechner, damit sich nie zwei Rechner dieselbe Datei
 teilen (sonst Konfliktkopien). Der Name des Rechners steht in der Konfiguration dieses Rechners
-(Vorgabe „PC“ unter Windows, „MacBook“ am Mac, änderbar). Nie Teil des Spielstands, nie im
+(Vorgabe „PC“ unter Windows, „MacBook“ am Mac, änderbar unter Einstellungen → Kampagne → „Name
+dieses Rechners“). Nie Teil des Spielstands, nie im
 GitHub-Abgleich (`isSyncedPath`), nie in Sicherung, Kopie oder Testmodus-Stand, nie als Ladeproblem
 gemeldet. Rechnung rein in `domain/cloudFolder.ts`, Lesen/Schreiben in `data/cloudFolder.ts`.
 
@@ -68,7 +69,9 @@ wird nie geladen, sondern gemeldet (vorhanden) – dazu ein ruhiges Zeichen, sol
 und in den Einstellungen „Welche Fassung gilt?“ zum Ansehen.
 
 **C7 – Texte und Anleitung.** Kommentare „nie über ein Cloud-Laufwerk“ anpassen, `CLAUDE.md`,
-Anleitung für den Spielleiter (`docs/ANLEITUNG-GOOGLE-DRIVE.md`).
+Anleitung für den Spielleiter (`docs/ANLEITUNG-GOOGLE-DRIVE.md`). Testmodus in einem Cloud-Ordner:
+Die Cloud trägt Testwelt und beiseitegelegten Stand zum anderen Rechner; dort läuft er dann auch.
+Das lässt sich nicht verhindern, nur sagen (`testModeReachText`, Anleitung).
 
 ## Was der Spielleiter selbst tun muss
 

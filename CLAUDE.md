@@ -185,7 +185,8 @@ nicht übernommen.
   Desktop); das frühere „nie über ein Cloud-Laufwerk“ ist aufgehoben. Nie umgehen:
   - **Rechner-Zeichen:** Jeder Rechner schreibt nur sein eigenes `rechner-<kennung>.json` oben im
     Ordner (offen seit, Herzschlag `HEARTBEAT_MS`, zuletzt gespeichert, Datenversion; Kennung und
-    Name in der Konfiguration des Rechners, nie im Spielstand). Rechnung in `domain/cloudFolder.ts`
+    Name in der Konfiguration des Rechners, nie im Spielstand – Name änderbar unter Einstellungen →
+    Kampagne, `renameMachine`). Rechnung in `domain/cloudFolder.ts`
     (`folderNews`, `openingVerdict`, `machineSign`, `OPEN_FRESH_MS` = zehn Minuten), Lesen und
     Schreiben in `data/cloudFolder.ts` (`markMachine`, `lookAtFolder`, `leaveFolder`). Das Zeichen
     ist nie Spielstand: `isMachineFile` – nie geladen, nie Ladeproblem, nie in `isSyncedPath`,
@@ -210,6 +211,7 @@ nicht übernommen.
     „Welche Fassung gilt?“ (`CopiesSection`, Befehle `takeCopy`/`discardCopy` in
     `einstellungen/copies.ts`, beide mit Rückgängig). Gelöscht wird nie: Verworfenes liegt unter
     „Verworfene Kopien“ (`DISCARD_FOLDER`). Wayfarer selbst legt nie eine Kopie an.
+  - **Testmodus:** Im Cloud-Ordner kommt er beim anderen Rechner an (siehe „Testmodus“).
 - **Abgleich** (der ältere Weg, ruht in einem Cloud-Ordner: Mac und Windows teilen sich den
   Spielstand über eine eigene private Ablage bei GitHub – nie das Code-Repository; Entwurf
   `docs/abgleich/abgleich-entwurf-fertig.md`). TypeScript entscheidet, Rust trägt: Plan und
@@ -259,7 +261,11 @@ nicht übernommen.
   wieder ein (`endTestMode`; mit `keep` bleibt, was entstand) – erst wenn er auf der Platte steht,
   verschwindet das Zeichen; danach ist jede Datei wie vorher. Ob er läuft, sagt das Zeichen im
   Ordner (`detectTestMode` beim Öffnen, `useTestMode`), nie ein Feld im Spielstand. **Solange er
-  läuft, startet `App.tsx` den Abgleich nicht** – nichts davon erreicht den anderen Rechner; das
+  läuft, startet `App.tsx` den Abgleich nicht** – über GitHub erreicht nichts davon den anderen
+  Rechner. **In einem Cloud-Ordner gilt das nicht:** Die Cloud trägt Testwelt, Zeichen und
+  beiseitegelegten Stand hinüber, dort läuft der Testmodus dann auch, und Ausschalten auf einem
+  Rechner gilt für beide. Verhindern lässt es sich nicht; die Einstellungen sagen es
+  (`testModeReachText` in `einstellungen/model.ts`), nie „ruht“ in einem Cloud-Ordner. Das
   Zeichen steht immer in der Leiste (`shell/TestModeSign`). Kein Schema, keine neue Sammlung.
 - Weltzeit = ganze Minuten seit Beginn des absoluten Jahres 1 (bei Elaris: kosmisches Jahr, JF).
   Der Kalender ist Daten (`CalendarDef`), nie fest im Code.

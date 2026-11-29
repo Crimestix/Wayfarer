@@ -54,7 +54,7 @@ liest die Artikel und schlägt vor, was sich daraus in der Welt bewegt; angenomm
 | Gefährten und Gruppe | Charakterbögen und Porträts verwalten; Spielwerte, Aufenthaltsorte, Zustände, Effekte, Reisebelastung und Erschöpfung sehen. Reisen, Rasten und Tätigkeiten für die ganze Gruppe oder eine Teilgruppe ausführen. |
 | Rast, Lager und Timer | Kurze und lange Rasten, Lager und Wachen abwickeln. Schlaf und Erholung bestätigen. Zauber, Konzentration, längere Tätigkeiten und Vorhaben von Teilgruppen parallel auf derselben Weltuhr verfolgen. |
 | Kalender und Chronik | Kampagnendatum, Weltzeit, mehrere Zeitrechnungen und Mondphasen anzeigen. Feste Weltereignisse, lokale Zustände und geplante Handlungen mit genauer oder offener Uhrzeit verwalten. Bei Zeitsprüngen auf fällige Ereignisse und Effekte hinweisen. Bestätigte Reiseschritte und Szenen im Abenteuerverlauf festhalten. |
-| Spielstand | Geräteübergreifend synchronisieren (über ein privates GitHub-Repository), offline weiterarbeiten, Backups exportieren und wiederherstellen, Abläufe in einem getrennten Testspielstand ausprobieren. |
+| Spielstand | Geräteübergreifend synchronisieren (seit 29. 11. 2026 über den Kampagnenordner in Google Drive, siehe `docs/ANLEITUNG-GOOGLE-DRIVE.md`; früher über ein privates GitHub-Repository, das in einem Cloud-Ordner ruht), offline weiterarbeiten, Backups exportieren und wiederherstellen, Abläufe in einem getrennten Testspielstand ausprobieren. |
 
 Weitere Wünsche aus dem Gespräch: Reiten (Reittiere und Fahrzeuge), Wetter, Regeln nach D&D 2024
 (Hausregeln vorerst nicht). Keine Inhaltsgenerierung.

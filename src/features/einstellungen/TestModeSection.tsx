@@ -1,7 +1,8 @@
 /**
  * Abschnitt „Testmodus“: ein Schalter. An – Wayfarer legt den ganzen Spielstand beiseite, und
  * man kann machen, was man will. Aus – alles seit dem Einschalten ist weg, der Stand ist wie
- * vorher. Der Abgleich ruht solange. (Wunsch des Spielleiters, 18. 11. 2026.)
+ * vorher. Der Abgleich ruht solange – in einem Cloud-Ordner aber bringt die Cloud die Testwelt
+ * trotzdem zum anderen Rechner (`testModeReachText`). (Wunsch des Spielleiters, 18. 11. 2026.)
  */
 import { useState } from 'react';
 import { FlaskConical } from 'lucide-react';
@@ -12,11 +13,13 @@ import { dropSyncBase, pauseSyncFor } from '../abgleich';
 import { flushEdits } from '../wiki/editing';
 import { formatRealTime } from './backup';
 import { errorText } from './files';
+import { testModeReachText } from './model';
 import { ActionRow, Notice } from './parts';
 
 export function TestModeSection() {
   const db = useDb();
   const testing = useTestMode();
+  const reach = testModeReachText(db.store.location);
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
 
@@ -63,7 +66,7 @@ export function TestModeSection() {
         <Notice tone="info" icon={<FlaskConical />} title="Der Testmodus läuft">
           {since ? `Eingeschaltet am ${since}. ` : ''}
           Alles, was du seitdem angelegt, geändert oder gelöscht hast, verschwindet beim
-          Ausschalten. Der Abgleich mit dem anderen Rechner ruht solange.
+          Ausschalten. {reach}
         </Notice>
       )}
       <div className="wf-einstellungen-actions">
@@ -90,8 +93,7 @@ export function TestModeSection() {
           }
         >
           Zum Ausprobieren in deiner echten Welt, mit allen Artikeln. Schaltest du den Testmodus
-          wieder aus, ist alles genau wie vorher – egal, was du dazwischen getan hast. Der Abgleich
-          ruht solange.
+          wieder aus, ist alles genau wie vorher – egal, was du dazwischen getan hast. {reach}
         </ActionRow>
       </div>
       <Dialog

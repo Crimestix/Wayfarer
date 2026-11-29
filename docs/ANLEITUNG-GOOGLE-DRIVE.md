@@ -19,7 +19,9 @@ Google Drive legt Dateien sonst nur „in der Cloud“ ab und holt sie erst, wen
 Wayfarer sollen sie immer vollständig auf dem Rechner sein. Eine der beiden Möglichkeiten genügt:
 
 - **Offline verfügbar:** Rechtsklick auf den Ordner „Wayfarer-Cloud“ (in „Meine Ablage“) →
-  Google Drive → „Offline verfügbar“. Das auf beiden Rechnern einstellen.
+  „Offlinezugriff“ → „Offline verfügbar“. Das auf beiden Rechnern einstellen. Am PC steht der
+  Eintrag unter Windows 11 eventuell erst unter „Weitere Optionen anzeigen“; je nach Fassung von
+  Google Drive kann er auch etwas anders heißen – gemeint ist immer „offline verfügbar machen“.
 - **Oder Dateien spiegeln:** In den Einstellungen von Google Drive bei „Meine Ablage“ „Dateien
   spiegeln“ wählen. Dann liegt alles aus Google Drive auf dem Rechner.
 
@@ -54,11 +56,18 @@ Das war's. Ab jetzt öffnet Wayfarer auf beiden Rechnern diesen Ordner.
   euch gegenseitig.
 - **Vor dem Wechsel:** Wayfarer auf dem einen Rechner schließen und Google Drive kurz fertig
   hochladen lassen (meist nur ein paar Sekunden). Erst dann Wayfarer am anderen Rechner öffnen.
-- **Ist der neueste Stand schon da?** Im Startbildschirm und in den Einstellungen steht etwa
-  „Zuletzt gespeichert auf dem PC, heute 23:14“. Passt die Zeit, ist alles angekommen. Wenn nicht:
-  kurz warten und noch einmal öffnen.
+- **Ist der neueste Stand schon da?** Unter Einstellungen → Kampagne steht etwa „Zuletzt
+  gespeichert auf dem PC, heute 23:14“ (im Startbildschirm nur, wenn Wayfarer vor dem Öffnen
+  nachfragt). Passt die Zeit, ist alles angekommen. Wenn nicht: Wayfarer schließen, warten, bis
+  das Zeichen von Google Drive nichts mehr anzeigt, und Wayfarer wieder öffnen.
+- **Testmodus:** Google Drive bringt auch die Testwelt zum anderen Rechner – dort läuft der
+  Testmodus dann ebenfalls. Probier deshalb nur auf einem Rechner und schalte den Testmodus dort
+  wieder aus, bevor du wechselst.
 
 ## Was Wayfarer dir sagt
+
+Wie dieser Rechner dabei heißt („PC“, „MacBook“), stellst du unter Einstellungen → Kampagne →
+„Name dieses Rechners“ ein – wichtig, wenn beide Rechner Windows haben.
 
 - **„Auf dem MacBook ist Wayfarer noch geöffnet“** – du hast es dort nicht geschlossen. Am besten
   dort schließen und hier noch einmal öffnen. „Trotzdem öffnen“ geht auch, dann aber dort nichts
@@ -77,7 +86,7 @@ Das war's. Ab jetzt öffnet Wayfarer auf beiden Rechnern diesen Ordner.
 ## Wenn etwas nicht stimmt
 
 - **Die Kampagne wirkt leer oder alt:** Google Drive ist noch nicht fertig. Warten, bis das
-  Zeichen von Google Drive nichts mehr anzeigt, dann den Ordner noch einmal öffnen.
+  Zeichen von Google Drive nichts mehr anzeigt, dann Wayfarer schließen und wieder öffnen.
 - **Google Drive läuft nicht:** Wayfarer arbeitet trotzdem – nur kommt nichts beim anderen Rechner
   an, bis Google Drive wieder läuft.
 - **Ganz schiefgegangen:** Der alte Ordner von vor dem Umzug liegt noch unverändert da, und unter

@@ -1,5 +1,9 @@
 # Abgleich über GitHub – fertiger Entwurf zum Bauen
 
+> **Hinweis (29. 11. 2026):** Der Weg zwischen den Rechnern ist jetzt der Kampagnenordner in
+> Google Drive (`docs/CLOUD-ORDNER.md`, Anleitung `docs/ANLEITUNG-GOOGLE-DRIVE.md`). Der Abgleich
+> über GitHub bleibt im Code, ruht aber, sobald der Ordner in einer Cloud liegt.
+
 Stand: 15. 11. 2026, Zweig `welle4/atlas`. Überarbeitung des ersten Entwurfs
 (`abgleich-entwurf.md`) nach drei Gegenlesungen (Datenverlust, Bedienung, Technik). Nur gelesen,
 nichts im Projekt geändert, nichts gebaut, nichts gegen GitHub ausprobiert. Für diese Fassung selbst

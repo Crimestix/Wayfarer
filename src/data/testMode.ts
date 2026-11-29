@@ -3,8 +3,11 @@
  *
  * - Der beiseitegelegte Stand liegt im Kampagnenordner – so übersteht der Testmodus einen
  *   Neustart: Liegt das Zeichen da, läuft er (`detectTestMode`, gefragt beim Öffnen).
- * - Solange er läuft, ruht der Abgleich (die App startet ihn nicht, `App.tsx`) – nichts aus dem
- *   Testmodus erreicht den anderen Rechner.
+ * - Solange er läuft, ruht der Abgleich (die App startet ihn nicht, `App.tsx`) – über GitHub
+ *   erreicht nichts aus dem Testmodus den anderen Rechner. Liegt der Ordner in einer Cloud, trägt
+ *   sie dagegen alles hinüber, auch Zeichen und beiseitegelegten Stand: Dort läuft der Testmodus
+ *   dann ebenfalls (`detectTestMode`), und Ausschalten auf einem Rechner gilt für beide. Das sagt
+ *   die Oberfläche (`testModeReachText`); verhindern lässt es sich nicht.
  * - Ausschalten setzt den Stand über `db.replaceAll` wieder ein: alles oder nichts. Erst wenn er
  *   auf der Platte steht, verschwindet das Zeichen.
  */
