@@ -88,7 +88,15 @@ import {
 } from './HexEditor';
 import { HexInspector } from './HexInspector';
 import { CAVE_STATE_NOTE, caveState } from './inspect';
-import { keptPicked, latestArea, mapViews, markSelection, scrollAt, toggleSelection } from './prep';
+import {
+  keptLevel,
+  keptPicked,
+  latestArea,
+  mapViews,
+  markSelection,
+  scrollAt,
+  toggleSelection,
+} from './prep';
 import { regionCoords } from './mapLabels';
 import { HexHoverLine } from './HexHoverLine';
 import { keyActionOf } from './press';
@@ -278,15 +286,16 @@ function AreaView({
   const [selected, setSelected] = useState<HexCoord | null>(null);
   // Die gezeigte Ebene folgt der Gruppe, wenn sie einen Schacht nimmt.
   const levels = levelCount(area.hexes);
-  const [level, setLevel] = useState(() => kept.level ?? area.party?.level ?? 0);
   const partyLevel = area.party?.level ?? null;
+  // Eine gemerkte Ebene gilt beim Öffnen – außer die Gruppe hat seither die Ebene gewechselt.
+  const [level, setLevel] = useState(() => keptLevel(kept, partyLevel));
   const partyLevelBefore = useRef(partyLevel);
   useEffect(() => {
-    // Nur, wenn die Gruppe die Ebene wechselt – eine gemerkte Ebene gilt beim Öffnen.
-    if (partyLevel === partyLevelBefore.current && kept.level !== undefined) return;
+    // Danach nur, wenn die Gruppe die Ebene wechselt.
+    if (partyLevel === partyLevelBefore.current) return;
     partyLevelBefore.current = partyLevel;
     if (partyLevel !== null) setLevel(partyLevel);
-  }, [partyLevel, kept.level]);
+  }, [partyLevel]);
   const caves = area.hexes.some((h) => h.exits !== null);
   /** Vorbereiten (Editor) oder Spielen (Reise mit Nebel). Eine neue Karte beginnt beim Vorbereiten. */
   // Beginnt passend zur Arbeitsansicht: Spielen nur beim Spielen und mit Gruppe auf der Karte (F13)
@@ -366,8 +375,8 @@ function AreaView({
   /** Die gewählten Felder beim Vorbereiten – eins oder mehrere. */
   const [picked, setPicked] = useState<HexCoord[]>(() => keptPicked(area, kept.picked ?? []));
   useEffect(() => {
-    mapViews.keep(area.id, { picked, level });
-  }, [area.id, picked, level]);
+    mapViews.keep(area.id, { picked, level, partyLevel });
+  }, [area.id, picked, level, partyLevel]);
   // Klick malt und öffnet (Entscheidung 28. 11.): Nach einem Klick oder Strich mit einem Pinsel
   // steht das zuletzt berührte Feld rechts; Umschalt- oder Strg-Klick nimmt es zur Auswahl dazu.
   /** Umschalt + Ziehen: nimmt der laufende Strich Felder dazu oder heraus? */

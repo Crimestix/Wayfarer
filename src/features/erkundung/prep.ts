@@ -317,6 +317,13 @@ export interface MapView<Tool extends string = string> {
   recent: string[];
   radius: number;
   history: HexHistory;
+  /**
+   * Die Felder, wie sie beim Verlassen des Editors dastanden – der Verlauf gilt nur für genau
+   * diesen Stand (`keptHistory`).
+   */
+  historyOf: readonly Hex[];
+  /** Die Ebene der Gruppe, als `level` gemerkt wurde (`keptLevel`). */
+  partyLevel: number | null;
 }
 
 /** Ein Merker auf Modulebene: je Karte, was von ihrer Ansicht bekannt ist. */
@@ -329,6 +336,35 @@ export function viewMemory<V extends object>() {
     },
     forget: (): void => views.clear(),
   };
+}
+
+/**
+ * Der gemerkte Verlauf – nur, wenn die Felder noch genau so dastehen wie beim Verlassen. Haben
+ * Reise, Durchsuchen oder Abgleich sie inzwischen geändert, setzte Strg+Z sonst Entdecktes, das
+ * Feld der Gruppe und fremde Änderungen ohne Hinweis auf einen alten Stand zurück.
+ */
+export function keptHistory(
+  kept: Partial<Pick<MapView, 'history' | 'historyOf'>>,
+  hexes: readonly Hex[],
+): HexHistory {
+  if (!kept.history || !kept.historyOf) return EMPTY_HISTORY;
+  const same =
+    kept.historyOf === hexes || JSON.stringify(kept.historyOf) === JSON.stringify(hexes);
+  return same ? kept.history : EMPTY_HISTORY;
+}
+
+/**
+ * Die Ebene beim Öffnen: Hat die Gruppe seit dem Merken die Ebene gewechselt (ein Schacht auf
+ * einer Reise am Spieltisch), gilt ihre Ebene – die gezeigte Ebene folgt der Gruppe. Sonst die
+ * gemerkte, und ohne beides die der Gruppe.
+ */
+export function keptLevel(
+  kept: Partial<Pick<MapView, 'level' | 'partyLevel'>>,
+  partyLevel: number | null,
+): number {
+  if (kept.level === undefined) return partyLevel ?? 0;
+  if (partyLevel !== null && (kept.partyLevel ?? null) !== partyLevel) return partyLevel;
+  return kept.level;
 }
 
 /** Der Merker der Hexkarten. */

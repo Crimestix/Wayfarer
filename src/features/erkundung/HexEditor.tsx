@@ -90,6 +90,7 @@ import { CAVE_SYMBOLS, LAND_SYMBOLS } from './HexSymbols';
 import {
   EMPTY_HISTORY,
   hexesUnchanged,
+  keptHistory,
   recordStep,
   redoHistory,
   slotsDuringStroke,
@@ -211,10 +212,13 @@ export interface HexEditorOptions {
 
 /**
  * Werkzeug, Pinsel und Verlauf je Karte bis zum Neustart (Vision 5.4): Wer in ein Feld
- * hineinzoomt und zurückkommt, findet sie vor – Strg+Z geht noch.
+ * hineinzoomt und zurückkommt, findet sie vor – Strg+Z geht noch. Der Verlauf nur, solange die
+ * Felder unverändert sind (`keptHistory`, `historyOf`).
  */
 const editorViews =
-  viewMemory<Pick<MapView<HexTool>, 'tool' | 'kind' | 'recent' | 'radius' | 'history'>>();
+  viewMemory<
+    Pick<MapView<HexTool>, 'tool' | 'kind' | 'recent' | 'radius' | 'history' | 'historyOf'>
+  >();
 
 export function useHexEditor(area: Area, options: HexEditorOptions = {}) {
   const db = useDb();
@@ -233,8 +237,10 @@ export function useHexEditor(area: Area, options: HexEditorOptions = {}) {
     () => kept.tool ?? (isBlankMap(area) ? 'terrain' : 'select'),
   );
   /** Rückgängig und Wiederholen über viele Schritte (`prep.ts`). */
-  const [history, setHistory] = useState<HexHistory>(() => kept.history ?? EMPTY_HISTORY);
   const current = () => db.getSnapshot().areas[area.id]?.hexes ?? area.hexes;
+  // Haben Reise, Durchsuchen oder Abgleich die Felder seit dem Verlassen geändert, beginnt der
+  // Verlauf leer – Strg+Z setzte sonst ihre Änderungen still auf einen alten Stand zurück.
+  const [history, setHistory] = useState<HexHistory>(() => keptHistory(kept, current()));
   /** Merkt den Stand der Felder vor einem Schritt. */
   /**
    * Der Eintrag, der eben an Ort und Stelle angelegt wurde (`noteCreated`, `takeFresh`). Jeder
@@ -353,6 +359,11 @@ export function useHexEditor(area: Area, options: HexEditorOptions = {}) {
   useEffect(() => {
     editorViews.keep(area.id, { tool, kind, recent, radius, history });
   }, [area.id, tool, kind, recent, radius, history]);
+  // Beim Verlassen: für welchen Stand der Felder der Verlauf gilt.
+  useEffect(() => {
+    const id = area.id;
+    return () => editorViews.keep(id, { historyOf: db.getSnapshot().areas[id]?.hexes ?? [] });
+  }, [db, area.id]);
   /** Wie viele Felder weit der leere Rand um die Karte reicht (nur Ansicht). */
   const [rim, setRim] = useState(1);
   /**

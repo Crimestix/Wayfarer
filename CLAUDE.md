@@ -737,6 +737,9 @@ nicht übernommen.
   selbst vergrößert hat (`fitZoom`, `zoomedByHand`). Größe, Rollstelle, Ebene, Auswahl, Werkzeug,
   Pinsel und Verlauf merkt sich jede Karte bis zum Neustart (`mapViews`, `viewMemory` in
   `erkundung/prep.ts`; nur Ansicht, nie Spielstand) – Hineinzoomen und zurück verliert nichts.
+  Der gemerkte Verlauf gilt nur für dieselben Felder (`keptHistory`, `historyOf`): Haben Reise
+  oder Abgleich sie inzwischen geändert, beginnt er leer. Die gemerkte Ebene weicht der Ebene der
+  Gruppe, wenn diese seither gewechselt hat (`keptLevel`).
   **Freie Karten, Landschaften, Beleben, Hineinzoomen** (Wunsch 17. 11.: „Karten in
   verschiedenen Maßstäben … Unsere Gelände funktionieren ähnlich wie Biome … beleben … die
   Hexkarte des Waldes erstellen“, `erkundung/freeMap.ts`, `domain/landscape.ts`): Eine **freie

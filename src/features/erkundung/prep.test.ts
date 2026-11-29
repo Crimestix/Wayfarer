@@ -12,6 +12,8 @@ import {
   slotsDuringStroke,
   toggleSelection,
   undoHistory,
+  keptHistory,
+  keptLevel,
   keptPicked,
   scrollAt,
   viewMemory,
@@ -173,5 +175,34 @@ describe('Vision 5.4: Die Hexkarte behält Ansicht und Verlauf', () => {
         { q: 5, r: 5 },
       ]),
     ).toEqual([{ q: 0, r: 0 }]);
+  });
+});
+
+describe('Vision 5.4: Der gemerkte Verlauf überschreibt nichts, was danach geschah', () => {
+  it('verwirft den Verlauf, wenn eine Reise oder ein Abgleich die Felder geändert hat', () => {
+    const before = [cell(0, 0), cell(1, 0)];
+    const painted = [cell(0, 0, { terrain: 'forest' }), cell(1, 0)];
+    const history = recordStep(EMPTY_HISTORY, before);
+    // Unverändert (auch als neue Kopie derselben Felder): Strg+Z geht noch.
+    expect(keptHistory({ history, historyOf: painted }, painted)).toBe(history);
+    expect(keptHistory({ history, historyOf: painted }, structuredClone(painted))).toBe(history);
+    // Am Spieltisch gereist: entdeckt und gesichtet stehen jetzt in den Feldern.
+    const travelled = painted.map((hex) => ({ ...hex, sighted: true }));
+    expect(keptHistory({ history, historyOf: painted }, travelled)).toBe(EMPTY_HISTORY);
+    // Ohne gemerkten Stand der Felder gilt kein Verlauf.
+    expect(keptHistory({ history }, painted)).toBe(EMPTY_HISTORY);
+    expect(keptHistory({}, painted)).toBe(EMPTY_HISTORY);
+  });
+
+  it('öffnet die Ebene der Gruppe, wenn sie seit dem Merken einen Schacht genommen hat', () => {
+    // Nie offen: die Ebene der Gruppe, ohne Gruppe die oberste.
+    expect(keptLevel({}, 2)).toBe(2);
+    expect(keptLevel({}, null)).toBe(0);
+    // Selbst eine andere Ebene angesehen, die Gruppe blieb: die gemerkte.
+    expect(keptLevel({ level: 1, partyLevel: 0 }, 0)).toBe(1);
+    // Die Gruppe ist inzwischen hinabgestiegen: ihre Ebene.
+    expect(keptLevel({ level: 1, partyLevel: 0 }, -1)).toBe(-1);
+    // Gruppe weg von der Karte: die gemerkte.
+    expect(keptLevel({ level: 1, partyLevel: 0 }, null)).toBe(1);
   });
 });
