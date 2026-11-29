@@ -77,8 +77,18 @@ async fn config_set<R: Runtime>(
 // ── Kampagnenordner ──────────────────────────────────────────────────────────
 
 #[tauri::command]
-async fn store_read_all(root: String) -> Result<Vec<StoredFile>, String> {
-    blocking(move || store::read_all(&root)).await
+async fn store_read_all<R: Runtime>(app: AppHandle<R>, root: String) -> Result<Vec<StoredFile>, String> {
+    blocking(move || {
+        // Was beim Einlesen zu sehen war, wird der erste Stand des Nachblicks (`watch::ReadSnapshot`).
+        let before = watch::Survey::of(&root);
+        let files = store::read_all(&root)?;
+        if let Some(before) = before {
+            app.state::<WatchState>()
+                .remember_read(watch::ReadSnapshot::new(&root, before, &files));
+        }
+        Ok(files)
+    })
+    .await
 }
 
 /// Nur die Zeichen der Rechner oben im Ordner (`domain/cloudFolder.ts`).
@@ -107,26 +117,30 @@ struct StoreChanged {
     paths: Vec<String>,
 }
 
-/// Beginnt, den Kampagnenordner zu überwachen. Ein erneuter Aufruf ersetzt die bisherige Überwachung.
+/// Beginnt, den Kampagnenordner zu überwachen. Ein erneuter Aufruf ersetzt die bisherige
+/// Überwachung. Gibt die Kennung zurück, mit der `store_unwatch` genau diese wieder beendet.
 #[tauri::command]
 async fn store_watch<R: Runtime>(
     app: AppHandle<R>,
     state: State<'_, WatchState>,
     root: String,
-) -> Result<(), String> {
+) -> Result<u64, String> {
     let emitter = app.clone();
+    let read = state.take_read(&root);
     let started = blocking(move || {
-        watch::start(&root, move |paths| {
+        watch::start(&root, read, move |paths| {
             let _ = emitter.emit("store-changed", StoreChanged { paths });
         })
     })
     .await?;
-    let mut active = state
-        .0
-        .lock()
-        .map_err(|_| "Interner Fehler in der Ordnerüberwachung.".to_string())?;
-    *active = Some(started);
-    Ok(())
+    Ok(state.replace(started))
+}
+
+/// Beendet die Überwachung mit dieser Kennung (Kampagne geschlossen). Hat eine neuere sie schon
+/// ersetzt, bleibt die neuere.
+#[tauri::command]
+fn store_unwatch(state: State<'_, WatchState>, id: u64) {
+    state.stop(id);
 }
 
 // ── LegendKeeper ─────────────────────────────────────────────────────────────
@@ -327,11 +341,7 @@ fn wayfarer<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
             // Zurück im Fenster: Der Nachblick sieht sofort nach, was im Ordner angekommen ist.
             if let WindowEvent::Focused(true) = event {
                 if window.label() == MAIN_WINDOW {
-                    if let Ok(active) = window.state::<WatchState>().0.lock() {
-                        if let Some(watch) = active.as_ref() {
-                            watch.recheck();
-                        }
-                    }
+                    window.state::<WatchState>().recheck();
                 }
             }
             if let WindowEvent::CloseRequested { api, .. } = event {
@@ -367,6 +377,7 @@ fn wayfarer<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
             store_write,
             store_remove,
             store_watch,
+            store_unwatch,
             lk_status,
             lk_set_key,
             lk_clear_key,

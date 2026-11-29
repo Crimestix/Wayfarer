@@ -13,6 +13,7 @@
     "allow-store-write",
     "allow-store-remove",
     "allow-store-watch",
+    "allow-store-unwatch",
     "allow-lk-status",
     "allow-lk-set-key",
     "allow-lk-clear-key",

@@ -130,16 +130,18 @@ fn store_watch_sends_store_changed_with_relative_paths() {
     });
 
     // Ein zweiter Aufruf ersetzt die erste Überwachung: der alte Ordner meldet nichts mehr.
+    let old = invoke(
+        &main,
+        "store_watch",
+        json!({ "root": other.path().to_str().unwrap() }),
+    )
+    .unwrap();
+    assert!(old.is_u64(), "Kennung erwartet: {old}");
+    let current = invoke(&main, "store_watch", json!({ "root": root })).unwrap();
+    assert_ne!(old, current);
+    // Die alte Oberfläche meldet sich ab: Die neue Überwachung bleibt.
     assert_eq!(
-        invoke(
-            &main,
-            "store_watch",
-            json!({ "root": other.path().to_str().unwrap() })
-        ),
-        Ok(Value::Null)
-    );
-    assert_eq!(
-        invoke(&main, "store_watch", json!({ "root": root })),
+        invoke(&main, "store_unwatch", json!({ "id": old })),
         Ok(Value::Null)
     );
     std::thread::sleep(Duration::from_millis(200));

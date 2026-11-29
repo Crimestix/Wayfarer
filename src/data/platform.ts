@@ -12,7 +12,9 @@
  *   store_read({ root, path }) -> string | null
  *   store_write({ root, path, content })                    atomar (temporäre Datei + Umbenennen)
  *   store_remove({ root, path })
- *   store_watch({ root })                                   sendet Ereignis „store-changed“ { paths: string[] }
+ *   store_watch({ root }) -> number                         sendet Ereignis „store-changed“ { paths: string[] };
+ *                                                           Ergebnis: Kennung für store_unwatch
+ *   store_unwatch({ id })                                   beendet genau diese Überwachung (Kampagne zu)
  *   lk_status() -> { hasKey: boolean }
  *   lk_set_key({ key })   lk_clear_key()                    Schlüssel liegt im Schlüsselbund des Systems
  *   lk_get({ path, query }) -> { status: number, body: string }   nur GET auf die LegendKeeper-API
@@ -125,9 +127,10 @@ export class FolderStore implements CampaignStore {
     let stopped = false;
     let unlisten: (() => void) | null = null;
     // Ohne Überwachung läuft die App weiter; Änderungen von außen erscheinen dann erst beim nächsten Start.
-    invoke('store_watch', { root: this.root }).catch((error) =>
-      console.warn('Der Kampagnenordner wird nicht überwacht:', error),
-    );
+    const watching = invoke<number>('store_watch', { root: this.root }).catch((error) => {
+      console.warn('Der Kampagnenordner wird nicht überwacht:', error);
+      return null;
+    });
     void listen<{ paths: string[] }>('store-changed', (event) =>
       onChange(event.payload.paths),
     ).then((fn) => {
@@ -137,6 +140,10 @@ export class FolderStore implements CampaignStore {
     return () => {
       stopped = true;
       unlisten?.();
+      // Auch der Nachblick der Rust-Seite endet; eine neuere Überwachung bleibt (Kennung).
+      void watching.then((id) => {
+        if (id !== null) void invoke('store_unwatch', { id }).catch(() => undefined);
+      });
     };
   }
 }

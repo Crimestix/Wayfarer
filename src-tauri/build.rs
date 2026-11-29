@@ -9,6 +9,7 @@ const COMMANDS: &[&str] = &[
     "store_write",
     "store_remove",
     "store_watch",
+    "store_unwatch",
     "lk_status",
     "lk_set_key",
     "lk_clear_key",

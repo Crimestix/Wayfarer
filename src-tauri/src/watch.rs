@@ -14,17 +14,25 @@
 //! lesbares JSON ist (halb angekommen, leer, gesperrt), meldet er bei den nächsten Nachblicken
 //! erneut – auch wenn Größe und Zeit gleich bleiben, wie bei Platzhaltern mancher Cloud-Laufwerke –,
 //! höchstens `MAX_RETRIES`-mal; ändert sie sich danach, zählt es von vorn.
+//!
+//! Der Nachblick ist das Verlässliche, die Überwachung des Betriebssystems nur Zusatz: Lässt sich
+//! der Ordner nicht überwachen (manche Cloud-Laufwerke können das nicht), läuft er allein und
+//! öfter (`LOOK_ALONE`). Sein erster Stand ist der, den die Oberfläche beim Öffnen eingelesen hat
+//! (`ReadSnapshot`, gemerkt von `store_read_all`): Was sich bis zum Start der Überwachung
+//! geändert hat und was beim Einlesen nicht lesbar war, meldet schon der erste Blick. Dateien
+//! liest er nur außerhalb seines Gedächtnisses, damit Meldungen der Überwachung nie warten.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 
-use crate::store;
+use crate::store::{self, StoredFile};
 
 /// So lange muss Ruhe herrschen, bevor gemeldet wird.
 const QUIET: Duration = Duration::from_millis(300);
@@ -33,13 +41,16 @@ const MAX_WAIT: Duration = Duration::from_secs(2);
 
 /// So oft blickt der Nachblick von selbst nach.
 const LOOK_EVERY: Duration = Duration::from_secs(30);
+/// So oft, wenn er allein ist, weil sich der Ordner nicht überwachen lässt.
+const LOOK_ALONE: Duration = Duration::from_secs(10);
 /// So oft wird eine unlesbare Datei mit gleichbleibender Größe und Zeit erneut gemeldet
 /// (bei 30 Sekunden gut zehn Minuten); danach erst wieder, wenn sie sich ändert.
 const MAX_RETRIES: u32 = 20;
 
 /// Die laufende Überwachung. Wird sie fallen gelassen, endet sie – mit ihr der Nachblick.
 pub struct FolderWatch {
-    _watcher: RecommendedWatcher,
+    /// Die Überwachung des Betriebssystems; fehlt, wenn sich der Ordner nicht überwachen lässt.
+    _watcher: Option<RecommendedWatcher>,
     look: Sender<()>,
 }
 
@@ -50,9 +61,62 @@ impl FolderWatch {
     }
 }
 
-/// Hält die eine aktive Überwachung der App; ein neuer Aufruf ersetzt die bisherige.
+/// Hält die eine aktive Überwachung der App (ein neuer Aufruf ersetzt die bisherige) und den
+/// Stand des letzten Einlesens, aus dem die nächste Überwachung ihren ersten Stand nimmt.
 #[derive(Default)]
-pub struct WatchState(pub Mutex<Option<FolderWatch>>);
+pub struct WatchState {
+    active: Mutex<Option<(u64, FolderWatch)>>,
+    read: Mutex<Option<ReadSnapshot>>,
+    next_id: AtomicU64,
+}
+
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+impl WatchState {
+    /// Merkt sich, was beim Einlesen eines Ordners zu sehen war.
+    pub fn remember_read(&self, snapshot: ReadSnapshot) {
+        *locked(&self.read) = Some(snapshot);
+    }
+
+    /// Nimmt den gemerkten Stand, wenn er zu diesem Ordner gehört.
+    pub fn take_read(&self, root: &str) -> Option<ReadSnapshot> {
+        let mut read = locked(&self.read);
+        if read.as_ref().is_some_and(|snapshot| snapshot.root == root) {
+            read.take()
+        } else {
+            None
+        }
+    }
+
+    /// Ersetzt die bisherige Überwachung; gibt die Kennung der neuen zurück.
+    pub fn replace(&self, watch: FolderWatch) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
+        *locked(&self.active) = Some((id, watch));
+        id
+    }
+
+    /// Beendet die Überwachung mit dieser Kennung – eine neuere, die sie ersetzt hat, bleibt.
+    pub fn stop(&self, id: u64) {
+        let mut active = locked(&self.active);
+        if active.as_ref().is_some_and(|(current, _)| *current == id) {
+            *active = None;
+        }
+    }
+
+    /// Lässt die laufende Überwachung sofort nachsehen.
+    pub fn recheck(&self) {
+        if let Some((_, watch)) = locked(&self.active).as_ref() {
+            watch.recheck();
+        }
+    }
+
+    #[cfg(test)]
+    fn is_watching(&self) -> bool {
+        locked(&self.active).is_some()
+    }
+}
 
 /// Was sich seit der letzten Meldung angesammelt hat.
 #[derive(Default)]
@@ -121,15 +185,6 @@ struct Seen {
     modified: Option<SystemTime>,
 }
 
-/// Was Überwachung und Nachblick zuletzt gesehen haben – gemeinsam, damit eine Änderung, die die
-/// Überwachung schon gemeldet hat, der Nachblick nicht noch einmal meldet.
-#[derive(Default)]
-struct Ledger {
-    files: BTreeMap<String, Seen>,
-    /// Dateien, die beim letzten Blick kein lesbares JSON waren, mit der Zahl der Wiederholungen.
-    unsettled: BTreeMap<String, u32>,
-}
-
 /// Größe und Zeit aller Dateien der Ablage; `None`, wenn der Ordner gerade nicht lesbar ist.
 fn survey(root: &Path) -> Option<BTreeMap<String, Seen>> {
     let paths = store::list(root).ok()?;
@@ -153,6 +208,11 @@ fn seen_at(full: &Path) -> Option<Seen> {
     })
 }
 
+/// Ob ein gelesener Text vollständiges JSON ist.
+fn readable_json(text: &str) -> bool {
+    !text.is_empty() && serde_json::from_str::<serde::de::IgnoredAny>(text).is_ok()
+}
+
 /// Ob die Datei vollständig angekommen aussieht: lesbar, UTF-8 und gültiges JSON. Eine zu große
 /// Datei bleibt so und zählt als angekommen; eine verschwundene ebenso.
 fn settled(full: &Path) -> bool {
@@ -168,13 +228,103 @@ fn settled(full: &Path) -> bool {
     let Ok(bytes) = fs::read(full) else {
         return false;
     };
-    store::decode(bytes)
-        .ok()
-        .is_some_and(|text| serde_json::from_str::<serde::de::IgnoredAny>(&text).is_ok())
+    store::decode(bytes).ok().is_some_and(|text| readable_json(&text))
+}
+
+/// Größe und Zeit der Dateien, kurz bevor `store_read_all` sie einliest.
+pub struct Survey(BTreeMap<String, Seen>);
+
+impl Survey {
+    pub fn of(root: &str) -> Option<Survey> {
+        let root = store::check_root(root).ok()?;
+        survey(&root).map(Survey)
+    }
+}
+
+/// Was die Oberfläche beim Einlesen gesehen hat: Größe und Zeit von vorher, dazu welche Dateien
+/// dabei kein lesbares JSON waren. Daraus nimmt der Nachblick seinen ersten Stand.
+pub struct ReadSnapshot {
+    root: String,
+    files: BTreeMap<String, Seen>,
+    unsettled: BTreeSet<String>,
+}
+
+impl ReadSnapshot {
+    pub fn new(root: &str, before: Survey, read: &[StoredFile]) -> ReadSnapshot {
+        let files = before.0;
+        let unsettled = read
+            .iter()
+            .filter(|file| {
+                // Zu groß bleibt zu groß – das meldet die Oberfläche schon selbst.
+                files.get(&file.path).is_some_and(|seen| seen.size <= store::MAX_FILE_BYTES)
+                    && (file.problem.is_some() || !readable_json(&file.content))
+            })
+            .map(|file| file.path.clone())
+            .collect();
+        ReadSnapshot {
+            root: root.to_string(),
+            files,
+            unsettled,
+        }
+    }
+}
+
+/// Was ein Blick auf eine einzelne Datei ergab – gelesen, ohne das Gedächtnis zu sperren.
+struct Inspected {
+    path: String,
+    seen: Option<Seen>,
+    settled: bool,
+}
+
+fn inspect(root: &Path, paths: &[String]) -> Vec<Inspected> {
+    paths
+        .iter()
+        .filter(|path| !path.starts_with("media/"))
+        .map(|path| {
+            let full = root.join(path);
+            Inspected {
+                path: path.clone(),
+                seen: seen_at(&full),
+                settled: settled(&full),
+            }
+        })
+        .collect()
+}
+
+/// Was ein Nachblick melden will: Geändertes und Unlesbares, das noch einmal drankommt.
+struct Pending {
+    changed: BTreeSet<String>,
+    retry: Vec<String>,
+}
+
+impl Pending {
+    fn paths(&self) -> Vec<String> {
+        let mut all = self.changed.clone();
+        all.extend(self.retry.iter().cloned());
+        all.into_iter().collect()
+    }
+}
+
+/// Was Überwachung und Nachblick zuletzt gesehen haben – gemeinsam, damit eine Änderung, die die
+/// Überwachung schon gemeldet hat, der Nachblick nicht noch einmal meldet.
+#[derive(Default)]
+struct Ledger {
+    files: BTreeMap<String, Seen>,
+    /// Dateien, die beim letzten Blick kein lesbares JSON waren, mit der Zahl der Wiederholungen.
+    unsettled: BTreeMap<String, u32>,
 }
 
 impl Ledger {
-    /// Erster Stand beim Beginn der Überwachung: Unlesbares wird beim nächsten Blick erneut gemeldet.
+    /// Erster Stand aus dem Einlesen: Was seither anders ist oder damals unlesbar war, meldet
+    /// der erste Blick.
+    fn from_read(snapshot: ReadSnapshot) -> Ledger {
+        Ledger {
+            files: snapshot.files,
+            unsettled: snapshot.unsettled.into_iter().map(|path| (path, 0)).collect(),
+        }
+    }
+
+    /// Erster Stand ohne Einlesen davor: Unlesbares wird beim nächsten Blick erneut gemeldet.
     fn baseline(&mut self, root: &Path) {
         let Some(files) = survey(root) else { return };
         self.unsettled = files
@@ -185,29 +335,28 @@ impl Ledger {
         self.files = files;
     }
 
-    /// Die Überwachung hat diese Pfade gemeldet: ihren neuen Stand merken.
+    /// Die Überwachung hat diese Pfade gemeldet: ihren neuen Stand merken (für Tests in einem Zug).
+    #[cfg(test)]
     fn note(&mut self, root: &Path, paths: &[String]) {
-        for path in paths {
-            if path.starts_with("media/") {
-                continue;
-            }
-            match seen_at(&root.join(path)) {
+        self.noted(inspect(root, paths));
+    }
+
+    fn noted(&mut self, found: Vec<Inspected>) {
+        for file in found {
+            match file.seen {
                 Some(seen) => {
-                    self.files.insert(path.clone(), seen);
+                    self.files.insert(file.path.clone(), seen);
                 }
                 None => {
-                    self.files.remove(path);
+                    self.files.remove(&file.path);
                 }
             }
-            self.check(root, path, true);
+            self.settle_one(&file, true);
         }
     }
 
-    /// Ein Nachblick: was sich seit dem letzten Stand geändert hat, dazu Unlesbares noch einmal.
-    fn look(&mut self, root: &Path) -> Vec<String> {
-        let Some(now) = survey(root) else {
-            return Vec::new();
-        };
+    /// Vergleicht einen neuen Überblick mit dem letzten Stand und übernimmt ihn.
+    fn diff(&mut self, now: BTreeMap<String, Seen>) -> Pending {
         let mut changed = BTreeSet::new();
         for (path, seen) in &now {
             if self.files.get(path) != Some(seen) {
@@ -219,37 +368,65 @@ impl Ledger {
                 changed.insert(path.clone());
             }
         }
-        let retry: Vec<String> = self
+        let retry = self
             .unsettled
             .iter()
             .filter(|(path, tries)| **tries < MAX_RETRIES && !changed.contains(*path))
             .map(|(path, _)| path.clone())
             .collect();
         self.files = now;
-        for path in &changed {
-            self.check(root, path, true);
-        }
-        for path in &retry {
-            self.check(root, path, false);
-        }
-        changed.extend(retry);
-        changed.into_iter().collect()
+        Pending { changed, retry }
     }
 
-    fn check(&mut self, root: &Path, path: &str, changed: bool) {
-        if !self.files.contains_key(path) || settled(&root.join(path)) {
-            self.unsettled.remove(path);
+    /// Nach dem Blick auf die Dateien: merken, was noch nicht lesbar ist.
+    fn settle(&mut self, pending: &Pending, found: Vec<Inspected>) {
+        for file in found {
+            let changed = pending.changed.contains(&file.path);
+            self.settle_one(&file, changed);
+        }
+    }
+
+    fn settle_one(&mut self, file: &Inspected, changed: bool) {
+        if file.seen.is_none() || file.settled {
+            self.unsettled.remove(&file.path);
             return;
         }
-        let tries = self.unsettled.entry(path.to_string()).or_insert(0);
+        let tries = self.unsettled.entry(file.path.clone()).or_insert(0);
         *tries = if changed { 0 } else { *tries + 1 };
     }
+
+    /// Ein Nachblick in einem Zug (für Tests): Geändertes, dazu Unlesbares noch einmal.
+    #[cfg(test)]
+    fn look(&mut self, root: &Path) -> Vec<String> {
+        let Some(now) = survey(root) else {
+            return Vec::new();
+        };
+        let pending = self.diff(now);
+        let paths = pending.paths();
+        let found = inspect(root, &paths);
+        self.settle(&pending, found);
+        paths
+    }
+}
+
+/// Ein Nachblick neben der Überwachung: Dateien werden nur ohne Sperre angesehen, damit die
+/// Meldungen der Überwachung nie auf das Lesen warten.
+fn look_shared(root: &Path, ledger: &Mutex<Ledger>) -> Option<Vec<String>> {
+    let now = survey(root)?;
+    let pending = ledger.lock().ok()?.diff(now);
+    let paths = pending.paths();
+    if paths.is_empty() {
+        return Some(paths);
+    }
+    let found = inspect(root, &paths);
+    ledger.lock().ok()?.settle(&pending, found);
+    Some(paths)
 }
 
 type OnChange = Arc<dyn Fn(Vec<String>) + Send + Sync>;
 
-/// Startet den Nachblick: zuerst ein Stand, dann alle `every` und auf jeden Wink über den Sender.
-/// Endet, sobald der Sender fallen gelassen wird.
+/// Startet den Nachblick: gleich ein erster Blick, dann alle `every` und auf jeden Wink über den
+/// Sender. Endet, sobald der Sender fallen gelassen wird.
 fn start_lookout(
     root: PathBuf,
     ledger: Arc<Mutex<Ledger>>,
@@ -260,22 +437,24 @@ fn start_lookout(
     std::thread::Builder::new()
         .name("wayfarer-nachblick".into())
         .spawn(move || {
-            if let Ok(mut ledger) = ledger.lock() {
-                ledger.baseline(&root);
-            }
+            let mut first = true;
             loop {
-                match wake.recv_timeout(every) {
-                    Ok(()) | Err(RecvTimeoutError::Timeout) => {}
-                    Err(RecvTimeoutError::Disconnected) => break,
+                if !first {
+                    match wake.recv_timeout(every) {
+                        Ok(()) | Err(RecvTimeoutError::Timeout) => {}
+                        Err(RecvTimeoutError::Disconnected) => break,
+                    }
                 }
+                first = false;
                 // Mehrere Winke kurz hintereinander (Fenster mehrmals betreten) ergeben einen Blick.
                 while wake.try_recv().is_ok() {}
-                let paths = match ledger.lock() {
-                    Ok(mut ledger) => ledger.look(&root),
-                    Err(_) => break,
-                };
-                if !paths.is_empty() {
-                    on_change(paths);
+                if ledger.is_poisoned() {
+                    break;
+                }
+                if let Some(paths) = look_shared(&root, &ledger) {
+                    if !paths.is_empty() {
+                        on_change(paths);
+                    }
                 }
             }
         })
@@ -283,31 +462,76 @@ fn start_lookout(
     Ok(look)
 }
 
-/// Startet die Überwachung von `root` und ruft `on_change` mit den relativen Pfaden auf.
-pub fn start(
-    root: &str,
-    on_change: impl Fn(Vec<String>) + Send + Sync + 'static,
-) -> Result<FolderWatch, String> {
-    start_every(root, LOOK_EVERY, on_change)
-}
+type EventSender = Sender<notify::Result<Event>>;
 
-fn start_every(
-    root: &str,
-    every: Duration,
-    on_change: impl Fn(Vec<String>) + Send + Sync + 'static,
-) -> Result<FolderWatch, String> {
-    let root: PathBuf = store::check_root(root)?;
-    let on_change: OnChange = Arc::new(on_change);
-    let ledger = Arc::new(Mutex::new(Ledger::default()));
-    let (tx, rx) = mpsc::channel::<notify::Result<Event>>();
+/// Die Überwachung des Betriebssystems.
+fn os_watch(root: &Path, tx: EventSender) -> Result<RecommendedWatcher, String> {
     let failed = |err: notify::Error| format!("Der Kampagnenordner lässt sich nicht überwachen: {err}");
     let mut watcher = notify::recommended_watcher(move |result| {
         let _ = tx.send(result);
     })
     .map_err(failed)?;
-    watcher.watch(&root, RecursiveMode::Recursive).map_err(failed)?;
+    watcher.watch(root, RecursiveMode::Recursive).map_err(failed)?;
+    Ok(watcher)
+}
 
+/// Startet die Überwachung von `root` und ruft `on_change` mit den relativen Pfaden auf. `read`
+/// ist der Stand beim Einlesen (`WatchState::take_read`); fehlt er, entsteht ein eigener.
+pub fn start(
+    root: &str,
+    read: Option<ReadSnapshot>,
+    on_change: impl Fn(Vec<String>) + Send + Sync + 'static,
+) -> Result<FolderWatch, String> {
+    start_with(root, read, LOOK_EVERY, LOOK_ALONE, os_watch, on_change)
+}
+
+fn start_with(
+    root: &str,
+    read: Option<ReadSnapshot>,
+    every: Duration,
+    alone: Duration,
+    make_watcher: fn(&Path, EventSender) -> Result<RecommendedWatcher, String>,
+    on_change: impl Fn(Vec<String>) + Send + Sync + 'static,
+) -> Result<FolderWatch, String> {
+    let root: PathBuf = store::check_root(root)?;
+    let on_change: OnChange = Arc::new(on_change);
+    // Der erste Stand steht, bevor irgendetwas meldet – ohne Lücke und ohne Wettlauf.
+    let ledger = match read {
+        Some(snapshot) => Ledger::from_read(snapshot),
+        None => {
+            let mut ledger = Ledger::default();
+            ledger.baseline(&root);
+            ledger
+        }
+    };
+    let ledger = Arc::new(Mutex::new(ledger));
+    let (tx, rx) = mpsc::channel::<notify::Result<Event>>();
+    // Lässt sich der Ordner nicht überwachen, schaut der Nachblick allein und öfter nach.
+    let watcher = match make_watcher(&root, tx) {
+        Ok(watcher) => Some(watcher),
+        Err(err) => {
+            eprintln!("{err} – es bleibt beim Nachblick.");
+            None
+        }
+    };
+    let every = if watcher.is_some() { every } else { alone };
     let look = start_lookout(root.clone(), ledger.clone(), every, on_change.clone())?;
+    if watcher.is_some() {
+        spawn_events(root, rx, ledger, on_change)?;
+    }
+    Ok(FolderWatch {
+        _watcher: watcher,
+        look,
+    })
+}
+
+/// Entprellt die Ereignisse der Überwachung und meldet sie.
+fn spawn_events(
+    root: PathBuf,
+    rx: mpsc::Receiver<notify::Result<Event>>,
+    ledger: Arc<Mutex<Ledger>>,
+    on_change: OnChange,
+) -> Result<(), String> {
     std::thread::Builder::new()
         .name("wayfarer-ordnerwache".into())
         .spawn(move || {
@@ -332,10 +556,12 @@ fn start_every(
                 }
                 let paths = batch.into_paths(&root);
                 if !paths.is_empty() {
+                    // Erst melden, dann ansehen: Die Meldung wartet nie auf das Lesen der Dateien.
+                    on_change(paths.clone());
+                    let found = inspect(&root, &paths);
                     if let Ok(mut ledger) = ledger.lock() {
-                        ledger.note(&root, &paths);
+                        ledger.noted(found);
                     }
-                    on_change(paths);
                 }
                 if !open {
                     break;
@@ -343,11 +569,7 @@ fn start_every(
             }
         })
         .map_err(|err| format!("Die Überwachung des Kampagnenordners ließ sich nicht starten: {err}"))?;
-
-    Ok(FolderWatch {
-        _watcher: watcher,
-        look,
-    })
+    Ok(())
 }
 
 #[cfg(test)]
@@ -359,7 +581,7 @@ mod tests {
 
     fn watch(dir: &TempDir) -> (FolderWatch, Receiver<Vec<String>>) {
         let (tx, rx) = channel();
-        let watch = start(dir.path().to_str().unwrap(), move |paths| {
+        let watch = start(dir.path().to_str().unwrap(), None, move |paths| {
             let _ = tx.send(paths);
         })
         .unwrap();
@@ -548,6 +770,12 @@ mod tests {
         assert_eq!(ledger.look(root), vec!["campaign.json"]);
     }
 
+    fn baselined(root: &Path) -> Arc<Mutex<Ledger>> {
+        let mut ledger = Ledger::default();
+        ledger.baseline(root);
+        Arc::new(Mutex::new(ledger))
+    }
+
     #[test]
     fn lookout_reports_on_a_wink_and_by_itself() {
         let dir = TempDir::new().unwrap();
@@ -557,33 +785,110 @@ mod tests {
         let on_change: OnChange = Arc::new(move |paths| {
             let _ = tx.send(paths);
         });
-        // Ohne Überwachung des Betriebssystems: nur der Nachblick kann melden.
-        let ledger = Arc::new(Mutex::new(Ledger::default()));
-        let wink = start_lookout(root.clone(), ledger.clone(), Duration::from_secs(3600), on_change.clone()).unwrap();
-        std::thread::sleep(Duration::from_millis(200));
+        // Ohne Überwachung des Betriebssystems: nur der Nachblick kann melden. Der Stand steht
+        // schon, bevor er beginnt – kein Warten auf den Faden nötig.
+        let wink = start_lookout(root.clone(), baselined(&root), Duration::from_secs(3600), on_change).unwrap();
         fs::write(root.join("state.json"), "{\"a\":1}").unwrap();
         wink.send(()).unwrap();
         assert_eq!(rx.recv_timeout(Duration::from_secs(10)).unwrap(), vec!["state.json"]);
+        assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "nur einmal gemeldet");
         drop(wink);
 
         let dir = TempDir::new().unwrap();
         let root = dir.path().to_path_buf();
-        let ledger = Arc::new(Mutex::new(Ledger::default()));
         let (tx, rx) = channel();
-        let _wink = start_lookout(root.clone(), ledger, Duration::from_millis(100), Arc::new(move |paths| {
+        let _wink = start_lookout(root.clone(), baselined(&root), Duration::from_millis(100), Arc::new(move |paths| {
             let _ = tx.send(paths);
         }))
         .unwrap();
-        std::thread::sleep(Duration::from_millis(50));
         fs::write(root.join("state.json"), "{}").unwrap();
         assert_eq!(rx.recv_timeout(Duration::from_secs(10)).unwrap(), vec!["state.json"]);
+    }
+
+    fn cannot_watch(_: &Path, _: EventSender) -> Result<RecommendedWatcher, String> {
+        Err("Dieses Laufwerk lässt sich nicht überwachen.".into())
+    }
+
+    #[test]
+    fn lookout_runs_alone_when_the_folder_cannot_be_watched() {
+        let dir = TempDir::new().unwrap();
+        let (tx, rx) = channel();
+        let hour = Duration::from_secs(3600);
+        // Lässt sich der Ordner nicht überwachen, startet der Nachblick trotzdem – öfter.
+        let _watch = start_with(dir.path().to_str().unwrap(), None, hour, Duration::from_millis(100), cannot_watch, move |paths| {
+            let _ = tx.send(paths);
+        })
+        .unwrap();
+        fs::write(dir.path().join("state.json"), "{}").unwrap();
+        gather(&rx, &["state.json"]);
+
+        // Ein Wink geht auch ohne Überwachung.
+        let (tx, rx) = channel();
+        let watch = start_with(dir.path().to_str().unwrap(), None, hour, hour, cannot_watch, move |paths| {
+            let _ = tx.send(paths);
+        })
+        .unwrap();
+        fs::write(dir.path().join("campaign.json"), "{}").unwrap();
+        watch.recheck();
+        gather(&rx, &["campaign.json"]);
+    }
+
+    #[test]
+    fn first_look_starts_from_what_was_read() {
+        let dir = TempDir::new().unwrap();
+        let root = dir.path();
+        let text = root.to_str().unwrap();
+        fs::create_dir_all(root.join("entities")).unwrap();
+        fs::write(root.join("state.json"), "{}").unwrap();
+        fs::write(root.join("campaign.json"), "{}").unwrap();
+        // Beim Einlesen noch halb angekommen.
+        let half = root.join("entities/a.json");
+        fs::write(&half, "{\"a\":12").unwrap();
+        let time = SystemTime::now() - Duration::from_secs(60);
+        set_time(&half, time);
+
+        let before = Survey::of(text).unwrap();
+        let read = store::read_all(text).unwrap();
+        let snapshot = ReadSnapshot::new(text, before, &read);
+
+        // Bevor die Überwachung beginnt: die halbe Datei wird fertig (gleiche Größe, gleiche
+        // Zeit), eine andere ändert sich.
+        fs::write(&half, "{\"a\":1}").unwrap();
+        set_time(&half, time);
+        fs::write(root.join("state.json"), "{\"now\":5}").unwrap();
+
+        let state = WatchState::default();
+        state.remember_read(snapshot);
+        assert!(state.take_read("woanders").is_none(), "nur für denselben Ordner");
+        let mut ledger = Ledger::from_read(state.take_read(text).unwrap());
+        assert!(state.take_read(text).is_none(), "nur einmal");
+        assert_eq!(ledger.look(root), vec!["entities/a.json", "state.json"]);
+        assert!(ledger.look(root).is_empty());
+    }
+
+    #[test]
+    fn stopping_ends_only_the_watch_it_started() {
+        let dir = TempDir::new().unwrap();
+        let root = dir.path().to_str().unwrap();
+        let hour = Duration::from_secs(3600);
+        let started = || start_with(root, None, hour, hour, cannot_watch, |_| {}).unwrap();
+        let state = WatchState::default();
+        let first = state.replace(started());
+        let second = state.replace(started());
+        // Die alte Oberfläche meldet sich ab, nachdem die neue schon überwacht: Die neue bleibt.
+        state.stop(first);
+        assert!(state.is_watching());
+        state.stop(second);
+        assert!(!state.is_watching());
+        state.recheck();
     }
 
     #[test]
     fn recheck_reports_through_the_same_way_as_the_watch() {
         let dir = TempDir::new().unwrap();
         let (tx, rx) = channel();
-        let watch = start_every(dir.path().to_str().unwrap(), Duration::from_secs(3600), move |paths| {
+        let hour = Duration::from_secs(3600);
+        let watch = start_with(dir.path().to_str().unwrap(), None, hour, hour, os_watch, move |paths| {
             let _ = tx.send(paths);
         })
         .unwrap();
@@ -601,6 +906,6 @@ mod tests {
     fn refuses_missing_folders() {
         let dir = TempDir::new().unwrap();
         let missing = dir.path().join("fehlt");
-        assert!(start(missing.to_str().unwrap(), |_| {}).is_err());
+        assert!(start(missing.to_str().unwrap(), None, |_| {}).is_err());
     }
 }
