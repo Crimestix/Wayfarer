@@ -227,6 +227,8 @@ export interface CopyReport {
  */
 export const campaignCopy = (root: string, target: string, name: string) =>
   invoke<CopyReport>('campaign_copy', { root, target, name });
+/** Löscht eine Kopie wieder, die `campaignCopy` seit dem Start angelegt hat – nur eine solche. */
+export const campaignCopyDiscard = (folder: string) => invoke<void>('campaign_copy_discard', { folder });
 
 /** Namen der Bilder, die im Kampagnenordner unter „media“ liegen. */
 export const mediaList = (root: string) => invoke<string[]>('media_list', { root });

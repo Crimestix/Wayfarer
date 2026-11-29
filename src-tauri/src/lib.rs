@@ -210,6 +210,12 @@ async fn campaign_copy(root: String, target: String, name: String) -> Result<cop
     blocking(move || copy::copy_campaign(&root, &target, &name)).await
 }
 
+/// Löscht eine Kopie wieder, die `campaign_copy` seit dem Start angelegt hat (Umziehen).
+#[tauri::command]
+async fn campaign_copy_discard(folder: String) -> Result<(), String> {
+    blocking(move || copy::discard_copy(&folder)).await
+}
+
 /// Holt ein Bild aus dem Netz in den Kampagnenordner. Gibt die Größe der Datei zurück.
 #[tauri::command]
 async fn media_fetch<R: Runtime>(
@@ -362,6 +368,7 @@ fn wayfarer<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
             media_list,
             media_fetch,
             campaign_copy,
+            campaign_copy_discard,
             app_close,
             sync::sync_state,
             sync::sync_set_key,

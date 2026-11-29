@@ -10,6 +10,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use serde::Serialize;
 
@@ -26,6 +27,10 @@ pub struct CopyReport {
     pub media: u64,
     pub bytes: u64,
 }
+
+/// Die Ordner, die `copy_campaign` seit dem Start angelegt hat. Nur sie darf `discard_copy` wieder
+/// löschen – nie einen Ordner, den die Oberfläche bloß nennt.
+static MADE: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
 /// Bleibt in der Kopie außen vor (`top`: oben im Kampagnenordner).
 fn skipped(name: &str, top: bool) -> bool {
@@ -61,7 +66,26 @@ pub fn copy_campaign(root: &str, target: &str, name: &str) -> Result<CopyReport,
         let _ = fs::remove_dir_all(&folder);
         return Err(error);
     }
+    if let Ok(mut made) = MADE.lock() {
+        made.push(folder);
+    }
     Ok(report)
+}
+
+/// Löscht eine Kopie wieder, die die Prüfung nicht bestanden hat oder nicht gebraucht wird (Umziehen,
+/// Cloud-Ordner C4) – sonst käme eine fehlerhafte Kopie über die Cloud auf den anderen Rechner.
+/// Gelöscht wird nur ein Ordner, den `copy_campaign` seit dem Start selbst angelegt hat.
+pub fn discard_copy(folder: &str) -> Result<(), String> {
+    let wanted = PathBuf::from(folder);
+    let mut made = MADE.lock().map_err(|_| "Die Kopie ließ sich nicht löschen.".to_string())?;
+    let Some(at) = made.iter().position(|f| *f == wanted) else {
+        return Err("Diesen Ordner hat Wayfarer nicht eben selbst angelegt – er bleibt liegen.".into());
+    };
+    if wanted.exists() {
+        fs::remove_dir_all(&wanted).map_err(|e| format!("Die Kopie ließ sich nicht löschen: {e}"))?;
+    }
+    made.remove(at);
+    Ok(())
 }
 
 fn copy_dir(from: &Path, to: &Path, top: bool, in_media: bool, report: &mut CopyReport) -> Result<(), String> {
@@ -139,6 +163,30 @@ mod tests {
         assert!(!folder.join(".abgleich").exists());
         assert!(!folder.join("rechner-ab12cd34ef56.json").exists());
         assert!(!folder.join("rechner-ab12cd34ef56 (1).json").exists());
+    }
+
+    #[test]
+    fn loescht_nur_selbst_angelegte_kopien() {
+        let campaign = TempDir::new().unwrap();
+        let elsewhere = TempDir::new().unwrap();
+        write(&campaign.path().join("campaign.json"), "{}");
+        write(&campaign.path().join("media/bild.webp"), "BILD");
+        let foreign = elsewhere.path().join("Fremd");
+        write(&foreign.join("campaign.json"), "{}");
+        assert!(discard_copy(foreign.to_str().unwrap()).is_err());
+        assert!(foreign.join("campaign.json").is_file());
+        let report = copy_campaign(
+            campaign.path().to_str().unwrap(),
+            elsewhere.path().to_str().unwrap(),
+            "Umzug",
+        )
+        .unwrap();
+        assert!(Path::new(&report.folder).is_dir());
+        discard_copy(&report.folder).unwrap();
+        assert!(!Path::new(&report.folder).exists());
+        // Einmal gelöscht, gilt der Ordner nicht mehr als eigene Kopie.
+        assert!(discard_copy(&report.folder).is_err());
+        assert!(campaign.path().join("media/bild.webp").is_file());
     }
 
     #[test]

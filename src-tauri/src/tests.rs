@@ -271,6 +271,13 @@ fn campaign_copy_is_allowed_and_copies_data_with_images() {
     assert!(copy.join("campaign.json").exists());
     assert!(copy.join("media").join("bild.webp").exists());
     assert!(!copy.join(".abgleich").exists());
+
+    // Umziehen: Eine Kopie, die nicht gilt, löscht Wayfarer wieder – nur eine eigene.
+    invoke(&main, "campaign_copy_discard", json!({ "folder": report["folder"] }))
+        .expect("campaign_copy_discard ist freigegeben und läuft");
+    assert!(!copy.exists());
+    assert!(invoke(&main, "campaign_copy_discard", json!({ "folder": dir.path().to_str().unwrap() })).is_err());
+    assert!(dir.path().join("campaign.json").exists());
 }
 
 #[test]

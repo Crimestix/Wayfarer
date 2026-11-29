@@ -24,6 +24,7 @@
     "allow-media-list",
     "allow-media-fetch",
     "allow-campaign-copy",
+    "allow-campaign-copy-discard",
     "allow-app-close",
     "allow-sync-state",
     "allow-sync-set-key",

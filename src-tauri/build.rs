@@ -20,6 +20,7 @@ const COMMANDS: &[&str] = &[
     "media_list",
     "media_fetch",
     "campaign_copy",
+    "campaign_copy_discard",
     "app_close",
     "sync_state",
     "sync_set_key",
