@@ -63,8 +63,8 @@
 }
 .wf-kampf-bar__progress {
   position: relative;
-  flex: 1 1 60px;
-  min-width: 40px;
+  flex: 0 1 48px;
+  min-width: 24px;
   height: 6px;
   background: var(--bg-3);
 }
@@ -75,7 +75,7 @@
   transition: width 0.2s var(--ease);
 }
 .wf-kampf-bar__who {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -137,7 +137,8 @@
   grid-template-columns: 44px minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--s-2);
-  padding: var(--s-1) var(--s-2) var(--s-1) var(--s-3);
+  min-height: 40px;
+  padding: 2px var(--s-2) 2px var(--s-3);
   border-bottom: 1px solid var(--line-faint);
 }
 .wf-kampf-row.is-now {
@@ -191,7 +192,7 @@
   flex-direction: column;
   gap: 3px;
   min-width: 0;
-  padding: var(--s-1) 0;
+  padding: 2px 0;
   border: 0;
   background: none;
   color: inherit;
@@ -201,11 +202,13 @@
 }
 .wf-kampf-row__name {
   overflow: hidden;
+  white-space: nowrap;
   color: var(--ink);
   text-overflow: ellipsis;
 }
+/* Die kleine Zeile steht hinter dem Namen – eine Zeile je Kämpfer. */
 .wf-kampf-row__name small {
-  display: block;
+  margin-left: var(--s-2);
   font-size: var(--text-sm);
   color: var(--ink-faint);
 }
@@ -220,7 +223,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--s-1);
-  padding: 2px var(--s-3) var(--s-2) calc(44px + var(--s-3) + var(--s-2));
+  padding: 0 var(--s-3) var(--s-1) calc(44px + var(--s-3) + var(--s-2));
   border-bottom: 1px solid var(--line-faint);
 }
 
@@ -337,7 +340,9 @@ button.wf-kampf-tag {
   padding: 0 var(--s-4) var(--s-4);
 }
 .wf-kampf-stat {
+  flex: none;
   text-align: center;
+  white-space: nowrap;
 }
 .wf-kampf-stat b {
   display: block;
@@ -492,36 +497,45 @@ button.wf-kampf-act__hit:hover {
 
 /* ── Schaden-Leiste ──────────────────────────────────────────────────────── */
 
+/* Eine Zeile wie in der Probe; zu schmal (1280) bricht sie höchstens einmal um. */
 .wf-kampf-dock {
   display: flex;
   flex: none;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--s-2) var(--s-3);
+  gap: var(--s-2);
   padding: var(--s-2) var(--s-3);
   border: 1px solid var(--gold-deep);
   background: var(--bg-1);
 }
+.wf-kampf-dock > * {
+  flex: none;
+}
+.wf-kampf-dock .wf-kampf-dock__type {
+  width: 8.5em;
+}
 .wf-kampf-dock .wf-kampf-dock__num {
-  width: 84px;
+  width: 72px;
   height: 40px;
   border-color: var(--gold);
   font-family: var(--font-display);
   font-size: var(--text-xl);
   text-align: center;
 }
-.wf-kampf-dock__targets {
+.wf-kampf-dock > .wf-kampf-dock__targets {
   display: flex;
-  flex: 1 1 12em;
+  flex: 1 1 9em;
   flex-wrap: wrap;
   gap: var(--s-1) var(--s-2);
-  min-width: 0;
+  /* So breit wie das breiteste Ziel – nie über die Knöpfe hinweg. */
+  min-width: auto;
 }
 .wf-kampf-dock__none {
   color: var(--ink-faint);
 }
 .wf-kampf-target {
   display: inline-flex;
+  white-space: nowrap;
   align-items: center;
   gap: var(--s-1);
   padding: 2px 4px 2px 8px;

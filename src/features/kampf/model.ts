@@ -68,17 +68,20 @@ export function hpText(row: FightRow): string {
   return `${row.hp.now}/${row.hp.max}${row.hp.temp ? ` +${row.hp.temp}` : ''}`;
 }
 
-/** Die kleine Zeile unter dem Namen: Truppe, wartet, verzögert, aus dem Kampf. */
+/**
+ * Die kleine Zeile unter dem Namen: Truppe, wartet, verzögert, aus dem Kampf. Ohne geführte
+ * Trefferpunkte steht nichts darunter – rechts steht „TP frei“ (`hpText`), die Zeile bleibt einzeilig.
+ */
 export function rowSub(row: FightRow): string {
   if (row.kind === 'lair')
     return row.lairText ? `${row.lairText} – einmal je Runde` : 'einmal je Runde';
   const parts: string[] = [];
   const live = row.heads.filter((head) => !head.gone);
-  if (live.length > 1) parts.push(`${live.length} Köpfe · gemeinsamer Zug`);
+  // Kurz, damit die Zeile einzeilig bleibt – der gemeinsame Zug steht im Titel der Zeile.
+  if (live.length > 1) parts.push(`${live.length} Köpfe`);
   if (row.waiting) parts.push('kommt in der nächsten Runde dazu');
   if (row.delayed) parts.push('verzögert');
   if (row.out && row.kind === 'combatant') parts.push('aus dem Kampf');
-  if (!row.hp && live.length <= 1 && row.side !== null) parts.push('Trefferpunkte nicht geführt');
   return parts.join(' · ');
 }
 
@@ -427,8 +430,16 @@ export function noteToast(notes: readonly FightNote[]): { body: string[]; danger
     (note) => !note.pendingId && note.kind !== 'recharge' && note.kind !== 'lair',
   );
   if (!shown.length) return null;
+  // Ohne geführte Trefferpunkte: eine Zeile für alle, mit dem Weg, sie hier zu führen.
+  const untracked = shown.filter((note) => note.kind === 'untracked');
+  const names = untracked.map((note) => note.text.split(':')[0]!.trim());
+  const body = shown.filter((note) => note.kind !== 'untracked').map((note) => note.text);
+  if (names.length)
+    body.unshift(
+      `${names.join(', ')}: Trefferpunkte werden nicht geführt – es steht nur im Logbuch. Wer sie hier führen will: „…“ an der Zeile, „TP hier führen …“.`,
+    );
   return {
-    body: shown.map((note) => note.text),
+    body,
     danger: shown.some((note) => note.kind === 'dead' || note.kind === 'massive'),
   };
 }

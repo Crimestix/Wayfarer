@@ -95,7 +95,8 @@ describe('Lebensbalken und Zeilen', () => {
     const byName = (name: string) => view.rows.find((row) => row.name === name)!;
     expect(hpText(byName('Brom'))).toBe('30/30');
     expect(hpText(byName('Sef'))).toBe('TP frei');
-    expect(rowSub(byName('Sef'))).toBe('Trefferpunkte nicht geführt');
+    expect(rowSub(byName('Sef'))).toBe('');
+    expect(hpText(byName('Sef'))).toBe('TP frei');
     expect(rowSub(byName('Brom'))).toBe('');
   });
 
@@ -113,7 +114,7 @@ describe('Lebensbalken und Zeilen', () => {
     const view = fightView(t.data(), t.now());
     const troop = view.rows.find((row) => row.name === 'Sporenläufer-Truppe')!;
     expect(hpText(troop)).toBe('2 stehen');
-    expect(rowSub(troop)).toBe('2 Köpfe · gemeinsamer Zug');
+    expect(rowSub(troop)).toBe('2 Köpfe');
     expect(headChips(troop.heads).map((chip) => chip.label)).toEqual(['1 · 12', '2 · 12']);
   });
 });
@@ -304,6 +305,13 @@ describe('Meldungen und Tasten', () => {
     expect(noteToast([note('recharge'), note('concentration', { pendingId: 'p' })])).toBeNull();
     expect(noteToast([note('down')])).toEqual({ body: ['down'], danger: false });
     expect(noteToast([note('down'), note('massive')])?.danger).toBe(true);
+    // Ohne geführte TP: eine Zeile für alle, mit dem Weg, sie hier zu führen.
+    const untracked = noteToast([
+      { kind: 'untracked', text: 'Basilisk 1: Trefferpunkte werden nicht geführt – 7 Schaden …' },
+      { kind: 'untracked', text: 'Duergar 1: Trefferpunkte werden nicht geführt – 7 Schaden …' },
+    ] as FightNote[]);
+    expect(untracked?.body).toHaveLength(1);
+    expect(untracked?.body[0]).toMatch(/^Basilisk 1, Duergar 1: .*TP hier führen/);
   });
 
   it('N und Strg+Z nur außerhalb von Feldern, Escape hebt die Ziele auf', () => {

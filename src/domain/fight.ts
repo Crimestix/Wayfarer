@@ -341,6 +341,26 @@ export function isOut(data: CampaignData, fight: Fight, c: Combatant): boolean {
   return heads.length > 0 && heads.every((head) => head.gone || head.down);
 }
 
+/**
+ * Hat das Wesen eigene Werte im Bestiarium? Ein Platzhalter ohne Werte bekommt von
+ * `resolveCreature` nur die Vorgaben des Schemas (RK 10, Bonus 0) – die sind nicht bekannt, nur
+ * gefüllt, und werden nie als RK gezeigt.
+ */
+export function statsKnown(data: CampaignData, fight: Fight, c: Combatant): boolean {
+  if (c.ref.kind !== 'foes') return true;
+  const creatureId = creatureIdOf(data, fight, c);
+  return !!creatureId && hasStatBlock(data.creatures, creatureId);
+}
+
+/**
+ * Ist der Initiativebonus bekannt? Gefährten ohne eingetragenen Wert und Wesen ohne Werte würfeln
+ * mit 0 – das Logbuch sagt dann „ohne Bonus“.
+ */
+export function initBonusKnown(data: CampaignData, fight: Fight, c: Combatant): boolean {
+  if (c.ref.kind === 'character') return characterOf(data, c)?.character.initiative != null;
+  return statsKnown(data, fight, c);
+}
+
 /** Der Initiativebonus: Gefährte aus seinem Bogen, Wesen aus dem Werteblock, sonst 0. */
 export function initBonusOf(data: CampaignData, fight: Fight, c: Combatant): number {
   if (c.ref.kind === 'character') return characterOf(data, c)?.character.initiative ?? 0;
@@ -676,7 +696,9 @@ export function rollInitiative(data: CampaignData, fight: Fight, die: Die): Figh
   );
   const rolled = combatants.filter((_, i) => fight.combatants[i]!.init === null);
   const text = rolled.length
-    ? `Initiative gewürfelt: ${rolled.map((c) => `${c.name} ${c.init}`).join(', ')}.`
+    ? `Initiative gewürfelt: ${rolled
+        .map((c) => `${c.name} ${c.init}${initBonusKnown(data, fight, c) ? '' : ' (ohne Bonus)'}`)
+        .join(', ')}.`
     : 'Alle haben schon Initiative.';
   return change({ ...fight, combatants }, 'init', text);
 }
@@ -1109,7 +1131,13 @@ export function planDamage(data: CampaignData, fight: Fight, input: DamageInput)
   }
   if (!parts.length) return { problem: 'Wen trifft es?' };
   const by = input.by?.trim();
-  return change(next, 'damage', `${by ? `${by} → ` : ''}${parts.join('; ')}.`, notes, world);
+  return change(
+    next,
+    'damage',
+    `${by ? `${by} → ` : 'Schaden: '}${parts.join('; ')}.`,
+    notes,
+    world,
+  );
 }
 
 /** Die Meldung zu Schaden am Liegenden: Fehlschläge beim Todesrettungswurf. */
@@ -1712,7 +1740,9 @@ export function fightView(data: CampaignData, fight: Fight): FightView {
             temp: tracked.reduce((sum, head) => sum + head.temp, 0),
           }
         : null,
-      ac: character?.character.armorClass ?? (resolved ? resolved.block.ac : null),
+      ac:
+        character?.character.armorClass ??
+        (resolved && statsKnown(data, fight, c) ? resolved.block.ac : null),
       conditions: c.conditions,
       concentration: concentrationsOf(data, c).map((entry) => entry.label),
       death: c.death,
@@ -1779,10 +1809,12 @@ export function turnBlock(data: CampaignData, fight: Fight, c: Combatant): TurnB
       legendary: c.legendary,
     };
   const block = resolved.block;
+  const noStats = !creatureId || !hasStatBlock(data.creatures, creatureId);
   return {
     resolved,
-    noStats: !creatureId || !hasStatBlock(data.creatures, creatureId),
-    ac: block.ac,
+    noStats,
+    // Ohne Werte ist die RK unbekannt – nie die Vorgabe 10 des Schemas zeigen.
+    ac: noStats ? null : block.ac,
     attacks: resolved.features.flatMap((feature) => {
       if (!feature.attack) return [];
       const math = attackMath(block, feature.attack);

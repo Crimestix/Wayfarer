@@ -103,7 +103,11 @@ function Actor({
         <h3 className="wf-kampf-actor__name">
           {row.name}
           <small>
-            {[turn.resolved?.block.type, facts.standing, turn.noStats ? 'Werte fehlen noch' : '']
+            {[
+              turn.resolved?.block.type,
+              facts.standing,
+              turn.noStats ? 'Werte fehlen noch – RK, Initiative-Bonus unbekannt' : '',
+            ]
               .filter(Boolean)
               .join(' · ')}
           </small>

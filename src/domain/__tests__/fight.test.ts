@@ -641,6 +641,25 @@ describe('Ansicht und Rückgängig', () => {
   });
 });
 
+describe('Wesen ohne Werte', () => {
+  it('zeigen keine erfundene RK und würfeln die Initiative sichtbar ohne Bonus', async () => {
+    const ctx = await setup();
+    addFoes(ctx.db, ctx.encounter.id, ctx.crawler.id, 1);
+    const fight = begin(ctx);
+    const crawler = fight.combatants.find((c) => c.name.startsWith('Grubenkrabbler'))!;
+    const data = ctx.db.getSnapshot();
+    expect(turnBlock(data, fight, crawler)).toMatchObject({ noStats: true, ac: null });
+    const rows = fightView(data, fight).rows;
+    expect(rows.find((row) => row.key === crawler.id)!.ac).toBeNull();
+    // Wer Werte hat, behält seine RK.
+    expect(rows.find((row) => row.name.startsWith('Duergar'))!.ac).toBe(16);
+    const rolled = rollInitiative(data, fight, dice(7));
+    expect(rolled.fight.combatants.find((c) => c.id === crawler.id)!.init).toBe(7);
+    expect(rolled.text).toContain(`${crawler.name} 7 (ohne Bonus)`);
+    expect(rolled.text).not.toContain('Veres 10 (ohne Bonus)');
+  });
+});
+
 describe('Nachbesserung: Reihe, Verzögern, offene Hinweise', () => {
   const turnsOf = (t: Awaited<ReturnType<typeof ordered>>, fight: Fight, n: number) => {
     const seen: string[] = [];

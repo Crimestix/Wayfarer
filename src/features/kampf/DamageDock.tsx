@@ -117,6 +117,7 @@ export function DamageDock({
         }}
       />
       <Select
+        className="wf-kampf-dock__type"
         value={dock.type ?? ''}
         aria-label="Schadensart"
         onChange={(event) =>
@@ -131,9 +132,7 @@ export function DamageDock({
         ))}
       </Select>
       <div className="wf-kampf-dock__targets">
-        {chips.length === 0 && (
-          <span className="wf-kampf-dock__none">Ziele links in der Reihe wählen</span>
-        )}
+        {chips.length === 0 && <span className="wf-kampf-dock__none">Ziele links wählen</span>}
         {chips.map((chip) => (
           <span key={chip.index} className="wf-kampf-target" title={chip.note ?? undefined}>
             {chip.label}
@@ -186,7 +185,12 @@ export function DamageDock({
         Zustand …
       </Button>
       {condition && (
-        <ConditionDialog fight={fight} targets={targets} onClose={() => setCondition(false)} />
+        <ConditionDialog
+          fight={fight}
+          targets={targets}
+          who={chips.map((chip) => chip.label).join(', ')}
+          onClose={() => setCondition(false)}
+        />
       )}
     </div>
   );
@@ -196,10 +200,13 @@ export function DamageDock({
 function ConditionDialog({
   fight,
   targets,
+  who,
   onClose,
 }: {
   fight: Fight;
   targets: HpTarget[];
+  /** Die gewählten Ziele in Worten – damit klar ist, wen es trifft. */
+  who: string;
   onClose: () => void;
 }) {
   const db = useDb();
@@ -248,6 +255,7 @@ function ConditionDialog({
       }
     >
       <div className="wf-col" style={{ gap: 'var(--s-4)' }}>
+        {who && <p className="wf-mute">Für {who}</p>}
         <Field label="Welcher">
           <Input
             data-autofocus

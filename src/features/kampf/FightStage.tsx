@@ -21,7 +21,7 @@ import {
 import { lossPlan } from '../../domain/stock';
 import { formatDuration } from '../../domain/time/calendar';
 import { advanceAndReport } from '../../shell/dialogs';
-import { Button, Checkbox, toast } from '../../ui';
+import { Button, Checkbox, IconButton, toast } from '../../ui';
 import { LootDialog } from '../beute/LootDialog';
 import { FightDialog } from '../bestiarium/FightDialog';
 import { encounterStoryId } from '../bestiarium/model';
@@ -157,7 +157,10 @@ export function FightStage({ fightId }: { fightId: string }) {
         <div className="wf-kampf-bar__progress" aria-hidden>
           <i style={{ width: `${progress}%` }} />
         </div>
-        <span className="wf-kampf-bar__who">
+        <span
+          className="wf-kampf-bar__who"
+          title={view.current ? `dran: ${view.current.name}` : undefined}
+        >
           {fight.round === 0 ? (
             'Initiative festlegen – tippen oder würfeln'
           ) : view.current ? (
@@ -185,17 +188,17 @@ export function FightStage({ fightId }: { fightId: string }) {
           </Button>
         )}
         {minutes >= 1 && (
-          <Button
+          // Nur ein Zeichen – der Name dessen, der dran ist, braucht den Platz.
+          <IconButton
             size="sm"
-            icon={<Clock aria-hidden />}
-            title="Stellt die Weltzeit um die Dauer des Kampfes vor (6 Sekunden je Runde) – Termine und Uhren treten dabei ein."
+            label={`Zeit übernehmen (${formatDuration(minutes)}) – stellt die Weltzeit um die Dauer des Kampfes vor (6 Sekunden je Runde); Termine und Uhren treten dabei ein.`}
             onClick={() => {
               const taken = take();
               if (taken) say('Zeit übernommen', `${formatDuration(taken)} in die Weltzeit.`);
             }}
           >
-            Zeit übernehmen
-          </Button>
+            <Clock aria-hidden />
+          </IconButton>
         )}
         <Button
           size="sm"
