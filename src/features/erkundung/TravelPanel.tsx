@@ -12,6 +12,7 @@ import { marchRule, marchedMinutes } from '../../domain/march';
 import { senseLine } from '../../domain/senses';
 import { sightingLine } from '../../domain/afar';
 import { sameHex } from '../../domain/hex';
+import { NO_STATS_LABEL } from '../../domain/creature';
 import { figureOwners, isLedFigure } from '../../domain/partyMap';
 import { PACES, type Area, type CampaignData, type Hex, type Pace } from '../../domain/schema';
 import { PACE_LABEL, TERRAIN_LABEL } from '../../domain/terrain';
@@ -26,6 +27,7 @@ import { useLocation } from 'wouter';
 import {
   encounterFromHex,
   journeyOnMap,
+  meetingsToField,
   placeParty,
   setLost,
   setTravelPace,
@@ -121,6 +123,13 @@ function LastStep({ area, last, onUndo }: { area: Area; last: TravelResult; onUn
       alert: true,
       text: `In Sicht – ${sightingLine(sight)}`,
     });
+  // Nur ein Wesen mit Werten wird gleich eine Begegnung; einem Platzhalter-Wesen fehlen sie noch.
+  const meetings = meetingsToField(data.creatures, step.encounters);
+  for (const found of meetings.noStats)
+    lines.push({
+      key: `nostats-${found.table.id}`,
+      text: `${data.creatures[found.creatureId!]!.name}: ${NO_STATS_LABEL} – mit Werten im Bestiarium lässt sich daraus eine Begegnung anlegen.`,
+    });
 
   return (
     <div className="wf-erk-last" role="status">
@@ -160,9 +169,7 @@ function LastStep({ area, last, onUndo }: { area: Area; last: TravelResult; onUn
           <span>{line.text}</span>
         </div>
       ))}
-      {step.encounters
-        .filter((found) => found.creatureId && data.creatures[found.creatureId])
-        .map((found) => {
+      {meetings.ready.map((found) => {
           const id = made[found.table.id];
           const name = data.creatures[found.creatureId!]!.name;
           return id && data.encounters[id] ? (

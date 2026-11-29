@@ -42,6 +42,7 @@ import {
 import { isLairProposal } from '../../domain/stock';
 import { addFromWriting } from '../welt/writing';
 import { encounterFromMeeting } from '../bestiarium/encounterActions';
+import { hasStatBlock } from '../../domain/creature';
 import { SIX_MILES_KM, generateHexes, groundOf, recognize, type GenerateInput } from './generate';
 import { generatorTables } from './tables';
 import { unlinkAreaWays } from './wayLink';
@@ -661,6 +662,24 @@ export function searchHex(db: CampaignDb, areaId: string): SearchResult | null {
 }
 
 /**
+ * Was sich aus gewürfelten Zeilen gleich als Begegnung anlegen lässt: `ready` nennt ein Wesen mit
+ * Werten (wie unterwegs in `nextHalt`), `noStats` ein Platzhalter-Wesen, dem die Werte noch fehlen –
+ * dort steht kein Knopf, nur ein Hinweis.
+ */
+export function meetingsToField<T extends Pick<TableEncounter, 'creatureId'>>(
+  creatures: CampaignData['creatures'],
+  found: readonly T[],
+): { ready: T[]; noStats: T[] } {
+  const ready: T[] = [];
+  const noStats: T[] = [];
+  for (const entry of found) {
+    if (!entry.creatureId || !creatures[entry.creatureId]) continue;
+    (hasStatBlock(creatures, entry.creatureId) ? ready : noStats).push(entry);
+  }
+  return { ready, noStats };
+}
+
+/**
  * „Begegnung anlegen“ nach einem Schritt oder beim Durchsuchen: Aus der gewürfelten Zeile wird
  * eine Begegnung zum Führen – mit Bau über `fieldFromStock` (die Verluste zählen dort), sonst über
  * `addFoes`, wie unterwegs (`encounterFromMeeting`). Dazu eine geheime Zeile der Chronik in der
@@ -675,7 +694,7 @@ export function encounterFromHex(
   const data = db.getSnapshot();
   const area = data.areas[areaId];
   const creature = found.creatureId ? data.creatures[found.creatureId] : undefined;
-  if (!area || !creature) return null;
+  if (!area || !creature || !hasStatBlock(data.creatures, creature.id)) return null;
   const hex = area.hexes.find((entry) => sameHex(entry, at));
   const regionId = hex?.regionId ?? found.table.placeId ?? data.state.placeId;
   return db.batch(() => {

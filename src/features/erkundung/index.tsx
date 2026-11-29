@@ -64,8 +64,10 @@ import {
   travelTo,
   searchHex,
   encounterFromHex,
+  meetingsToField,
   type TravelResult,
 } from './actions';
+import { NO_STATS_LABEL } from '../../domain/creature';
 import { CreateDialog } from './CreateDialog';
 import { PageBack } from '../../shell/PageBack';
 import { FillMap } from './FillMap';
@@ -560,9 +562,16 @@ function AreaView({
       action: { label: 'Rückgängig', run: result.undo },
     });
     // Nennt die Zeile ein Wesen mit Werten, lässt sie sich gleich als Begegnung anlegen.
-    const meet = result.search.encounters.find(
-      (found) => found.creatureId && db.getSnapshot().creatures[found.creatureId],
-    );
+    const creatures = db.getSnapshot().creatures;
+    const meetings = meetingsToField(creatures, result.search.encounters);
+    const meet = meetings.ready[0];
+    const unstated = meetings.noStats[0];
+    if (!meet && unstated)
+      toast({
+        slot: 'hexkarte-begegnung',
+        title: 'Begegnung beim Durchsuchen',
+        body: `${creatures[unstated.creatureId!]!.name}: ${NO_STATS_LABEL} – mit Werten im Bestiarium lässt sich daraus eine Begegnung anlegen.`,
+      });
     if (meet)
       toast({
         slot: 'hexkarte-begegnung',

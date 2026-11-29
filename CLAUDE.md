@@ -421,7 +421,8 @@ nicht übernommen.
   allein; so auch im Lager (`campCheck` gibt `undo`, „Abbrechen“ der Rast räumt die Begegnung weg,
   `RestDisturbance.onCancel`) und auf der Hexkarte („Begegnung anlegen“ nach Schritt und Durchsuchen,
   `encounterFromHex` mit geheimer Zeile in der Gegend; `rollEncounters` liefert `creatureId`,
-  `count`, `stockId`). Vorbereitetes am Weg trägt `path.encounterId` im Halt; der Halt nennt, wer wen
+  `count`, `stockId`; den Knopf gibt es nur für Wesen mit Werten – `meetingsToField`, einem
+  Platzhalter-Wesen nur der Hinweis „Werte fehlen noch“). Vorbereitetes am Weg trägt `path.encounterId` im Halt; der Halt nennt, wer wen
   bemerkt (beste passive Wahrnehmung gegen Heimlichkeit, überrascht = Nachteil auf Initiative).
   Halte zu Beginn eines Abschnitts (Vorbereitetes, Gefahr am Weg) halten genau einmal – gemerkt in
   `journey.legSeen` (`legSeenKey`), nie am gezeigten Halt abgelesen: „Zur Kenntnis“ nimmt ihn weg.
