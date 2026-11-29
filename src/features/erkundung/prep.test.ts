@@ -12,6 +12,10 @@ import {
   slotsDuringStroke,
   toggleSelection,
   undoHistory,
+  keptPicked,
+  scrollAt,
+  viewMemory,
+  type MapView,
 } from './prep';
 
 const cell = (q: number, r: number, more: Partial<Hex> = {}): Hex =>
@@ -132,5 +136,42 @@ describe('Hexkarten vorbereiten', () => {
       ['hidden', 1],
       ['empty', 1],
     ]);
+  });
+});
+
+describe('Vision 5.4: Die Hexkarte behält Ansicht und Verlauf', () => {
+  it('hinein- und zurückgezoomt: Rollstelle, Auswahl und Rückgängig bleiben je Karte', () => {
+    const views = viewMemory<MapView>();
+    const hexes = [cell(0, 0), cell(1, 0)];
+    const history = recordStep(EMPTY_HISTORY, hexes);
+    // Auf der groben Karte gearbeitet …
+    views.keep('grob', { zoom: 3, handZoom: true, scroll: { left: 260, top: 120, zoom: 3 } });
+    views.keep('grob', { picked: [{ q: 1, r: 0, level: 0 }], history, tool: 'terrain' });
+    // … in ein Feld hineingezoomt (eine andere Karte) und zurück.
+    views.keep('fein', { zoom: 5 });
+    const back = views.get('grob');
+    expect(back.zoom).toBe(3);
+    expect(back.handZoom).toBe(true);
+    expect(back.scroll).toEqual({ left: 260, top: 120, zoom: 3 });
+    expect(back.tool).toBe('terrain');
+    // Strg+Z geht noch: Der Verlauf ist derselbe.
+    expect(undoHistory(back.history!, hexes)?.restore).toEqual(hexes);
+    expect(keptPicked({ hexes }, back.picked!)).toEqual([{ q: 1, r: 0, level: 0 }]);
+    // Eine Karte, die noch nie offen war, weiß nichts.
+    expect(views.get('neu')).toEqual({});
+    views.forget();
+    expect(views.get('grob')).toEqual({});
+  });
+
+  it('rechnet die Rollstelle auf eine andere Größe um und vergisst Felder, die es nicht mehr gibt', () => {
+    const sizes = [10, 20, 40];
+    expect(scrollAt({ left: 100, top: 50, zoom: 1 }, 1, sizes)).toEqual({ left: 100, top: 50 });
+    expect(scrollAt({ left: 100, top: 50, zoom: 1 }, 2, sizes)).toEqual({ left: 200, top: 100 });
+    expect(
+      keptPicked({ hexes: [cell(0, 0)] }, [
+        { q: 0, r: 0 },
+        { q: 5, r: 5 },
+      ]),
+    ).toEqual([{ q: 0, r: 0 }]);
   });
 });

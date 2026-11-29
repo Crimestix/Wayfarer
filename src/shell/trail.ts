@@ -64,13 +64,22 @@ export const PLAIN: Record<string, string> = {
   '/karten': 'Karten',
   '/erkundung': 'Hexkarten',
   '/dungeons': 'Dungeons',
+  '/damals': 'Welt an einem Tag',
 };
 
 const FALLBACK: BackLink = { href: '/faeden', label: 'Fadenbrett' };
 
 export type BackData = Pick<
   CampaignData,
-  'entities' | 'stories' | 'nets' | 'articles' | 'areas' | 'dungeons'
+  | 'entities'
+  | 'stories'
+  | 'nets'
+  | 'articles'
+  | 'areas'
+  | 'dungeons'
+  | 'creatures'
+  | 'encounters'
+  | 'stocks'
 >;
 
 /**
@@ -78,7 +87,11 @@ export type BackData = Pick<
  * eines Eintrags, eines Artikels, einer Geschichte, eines Wegenetzes, einer Hexkarte, eines
  * Dungeons. Unbekanntes führt zum Fadenbrett, auf den Seiten der Welt zur Übersicht (`fallback`).
  */
-export function backLink(data: BackData, from: string | null, fallback: BackLink = FALLBACK): BackLink {
+export function backLink(
+  data: BackData,
+  from: string | null,
+  fallback: BackLink = FALLBACK,
+): BackLink {
   return backFrom(data, from) ?? fallback;
 }
 
@@ -89,6 +102,22 @@ export function backFrom(data: BackData, from: string | null): BackLink | null {
   if (plain) return { href: from, label: plain };
   const [, area, id] = from.split('/');
   if (!id) return null;
+  // Ein Tag der Welt hat keinen Namen – die Seite heißt, was sie zeigt.
+  if (area === 'damals') return { href: from, label: 'Welt an einem Tag' };
+  if (area === 'bestiarium') {
+    const creature = data.creatures[id];
+    return creature ? { href: from, label: creature.name || 'Wesen' } : null;
+  }
+  if (area === 'begegnungen') {
+    const encounter = data.encounters[id];
+    return encounter
+      ? { href: from, label: `Begegnung „${encounter.name || 'ohne Namen'}“` }
+      : null;
+  }
+  if (area === 'bestaende') {
+    const stock = data.stocks[id];
+    return stock ? { href: from, label: `Bestand „${stock.name || 'ohne Namen'}“` } : null;
+  }
   if (area === 'welt' || area === 'gruppe') {
     const entity = data.entities[id];
     return entity ? { href: from, label: entity.name } : null;
@@ -118,7 +147,8 @@ export function backFrom(data: BackData, from: string | null): BackLink | null {
 }
 
 /**
- * Der Rückweg auf einer Seite ohne eigenes Blatt (Hexkarte, Dungeon, Handouts): die Seite davor,
+ * Der Rückweg auf einer Seite ohne eigenes Blatt (Hexkarte, Dungeon, Handouts, Begegnung, Bestand,
+ * Wesen): die Seite davor,
  * wenn sie aus einem anderen Bereich kam – zwischen zwei Hexkarten führt die Liste der Seite.
  */
 export function pageBack(

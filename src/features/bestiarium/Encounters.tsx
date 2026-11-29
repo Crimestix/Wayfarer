@@ -52,6 +52,7 @@ import { creatureRows, encounterStoryId, suggestedFightOutcome } from './model';
 import { bookLosses, fieldFromStock } from './stockActions';
 import { StatBlock } from './StatBlock';
 import './bestiarium.css';
+import { PageBack } from '../../shell/PageBack';
 
 const number = (value: number) => value.toLocaleString('de-DE');
 
@@ -180,6 +181,7 @@ export default function EncountersPage() {
       </aside>
 
       <div className="wf-best-main">
+        <PageBack className="wf-best-back" />
         {!encounter || !view ? (
           <div className="wf-best-blank">
             <EmptyState
@@ -293,7 +295,11 @@ export default function EncountersPage() {
                             (group) =>
                               group.resolved &&
                               group.alive >
-                                fieldedAnywhere(data.encounters, entry.stock.id, group.group.creatureId),
+                                fieldedAnywhere(
+                                  data.encounters,
+                                  entry.stock.id,
+                                  group.group.creatureId,
+                                ),
                           )
                           .map((group) => (
                             <option
@@ -302,7 +308,11 @@ export default function EncountersPage() {
                             >
                               {group.name} –{' '}
                               {group.alive -
-                                fieldedAnywhere(data.encounters, entry.stock.id, group.group.creatureId)}{' '}
+                                fieldedAnywhere(
+                                  data.encounters,
+                                  entry.stock.id,
+                                  group.group.creatureId,
+                                )}{' '}
                               übrig
                             </option>
                           ))}
@@ -475,8 +485,8 @@ function FightDialog({
           </Checkbox>
         )}
         <p className="wf-mute">
-          Die Zeile steht danach in der Chronik, am Ort der Begegnung. Löschst du sie später, bleiben
-          verbuchte Verluste stehen.
+          Die Zeile steht danach in der Chronik, am Ort der Begegnung. Löschst du sie später,
+          bleiben verbuchte Verluste stehen.
         </p>
       </div>
     </Dialog>

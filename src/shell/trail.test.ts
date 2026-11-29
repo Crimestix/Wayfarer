@@ -1,9 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { emptyCampaign } from '../data/seed';
-import { createDungeon, createEntity, createStory, type CampaignData } from '../domain/schema';
+import {
+  createCreature,
+  createDungeon,
+  createEncounter,
+  createEntity,
+  createStock,
+  createStory,
+  type CampaignData,
+} from '../domain/schema';
 import { blankArea } from '../features/erkundung/freeMap';
 import { ELARIS_CALENDAR, ELARIS_START } from '../domain/time/elaris';
-import { backLink, cameFrom, pageBack, stepTrail } from './trail';
+import { backFrom, backLink, cameFrom, pageBack, stepTrail } from './trail';
 
 describe('Zurück in der Welt', () => {
   it('überspringt Adressen, die nur auf dieselbe Seite weiterleiten', () => {
@@ -55,5 +63,38 @@ describe('Zurück in der Welt', () => {
     const other = `/erkundung/${area.id}x`;
     expect(pageBack(data, [`/erkundung/${area.id}`, other], other)).toBeNull();
     expect(pageBack(data, [], '/handouts')).toBeNull();
+  });
+
+  it('Vision 5.4: aus Begegnung, Bestand, Wesen und der Welt an einem Tag führt ein Klick zurück', () => {
+    const base = emptyCampaign('Testwelt', ELARIS_CALENDAR, ELARIS_START) as CampaignData;
+    const creature = createCreature({ name: 'Sporenläufer' });
+    const encounter = createEncounter({ name: 'Am Pilzhang' });
+    const stock = createStock({ name: 'Brutkammer' });
+    const data = {
+      ...base,
+      creatures: { [creature.id]: creature },
+      encounters: { [encounter.id]: encounter },
+      stocks: { [stock.id]: stock },
+    };
+    // Begegnung vom Tisch → „Zurück: Spieltisch“.
+    const page = `/begegnungen/${encounter.id}`;
+    expect(pageBack(data, stepTrail(stepTrail([], '/'), page), page)).toEqual({
+      href: '/',
+      label: 'Spieltisch',
+    });
+    // Die Seiten selbst stehen mit Namen in der Spur.
+    expect(backLink(data, page).label).toBe('Begegnung „Am Pilzhang“');
+    expect(backLink(data, `/bestaende/${stock.id}`).label).toBe('Bestand „Brutkammer“');
+    expect(backLink(data, `/bestiarium/${creature.id}`).label).toBe('Sporenläufer');
+    expect(backLink(data, `/bestiarium/${creature.id}/bearbeiten`).label).toBe('Sporenläufer');
+    expect(backLink(data, '/damals/123456').label).toBe('Welt an einem Tag');
+    expect(backLink(data, '/damals').label).toBe('Welt an einem Tag');
+    // Von der Begegnung zum Wesen und zurück: zwischen Bestiarium und Begegnungen gibt es den Weg.
+    const beast = `/bestiarium/${creature.id}`;
+    expect(pageBack(data, [page, beast], beast)?.label).toBe('Begegnung „Am Pilzhang“');
+    // Innerhalb der Begegnungen führt die Liste der Seite.
+    expect(pageBack(data, ['/begegnungen', page], page)).toBeNull();
+    // Was es nicht mehr gibt, hat keinen Rückweg.
+    expect(backFrom(data, '/begegnungen/weg')).toBeNull();
   });
 });

@@ -83,6 +83,7 @@ import {
   hasSize,
   isTyping,
   toolOfKey,
+  partyLevelId,
   useDungeonEditor,
   type DungeonEditor,
   type Tool,
@@ -122,7 +123,9 @@ function DungeonPlace({ dungeon }: { dungeon: Dungeon }) {
   const data = useData();
   const [, navigate] = useLocation();
   const placeId = dungeon.placeId ?? null;
-  const spot = placeId ? hexSpotsOf(data, placeId).find((entry) => entry.as === 'place') : undefined;
+  const spot = placeId
+    ? hexSpotsOf(data, placeId).find((entry) => entry.as === 'place')
+    : undefined;
   return (
     <div className="wf-dungeon-head__place">
       <span className="wf-caps">Gehört zu</span>
@@ -132,7 +135,9 @@ function DungeonPlace({ dungeon }: { dungeon: Dungeon }) {
           const undo = setDungeonPlace(db, dungeon.id, id);
           if (undo && id !== placeId)
             toast({
-              title: id ? `Gehört jetzt zu ${data.entities[id]?.name ?? 'diesem Ort'}` : 'Gehört zu keinem Ort mehr',
+              title: id
+                ? `Gehört jetzt zu ${data.entities[id]?.name ?? 'diesem Ort'}`
+                : 'Gehört zu keinem Ort mehr',
               action: { label: 'Rückgängig', run: undo },
             });
         }}
@@ -413,12 +418,21 @@ function ToolRail({ editor }: { editor: DungeonEditor }) {
 function DungeonView({ dungeon: stored }: { dungeon: Dungeon }) {
   const db = useDb();
   const [, navigate] = useLocation();
-  const editor = useDungeonEditor(db, stored);
   // Beginnt passend zur Arbeitsansicht (F13); umschalten lässt sich jederzeit.
   const [mode, setMode] = useState<'prep' | 'play'>(() =>
     localWorkView(currentWorkView(currentSession(db.getSnapshot()) !== null), true),
   );
   const playing = mode === 'play';
+  // Beim Spielen öffnet die Seite die Ebene, auf der die Gruppe steht (Vision 5.4).
+  const editor = useDungeonEditor(db, stored, playing ? partyLevelId(stored) : null);
+  const openLevel = editor.openLevel;
+  useEffect(() => {
+    if (!playing) return;
+    const partyAt = partyLevelId(db.getSnapshot().dungeons[stored.id] ?? stored);
+    if (partyAt) openLevel(partyAt);
+    // Nur beim Wechsel nach „Spielen“ – danach wählt der Spielleiter die Ebene selbst.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playing]);
   const player = usePlay(db, editor.dungeon, editor);
   // Der beiseitegelegte Stand ist gespeichert (`dungeon.aside`) – er übersteht auch einen Neustart.
   const trial = inTrial(stored);

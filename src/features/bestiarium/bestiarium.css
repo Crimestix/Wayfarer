@@ -1187,3 +1187,7 @@
 .wf-best-block--preview .wf-best-top {
   grid-template-columns: minmax(0, 1fr);
 }
+/* Der Rückweg in einen anderen Bereich (Vision 5.4) – über dem Kopf der Seite. */
+.wf-best-back {
+  margin: var(--s-2) var(--s-5) 0;
+}

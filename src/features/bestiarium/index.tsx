@@ -21,6 +21,7 @@ import { NO_FILTER, creatureFacets, creatureRows, type CreatureFilter } from './
 import { PasteDialog } from './PasteDialog';
 import { StatBlock } from './StatBlock';
 import './bestiarium.css';
+import { PageBack } from '../../shell/PageBack';
 
 export default function BestiariumPage() {
   const db = useDb();
@@ -179,6 +180,7 @@ export default function BestiariumPage() {
       </aside>
 
       <div className="wf-best-main">
+        <PageBack className="wf-best-back" />
         {!current ? (
           <div className="wf-best-blank">
             <EmptyState

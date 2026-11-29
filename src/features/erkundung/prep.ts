@@ -296,3 +296,61 @@ export const isEmpty = (hex: Hex): boolean =>
   !hex.prepared.trim() &&
   !hex.hidden.trim() &&
   !hex.note.trim();
+
+// ── Was die Karte sich merkt, bis zum Neustart ─────────────────────────────
+
+/**
+ * Wie eine Hexkarte zuletzt dastand: Größe, Rollstelle, Ebene, gewählte Felder – und im Editor
+ * Werkzeug, Pinsel und der Verlauf (Vision 5.4: „Hinein- und zurückzoomen, Strg+Z geht noch“).
+ * Nur Ansicht, nie Spielstand; gilt je Karte bis zum Neustart der App.
+ */
+export interface MapView<Tool extends string = string> {
+  zoom: number;
+  /** Selbst vergrößert oder verkleinert – dann passt sich die Karte nicht mehr von selbst ein. */
+  handZoom: boolean;
+  /** Die Rollstelle und die Größe, bei der sie galt. */
+  scroll: { left: number; top: number; zoom: number };
+  level: number;
+  picked: HexCoord[];
+  tool: Tool;
+  kind: string;
+  recent: string[];
+  radius: number;
+  history: HexHistory;
+}
+
+/** Ein Merker auf Modulebene: je Karte, was von ihrer Ansicht bekannt ist. */
+export function viewMemory<V extends object>() {
+  const views = new Map<string, Partial<V>>();
+  return {
+    get: (id: string): Partial<V> => views.get(id) ?? {},
+    keep: (id: string, patch: Partial<V>): void => {
+      views.set(id, { ...views.get(id), ...patch });
+    },
+    forget: (): void => views.clear(),
+  };
+}
+
+/** Der Merker der Hexkarten. */
+export const mapViews = viewMemory<MapView>();
+
+/**
+ * Die Rollstelle bei einer anderen Größe: Die Stelle bleibt dieselbe, nur größer oder kleiner
+ * (`sizes` – Pixel je Feld nach Stufe).
+ */
+export function scrollAt(
+  scroll: MapView['scroll'],
+  zoom: number,
+  sizes: readonly number[],
+): { left: number; top: number } {
+  const from = sizes[scroll.zoom];
+  const to = sizes[zoom];
+  const ratio = from && to ? to / from : 1;
+  return { left: Math.round(scroll.left * ratio), top: Math.round(scroll.top * ratio) };
+}
+
+/** Die gemerkten Felder, die es auf der Karte noch gibt. */
+export function keptPicked(area: Pick<Area, 'hexes'>, picked: readonly HexCoord[]): HexCoord[] {
+  const keys = new Set(area.hexes.map((hex) => hexKey(hex)));
+  return picked.filter((coord) => keys.has(hexKey(coord)));
+}

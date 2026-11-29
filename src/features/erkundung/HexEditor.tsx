@@ -94,7 +94,9 @@ import {
   redoHistory,
   slotsDuringStroke,
   undoHistory,
+  viewMemory,
   type HexHistory,
+  type MapView,
 } from './prep';
 import type { CampaignDb } from '../../data/db';
 import {
@@ -113,15 +115,7 @@ import {
 } from './actions';
 
 export type HexTool =
-  | 'select'
-  | 'tunnel'
-  | 'rock'
-  | 'shaft'
-  | 'terrain'
-  | 'road'
-  | 'river'
-  | 'erase'
-  | 'cells';
+  'select' | 'tunnel' | 'rock' | 'shaft' | 'terrain' | 'road' | 'river' | 'erase' | 'cells';
 
 const TOOL_LABEL: Record<HexTool, string> = {
   select: 'Kein Pinsel',
@@ -168,7 +162,8 @@ export const TOOL_KEYS_LINE: Record<HexTool, string> = {
   terrain:
     'Klick malt und öffnet das Feld · Strich malt · Umschalt + Ziehen: mehrere wählen · Strg-Klick: Gelände aufnehmen · „,“ und „.“: Pinselgröße',
   road: 'Von Feld zu Feld ziehen · Klick auf eine Linie wählt sie · Strg+Z: zurück · V: kein Pinsel',
-  river: 'Von Feld zu Feld ziehen · Klick auf eine Linie wählt sie · Strg+Z: zurück · V: kein Pinsel',
+  river:
+    'Von Feld zu Feld ziehen · Klick auf eine Linie wählt sie · Strg+Z: zurück · V: kein Pinsel',
   erase:
     'Mit gedrückter Maus über Felder fahren · „,“ und „.“: Pinselgröße · Strg+Z: zurück · V: kein Pinsel',
   cells:
@@ -214,8 +209,16 @@ export interface HexEditorOptions {
   onMark?: (at: HexCoord, coords: HexCoord[], start: boolean) => void;
 }
 
+/**
+ * Werkzeug, Pinsel und Verlauf je Karte bis zum Neustart (Vision 5.4): Wer in ein Feld
+ * hineinzoomt und zurückkommt, findet sie vor – Strg+Z geht noch.
+ */
+const editorViews =
+  viewMemory<Pick<MapView<HexTool>, 'tool' | 'kind' | 'recent' | 'radius' | 'history'>>();
+
 export function useHexEditor(area: Area, options: HexEditorOptions = {}) {
   const db = useDb();
+  const kept = editorViews.get(area.id);
   const onOpen = useRef(options.onOpen);
   onOpen.current = options.onOpen;
   const onMark = useRef(options.onMark);
@@ -226,9 +229,11 @@ export function useHexEditor(area: Area, options: HexEditorOptions = {}) {
   const levels = levelCount(area.hexes);
   // Vorgabe ist „Kein Pinsel“ (V). Eine Karte, auf der noch nichts gemalt ist, beginnt gleich mit
   // dem Gelände-Pinsel – dort gibt es noch nichts zu öffnen.
-  const [tool, setToolState] = useState<HexTool>(() => (isBlankMap(area) ? 'terrain' : 'select'));
+  const [tool, setToolState] = useState<HexTool>(
+    () => kept.tool ?? (isBlankMap(area) ? 'terrain' : 'select'),
+  );
   /** Rückgängig und Wiederholen über viele Schritte (`prep.ts`). */
-  const [history, setHistory] = useState<HexHistory>(EMPTY_HISTORY);
+  const [history, setHistory] = useState<HexHistory>(() => kept.history ?? EMPTY_HISTORY);
   const current = () => db.getSnapshot().areas[area.id]?.hexes ?? area.hexes;
   /** Merkt den Stand der Felder vor einem Schritt. */
   /**
@@ -273,7 +278,10 @@ export function useHexEditor(area: Area, options: HexEditorOptions = {}) {
     if (cleared?.stranded)
       toast({
         slot: 'hexkarte-bau',
-        title: cleared.stranded === 1 ? 'Ein Bau liegt jetzt im Fels' : `${cleared.stranded} Baue liegen jetzt im Fels`,
+        title:
+          cleared.stranded === 1
+            ? 'Ein Bau liegt jetzt im Fels'
+            : `${cleared.stranded} Baue liegen jetzt im Fels`,
         body: 'Grab einen Gang zu ihm oder nimm ihn am Feld weg. Strg+Z nimmt den Schritt zurück.',
       });
     return true;
@@ -327,8 +335,10 @@ export function useHexEditor(area: Area, options: HexEditorOptions = {}) {
   /** Das Feld, an dem der Gang oder die Linie gerade angekommen ist. */
   const lastCell = useRef<HexCoord | null>(null);
   /** Die Geländeart des Pinsels (`domain/hexKinds.ts`) und die zuletzt benutzten. */
-  const [kind, setKindState] = useState<string>(caves ? 'cave-floor' : 'forest');
-  const [recent, setRecent] = useState<string[]>([]);
+  const [kind, setKindState] = useState<string>(
+    () => kept.kind ?? (caves ? 'cave-floor' : 'forest'),
+  );
+  const [recent, setRecent] = useState<string[]>(() => kept.recent ?? []);
   const setKind = (key: string) => {
     setKindState(key);
     setRecent((list) => [key, ...list.filter((entry) => entry !== key)].slice(0, 8));
@@ -338,7 +348,11 @@ export function useHexEditor(area: Area, options: HexEditorOptions = {}) {
   const [river, setRiver] = useState('');
   const [lineSel, setLineSel] = useState<LineSelection | null>(null);
   const strokeStart = useRef<HexCoord | null>(null);
-  const [radius, setRadius] = useState(1);
+  const [radius, setRadius] = useState(() => kept.radius ?? 1);
+  // Gemerkt wird beim Ändern, ohne neu zu zeichnen – der Merker liegt außerhalb der Seite.
+  useEffect(() => {
+    editorViews.keep(area.id, { tool, kind, recent, radius, history });
+  }, [area.id, tool, kind, recent, radius, history]);
   /** Wie viele Felder weit der leere Rand um die Karte reicht (nur Ansicht). */
   const [rim, setRim] = useState(1);
   /**
@@ -766,14 +780,7 @@ export function useHexEditor(area: Area, options: HexEditorOptions = {}) {
      * Wie viele Felder weit der Pinsel gerade reicht – für die Vorschau unter dem Zeiger. Ein Gang
      * ist immer ein Feld breit; Werkzeuge ohne Pinsel haben keine.
      */
-    brush:
-      tool === 'terrain'
-        ? tunnelBrush
-          ? 1
-          : radius
-        : tool === 'erase'
-          ? radius
-          : null,
+    brush: tool === 'terrain' ? (tunnelBrush ? 1 : radius) : tool === 'erase' ? radius : null,
     /**
      * Die Karte nimmt beim Vorbereiten jeden Druck selbst – auch ohne Pinsel: Ein Klick öffnet das
      * Feld, Umschalt + Ziehen wählt mehrere (`press.ts`).
@@ -904,7 +911,12 @@ export function HexToolRail({ editor }: { editor: HexEditor }) {
 }
 
 /** Mal-Pinsel, deren Tafel unter einem geöffneten Feld zugeklappt sein darf. */
-const FOLDABLE_TOOLS: ReadonlySet<HexTool> = new Set<HexTool>(['terrain', 'tunnel', 'rock', 'erase']);
+const FOLDABLE_TOOLS: ReadonlySet<HexTool> = new Set<HexTool>([
+  'terrain',
+  'tunnel',
+  'rock',
+  'erase',
+]);
 
 /**
  * Ob die Tafel des Pinsels unter einem Feld zugeklappt ist – gilt, solange die App läuft. Zu Beginn

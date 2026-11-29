@@ -309,7 +309,7 @@ nicht übernommen.
   (`story.adviceOff`, `setAdviceOff`) – nie als Pflicht, nie als Zähler („3 von 10“) oder
   Balken; drei Hinweise je Frage (`HINTS_WANTED`, in Worten: `hintsNote`), ein nächster Schritt
   reicht. Der Zurück-Verweis führt dorthin, woher man kam (`shell/trail.ts`: `backLink`); Seiten
-  ohne Blatt (Hexkarte, Dungeon, Handouts) zeigen `PageBack` („Zurück: …“, `pageBack` – nur aus
+  ohne Blatt (Hexkarte, Dungeon, Handouts, Begegnung, Bestand, Wesen) zeigen `PageBack` („Zurück: …“, `pageBack` – nur aus
   einem anderen Bereich). Neues Material entsteht unten in der Auswahl der Mappe („+ Neue
   Hexkarte/Dungeon/Handout“: `pinNewArea`, `newDungeonIn`, `newHandoutIn` in `welt/material.ts`),
   angeheftet und geöffnet, mit Rückgängig; ein Handout gehört über `storyId` zur Geschichte und
@@ -734,7 +734,9 @@ nicht übernommen.
   gibt es nicht mehr.
   Das Mausrad über der Karte vergrößert und verkleinert um die Stelle unter dem Zeiger (Umschalt:
   seitlich rollen); die Karte passt sich beim Wechsel der Ansicht in ihre Fläche ein, bis man
-  selbst vergrößert hat (`fitZoom`, `zoomedByHand`).
+  selbst vergrößert hat (`fitZoom`, `zoomedByHand`). Größe, Rollstelle, Ebene, Auswahl, Werkzeug,
+  Pinsel und Verlauf merkt sich jede Karte bis zum Neustart (`mapViews`, `viewMemory` in
+  `erkundung/prep.ts`; nur Ansicht, nie Spielstand) – Hineinzoomen und zurück verliert nichts.
   **Freie Karten, Landschaften, Beleben, Hineinzoomen** (Wunsch 17. 11.: „Karten in
   verschiedenen Maßstäben … Unsere Gelände funktionieren ähnlich wie Biome … beleben … die
   Hexkarte des Waldes erstellen“, `erkundung/freeMap.ts`, `domain/landscape.ts`): Eine **freie
@@ -936,6 +938,7 @@ nicht übernommen.
   0 = besiegt, bewegt sich nicht mehr von selbst); „Initiative würfeln“ (`rollInits` mit
   `fairDie`) würfelt nur, wo keine steht. Die Minuten des Dungeons übernimmt „Übernehmen“ in die
   Weltzeit (`unsyncedMinutes`, `markSynced`, über `advanceAndReport`) – nur auf Klick.
+  Beim Spielen öffnet die Seite die Ebene der Gruppe (`partyLevelId` in `dungeons/editor.ts`).
   **Der Dungeon erreicht die Welt** (`dungeons/playWorld.ts`): Mitspieler sind die geleitete
   Teilgruppe ohne Ruhende mit `character.hp` und ihren Lichtern (`heroesOf`); das Aufstellen
   versetzt die Gruppe über `moveParty` an `dungeon.placeId` (`enterDungeon`, mit Rückgängig);

@@ -10,7 +10,7 @@ import { useFocus } from '../../shell/focus';
 import { kindLabelOf } from '../../domain/hexKinds';
 import { natureOnHex } from '../../domain/nature';
 import { NatureFold } from '../welt/NatureList';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type UIEvent } from 'react';
 import { Link, useLocation, useParams } from 'wouter';
 import {
   Dices,
@@ -88,7 +88,7 @@ import {
 } from './HexEditor';
 import { HexInspector } from './HexInspector';
 import { CAVE_STATE_NOTE, caveState } from './inspect';
-import { latestArea, markSelection, toggleSelection } from './prep';
+import { keptPicked, latestArea, mapViews, markSelection, scrollAt, toggleSelection } from './prep';
 import { regionCoords } from './mapLabels';
 import { HexHoverLine } from './HexHoverLine';
 import { keyActionOf } from './press';
@@ -272,15 +272,21 @@ function AreaView({
   const db = useDb();
   const data = useData();
   const [, navigate] = useLocation();
-  const [zoom, setZoom] = useState(() => fitZoom(area));
+  // Wie die Karte zuletzt dastand (Größe, Rollstelle, Ebene, Auswahl) – bis zum Neustart.
+  const [kept] = useState(() => mapViews.get(area.id));
+  const [zoom, setZoom] = useState(() => kept.zoom ?? fitZoom(area));
   const [selected, setSelected] = useState<HexCoord | null>(null);
   // Die gezeigte Ebene folgt der Gruppe, wenn sie einen Schacht nimmt.
   const levels = levelCount(area.hexes);
-  const [level, setLevel] = useState(() => area.party?.level ?? 0);
+  const [level, setLevel] = useState(() => kept.level ?? area.party?.level ?? 0);
   const partyLevel = area.party?.level ?? null;
+  const partyLevelBefore = useRef(partyLevel);
   useEffect(() => {
+    // Nur, wenn die Gruppe die Ebene wechselt – eine gemerkte Ebene gilt beim Öffnen.
+    if (partyLevel === partyLevelBefore.current && kept.level !== undefined) return;
+    partyLevelBefore.current = partyLevel;
     if (partyLevel !== null) setLevel(partyLevel);
-  }, [partyLevel]);
+  }, [partyLevel, kept.level]);
   const caves = area.hexes.some((h) => h.exits !== null);
   /** Vorbereiten (Editor) oder Spielen (Reise mit Nebel). Eine neue Karte beginnt beim Vorbereiten. */
   // Beginnt passend zur Arbeitsansicht: Spielen nur beim Spielen und mit Gruppe auf der Karte (F13)
@@ -292,7 +298,7 @@ function AreaView({
   // Die Karte füllt die Fläche, die sie hat: Beim Vorbereiten klappt die Liste weg, dann passt
   // sie größer. Wer selbst vergrößert oder verkleinert hat, behält seine Größe.
   const mapRef = useRef<HTMLDivElement>(null);
-  const zoomedByHand = useRef(false);
+  const zoomedByHand = useRef(kept.handZoom ?? false);
   useLayoutEffect(() => {
     const width = mapRef.current?.clientWidth;
     if (!zoomedByHand.current && width) setZoom(fitZoom(area, width - 32));
@@ -338,8 +344,30 @@ function AreaView({
     el.scrollLeft = anchor.x * ratio - anchor.cx;
     el.scrollTop = anchor.y * ratio - anchor.cy;
   }, [zoom]);
+  // Beim Öffnen: zurück an die gemerkte Stelle. Danach merkt jedes Rollen sie neu.
+  useLayoutEffect(() => {
+    const el = mapRef.current;
+    if (!el || !kept.scroll) return;
+    const at = scrollAt(kept.scroll, zoomNow.current, SIZES);
+    el.scrollLeft = at.left;
+    el.scrollTop = at.top;
+    // Nur beim Öffnen der Karte.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const keepScroll = (event: UIEvent<HTMLDivElement>) => {
+    const el = event.currentTarget;
+    mapViews.keep(area.id, {
+      scroll: { left: el.scrollLeft, top: el.scrollTop, zoom: zoomNow.current },
+    });
+  };
+  useEffect(() => {
+    mapViews.keep(area.id, { zoom, handZoom: zoomedByHand.current });
+  }, [area.id, zoom]);
   /** Die gewählten Felder beim Vorbereiten – eins oder mehrere. */
-  const [picked, setPicked] = useState<HexCoord[]>([]);
+  const [picked, setPicked] = useState<HexCoord[]>(() => keptPicked(area, kept.picked ?? []));
+  useEffect(() => {
+    mapViews.keep(area.id, { picked, level });
+  }, [area.id, picked, level]);
   // Klick malt und öffnet (Entscheidung 28. 11.): Nach einem Klick oder Strich mit einem Pinsel
   // steht das zuletzt berührte Feld rechts; Umschalt- oder Strg-Klick nimmt es zur Auswahl dazu.
   /** Umschalt + Ziehen: nimmt der laufende Strich Felder dazu oder heraus? */
@@ -807,7 +835,7 @@ function AreaView({
             <aside className="wf-erk-prep__rail" aria-label="Werkzeuge">
               <HexToolRail editor={editor} />
             </aside>
-            <div className="wf-erk-map" ref={mapRef}>
+            <div className="wf-erk-map" ref={mapRef} onScroll={keepScroll}>
               <HexMap
                 area={area}
                 data={data}
@@ -834,7 +862,7 @@ function AreaView({
             </div>
           </div>
         ) : (
-          <div className="wf-erk-map" ref={mapRef}>
+          <div className="wf-erk-map" ref={mapRef} onScroll={keepScroll}>
             <HexMap
               area={area}
               data={data}

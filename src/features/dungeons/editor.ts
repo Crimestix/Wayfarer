@@ -186,7 +186,38 @@ const historyOf = (id: string): DungeonHistory => {
   return history;
 };
 
-export function useDungeonEditor(db: CampaignDb, stored: Dungeon) {
+/**
+ * Die Ebene, auf der die Gruppe steht (Vision 5.4): dort, wo die meisten Gefährten-Figuren sind;
+ * bei Gleichstand die obere. Null, wenn noch niemand aufgestellt ist.
+ */
+export function partyLevelId(dungeon: Pick<Dungeon, 'levels' | 'play'>): string | null {
+  const counts = new Map<string, number>();
+  for (const token of dungeon.play?.tokens ?? []) {
+    if (token.kind !== 'hero') continue;
+    if (!dungeon.levels.some((level) => level.id === token.levelId)) continue;
+    counts.set(token.levelId, (counts.get(token.levelId) ?? 0) + 1);
+  }
+  let best: string | null = null;
+  let most = 0;
+  for (const level of levelsSorted(dungeon)) {
+    const count = counts.get(level.id) ?? 0;
+    if (count > most) {
+      best = level.id;
+      most = count;
+    }
+  }
+  return best;
+}
+
+/**
+ * `startLevelId`: die Ebene, mit der die Seite beginnt (beim Spielen die der Gruppe) – sonst die
+ * oberste.
+ */
+export function useDungeonEditor(
+  db: CampaignDb,
+  stored: Dungeon,
+  startLevelId: string | null = null,
+) {
   const [tool, setToolState] = useState<Tool>('room');
   const [tile, setTile] = useState<DungeonTile>('floor');
   const [size, setSize] = useState(1);
@@ -211,7 +242,9 @@ export function useDungeonEditor(db: CampaignDb, stored: Dungeon) {
   }, []);
   const [markerKind, setMarkerKind] = useState<DungeonThing>('chest');
   const [areaRoomId, setAreaRoomId] = useState<string | null>(null);
-  const [levelId, setLevelId] = useState<string>(() => levelsSorted(stored)[0]?.id ?? '');
+  const [levelId, setLevelId] = useState<string>(
+    () => startLevelId ?? levelsSorted(stored)[0]?.id ?? '',
+  );
   const [selection, setSelection] = useState<DungeonPick | null>(null);
   const [pickMode, setPickMode] = useState<PickMode | null>(null);
   const [ghost, setGhost] = useState(false);

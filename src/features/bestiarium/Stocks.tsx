@@ -33,6 +33,7 @@ import {
   updateStock,
 } from './stockActions';
 import './bestiarium.css';
+import { PageBack } from '../../shell/PageBack';
 
 export default function StocksPage() {
   const db = useDb();
@@ -128,6 +129,7 @@ export default function StocksPage() {
       </aside>
 
       <div className="wf-best-main">
+        <PageBack className="wf-best-back" />
         {!stock || !view ? (
           <div className="wf-best-blank">
             <EmptyState
