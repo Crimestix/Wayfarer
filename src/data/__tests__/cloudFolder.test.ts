@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { demoCampaign } from '../__fixtures__/demoWorld';
 import {
   MachineMarker,
+  closingWithMark,
   machineIdentity,
   markMachine,
   renameMachine,
@@ -10,6 +11,7 @@ import {
 } from '../cloudFolder';
 import { CampaignDb } from '../db';
 import type { AppConfig } from '../platform';
+import { routeMemory } from '../../shell/resume';
 import { MemoryStore } from '../store';
 import { detectTestMode, endTestMode, realSnapshot, startTestMode } from '../testMode';
 import {
@@ -115,6 +117,36 @@ describe('Name und Kennung dieses Rechners', () => {
     expect(await renameMachine(port, '', 'Macintosh')).toBe('MacBook');
     expect((await machineIdentity(port, 'Macintosh')).ownName).toBeNull();
   });
+
+  it('verliert beim ersten Start weder Kennung noch gemerkte Adresse, wenn beides zugleich schreibt', async () => {
+    let config: AppConfig = { campaignDir: 'D:/Kampagne', lastRoute: '/tisch' };
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 0));
+    // Langsames Lesen: Ohne Reihe läsen beide den alten Stand und der spätere schriebe den früheren weg.
+    const port: ConfigPort = {
+      get: async () => {
+        const seen = { ...config };
+        await pause();
+        return seen;
+      },
+      // Wie `config_set`: laden, mischen, speichern – hier mit einer Pause dazwischen.
+      set: async (next) => {
+        const old = { ...config };
+        await pause();
+        config = {
+          campaignDir: next.campaignDir,
+          lastRoute: next.lastRoute ?? null,
+          machineId: next.machineId ?? old.machineId ?? null,
+          machineName: old.machineName ?? null,
+        };
+      },
+    };
+    const route = routeMemory('D:/Kampagne', port);
+    const [who] = await Promise.all([
+      machineIdentity(port, 'Windows', () => new Array(16).fill(7)),
+      route.note('/welt'),
+    ]);
+    expect(config).toMatchObject({ machineId: who.id, lastRoute: '/welt' });
+  });
 });
 
 describe('Das Zeichen im Ordner', () => {
@@ -171,6 +203,40 @@ describe('Das Zeichen im Ordner', () => {
   });
 });
 
+describe('Schließen', () => {
+  it('nicht gespeichert, zurück zu Wayfarer: Das Zeichen bleibt offen und schlägt weiter', async () => {
+    const { store, db } = await setup();
+    const { clock, tick } = handClock();
+    const unmark = markMachine(db, Promise.resolve({ id: ID, name: 'PC', ownName: null }), clock);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const read = () => readMachineMark(store.files.get(machinePath(ID)));
+    const closing = closingWithMark(async () => false, unmark);
+    expect(await closing()).toBe(false);
+    tick(HEARTBEAT_MS);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(read()).toMatchObject({
+      openSince: '2026-11-29T20:14:00.000Z',
+      heartbeat: '2026-11-29T20:15:00.000Z',
+    });
+    // Beim nächsten Versuch ist gespeichert: jetzt „nicht mehr offen“.
+    expect(await closingWithMark(async () => true, unmark)()).toBe(true);
+    expect(read()?.openSince).toBeNull();
+  });
+
+  it('zurück im Fenster schlägt das Zeichen sofort', async () => {
+    const store = new MemoryStore();
+    const { clock, tick } = handClock();
+    const marker = await MachineMarker.start(store, self, clock);
+    tick(25_000);
+    marker.beat();
+    await marker.settled();
+    expect(readMachineMark(store.files.get(machinePath(ID)))?.heartbeat).toBe(
+      '2026-11-29T20:14:25.000Z',
+    );
+    await marker.stop();
+  });
+});
+
 describe('Das Zeichen gehört nie zum Spielstand', () => {
   async function withMarks() {
     const { store, db } = await setup();
@@ -184,7 +250,11 @@ describe('Das Zeichen gehört nie zum Spielstand', () => {
     const { store } = await withMarks();
     const reopened = await CampaignDb.open(store);
     expect(reopened.problems).toEqual([]);
-    expect(reopened.getSnapshot()).toEqual((await CampaignDb.open(store)).getSnapshot());
+    // Derselbe Ordner ohne die Zeichen lädt genau denselben Stand.
+    const without = new MemoryStore();
+    for (const [path, text] of store.files)
+      if (!path.startsWith('rechner-')) await without.write(path, text);
+    expect(reopened.getSnapshot()).toEqual((await CampaignDb.open(without)).getSnapshot());
     const paths = [...store.files.keys()].filter((path) => path.startsWith('rechner-'));
     expect(paths).toHaveLength(3);
     for (const path of paths) expect(isSyncedPath(path)).toBe(false);

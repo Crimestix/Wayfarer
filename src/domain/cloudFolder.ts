@@ -14,7 +14,10 @@
 
 export const MACHINE_FORMAT = 'wayfarer-rechner';
 
-/** Die Kennung eines Rechners: 12 Zeichen a–z, 0–9 (zufällig beim ersten Start, dann fest). */
+/**
+ * Die Kennung eines Rechners: a–z, 0–9, 6 bis 32 Zeichen (wie `valid_machine_id` in `config.rs`);
+ * vergeben werden 12, zufällig beim ersten Start, dann fest.
+ */
 const MACHINE_ID = /^[a-z0-9]{6,32}$/;
 
 /**

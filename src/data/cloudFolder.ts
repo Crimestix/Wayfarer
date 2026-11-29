@@ -26,14 +26,10 @@ import {
   type MachineSelf,
 } from '../domain/cloudFolder';
 import { DATA_VERSION } from '../domain/schema';
-import type { AppConfig } from './platform';
+import { inConfigStep, type ConfigPort } from './platform';
 import type { CampaignStore } from './store';
 
-/** Lesen und Schreiben der Konfiguration dieses Rechners (`getConfig`/`setConfig`). */
-export interface ConfigPort {
-  get(): Promise<AppConfig>;
-  set(config: AppConfig): Promise<void>;
-}
+export type { ConfigPort };
 
 /** Woran man das System erkennt („Macintosh“ → „MacBook“). */
 export const platformText = (): string =>
@@ -55,14 +51,18 @@ export async function machineIdentity(
   platform: string = platformText(),
   random: () => ArrayLike<number> = randomBytes,
 ): Promise<MachineIdentity> {
-  const config = await port.get();
-  let id = config.machineId ?? null;
-  if (!id) {
-    id = newMachineId(random());
-    await port.set({ campaignDir: config.campaignDir, lastRoute: config.lastRoute, machineId: id });
-  }
-  const ownName = cleanMachineName(config.machineName);
-  return { id, name: machineNameOf(ownName, platform), ownName };
+  // Lesen und Schreiben als ein Schritt: Sonst schriebe eine gleichzeitig gemerkte Adresse
+  // die eben vergebene Kennung wieder weg (oder umgekehrt).
+  return inConfigStep(async () => {
+    const config = await port.get();
+    let id = config.machineId ?? null;
+    if (!id) {
+      id = newMachineId(random());
+      await port.set({ campaignDir: config.campaignDir, lastRoute: config.lastRoute, machineId: id });
+    }
+    const ownName = cleanMachineName(config.machineName);
+    return { id, name: machineNameOf(ownName, platform), ownName };
+  });
 }
 
 /** Benennt diesen Rechner (Einstellungen); leer = wieder die Vorgabe. Gibt den Namen zurück, der gilt. */
@@ -71,12 +71,14 @@ export async function renameMachine(
   name: string,
   platform: string = platformText(),
 ): Promise<string> {
-  const config = await port.get();
   const own = cleanMachineName(name);
-  await port.set({
-    campaignDir: config.campaignDir,
-    lastRoute: config.lastRoute,
-    machineName: own ?? '',
+  await inConfigStep(async () => {
+    const config = await port.get();
+    await port.set({
+      campaignDir: config.campaignDir,
+      lastRoute: config.lastRoute,
+      machineName: own ?? '',
+    });
   });
   const shown = machineNameOf(own, platform);
   active?.rename(shown);
@@ -153,6 +155,14 @@ export class MachineMarker {
       this.stopSaved = null;
       this.write();
     });
+  }
+
+  /**
+   * Gleich einen Herzschlag schreiben – wenn das Fenster wieder nach vorn kommt. Ein verdecktes
+   * oder minimiertes Fenster drosselt seine Zeitgeber (am Mac stark), dann bliebe er sonst aus.
+   */
+  beat(): void {
+    this.update(beatMark(this.mark, this.clock.now()));
   }
 
   rename(name: string): void {
@@ -240,5 +250,21 @@ export function markMachine(
     await ready;
     if (marker && active === marker) active = null;
     await (marker as MachineMarker | null)?.stop();
+  };
+}
+
+/**
+ * Was beim Schließen des Fensters geschieht: erst speichern, dann „nicht mehr offen“ – aber nur,
+ * wenn gespeichert ist. Sonst fragt Wayfarer nach („Zurück zu Wayfarer“ arbeitet weiter), und das
+ * Zeichen muss weiter schlagen; schließt man trotzdem, endet bloß der Herzschlag.
+ */
+export function closingWithMark(
+  save: () => Promise<boolean>,
+  unmark: () => Promise<void>,
+): () => Promise<boolean> {
+  return async () => {
+    const saved = await save();
+    if (saved) await unmark();
+    return saved;
   };
 }

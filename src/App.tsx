@@ -5,7 +5,12 @@ import { adoptOldStays } from './data/actions';
 import { CampaignDb, CampaignMissingError } from './data/db';
 import { DbContext } from './data/hooks';
 import { loadLocalMedia } from './data/media';
-import { machineIdentity, markMachine } from './data/cloudFolder';
+import {
+  activeMachineMarker,
+  closingWithMark,
+  machineIdentity,
+  markMachine,
+} from './data/cloudFolder';
 import { SyncInterruptedError, openCampaign } from './data/openCampaign';
 import {
   getConfig,
@@ -143,11 +148,9 @@ export function App() {
     window.addEventListener('beforeunload', unload);
     window.addEventListener('blur', flush);
     // Installierte App: Das Fenster schließt erst, wenn alles geschrieben ist.
-    const offClosing = onAppClosing(async () => {
-      const saved = await saveBeforeClosing(db);
-      await unmark();
-      return saved;
-    });
+    // „Nicht mehr offen“ erst, wenn gespeichert ist – sonst fragt Wayfarer nach und arbeitet
+    // womöglich weiter.
+    const offClosing = onAppClosing(closingWithMark(() => saveBeforeClosing(db), unmark));
     // Abgleich (nur installierte App, nur mit Verbindung für diesen Ordner; sonst tut er nichts).
     // Im Testmodus ruht er: Nichts davon darf den anderen Rechner erreichen.
     const sync = testing
@@ -166,7 +169,11 @@ export function App() {
         });
     const offSyncClose = sync ? onAppClosingAfterSave(() => sync.beforeClose()) : () => undefined;
     const away = () => sync?.pushSoon();
-    const back = () => sync?.wake();
+    const back = () => {
+      sync?.wake();
+      // Verdeckte Fenster drosseln ihre Zeitgeber: Zurück im Fenster schlägt das Zeichen gleich.
+      activeMachineMarker()?.beat();
+    };
     const visibility = () => (document.hidden ? away() : back());
     window.addEventListener('blur', away);
     window.addEventListener('focus', back);

@@ -52,6 +52,9 @@ async fn config_get<R: Runtime>(app: AppHandle<R>) -> Result<AppConfig, String> 
     blocking(move || Ok(config::load(&dir))).await
 }
 
+/// Eine Reihe für `config_set` (lesen, mischen, schreiben).
+static CONFIG_TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[tauri::command]
 async fn config_set<R: Runtime>(
     app: AppHandle<R>,
@@ -61,8 +64,10 @@ async fn config_set<R: Runtime>(
     machine_name: Option<String>,
 ) -> Result<(), String> {
     let dir = config_dir(&app)?;
-    // Kennung und Name des Rechners bleiben, wenn sie fehlen (`config::merged`).
+    // Kennung und Name des Rechners bleiben, wenn sie fehlen (`config::merged`). Lesen, mischen,
+    // schreiben unter einer Sperre: Zwei Aufrufe zugleich verlören sonst, was der erste schrieb.
     blocking(move || {
+        let _turn = CONFIG_TURN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let next = config::merged(&config::load(&dir), campaign_dir, last_route, machine_id, machine_name);
         config::save(&dir, &next)
     })

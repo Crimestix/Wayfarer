@@ -79,6 +79,26 @@ export interface AppConfig {
 export const getConfig = () => invoke<AppConfig>('config_get');
 export const setConfig = (config: AppConfig) => invoke<void>('config_set', { ...config });
 
+/** Lesen und Schreiben der Konfiguration dieses Rechners (`getConfig`/`setConfig`). */
+export interface ConfigPort {
+  get(): Promise<AppConfig>;
+  set(config: AppConfig): Promise<void>;
+}
+
+let configTurn: Promise<unknown> = Promise.resolve();
+
+/**
+ * Führt einen Schritt „lesen, ändern, schreiben“ an der Konfiguration aus – nie zwei zugleich.
+ * `config_set` ersetzt Ordner und Adresse ganz; liefen zwei Schritte durcheinander, schriebe der
+ * spätere mit dem, was er vorher gelesen hat, den früheren weg (etwa die eben vergebene Kennung
+ * des Rechners). Es gibt eine Konfiguration je Rechner, also eine Reihe für alle.
+ */
+export function inConfigStep<T>(step: () => Promise<T>): Promise<T> {
+  const run = configTurn.then(step, step);
+  configTurn = run.catch(() => undefined);
+  return run;
+}
+
 /** Kampagnenordner auf der Festplatte. */
 export class FolderStore implements CampaignStore {
   constructor(readonly root: string) {}

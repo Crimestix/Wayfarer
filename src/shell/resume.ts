@@ -5,7 +5,7 @@
  * ruhige Zeile an („Weiterarbeiten: …“), bis man woanders hingeht oder sie wegklickt.
  */
 import { useSyncExternalStore } from 'react';
-import type { AppConfig } from '../data/platform';
+import { inConfigStep, type ConfigPort } from '../data/platform';
 import { backFrom, type BackLink, type BackData, PLAIN } from './trail';
 
 /**
@@ -59,10 +59,7 @@ export function useResumeOffer(): string | null {
 
 // ── Merken ──────────────────────────────────────────────────────────────────
 
-export interface ConfigPort {
-  get: () => Promise<AppConfig>;
-  set: (config: AppConfig) => Promise<void>;
-}
+export type { ConfigPort };
 
 /**
  * Merkt die Adressen für einen Kampagnenordner – der Reihe nach, jede nur einmal. Steht in der
@@ -76,11 +73,13 @@ export function routeMemory(dir: string, port: ConfigPort) {
       if (route === last) return chain;
       last = route;
       chain = chain
-        .then(async () => {
-          const config = await port.get();
-          if (config.campaignDir !== dir) return;
-          await port.set({ campaignDir: dir, lastRoute: route });
-        })
+        .then(() =>
+          inConfigStep(async () => {
+            const config = await port.get();
+            if (config.campaignDir !== dir) return;
+            await port.set({ campaignDir: dir, lastRoute: route });
+          }),
+        )
         .catch(() => undefined);
       return chain;
     },
