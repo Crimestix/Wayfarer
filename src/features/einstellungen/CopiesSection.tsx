@@ -23,7 +23,7 @@ export function CopiesSection() {
       </div>
       <div className="wf-einstellungen-help">
         <p>
-          Ein Cloud-Laufwerk legt eine Kopie an, wenn zwei Rechner dieselbe Datei zugleich ändern.
+          Google Drive (oder eine andere Cloud) legt eine Kopie an, wenn zwei Rechner dieselbe Datei zugleich ändern.
           Wayfarer lädt die Kopie nicht. „Diese Fassung nehmen“ macht sie zur geltenden Fassung,
           „Kopie verwerfen“ legt sie beiseite. Gelöscht wird nichts: Beiseitegelegtes liegt im
           Kampagnenordner unter „{DISCARD_FOLDER}“.

@@ -179,8 +179,39 @@ nicht übernommen.
   (`src/domain/schema.ts`); leere Sammlungen liefert `emptyCollections()`. Eine neue Sammlung
   gehört außerdem in `LATER_COLLECTIONS` (ältere Sicherungen kennen sie nicht) und bekommt eine
   Bezeichnung in `einstellungen/backup.ts` und `einstellungen/model.ts`.
-- **Abgleich** (Mac und Windows teilen sich den Spielstand über eine eigene private Ablage bei
-  GitHub – nie das Code-Repository; Entscheidung des Spielleiters, Entwurf
+- **Spielstand in Google Drive** (Wunsch des Spielleiters, 29. 11. 2026: „flüssig von Macbook zu
+  PC und wieder zurück“; Plan `docs/CLOUD-ORDNER.md`, Anleitung `docs/ANLEITUNG-GOOGLE-DRIVE.md`).
+  Der Kampagnenordner darf in einer Cloud liegen (Ordner „Wayfarer-Cloud“ in Google Drive für
+  Desktop); das frühere „nie über ein Cloud-Laufwerk“ ist aufgehoben. Nie umgehen:
+  - **Rechner-Zeichen:** Jeder Rechner schreibt nur sein eigenes `rechner-<kennung>.json` oben im
+    Ordner (offen seit, Herzschlag `HEARTBEAT_MS`, zuletzt gespeichert, Datenversion; Kennung und
+    Name in der Konfiguration des Rechners, nie im Spielstand). Rechnung in `domain/cloudFolder.ts`
+    (`folderNews`, `openingVerdict`, `machineSign`, `OPEN_FRESH_MS` = zehn Minuten), Lesen und
+    Schreiben in `data/cloudFolder.ts` (`markMachine`, `lookAtFolder`, `leaveFolder`). Das Zeichen
+    ist nie Spielstand: `isMachineFile` – nie geladen, nie Ladeproblem, nie in `isSyncedPath`,
+    Sicherung, Testmodus oder `copy_campaign`. „Nicht mehr offen“ erst nach dem Speichern
+    (`closingWithMark`). Ein anderer offener Rechner ist nur eine Frage („Trotzdem öffnen“) und
+    in der Leiste ein ruhiges Zeichen (`shell/MachineSign`), nie ein Verbot.
+  - **Datenversion:** Hat ein anderer Rechner mit höherem `DATA_VERSION` gearbeitet, öffnet dieser
+    den Ordner nicht (Startbildschirm, `newerText`) und hält während der Arbeit das Speichern an
+    (`holdIfNewer` → `db.holdSaving`) – ein älteres Wayfarer schriebe neue Angaben weg. Deshalb
+    gilt bei jedem Schema-Wechsel weiter: `DATA_VERSION` erhöhen.
+  - **Abgleich ruht:** Liegt der Ordner in einer Cloud (`cloudOf`: Google Drive, OneDrive, iCloud
+    Drive, Dropbox), startet `App.tsx` den GitHub-Abgleich nicht (`syncRests`); Einstellungen →
+    Abgleich sagt es in einem Satz (`cloudRestText`), der Startbildschirm holt nie von GitHub in
+    einen Cloud-Ordner (`fetchBlockedText`). Umziehen: `einstellungen/MoveCampaign`, Rechnung in
+    `einstellungen/move.ts` – vollständige Kopie über `copy_campaign`, der alte Ordner bleibt.
+  - **Nachblick:** Neben der Dateiüberwachung sieht die Rust-Seite alle 30 Sekunden und beim
+    Zurückkehren ins Fenster nach Größe und Änderungszeit (`watch.rs`: `Ledger`, `start_lookout`;
+    beide teilen ein Gedächtnis, nichts kommt doppelt). Halb Angekommenes bleibt Ladeproblem und
+    wird erneut gelesen (höchstens 20-mal ohne Änderung) – nie überschrieben.
+  - **Konfliktkopien** (`domain/conflictCopy.ts`: `copyTarget`, `isCopyFile`, `conflictOriginal`):
+    nie geladen, nur gemeldet; ruhiges Zeichen (`shell/CopySign`, `copySign`) und Einstellungen →
+    „Welche Fassung gilt?“ (`CopiesSection`, Befehle `takeCopy`/`discardCopy` in
+    `einstellungen/copies.ts`, beide mit Rückgängig). Gelöscht wird nie: Verworfenes liegt unter
+    „Verworfene Kopien“ (`DISCARD_FOLDER`). Wayfarer selbst legt nie eine Kopie an.
+- **Abgleich** (der ältere Weg, ruht in einem Cloud-Ordner: Mac und Windows teilen sich den
+  Spielstand über eine eigene private Ablage bei GitHub – nie das Code-Repository; Entwurf
   `docs/abgleich/abgleich-entwurf-fertig.md`). TypeScript entscheidet, Rust trägt: Plan und
   Zusammenführen stehen rein in `domain/sync.ts` (`planSync`, `isSyncedPath`, `blobSha`) und
   `domain/syncMerge.ts` (`mergeFile`, `STATE_RULES`, `CAMPAIGN_RULES`, `checkIncoming`,

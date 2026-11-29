@@ -338,7 +338,7 @@ export function copySign(count: number): { label: string; detail: string } | nul
   return {
     label: count === 1 ? 'Eine Konfliktkopie' : `${count} Konfliktkopien`,
     detail:
-      'Das Cloud-Laufwerk hat eine zweite Fassung neben eine Datei gelegt. Wayfarer lädt sie nicht. Klick: ansehen und entscheiden, welche gilt.',
+      'Google Drive (oder eine andere Cloud) hat eine zweite Fassung neben eine Datei gelegt. Wayfarer lädt sie nicht. Klick: ansehen und entscheiden, welche gilt.',
   };
 }
 

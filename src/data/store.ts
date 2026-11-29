@@ -1,7 +1,8 @@
 /**
  * Ablage einer Kampagne: ein Ordner voller JSON-Dateien (der Kampagnenordner). Mehrere Rechner
- * teilen sich den Spielstand über den eingebauten Abgleich (`features/abgleich`), nie über ein
- * Cloud-Laufwerk.
+ * teilen sich den Spielstand, indem der Ordner in einer Cloud liegt (Google Drive für Desktop,
+ * `docs/CLOUD-ORDNER.md`: Zeichen je Rechner, Nachblick, Konfliktkopien) – oder über den
+ * eingebauten Abgleich mit GitHub (`features/abgleich`), der in einer Cloud ruht.
  * Die App kennt nur diese Schnittstelle, nicht das Dateisystem.
  */
 import { isMachineFile } from '../domain/cloudFolder';
