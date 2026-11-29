@@ -13,7 +13,7 @@ import { openMoveParty } from './commands';
 export function PartyPlace({
   slim = false,
 }: {
-  /** Eine Zeile: Name, der Rest im Titel. */ slim?: boolean;
+  /** Eine Zeile: Name und leise das Ziel oder der Ort darüber, der Rest im Titel. */ slim?: boolean;
 }) {
   const data = useData();
   const [location, navigate] = useLocation();
@@ -42,6 +42,8 @@ export function PartyPlace({
         <span style={{ minWidth: 0 }}>
           <span className="wf-bar__place-name wf-clamp-1" style={{ display: 'block' }}>
             {line.name}
+            {/* In einer Zeile: wohin die Reise geht oder der Ort darüber, leise dahinter. */}
+            {slim && line.aside && <span className="wf-bar__place-aside"> {line.aside}</span>}
           </span>
           {!slim && (
             <span className="wf-bar__sub wf-clamp-1" style={{ display: 'block' }}>

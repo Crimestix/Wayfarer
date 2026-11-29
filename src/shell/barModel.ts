@@ -24,6 +24,11 @@ export interface PlaceLine {
   sub: string;
   /** Ein Klick schlägt den Ort nach (sonst: Ort wechseln). */
   lookup: boolean;
+  /**
+   * Was im Kopf am Spieltisch in derselben Zeile leise hinter dem Namen steht: wohin die Reise
+   * geht („nach …“, ohne Ziel „von …“) oder der Ort darüber; null = nichts.
+   */
+  aside: string | null;
 }
 
 /** Wo die Gruppe steht, in Worten für den Kopf. */
@@ -44,6 +49,7 @@ export function placeLine(data: CampaignData): PlaceLine {
         ? `von ${place?.name ?? '…'} nach ${nameOf(between.toId)}`
         : `von ${place?.name ?? '…'}`,
       lookup: false,
+      aside: between.toId ? `nach ${nameOf(between.toId)}` : `von ${place?.name ?? '…'}`,
     };
   return {
     place,
@@ -51,6 +57,7 @@ export function placeLine(data: CampaignData): PlaceLine {
     name: place?.name ?? 'Aufenthaltsort offen',
     sub: parent ? parent.name : place ? 'Aufenthaltsort der Gruppe' : 'Ort der Gruppe festlegen',
     lookup: place !== null,
+    aside: parent ? parent.name : null,
   };
 }
 

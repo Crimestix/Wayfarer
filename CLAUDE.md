@@ -1579,9 +1579,13 @@ nicht übernommen.
   **Rahmen fürs MacBook** (Bauplan `docs/SPIELTISCH-MACBOOK.md`, S1 gebaut; S2 Bühne, S3 rechte
   Spalte folgen): Am Spieltisch ist die Leiste links schmal (`shell/railView.ts`: `railModeFor`,
   `isTablePage`; sonst eigene Wahl, Ansicht bis zum Neustart) mit den Reitern des Bereichs als
-  Zeichen darunter (dann ohne Reiterzeile in `AreaTabs`) und Vorbereiten/Spielen unten. Der Kopf
+  Zeichen darunter (dann ohne Reiterzeile in `AreaTabs`); Vorbereiten/Spielen steht unten in der
+  schmalen Leiste, nur nicht am Spieltisch (dort wird immer gespielt). Der Kopf
   ist eine Zeile (`shell/TableBar`, `--bar-slim`): Uhr, `TimeMenu`, `PartyPlace` (Rechnung
-  `barModel.ts`), die Gefährten als Marken (`tisch/PartyMarks`: Wort nach `markOf`, sichtbare
+  `barModel.ts`; in derselben Zeile leise das Ziel der Reise oder der Ort darüber, `aside`; bei
+  1280 Breite das Datum ohne Jahr), die Gefährten als Marken (`tisch/PartyMarks`: Wort nach
+  `markOf` in Lesegröße; wird es eng, werden alle gleichmäßig schmaler – nie still abgeschnitten;
+  sichtbare
   Feder, Klick öffnet `MateCard` mit Erschöpfung, Körperwechsel, Kurzblick; am Ende „Wer macht
   was …“ bzw. „Teilgruppen“), `SessionMenu`, Suche, Festhalten. Unten gibt es keine Reihe der
   Gefährten mehr.

@@ -277,16 +277,15 @@ function NavRail({ narrow, atTable }: { narrow: boolean; atTable: boolean }) {
         <MachineSign compact={narrow} />
         <CopySign compact={narrow} />
         <TestModeSign compact={narrow} />
-        {narrow && <WorkViewToggle icons />}
+        {/* Am Spieltisch ist immer gespielt – der Kopf dort zeigt Zeit, Ort und Session stets. */}
+        {narrow && !atTable && <WorkViewToggle icons />}
         {!atTable && (
           <IconButton
             className="wf-rail__width"
             size="sm"
             variant="ghost"
             aria-pressed={narrow}
-            label={
-              narrow ? 'Leiste breit zeigen' : 'Leiste schmal zeigen – mehr Platz für die Seite'
-            }
+            label="Schmale Leiste – mehr Platz für die Seite"
             onClick={() => setRailMode(narrow ? 'wide' : 'narrow')}
           >
             {narrow ? <PanelLeftOpen /> : <PanelLeftClose />}

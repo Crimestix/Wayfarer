@@ -1134,6 +1134,12 @@
 .wf-bar__place-wrap[data-slim] .wf-bar__place-name {
   color: var(--gold-bright);
 }
+.wf-bar__place-aside {
+  font-family: var(--font-body);
+  font-size: var(--text-md);
+  font-weight: 400;
+  color: var(--ink-mute);
+}
 .wf-tablebar__end {
   flex: none;
   display: flex;
@@ -1141,7 +1147,7 @@
   gap: var(--s-2);
   margin-left: auto;
 }
-/* Wird es eng (Anzeige vergrößert), tritt zuerst das Datum zurück – die Uhr bleibt. */
+/* Wird es eng (Anzeige vergrößert), wird zuerst das Datum kleiner und kürzer – die Uhr bleibt. */
 @media (max-width: 1365px) {
   .wf-tablebar {
     gap: var(--s-3);
@@ -1151,8 +1157,15 @@
     font-size: var(--text-md);
   }
 }
+.wf-tablebar__date--short {
+  display: none;
+}
+/* Bei 1280 Breite: das Datum ohne Jahr (das Jahr steht im Titel und oben im Menü „Zeit“). */
 @media (max-width: 1299px) {
   .wf-tablebar__date {
     display: none;
+  }
+  .wf-tablebar__date.wf-tablebar__date--short {
+    display: inline;
   }
 }

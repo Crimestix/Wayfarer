@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { CampaignDb } from '../data/db';
 import { elarisCampaign } from '../data/seed';
 import { MemoryStore } from '../data/store';
-import { createEntity } from '../domain/schema';
+import { planJourney } from '../domain/journey';
+import { AreaSchema, HexSchema, createEntity, createPath, newId } from '../domain/schema';
+import { endJourney, startJourney } from '../features/reise/actions';
 import { dateAside, placeLine } from './barModel';
 
 async function setup() {
@@ -35,9 +37,65 @@ describe('Kopf: wo die Gruppe steht', () => {
       name: 'Hohenfurt',
       sub: 'Morgenmark',
       lookup: true,
+      aside: 'Morgenmark',
     });
     db.setState({ placeId: realm.id });
-    expect(placeLine(db.getSnapshot()).sub).toBe('Aufenthaltsort der Gruppe');
+    expect(placeLine(db.getSnapshot())).toMatchObject({
+      sub: 'Aufenthaltsort der Gruppe',
+      aside: null,
+    });
+  });
+
+  it('auf der Reise: „Unterwegs“, von wo nach wo – und das Ziel in derselben Zeile', async () => {
+    const { db, town } = await setup();
+    const goal = db.put('entities', createEntity({ kind: 'place', name: 'Kaltwasser' }));
+    db.put('paths', createPath({ fromId: town.id, toId: goal.id, minutes: 600 }));
+    db.setState({ placeId: town.id });
+    const plan = planJourney(db.getSnapshot(), town.id, goal.id)!;
+    startJourney(db, { toId: goal.id, plan });
+    expect(placeLine(db.getSnapshot())).toMatchObject({
+      between: true,
+      name: 'Unterwegs',
+      sub: 'von Hohenfurt nach Kaltwasser',
+      aside: 'nach Kaltwasser',
+      lookup: false,
+    });
+    endJourney(db, true);
+    expect(placeLine(db.getSnapshot()).between).toBe(false);
+  });
+
+  it('auf einer Hexkarte ohne Ziel: nur „von …“', async () => {
+    const { db, town } = await setup();
+    db.setState({ placeId: town.id });
+    db.put(
+      'areas',
+      AreaSchema.parse({
+        id: newId(),
+        name: 'Heide',
+        fromId: town.id,
+        hexes: [
+          HexSchema.parse({ q: 0, r: 0, terrain: 'grassland', placeId: town.id }),
+          HexSchema.parse({ q: 1, r: 0, terrain: 'grassland' }),
+        ],
+        party: {
+          q: 1,
+          r: 0,
+          pace: 'normal',
+          day: 0,
+          minutes: 0,
+          trail: [{ q: 0, r: 0, level: 0 }],
+          level: 0,
+          legs: [{ at: db.getSnapshot().state.now + 60, minutes: 60 }],
+          groupId: null,
+        },
+      }),
+    );
+    expect(placeLine(db.getSnapshot())).toMatchObject({
+      between: true,
+      name: 'Unterwegs',
+      sub: 'von Hohenfurt',
+      aside: 'von Hohenfurt',
+    });
   });
 
   it('nennt Wochentag und zweite Zeitrechnung, wenn es eine gibt', async () => {

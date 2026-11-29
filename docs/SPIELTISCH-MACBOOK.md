@@ -119,6 +119,14 @@ Schritt geprüft, der ihren Baustein anfasst. Keine neuen Tokens für Schrift; n
 - Marken: unter 720 px Platz (`@container`) Anfangsbuchstabe statt Name, das Wort gekürzt; der
   volle Name und alle Einzelheiten (`markOf().detail`) stehen im Titel. Nicht in einem Browser
   geprüft – die Sichtprüfung bei 1440 × 820, 1280 × 800 und 1920 × 1080 steht aus.
+- **Nachbesserung:** Am Spieltisch fehlt der Umschalter Vorbereiten/Spielen (der Kopf dort zeigt
+  Zeit, Ort und Session immer; der Umschalter wirkte nur auf `WorldBar`). Die Marken rollen nicht
+  mehr unsichtbar seitlich: Wird es eng, kürzen erst die Wörter, dann die Namen mit „…“, jede Marke
+  behält Buchstaben und Feder. Das Wort steht in Fließschrift `--text-sm` (es ist Inhalt, kein
+  Etikett), ebenso der Stand je Teilgruppe im Popover. Bei 1280 Breite bleibt das Datum ohne Jahr
+  stehen (`formatDayMonth`). Im Kopf steht hinter dem Ort leise das Ziel der Reise („nach …“) oder
+  der Ort darüber (`placeLine().aside`, mit Test für Reise und Hexkarte ohne Ziel). „Schmale
+  Leiste“ hat eine feste Beschriftung mit `aria-pressed`.
 
 ---
 

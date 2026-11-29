@@ -6,7 +6,7 @@
  */
 import { Feather, Search } from 'lucide-react';
 import { useData } from '../data/hooks';
-import { formatClock, formatDate } from '../domain/time/calendar';
+import { formatClock, formatDate, formatDayMonth } from '../domain/time/calendar';
 import { PartyMarks } from '../features/tisch/PartyMarks';
 import { WeatherChip } from '../features/wetter';
 import { Button, IconButton, MoonGlyph } from '../ui';
@@ -26,6 +26,10 @@ export function TableBar() {
       <div className="wf-tablebar__when" title={`${formatDate(cal, now)} · ${aside}`}>
         <span className="wf-tablebar__clock">{formatClock(now)}</span>
         <span className="wf-tablebar__date">{formatDate(cal, now)}</span>
+        {/* Wird es eng, bleibt das Datum ohne Jahr stehen – nie nur im Titel. */}
+        <span className="wf-tablebar__date wf-tablebar__date--short">
+          {formatDayMonth(cal, now)}
+        </span>
       </div>
       <TimeMenu
         compact
