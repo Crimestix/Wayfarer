@@ -19,9 +19,9 @@ import {
 } from 'lucide-react';
 import { useData, useDb } from '../../data/hooks';
 import { netView, type NetLinkView, type NetPointView } from '../../domain/net';
-import { createEntity, type Net } from '../../domain/schema';
+import { type Net } from '../../domain/schema';
 import { formatWayTime } from '../../domain/ways';
-import { Button, Dialog, EmptyState, EntityPicker, IconButton, Select, cx, toast } from '../../ui';
+import { Button, Dialog, EmptyState, EntityPicker, IconButton, Select, cx } from '../../ui';
 import { useBoard } from '../../ui/board';
 import { addNet, addPoint, connectPoints, movePoint } from './actions';
 import { LinkPanel, NetPanel, PointPanel } from './panels';
@@ -394,7 +394,6 @@ function AddPointDialog({
   onPick: (placeId: string) => void;
   onClose: () => void;
 }) {
-  const db = useDb();
   const exclude = useMemo(() => net.points.map((point) => point.placeId), [net.points]);
   return (
     <Dialog open onClose={onClose} title="Ort hinzufügen" width={460} guard={false}>
@@ -408,11 +407,7 @@ function AddPointDialog({
           exclude={exclude}
           autoFocus
           placeholder="Ort wählen oder neu anlegen …"
-          onCreate={(text) => {
-            const place = db.put('entities', createEntity({ kind: 'place', name: text }));
-            toast({ title: `„${place.name}“ steht jetzt in der Welt`, body: 'als Ort' });
-            return place.id;
-          }}
+          create={{ onlyKinds: true }}
         />
         <p className="wf-mute">
           Ein Punkt ist ein Ort deiner Welt. Wege, die es zwischen den Punkten schon gibt,

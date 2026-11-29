@@ -61,6 +61,11 @@ export interface Recognized {
   /** Die Stelle im Text, an der es erkannt wurde. */
   from: number;
   to: number;
+  /**
+   * Ein Name, den es in der Welt noch nicht gibt: Wer den Knopf nimmt, legt ihn als Platzhalter
+   * an (Person), und der Eintrag nennt ihn. Nur in der Mitschrift (`quickSuggestions`).
+   */
+  newName?: string | undefined;
 }
 
 export interface RecognizeOptions {

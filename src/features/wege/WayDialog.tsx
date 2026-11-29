@@ -5,7 +5,7 @@ import { HexWayButton } from '../reise/HexWayButton';
 import { useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { useData, useDb } from '../../data/hooks';
-import { createEntity, type TravelPath } from '../../domain/schema';
+import { type TravelPath } from '../../domain/schema';
 import {
   WAY_SORTS,
   WAY_SORT_HINT,
@@ -70,8 +70,6 @@ export function WayDialog({
   const km = from && to ? suggestedKm(data, from, to) : null;
   const suggested = km === null ? null : Math.max(1, Math.round((km / WALK_KMH.normal) * 60));
   const ready = from !== null && to !== null && from !== to && (minutes > 0 || derived !== null);
-  const create = (text: string) =>
-    db.put('entities', createEntity({ kind: 'place', name: text })).id;
 
   const save = () => {
     if (!ready) return;
@@ -131,7 +129,7 @@ export function WayDialog({
               onChange={setFrom}
               kinds={['place']}
               placeholder="Ort wählen …"
-              onCreate={create}
+              create={{ onlyKinds: true }}
             />
           </Field>
           <Field label="Nach">
@@ -140,7 +138,7 @@ export function WayDialog({
               onChange={setTo}
               kinds={['place']}
               placeholder="Ort wählen oder neu anlegen …"
-              onCreate={create}
+              create={{ onlyKinds: true }}
               autoFocus={!way}
             />
           </Field>

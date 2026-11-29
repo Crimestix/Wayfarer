@@ -61,6 +61,7 @@ export function KinSection({ entity }: { entity: Entity }) {
         </Select>
         <span>von</span>
         <EntityPicker
+          create={{ onlyKinds: true }}
           value={otherId}
           onChange={setOtherId}
           kinds={['person', 'character']}

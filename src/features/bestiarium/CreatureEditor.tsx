@@ -64,7 +64,7 @@ import {
   cx,
   useHoldDraft,
 } from '../../ui';
-import { addToWorld, linkAnimalCreature, saveCreature } from './actions';
+import { linkAnimalCreature, saveCreature } from './actions';
 import { WHEN_LABEL, roamingOf } from '../../domain/roaming';
 import {
   EMPTY_HISTORY,
@@ -583,10 +583,10 @@ function Editor({
                   kinds={['species']}
                   placeholder="Spezies wählen oder neu anlegen …"
                   onChange={(speciesId) => set('speciesId', { speciesId })}
-                  onCreate={(name) => {
-                    const result = addToWorld(db, 'species', name)!;
-                    if (result.created) createdHere(result.entity.id);
-                    return result.entity.id;
+                  create={{
+                    onlyKinds: true,
+                    // Abbrechen räumt nur weg, was hier entstanden ist.
+                    onCreated: (entity, made) => made && createdHere(entity.id),
                   }}
                 />
               </Field>

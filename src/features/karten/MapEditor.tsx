@@ -21,7 +21,6 @@ import {
 import { useData, useDb } from '../../data/hooks';
 import { GROUNDS, LEVEL_GROUNDS, lineLabel, signLabel } from '../../domain/mapDraw';
 import {
-  createEntity,
   type GameMap,
   type MapGround,
   type MapLine,
@@ -635,7 +634,6 @@ function PinDialog({
   onClose: () => void;
   onPlace: (entityId: string | null, label: string) => void;
 }) {
-  const db = useDb();
   const [entityId, setEntityId] = useState<string | null>(null);
   const [label, setLabel] = useState('');
   const ready = entityId !== null || label.trim() !== '';
@@ -670,7 +668,7 @@ function PinDialog({
             onChange={setEntityId}
             kinds={['place']}
             placeholder="Ort suchen oder neu anlegen …"
-            onCreate={(name) => db.put('entities', createEntity({ kind: 'place', name })).id}
+            create={{ onlyKinds: true }}
             autoFocus
           />
         </Field>

@@ -6,7 +6,7 @@ import { deleteEntity } from '../../data/actions';
 import { useData, useDb } from '../../data/hooks';
 import { entitiesOfKind } from '../../domain/derive';
 import { awayPlaceOf } from '../../domain/party';
-import { createEntity, type Character } from '../../domain/schema';
+import { type Character } from '../../domain/schema';
 import {
   Button,
   Checkbox,
@@ -376,7 +376,7 @@ export function EditDialog({
                   onChange={(id) => set('placeId', id)}
                   kinds={['place']}
                   placeholder="Bei der Gruppe"
-                  onCreate={(name) => db.put('entities', createEntity({ kind: 'place', name })).id}
+                  create={{ onlyKinds: true }}
                 />
               </Field>
               <Field label="Zustände" className="wf-gruppe-form__conditions">

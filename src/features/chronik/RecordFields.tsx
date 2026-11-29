@@ -29,7 +29,7 @@ import {
   PARTY_ID,
   PERSON_STATUS,
   RUMOR_TRUTHS,
-  createEntity,
+  type Entity,
   type EntityKind,
 } from '../../domain/schema';
 import type { WorldTime } from '../../domain/time/calendar';
@@ -40,6 +40,7 @@ import {
   EntityPicker,
   EntityRefsEditor,
   Field,
+  fieldCreate,
   Input,
   Select,
 } from '../../ui';
@@ -79,7 +80,6 @@ export function RecordFields({
   const db = useDb();
   const data = useData();
   const set = (change: Partial<RecordDraft>) => onChange({ ...draft, ...change });
-  const newPlace = (name: string) => db.put('entities', createEntity({ kind: 'place', name })).id;
 
   const conditions = useMemo(() => {
     if (kind !== 'condition' || !draft.ended || !draft.whoId) return [];
@@ -97,14 +97,14 @@ export function RecordFields({
   );
 
   /** Das Feld „Wer“; welche Einträge passen, sagt `WHO_KINDS`. */
-  const who = (label: string, placeholder = 'Wählen …', onCreate?: (name: string) => string) => (
+  const who = (label: string, placeholder = 'Wählen …', onCreated?: (entity: Entity) => void) => (
     <Field label={label}>
       <EntityPicker
         value={draft.whoId}
         onChange={(whoId) => set({ whoId, endsId: null })}
         kinds={WHO_KINDS[kind]}
         placeholder={placeholder}
-        onCreate={onCreate}
+        create={fieldCreate(WHO_KINDS[kind], { onCreated })}
       />
     </Field>
   );
@@ -130,7 +130,7 @@ export function RecordFields({
             onChange={(placeId) => set({ placeId })}
             kinds={['place']}
             placeholder="Ort wählen oder neu anlegen …"
-            onCreate={newPlace}
+            create={{ onlyKinds: true }}
           />
         </Field>
       );
@@ -147,6 +147,7 @@ export function RecordFields({
               kinds={PEOPLE}
               allowParty
               allowClear={false}
+              create={{ onlyKinds: true }}
             />
           </Field>
           {kind === 'attitude' && mates.length > 1 && (
@@ -216,6 +217,7 @@ export function RecordFields({
               onChange={(withIds) => set({ withIds })}
               kinds={OPPONENTS}
               placeholder="Gegner hinzufügen …"
+              create={{ onlyKinds: true }}
             />
           </Field>
           <Field label="Ausgang">
@@ -257,6 +259,7 @@ export function RecordFields({
             onChange={(withIds) => set({ withIds })}
             kinds={PEOPLE}
             placeholder="Wen hat die Gruppe getroffen?"
+            create={{ onlyKinds: true }}
           />
         </Field>
       );
@@ -310,7 +313,7 @@ export function RecordFields({
               onChange={(placeId) => set({ placeId })}
               kinds={['place']}
               placeholder={character ? 'Wieder bei der Gruppe' : 'Unbekannt'}
-              onCreate={newPlace}
+              create={{ onlyKinds: true }}
             />
           </Field>
         </>
@@ -325,7 +328,7 @@ export function RecordFields({
             onChange={(placeId) => set({ placeId })}
             kinds={['place']}
             placeholder="Ort wählen oder neu anlegen …"
-            onCreate={newPlace}
+            create={{ onlyKinds: true }}
           />
         </Field>
       );
@@ -360,6 +363,7 @@ export function RecordFields({
               kinds={PEOPLE}
               allowParty
               placeholder="Wählen …"
+              create={{ onlyKinds: true }}
             />
           </Field>
           <Field label="Beziehung">
@@ -527,6 +531,7 @@ export function RecordFields({
               value={draft.whoId}
               onChange={(whoId) => set({ whoId })}
               placeholder="Niemandem"
+              create={{}}
             />
           </Field>
           <Field
@@ -632,11 +637,11 @@ export function RecordFields({
           {who(
             'Tier oder Wesen',
             'Wählen oder neu anlegen …',
-            (name) =>
-              db.put(
-                'entities',
-                createEntity({ kind: 'person', name, person: { role: 'Begleiter' } }),
-              ).id,
+            // Ein neuer Begleiter trägt gleich seine Rolle – ein vorhandener behält seine.
+            (entity) => {
+              if (entity.kind === 'person' && entity.stub && !entity.person.role)
+                db.patch('entities', entity.id, { person: { ...entity.person, role: 'Begleiter' } });
+            },
           )}
           <Field label="Kommt oder geht">
             <Select

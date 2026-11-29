@@ -209,6 +209,7 @@ export default function EncountersPage() {
               />
               <div className="wf-best-enc__place">
                 <EntityPicker
+                  create={{ onlyKinds: true }}
                   value={encounter.placeId}
                   onChange={(placeId) => updateEncounter(db, encounter.id, { placeId })}
                   kinds={['place']}

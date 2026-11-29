@@ -16,7 +16,8 @@ import {
   MOUNT_CONDITIONS,
   MOUNT_KINDS,
   PARTY_ID,
-  createEntity,
+  type Entity,
+  type EntityKind,
   type Mount,
   type MountCondition,
   type MountKind,
@@ -32,7 +33,6 @@ import {
   TextArea,
   toast,
 } from '../../ui';
-import { wareNamed } from '../../domain/shop';
 import { removeMeans, saveMeans, travelWith } from './actions';
 import { meansDraft, meansInputOf, type MeansDraft } from './model';
 
@@ -84,20 +84,18 @@ export function MeansDialog({
         action: { label: 'Rückgängig', run: undo },
       });
   };
-  // Ein neuer Eintrag der Welt: ein Tier (es lebt) oder ein Gegenstand (gemacht). Gibt es den
-  // Namen schon (auch unter anderer Art oder zweitem Namen), wird der vorhandene genommen.
-  const createTwin = (name: string) =>
-    wareNamed(data, name)?.entityId ??
-    db.put(
-      'entities',
-      draft.kind === 'mount'
-        ? createEntity({ kind: 'animal', name, animal: { category: 'Reittier' } })
-        : createEntity({
-            kind: 'item',
-            name,
-            item: { category: draft.kind === 'ship' ? 'Schiff' : 'Fahrzeug' },
-          }),
-    ).id;
+  // Ein neuer Eintrag der Welt: ein Tier (es lebt) oder ein Gegenstand (gemacht) – als
+  // Platzhalter mit seiner Einordnung. Gibt es den Namen schon, wird der vorhandene genommen.
+  const twinKinds: EntityKind[] = draft.kind === 'mount' ? ['animal', 'item'] : ['item', 'animal'];
+  const twinCreated = (entity: Entity, made: boolean) => {
+    if (!made) return;
+    if (entity.kind === 'animal' && !entity.animal.category)
+      db.patch('entities', entity.id, { animal: { ...entity.animal, category: 'Reittier' } });
+    if (entity.kind === 'item' && !entity.item.category)
+      db.patch('entities', entity.id, {
+        item: { ...entity.item, category: draft.kind === 'ship' ? 'Schiff' : 'Fahrzeug' },
+      });
+  };
 
   return (
     <Dialog
@@ -142,6 +140,7 @@ export function MeansDialog({
         </Field>
         <Field label="Gehört" hint="Leer: der Gruppe.">
           <EntityPicker
+            create={{ onlyKinds: true }}
             value={draft.ownerId ?? PARTY_ID}
             onChange={(id) => set({ ownerId: id === PARTY_ID ? null : id })}
             kinds={['character', 'person', 'faction', 'family']}
@@ -153,9 +152,9 @@ export function MeansDialog({
           <EntityPicker
             value={draft.entityId}
             onChange={(id) => set({ entityId: id })}
-            kinds={['item', 'animal']}
+            kinds={twinKinds}
             placeholder="Keiner"
-            onCreate={createTwin}
+            create={{ onlyKinds: true, onCreated: twinCreated }}
           />
         </Field>
         <Field

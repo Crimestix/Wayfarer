@@ -5,7 +5,7 @@ import { useData, useDb } from '../../data/hooks';
 import { attitudeModeChoice, type AttitudeMode } from '../../domain/attitudeSetting';
 import { entityName, findRelation } from '../../domain/derive';
 import { RELATION_TYPES, relationLabel } from '../../domain/relations';
-import { createEntity, type Character } from '../../domain/schema';
+import { type Character } from '../../domain/schema';
 import {
   AttitudeBadge,
   AttitudeModePick,
@@ -152,7 +152,7 @@ export function BondDialog({
               exclude={[character.id]}
               autoFocus
               placeholder="Person oder Fraktion wählen oder neu anlegen …"
-              onCreate={(name) => db.put('entities', createEntity({ kind: 'person', name })).id}
+              create={{ onlyKinds: true }}
             />
           )}
         </Field>

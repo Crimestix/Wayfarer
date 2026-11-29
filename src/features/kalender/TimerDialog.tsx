@@ -193,6 +193,7 @@ export function TimerDialog({ timer, onClose }: TimerDialogProps) {
         </Field>
         <Field label="Betrifft">
           <EntityRefsEditor
+            create={{}}
             value={refs}
             onChange={setRefs}
             placeholder="Gefährte, Person, Ort … verknüpfen"

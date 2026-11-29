@@ -108,7 +108,13 @@ export function TrackDialog({
             />
           </Field>
           <Field label="Gehört zu" hint="Ein Gefährte, eine Fraktion, ein Ort – oder die Gruppe.">
-            <EntityPicker value={owner} onChange={setOwner} allowParty placeholder="Wählen …" />
+            <EntityPicker
+              value={owner}
+              onChange={setOwner}
+              allowParty
+              placeholder="Wählen …"
+              create={{}}
+            />
           </Field>
         </div>
         <Field label="Art" hint={KIND_HINT[kind]}>

@@ -40,7 +40,6 @@ import { RULES_ATTITUDE_LABEL, attitudeLevel, shownAttitude } from '../../domain
 import {
   PARTY_ID,
   PERSON_STATUS,
-  createEntity,
   type Animal,
   type CampaignData,
   type Entity,
@@ -107,9 +106,6 @@ export type PageTab = 'page' | 'relations' | 'tree' | 'chronicle';
 /** Was der Reiter „Beziehungen“ beim Öffnen gleich anbietet. */
 export type RelationIntent = 'relation' | 'member';
 export type ShowTab = (tab: PageTab, intent?: RelationIntent) => void;
-
-const createPlaceNamed = (db: ReturnType<typeof useDb>) => (name: string) =>
-  db.put('entities', createEntity({ kind: 'place', name })).id;
 
 // ── Ort ────────────────────────────────────────────────────────────────────
 
@@ -806,7 +802,6 @@ export function Whereabouts({ person, homeInBox }: { person: Person; homeInBox: 
   const staySince = stay
     ? `Seit ${formatShortDate(data.campaign.calendar, data.state.now, stay.since)}`
     : undefined;
-  const createPlace = createPlaceNamed(db);
   // Gelesen wird ein Satz; geändert erst nach „Ändern“ (Rundgang 17. 11.: lauter offene Felder).
   const [editing, setEditing] = useState(false);
   if (!editing)
@@ -897,7 +892,7 @@ export function Whereabouts({ person, homeInBox }: { person: Person; homeInBox: 
             onChange={(next) => patchDetails(db, person, { placeId: next })}
             kinds={['place']}
             placeholder="Unbekannt – Ort wählen …"
-            onCreate={createPlace}
+            create={{ onlyKinds: true }}
           />
           <div className="wf-row-wrap wf-welt-quick">
             <Button
@@ -933,7 +928,7 @@ export function Whereabouts({ person, homeInBox }: { person: Person; homeInBox: 
               onChange={(next) => patchDetails(db, person, { homeId: next })}
               kinds={['place']}
               placeholder="Kein Zuhause – Ort wählen …"
-              onCreate={createPlace}
+              create={{ onlyKinds: true }}
             />
           </Field>
         )}
@@ -989,7 +984,7 @@ export function SeatSection({ group, inBox }: { group: Faction | Family; inBox: 
         }
         kinds={['place']}
         placeholder={`Kein ${title} – Ort wählen …`}
-        onCreate={createPlaceNamed(db)}
+        create={{ onlyKinds: true }}
       />
     </Section>
   );
@@ -1189,7 +1184,7 @@ export function ScriptSide({ entity }: { entity: Language | Script }) {
           onChange={(scriptId) => patchDetails(db, entity, { scriptId })}
           kinds={['script']}
           placeholder="Keine Schrift – auswählen …"
-          onCreate={(name) => db.put('entities', createEntity({ kind: 'script', name })).id}
+          create={{ onlyKinds: true }}
         />
       </Section>
     );

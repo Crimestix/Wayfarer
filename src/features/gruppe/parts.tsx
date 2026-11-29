@@ -6,7 +6,7 @@ import './gruppe.css';
 import { awayPlaceOf } from '../../domain/party';
 import { useData, useDb } from '../../data/hooks';
 import { entitiesOfKind, entityName, placePath } from '../../domain/derive';
-import { createEntity, type Character } from '../../domain/schema';
+import { type Character } from '../../domain/schema';
 import { Button, EntityPicker, MenuItem, Popover, Select, cx, toast } from '../../ui';
 import {
   addOwnCondition,
@@ -411,7 +411,7 @@ export function LocationControl({
             kinds={['place']}
             allowClear={false}
             placeholder="Ort wählen oder neu anlegen …"
-            onCreate={(name) => db.put('entities', createEntity({ kind: 'place', name })).id}
+            create={{ onlyKinds: true }}
           />
           <p className="wf-field__hint">
             {own ? placePath(data, own) : 'Der Wechsel wird als Notiz in der Chronik festgehalten.'}

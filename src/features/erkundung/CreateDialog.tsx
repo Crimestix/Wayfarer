@@ -170,6 +170,7 @@ function BetweenDialog({
         <div className="wf-form-grid">
           <Field label="Von">
             <EntityPicker
+              create={{ onlyKinds: true }}
               value={fromId}
               onChange={setFromId}
               kinds={['place']}
@@ -179,6 +180,7 @@ function BetweenDialog({
           </Field>
           <Field label="Nach">
             <EntityPicker
+              create={{ onlyKinds: true }}
               value={toId}
               onChange={setToId}
               kinds={['place']}

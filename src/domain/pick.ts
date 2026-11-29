@@ -50,6 +50,10 @@ export function createKinds(kinds?: readonly EntityKind[]): {
   return { first, more: CREATE_KINDS.filter((kind) => !first.includes(kind)) };
 }
 
+/** Lässt sich in einem Feld mit diesen Arten etwas anlegen? (Nur Gefährten: nein.) */
+export const createsAs = (kinds: readonly EntityKind[]): boolean =>
+  kinds.some((kind) => CREATE_KINDS.includes(kind));
+
 export type PickRow =
   | { type: 'party' }
   /**
@@ -62,9 +66,7 @@ export type PickRow =
   /** „„X“ neu als Person“. */
   | { type: 'create'; kind: EntityKind }
   /** „andere Art …“ – klappt die übrigen Arten auf. */
-  | { type: 'more' }
-  /** „„X“ neu anlegen“ – der alte Weg, bei dem der Aufrufer die Art festlegt. */
-  | { type: 'legacy' };
+  | { type: 'more' };
 
 export interface PickInput {
   query: string;
@@ -82,8 +84,6 @@ export interface PickInput {
   onlyKinds?: boolean | undefined;
   /** „andere Art …“ ist aufgeklappt. */
   moreOpen?: boolean | undefined;
-  /** Der alte Weg `onCreate` ist da. */
-  legacy?: boolean | undefined;
   limit?: number | undefined;
   /** Eigene Treffer statt der Suche (das „@“ am Spieltisch zeigt zuerst, wer am Ort ist). */
   hits?: readonly Entity[] | undefined;
@@ -197,8 +197,7 @@ export function pickRows(data: CampaignData, input: PickInput): PickRow[] {
       rows.push({ type: 'more' });
       if (input.moreOpen) for (const kind of more) rows.push({ type: 'create', kind });
     }
-  } else if (!input.create && input.legacy && !shown.some((entity) => hasName(entity, key)))
-    rows.push({ type: 'legacy' });
+  }
   return rows;
 }
 
@@ -224,7 +223,6 @@ export type EnterAction =
   /** Das kleine Formular zum Anlegen öffnen. */
   | { type: 'create'; kind: EntityKind }
   | { type: 'more' }
-  | { type: 'legacy' }
   | { type: 'none' };
 
 /** Was ein Klick auf die Zeile (oder die Eingabetaste auf der markierten) tut. */
@@ -257,8 +255,6 @@ export function enterAction(
   if (exact.length > 1) return { type: 'none' };
   const create = rows.find((row) => row.type === 'create');
   if (create) return rowAction(create);
-  // Der alte Weg legt nur an, wenn sonst nichts zur Wahl steht.
-  if (rows.length === 1 && rows[0]!.type === 'legacy') return { type: 'legacy' };
   return { type: 'none' };
 }
 

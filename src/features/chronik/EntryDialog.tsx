@@ -19,7 +19,6 @@ import { entityName, sessionsSorted } from '../../domain/derive';
 import { placeForEntry, sessionForEntry } from '../../domain/history';
 import {
   CHRONICLE_PRECISIONS,
-  createEntity,
   type ChronicleEntry,
   type ChroniclePrecision,
 } from '../../domain/schema';
@@ -450,7 +449,7 @@ export function EntryDialog({
                   onChange={setPlaceChoice}
                   kinds={['place']}
                   placeholder="Kein Ort"
-                  onCreate={(name) => db.put('entities', createEntity({ kind: 'place', name })).id}
+                  create={{ onlyKinds: true }}
                 />
               </Field>
             )
@@ -502,6 +501,7 @@ export function EntryDialog({
             value={refs}
             onChange={setRefs}
             placeholder="Person, Ort, Fraktion … verknüpfen"
+            create={{}}
           />
         </Field>
 

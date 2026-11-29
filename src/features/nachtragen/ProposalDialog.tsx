@@ -201,7 +201,7 @@ function EntryFields({
         <RecordFields kind={choice} draft={draft} onChange={setDraft} at={at ?? undefined} />
         <div className="wf-form-grid">
           <Field label="Betrifft">
-            <EntityRefsEditor value={refs} onChange={setRefs} />
+            <EntityRefsEditor value={refs} onChange={setRefs} create={{}} />
           </Field>
           <div className="wf-col wf-nachtragen-dialog__checks">
             <Checkbox checked={secret} onChange={setSecret}>
@@ -329,7 +329,7 @@ function ThreadFields({
         ) : (
           <>
             <Field label="Hängt an">
-              <EntityRefsEditor value={refs} onChange={setRefs} />
+              <EntityRefsEditor value={refs} onChange={setRefs} create={{}} />
             </Field>
             <Field
               label="Gehört zur Geschichte"

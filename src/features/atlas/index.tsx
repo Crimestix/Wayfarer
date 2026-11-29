@@ -630,6 +630,7 @@ export default function AtlasPage() {
               Wayfarer das von selbst – sonst ordne sie hier einem Ort zu.
             </p>
             <EntityPicker
+              create={{ onlyKinds: true }}
               value={null}
               kinds={['place']}
               placeholder="Ort zuordnen …"

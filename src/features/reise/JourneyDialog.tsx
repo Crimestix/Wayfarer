@@ -20,7 +20,6 @@ const planOf = (data: CampaignData, fromId: string, toId: string, pace: Pace = '
   const plan = planJourney(data, fromId, toId, pace);
   return plan ? withHexes(data, plan, pace) : null;
 };
-import { createEntity } from '../../domain/schema';
 import { formatWayTime } from '../../domain/ways';
 import { Button, Checkbox, Dialog, EntityPicker, Field, Input, Select, toast } from '../../ui';
 import { startJourney } from './actions';
@@ -128,7 +127,7 @@ export function JourneyDialog({
             onChange={setToId}
             kinds={['place']}
             placeholder="Ziel wählen oder neu anlegen …"
-            onCreate={(text) => db.put('entities', createEntity({ kind: 'place', name: text })).id}
+            create={{ onlyKinds: true }}
             autoFocus
           />
         </Field>

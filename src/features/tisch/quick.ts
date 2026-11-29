@@ -20,6 +20,10 @@ import {
   type RecordPart,
 } from '../chronik/recordDraft';
 import { isUnmetPerson } from '../../domain/known';
+import { unknownNames } from '../../domain/readNames';
+import type { CampaignDb } from '../../data/db';
+import { recordFiled } from '../chronik/actions';
+import { addFromWriting } from '../welt/writing';
 
 /** Eine Art der Kurzwahl: alle Wahlen des Festhaltens und dazu „Zauber“. */
 export type QuickChoice = RecordChoice | 'spell';
@@ -359,5 +363,56 @@ export function quickSuggestions(
     from: text.length,
     to: text.length,
   }));
-  return [...found, ...meetings];
+  // Namen, die es in der Welt noch nicht gibt – nur, was eindeutig ein Name ist (`clear`: Vor- und
+  // Nachname mitten im Satz, „namens …“), nie geraten.
+  const fresh: Recognized[] = unknownNames(data, [{ text, line: 0 }], [], NEW_NAMES_SHOWN, true).map(
+    (name) => ({
+      kind: 'meeting',
+      label: `„${name.name}“ neu anlegen als Begegnung`,
+      payload: {},
+      refs: [],
+      from: text.length,
+      to: text.length,
+      newName: name.name,
+    }),
+  );
+  return [...found, ...meetings, ...fresh];
+}
+
+/** Wie viele neue Namen die Mitschrift höchstens zum Anlegen anbietet. */
+const NEW_NAMES_SHOWN = 2;
+
+/**
+ * „„Hagrim“ neu anlegen als Begegnung“: legt den Namen als Platzhalter an (Person, über
+ * `addFromWriting` – gibt es ihn inzwischen, wird der vorhandene genommen) und hält die Begegnung
+ * fest. `undo` nimmt beides zurück. Fehlt dem Eintrag etwas, bleibt nichts stehen (null).
+ */
+export function meetNewName(
+  db: CampaignDb,
+  item: Recognized,
+  input: { text: string; refs: readonly string[] },
+): { entries: ChronicleEntry[]; created: boolean; undo: () => void } | null {
+  if (!item.newName) return null;
+  const made = addFromWriting(db, { name: item.newName, kind: 'person' });
+  if (!made) return null;
+  const id = made.entity.id;
+  const meeting: Recognized = { ...item, refs: [id], newName: undefined };
+  const plan = quickPlan(
+    db.getSnapshot(),
+    { text: input.text, refs: [...new Set([...input.refs, id])] },
+    { recognized: meeting },
+  );
+  const result = plan.direct ? recordFiled(db, plan.direct) : null;
+  if (!result || 'problem' in result) {
+    made.undo();
+    return null;
+  }
+  return {
+    entries: result.entries,
+    created: made.created,
+    undo: () => {
+      result.undo();
+      made.undo();
+    },
+  };
 }

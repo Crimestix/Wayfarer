@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { useData, useDb } from '../../data/hooks';
 import { runRoute, runStatus, scheduleText } from '../../domain/runs';
-import { createEntity, type Repeat, type Run } from '../../domain/schema';
+import { type Repeat, type Run } from '../../domain/schema';
 import { MINUTES_PER_DAY, formatDate, startOfDay } from '../../domain/time/calendar';
 import { describeVia, formatWayTime } from '../../domain/ways';
 import {
@@ -68,8 +68,6 @@ export function RunDialog({ run, onClose }: { run: Run | null; onClose: () => vo
       : null;
   const route = draft ? runRoute(data, draft) : null;
   const next = draft && !stopped ? runStatus(data, draft).next : null;
-  const place = (text: string) =>
-    db.put('entities', createEntity({ kind: 'place', name: text })).id;
 
   const save = () => {
     if (!ready || !draft) return;
@@ -138,7 +136,7 @@ export function RunDialog({ run, onClose }: { run: Run | null; onClose: () => vo
               onChange={setFromId}
               kinds={['place']}
               placeholder="Ort …"
-              onCreate={place}
+              create={{ onlyKinds: true }}
             />
           </Field>
           <Field label="Nach">
@@ -147,7 +145,7 @@ export function RunDialog({ run, onClose }: { run: Run | null; onClose: () => vo
               onChange={setToId}
               kinds={['place']}
               placeholder="Ort …"
-              onCreate={place}
+              create={{ onlyKinds: true }}
             />
           </Field>
         </div>
@@ -210,6 +208,7 @@ export function RunDialog({ run, onClose }: { run: Run | null; onClose: () => vo
           </Field>
           <Field label="Betreiber" hint="Fehlt er – tot, verschollen, gelöscht –, fährt niemand.">
             <EntityPicker
+              create={{ onlyKinds: true }}
               value={operatorId}
               onChange={setOperatorId}
               kinds={['faction', 'person', 'family']}

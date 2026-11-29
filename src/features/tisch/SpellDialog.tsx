@@ -77,6 +77,7 @@ export function SpellDialog({ request }: { request: SpellRequest }) {
       >
         <Field label="Wer zaubert?">
           <EntityPicker
+            create={{ onlyKinds: true }}
             value={casterId}
             onChange={setCasterId}
             kinds={['character', 'person']}

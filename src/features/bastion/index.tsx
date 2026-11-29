@@ -78,6 +78,7 @@ function NewBastion() {
           </Field>
           <Field label="Ort" hint="Der Ort der Bastion – ihre Räume trägst du dort ein.">
             <EntityPicker
+              create={{ onlyKinds: true }}
               value={placeId}
               onChange={setPlaceId}
               kinds={['place']}

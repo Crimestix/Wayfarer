@@ -278,6 +278,7 @@ function SplitDialog({ onClose }: { onClose: () => void }) {
             <div className="wf-form-grid">
               <Field label="Wo" hint="Vorgabe: hier. Auch ein Ort darin.">
                 <EntityPicker
+                  create={{ onlyKinds: true }}
                   value={row.placeId}
                   onChange={(placeId) => patch(row.key, { placeId })}
                   kinds={['place']}

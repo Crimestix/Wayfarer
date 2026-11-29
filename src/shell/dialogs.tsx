@@ -56,7 +56,6 @@ import { attitudeLabel } from '../domain/relations';
 import { attitudeModeChoice, attitudeTargets, type AttitudeMode } from '../domain/attitudeSetting';
 import {
   PARTY_ID,
-  createEntity,
   createEvent,
   type CampaignData,
   type ChronicleEntry,
@@ -784,7 +783,7 @@ function QuickLogDialog({ request }: { request: QuickLogRequest }) {
                 onChange={setPlaceChoice}
                 kinds={['place']}
                 placeholder="Kein Ort"
-                onCreate={(name) => db.put('entities', createEntity({ kind: 'place', name })).id}
+                create={{ onlyKinds: true }}
               />
             </Field>
           ) : (
@@ -845,6 +844,7 @@ function QuickLogDialog({ request }: { request: QuickLogRequest }) {
           </Field>
           <Field label="Betrifft">
             <EntityRefsEditor
+              create={{}}
               value={refs}
               onChange={setRefs}
               placeholder="Person, Ort, Fraktion … verknüpfen"
@@ -1073,7 +1073,7 @@ function MovePartyDialog({
             kinds={['place']}
             autoFocus={!preset}
             placeholder="Ort wählen oder neu anlegen …"
-            onCreate={(name) => db.put('entities', createEntity({ kind: 'place', name })).id}
+            create={{ onlyKinds: true }}
           />
         </Field>
         {mates.length > 1 && (

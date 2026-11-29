@@ -49,6 +49,7 @@ import {
   quickChoiceOf,
   quickMatches,
   quickPlan,
+  meetNewName,
   quickSuggestions,
   restKindIn,
   routeOf,
@@ -494,6 +495,25 @@ function useQuickRun() {
         openSpell({ text, refs: namedIn(data, text, refs), onSaved: clear });
         return;
       case 'record': {
+        // Ein Name, den es noch nicht gibt: anlegen und die Begegnung festhalten – in einem Zug.
+        if (action.type === 'recognized' && action.item.newName) {
+          const met = meetNewName(db, action.item, { text, refs });
+          if (!met) {
+            openQuickLog({ text, refs, onSaved: clear });
+            return;
+          }
+          clear();
+          toast({
+            title: met.created
+              ? `„${action.item.newName}“ angelegt und getroffen`
+              : `„${action.item.newName}“ getroffen`,
+            body: met.created
+              ? 'Ein Platzhalter – er steht unter „Noch zu schreiben“.'
+              : 'Den Namen gab es schon – der vorhandene Eintrag ist genommen.',
+            action: { label: 'Rückgängig', run: met.undo },
+          });
+          return;
+        }
         const plan = quickPlan(
           data,
           { text, refs },
@@ -607,6 +627,7 @@ function EntryDialog({ entry, onClose }: { entry: ChronicleEntry; onClose: () =>
         {free && (
           <Field label="Betrifft">
             <EntityRefsEditor
+              create={{}}
               value={refs}
               onChange={setRefs}
               placeholder="Person, Ort, Fraktion … verknüpfen"

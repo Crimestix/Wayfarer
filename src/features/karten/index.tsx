@@ -7,7 +7,7 @@ import { useLocation, useParams } from 'wouter';
 import { Image as ImageIcon, Map as MapIcon, PenLine, Plus } from 'lucide-react';
 import { useData, useDb } from '../../data/hooks';
 import { GROUNDS, LEVEL_GROUNDS } from '../../domain/mapDraw';
-import { createEntity, type GameMap, type MapGround } from '../../domain/schema';
+import { type GameMap, type MapGround } from '../../domain/schema';
 import {
   Button,
   Dialog,
@@ -165,7 +165,6 @@ function MapDialog({
   onClose: () => void;
   onSave: (input: NewMap) => void;
 }) {
-  const db = useDb();
   const [name, setName] = useState(map?.name ?? '');
   const [placeId, setPlaceId] = useState<string | null>(map?.placeId ?? null);
   const [width, setWidth] = useState(() =>
@@ -219,7 +218,7 @@ function MapDialog({
             onChange={setPlaceId}
             kinds={['place']}
             placeholder="Ort suchen oder neu anlegen …"
-            onCreate={(text) => db.put('entities', createEntity({ kind: 'place', name: text })).id}
+            create={{ onlyKinds: true }}
           />
         </Field>
         <Field

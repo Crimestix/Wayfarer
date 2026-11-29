@@ -405,27 +405,15 @@ export function PickList({
               </span>
             </MenuItem>
           );
-        if (row.type === 'more')
-          return (
-            <MenuItem
-              key="more"
-              ref={follow(active)}
-              icon={<Plus />}
-              onClick={() => onAct(rowAction(row))}
-              active={active}
-            >
-              <span className="wf-picker__new">andere Art …</span>
-            </MenuItem>
-          );
         return (
           <MenuItem
-            key="legacy"
+            key="more"
             ref={follow(active)}
             icon={<Plus />}
             onClick={() => onAct(rowAction(row))}
             active={active}
           >
-            „{name}“ neu anlegen
+            <span className="wf-picker__new">andere Art …</span>
           </MenuItem>
         );
       })}
@@ -449,11 +437,6 @@ export interface EntityPickerProps {
   /** IDs, die nicht angeboten werden. */
   exclude?: string[];
   /**
-   * Der alte Weg zu „Neu anlegen“: bekommt den getippten Namen und gibt die neue ID zurück – die
-   * Art legt der Aufrufer fest. Neues nimmt `create`.
-   */
-  onCreate?: (name: string) => string;
-  /**
    * Fehlendes beim Wählen anlegen: Ohne genauen Treffer steht „„X“ neu als Person“ … da – zuerst
    * die Arten des Feldes, dann jede andere. Es entsteht ein Platzhalter (`addFromWriting`).
    */
@@ -472,7 +455,6 @@ export function EntityPicker({
   allowParty,
   allowClear = true,
   exclude,
-  onCreate,
   create,
   autoFocus,
   onRevert,
@@ -498,10 +480,9 @@ export function EntityPicker({
             create: !!create,
             onlyKinds: create?.onlyKinds,
             moreOpen,
-            legacy: !!onCreate,
           })
         : [],
-    [data, query, kinds, exclude, allowParty, create, moreOpen, onCreate, open],
+    [data, query, kinds, exclude, allowParty, create, moreOpen, open],
   );
   const selected = value && value !== PARTY_ID ? data.entities[value] : undefined;
   const name = query.replace(/\s+/g, ' ').trim();
@@ -535,7 +516,6 @@ export function EntityPicker({
     else if (action.type === 'party') pick(PARTY_ID);
     else if (action.type === 'create') setForm(action.kind);
     else if (action.type === 'more') setMoreOpen((before) => !before);
-    else if (action.type === 'legacy' && onCreate && name) pick(onCreate(name));
   };
   const submit = (request: WriteRequest) => {
     const before = value;
@@ -552,7 +532,7 @@ export function EntityPicker({
       },
     });
     if (!outcome) return;
-    create?.onCreated?.(outcome.entity);
+    create?.onCreated?.(outcome.entity, outcome.created);
     if (outcome.taken) pick(outcome.entity.id);
     else close();
   };
@@ -681,14 +661,12 @@ export function EntityRefsEditor({
   onChange,
   kinds,
   placeholder = 'Eintrag hinzufügen …',
-  onCreate,
   create,
 }: {
   value: string[];
   onChange: (ids: string[]) => void;
   kinds?: EntityKind[];
   placeholder?: string;
-  onCreate?: (name: string) => string;
   /** Fehlendes beim Hinzufügen anlegen – mit Wahl der Art (siehe `EntityPicker`). */
   create?: CreateOptions | undefined;
 }) {
@@ -727,7 +705,6 @@ export function EntityRefsEditor({
           if (now.value.includes(id)) now.onChange(now.value.filter((v) => v !== id));
         }}
         {...(kinds ? { kinds } : {})}
-        {...(onCreate ? { onCreate } : {})}
       />
     </div>
   );

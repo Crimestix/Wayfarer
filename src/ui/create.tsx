@@ -7,7 +7,7 @@
 import { useState, type KeyboardEvent } from 'react';
 import { useDb } from '../data/hooks';
 import { KIND_LABEL } from '../domain/derive';
-import { createKinds } from '../domain/pick';
+import { createKinds, createsAs } from '../domain/pick';
 import type { Entity, EntityKind } from '../domain/schema';
 // Der eine Befehl, den die Bausteine selbst auslösen: Er braucht die Regeln des Wikis für Namen.
 import { addFromWriting } from '../features/welt/writing';
@@ -16,13 +16,29 @@ import { Button, Input, Select, toast } from './components';
 export interface CreateOptions {
   /** Die Geschichte, bei deren Schreiben angelegt wird – sie steht dann am Platzhalter. */
   storyId?: string | null | undefined;
-  /** Ein Eintrag wurde hier angelegt (oder unter diesem Namen gefunden). */
-  onCreated?: ((entity: Entity) => void) | undefined;
+  /**
+   * Ein Eintrag wurde hier angelegt (`created`) oder unter diesem Namen gefunden. Wer Angelegtes
+   * beim Abbrechen wieder wegräumt, nimmt nur, was `created` sagt – nie einen Eintrag, den es gab.
+   */
+  onCreated?: ((entity: Entity, created: boolean) => void) | undefined;
   /**
    * Das Feld verträgt nur seine Arten (ein Ort bei „Wo?“). Sonst wird jeder Eintrag genommen –
    * Arten helfen beim Finden, sie schränken nicht ein.
    */
   onlyKinds?: boolean | undefined;
+}
+
+/**
+ * Wie ein Feld mit festen Arten anlegt: Es verträgt nur seine Arten (ein Ort bei „Wo?“). Ohne
+ * Arten nimmt es jeden Eintrag. Ein Feld, das nur Gefährten nimmt, legt nichts an – Gefährten
+ * entstehen in ihrem eigenen Bereich.
+ */
+export function fieldCreate(
+  kinds?: readonly EntityKind[] | undefined,
+  options: Omit<CreateOptions, 'onlyKinds'> = {},
+): CreateOptions | undefined {
+  if (!kinds?.length) return { ...options };
+  return createsAs(kinds) ? { ...options, onlyKinds: true } : undefined;
 }
 
 export interface WriteRequest {

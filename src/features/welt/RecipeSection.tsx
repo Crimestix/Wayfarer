@@ -19,7 +19,6 @@ import {
 } from '../../domain/crafting';
 import { priceText, readPrice } from '../../domain/nature';
 import {
-  createEntity,
   type Entity,
   type EntityKind,
   type Ingredient,
@@ -86,7 +85,7 @@ export function RecipeSection({ item }: { item: Item }) {
               onChange={(professionId) => save({ professionId })}
               kinds={['profession']}
               placeholder="Welcher Beruf stellt ihn her?"
-              onCreate={(name) => db.put('entities', createEntity({ kind: 'profession', name })).id}
+              create={{ onlyKinds: true }}
             />
           </Field>
           <Field

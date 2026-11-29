@@ -5,7 +5,6 @@ import { skipOccurrence } from '../../data/actions';
 import { useData, useDb } from '../../data/hooks';
 import {
   EVENT_KINDS,
-  createEntity,
   createEvent,
   type CalendarEvent,
   type EntityKind,
@@ -317,7 +316,7 @@ export function EventDialog({ event, day, onClose, onSaved }: EventDialogProps) 
               onChange={(placeId) => set({ placeId })}
               kinds={PLACE_KINDS}
               placeholder="Wo findet es statt?"
-              onCreate={(name) => db.put('entities', createEntity({ kind: 'place', name })).id}
+              create={{ onlyKinds: true }}
             />
           </Field>
           <Field label="Dauer in Tagen">
@@ -333,6 +332,7 @@ export function EventDialog({ event, day, onClose, onSaved }: EventDialogProps) 
         </div>
         <Field label="Beteiligte">
           <EntityRefsEditor
+            create={{}}
             value={form.refs}
             onChange={(refs) => set({ refs })}
             placeholder="Person, Fraktion, Gegenstand … verknüpfen"

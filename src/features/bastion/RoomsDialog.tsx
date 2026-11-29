@@ -62,6 +62,7 @@ export function RoomsDialog({ bastion, onClose }: { bastion: Bastion; onClose: (
           hint="Der Ort, an dem die Bastion steht – ihre Räume und die Artikel darunter stehen hier zur Wahl."
         >
           <EntityPicker
+            create={{ onlyKinds: true }}
             value={bastion.placeId}
             onChange={(placeId) => patchBastion(db, bastion.id, { placeId })}
             kinds={['place']}

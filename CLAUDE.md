@@ -1298,8 +1298,13 @@ nicht übernommen.
   Pfeiltasten markierte Zeile, nie einen ähnlichen Treffer; Escape führt aus dem Formular zurück
   zur Liste (`Popover` mit `onEscape`), erst dann schließt es. Das kleine Formular (`CreateForm`)
   und die Meldung mit „Rückgängig“ (`useWriting`) stehen in `ui/create.tsx` – die eine Stelle,
-  an der `src/ui` einen Befehl aus `features` ruft. `onCreate` ist der alte Weg (Art fest) und
-  bleibt nur für Bestehendes.
+  an der `src/ui` einen Befehl aus `features` ruft. **Jedes Auswahlfeld legt an** (Vision 5.2):
+  jedes `EntityPicker`/`EntityRefsEditor`/`Picker` bekommt `create` – mit festen Arten
+  `{ onlyKinds: true }` bzw. `fieldCreate(kinds)` (nur Gefährten: nichts); den alten Weg
+  `onCreate` gibt es nicht mehr. Wer Angelegtes beim Abbrechen wegräumt, nimmt nur, was
+  `onCreated(entity, created)` als neu meldet. Ausnahmen (reine Filter) stehen in `FILTERS` von
+  `ui/pickerCreate.test.ts`. In der Mitschrift bietet `quickSuggestions` für eindeutig neue Namen
+  (`unknownNames` mit `clear`) „„X“ neu anlegen als Begegnung“ an (`newName`, `meetNewName`).
   „@“ im Text: `useMention` (`ui/mention.tsx`, Regeln in `domain/mention.ts`) – genutzt von der
   Mitschrift und von `Written` (`mention={{ storyId, near, onMention }}`); der Name steht danach
   als gewöhnlicher Text da, das Blatt nimmt den Eintrag über `attachToStory` dazu. Auf Blättern

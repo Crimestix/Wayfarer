@@ -292,6 +292,7 @@ export function ShopDialog({
         </Field>
         <Field label="Ort" hint="Leer: dort, wo der Händler gerade ist.">
           <EntityPicker
+            create={{ onlyKinds: true }}
             value={draft.placeId}
             onChange={(placeId) => set({ placeId })}
             kinds={['place']}
@@ -300,6 +301,7 @@ export function ShopDialog({
         </Field>
         <Field label="Händler">
           <EntityPicker
+            create={{ onlyKinds: true }}
             value={draft.keeperId}
             onChange={(keeperId) => set({ keeperId })}
             kinds={['person', 'faction', 'family']}

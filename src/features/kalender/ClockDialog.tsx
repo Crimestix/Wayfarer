@@ -225,6 +225,7 @@ export function ClockDialog({
         <div className="wf-form-grid">
           <Field label="Wer betreibt es?">
             <EntityPicker
+              create={{ onlyKinds: true }}
               value={ownerId}
               onChange={setOwnerId}
               kinds={['faction', 'person', 'family']}
@@ -233,6 +234,7 @@ export function ClockDialog({
           </Field>
           <Field label="Wo spielt es sich ab?">
             <EntityPicker
+              create={{ onlyKinds: true }}
               value={placeId}
               onChange={setPlaceId}
               kinds={['place']}

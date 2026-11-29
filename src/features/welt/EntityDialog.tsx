@@ -30,6 +30,7 @@ import {
   Select,
   TextArea,
   toast,
+  type CreateOptions,
 } from '../../ui';
 import {
   adoptFamilies,
@@ -198,24 +199,22 @@ function EntityDialog({ request }: { request: EntityDialogRequest }) {
     () => Object.values(data.creatures).sort((a, b) => a.name.localeCompare(b.name, 'de')),
     [data.creatures],
   );
-  /** Legt aus dem Dialog heraus einen Eintrag an; wird er am Ende nicht verwendet, verschwindet er wieder. */
-  const createDraftEntity = (
-    kind:
-      | 'place'
-      | 'species'
-      | 'family'
-      | 'language'
-      | 'script'
-      | 'ability'
-      | 'profession'
-      | 'dimension',
-    name: string,
-  ) => {
-    const id = db.put('entities', createEntity({ kind, name: name.trim() })).id;
+  /**
+   * Fehlendes legt die Auswahl als Platzhalter an; wird es am Ende nicht verwendet, verschwindet
+   * es beim Abbrechen wieder – nur, was hier entstanden ist.
+   */
+  /** „Als Spezies übernehmen“: der bisherige Text wird ein Eintrag – wie ein Platzhalter. */
+  const createDraftSpecies = (name: string) => {
+    const id = db.put('entities', createEntity({ kind: 'species', name: name.trim() })).id;
     created.current.push(id);
     return id;
   };
-  const createPlace = (name: string) => createDraftEntity('place', name);
+  const draftCreate: CreateOptions = {
+    onlyKinds: true,
+    onCreated: (entity, made) => {
+      if (made) created.current.push(entity.id);
+    },
+  };
 
   if (request.mode === 'edit' && !existing) return null;
 
@@ -471,7 +470,7 @@ function EntityDialog({ request }: { request: EntityDialogRequest }) {
                         type="button"
                         className="wf-welt-form__link"
                         onClick={() =>
-                          set({ speciesId: createDraftEntity('species', draft.species) })
+                          set({ speciesId: createDraftSpecies(draft.species) })
                         }
                       >
                         Als Spezies übernehmen
@@ -485,7 +484,7 @@ function EntityDialog({ request }: { request: EntityDialogRequest }) {
                   onChange={(speciesId) => set({ speciesId })}
                   kinds={['species']}
                   placeholder="Spezies wählen oder neu anlegen …"
-                  onCreate={(name) => createDraftEntity('species', name)}
+                  create={draftCreate}
                 />
               </Field>
               <Field label="Hält sich auf in">
@@ -494,7 +493,7 @@ function EntityDialog({ request }: { request: EntityDialogRequest }) {
                   onChange={(placeId) => set({ placeId })}
                   kinds={['place']}
                   placeholder="Ort wählen oder neu anlegen …"
-                  onCreate={createPlace}
+                  create={draftCreate}
                 />
               </Field>
               <Field label="Ist zu Hause in">
@@ -503,7 +502,7 @@ function EntityDialog({ request }: { request: EntityDialogRequest }) {
                   onChange={(homeId) => set({ homeId })}
                   kinds={['place']}
                   placeholder="Ort wählen oder neu anlegen …"
-                  onCreate={createPlace}
+                  create={draftCreate}
                 />
               </Field>
               <Field label="Arbeitet bei" hint="Ein Ort oder eine Fraktion.">
@@ -512,7 +511,7 @@ function EntityDialog({ request }: { request: EntityDialogRequest }) {
                   onChange={(workplaceId) => set({ workplaceId })}
                   kinds={['place', 'faction']}
                   placeholder="Arbeitsplatz wählen …"
-                  onCreate={createPlace}
+                  create={draftCreate}
                 />
               </Field>
               <Field label="Zustand">
@@ -533,7 +532,7 @@ function EntityDialog({ request }: { request: EntityDialogRequest }) {
                   onChange={(familyIds) => set({ familyIds })}
                   kinds={['family']}
                   placeholder="Familie hinzufügen …"
-                  onCreate={(name) => createDraftEntity('family', name)}
+                  create={draftCreate}
                 />
               </Field>
               <Field label="Bekanntheit">
@@ -556,7 +555,7 @@ function EntityDialog({ request }: { request: EntityDialogRequest }) {
                   onChange={(languageIds) => set({ languageIds })}
                   kinds={['language']}
                   placeholder="Sprache hinzufügen …"
-                  onCreate={(name) => createDraftEntity('language', name)}
+                  create={draftCreate}
                 />
               </Field>
               <Field label="Fähigkeiten">
@@ -565,7 +564,7 @@ function EntityDialog({ request }: { request: EntityDialogRequest }) {
                   onChange={(abilityIds) => set({ abilityIds })}
                   kinds={['ability']}
                   placeholder="Fähigkeit hinzufügen …"
-                  onCreate={(name) => createDraftEntity('ability', name)}
+                  create={draftCreate}
                 />
               </Field>
               <Field label="Berufe" hint="Was die Person ausübt – auch mehrere.">
@@ -574,7 +573,7 @@ function EntityDialog({ request }: { request: EntityDialogRequest }) {
                   onChange={(professionIds) => set({ professionIds })}
                   kinds={['profession']}
                   placeholder="Beruf hinzufügen …"
-                  onCreate={(name) => createDraftEntity('profession', name)}
+                  create={draftCreate}
                 />
               </Field>
             </>
@@ -586,7 +585,7 @@ function EntityDialog({ request }: { request: EntityDialogRequest }) {
                 onChange={(seatId) => set({ seatId })}
                 kinds={['place']}
                 placeholder="Ort wählen oder neu anlegen …"
-                onCreate={createPlace}
+                create={draftCreate}
               />
             </Field>
           )}
@@ -597,7 +596,7 @@ function EntityDialog({ request }: { request: EntityDialogRequest }) {
                 onChange={(scriptId) => set({ scriptId })}
                 kinds={['script']}
                 placeholder="Schrift wählen oder neu anlegen …"
-                onCreate={(name) => createDraftEntity('script', name)}
+                create={draftCreate}
               />
             </Field>
           )}
@@ -620,7 +619,7 @@ function EntityDialog({ request }: { request: EntityDialogRequest }) {
                 kinds={['place', 'celestial', 'dimension']}
                 exclude={noParents}
                 placeholder="Ort, Himmelskörper oder Dimension wählen …"
-                onCreate={createPlace}
+                create={draftCreate}
               />
             </Field>
           )}
@@ -631,7 +630,7 @@ function EntityDialog({ request }: { request: EntityDialogRequest }) {
                 onChange={(dimensionId) => set({ dimensionId })}
                 kinds={['dimension']}
                 placeholder="Dimension wählen …"
-                onCreate={(name) => createDraftEntity('dimension', name)}
+                create={draftCreate}
               />
             </Field>
           )}
@@ -678,7 +677,7 @@ function EntityDialog({ request }: { request: EntityDialogRequest }) {
                 onChange={(seatId) => set({ seatId })}
                 kinds={['place']}
                 placeholder="Ort wählen oder neu anlegen …"
-                onCreate={createPlace}
+                create={draftCreate}
               />
             </Field>
           )}
@@ -772,7 +771,7 @@ function EntityDialog({ request }: { request: EntityDialogRequest }) {
                   onChange={(regionIds) => set({ regionIds })}
                   kinds={['place']}
                   placeholder="Gegend hinzufügen …"
-                  onCreate={createPlace}
+                  create={draftCreate}
                 />
               </Field>
               <Field

@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { useData, useDb } from '../../data/hooks';
 import { entitiesOfKind } from '../../domain/derive';
-import { createEntity, type Loot } from '../../domain/schema';
+import { type Loot } from '../../domain/schema';
 import { Button, Dialog, EntityPicker, Field, Input, Select, toast } from '../../ui';
 import { parseGold } from '../../domain/loot';
 import { giveLoot, removeLoot, saveLoot } from './actions';
@@ -185,7 +185,7 @@ export function LootDialog({
                 onChange={setItemId}
                 kinds={['item']}
                 placeholder="Gegenstand wählen oder neu anlegen …"
-                onCreate={(name) => db.put('entities', createEntity({ kind: 'item', name })).id}
+                create={{ onlyKinds: true }}
               />
             </Field>
             <div className="wf-form-grid">

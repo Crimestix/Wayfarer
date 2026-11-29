@@ -155,6 +155,7 @@ export default function StocksPage() {
               />
               <div className="wf-best-enc__place">
                 <EntityPicker
+                  create={{ onlyKinds: true }}
                   value={stock.placeId}
                   onChange={(placeId) => updateStock(db, stock.id, { placeId })}
                   kinds={['place']}

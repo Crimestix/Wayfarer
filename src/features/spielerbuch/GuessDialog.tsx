@@ -108,6 +108,7 @@ export function GuessDialog({
         </Field>
         <Field label="Betrifft">
           <EntityRefsEditor
+            create={{}}
             value={refs}
             onChange={setRefs}
             placeholder="Person, Ort, Fraktion … verknüpfen"

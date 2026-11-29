@@ -16,6 +16,7 @@ import {
   placeIn,
   quickChoiceOf,
   quickMatches,
+  meetNewName,
   quickPlan,
   quickSuggestions,
   restKindIn,
@@ -24,6 +25,10 @@ import {
 } from '../quick';
 import { casterFromRefs, concentrationOf, spellLabelFrom, spellTitle } from '../spells';
 import { withName } from '../journalInsert';
+import { WHO_KINDS } from '../../chronik/recordDraft';
+import { enterAction, pickRows } from '../../../domain/pick';
+import { stubRows } from '../../../domain/stub';
+import { addFromWriting } from '../../welt/writing';
 
 async function demoDb() {
   return CampaignDb.create(new MemoryStore(), demoCampaign());
@@ -266,5 +271,59 @@ describe('Handgriffe aus der Mitschrift', () => {
       storyId: 'g1',
       precision: 'approx',
     });
+  });
+});
+
+describe('Ein spontaner Name entsteht, wo er genannt wird (Vision 5.2)', () => {
+  it('Festhalten → Begegnung → „Hagrim“ + Eingabetaste legt einen Platzhalter an; Rückgängig nimmt ihn zurück', async () => {
+    const db = await demoDb();
+    // Das Feld „Getroffen“ nimmt Personen und legt an, was fehlt.
+    const rows = pickRows(db.getSnapshot(), {
+      query: 'Hagrim',
+      kinds: WHO_KINDS.attitude,
+      create: true,
+      onlyKinds: true,
+    });
+    const action = enterAction(rows, null, 'Hagrim');
+    expect(action).toEqual({ type: 'create', kind: 'person' });
+    // Die Eingabetaste im kleinen Formular legt an – über `addFromWriting`.
+    const made = addFromWriting(db, { name: 'Hagrim', kind: 'person' })!;
+    expect(made.created).toBe(true);
+    expect(stubRows(db.getSnapshot()).some((row) => row.entity.id === made.entity.id)).toBe(true);
+    // Ein zweites Mal entsteht kein zweiter Eintrag.
+    expect(addFromWriting(db, { name: 'hagrim', kind: 'person' })!.created).toBe(false);
+    made.undo();
+    expect(db.getSnapshot().entities[made.entity.id]).toBeUndefined();
+  });
+
+  it('die Mitschrift bietet einen eindeutig neuen Namen zum Anlegen an – nie geraten', async () => {
+    const db = await demoDb();
+    const text = 'Am Tor wartet ein Fährmann namens Hagrim';
+    const offer = quickSuggestions(db.getSnapshot(), text, []).find((item) => item.newName);
+    expect(offer?.label).toBe('„Hagrim“ neu anlegen als Begegnung');
+    // Ein großgeschriebenes Wort allein ist kein Name.
+    expect(
+      quickSuggestions(db.getSnapshot(), 'Die Gruppe sieht Rauch über dem Hafen', []).some(
+        (item) => item.newName,
+      ),
+    ).toBe(false);
+  });
+
+  it('„neu anlegen als Begegnung“ legt an und hält fest; Rückgängig nimmt beides zurück', async () => {
+    const db = await demoDb();
+    const text = 'Am Tor wartet ein Fährmann namens Hagrim';
+    const offer = quickSuggestions(db.getSnapshot(), text, []).find((item) => item.newName)!;
+    const before = Object.keys(db.getSnapshot().chronicle).length;
+    const met = meetNewName(db, offer, { text, refs: [] })!;
+    expect(met.created).toBe(true);
+    const after = db.getSnapshot();
+    const hagrim = Object.values(after.entities).find((entity) => entity.name === 'Hagrim')!;
+    expect(hagrim.kind).toBe('person');
+    expect(hagrim.kind === 'person' && hagrim.person.met).toBe(true);
+    expect(met.entries.some((entry) => entry.kind === 'meeting')).toBe(true);
+    expect(Object.keys(after.chronicle).length).toBe(before + met.entries.length);
+    met.undo();
+    expect(db.getSnapshot().entities[hagrim.id]).toBeUndefined();
+    expect(Object.keys(db.getSnapshot().chronicle).length).toBe(before);
   });
 });

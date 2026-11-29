@@ -172,16 +172,6 @@ describe('Zeilen der Auswahl', () => {
     // Mira passt über ihre Kurzbeschreibung; Hohenfurt selbst steht schon da.
     expect(names(rows)).toEqual(['Mira Tannhaus']);
   });
-
-  it('kennt den alten Weg: eine Zeile „neu anlegen“, solange kein Treffer genau so heißt', () => {
-    const w = world();
-    expect(names(pickRows(w.data, { query: 'Tann', kinds: ['person'], legacy: true }))).toEqual([
-      'Mira Tannhaus',
-      'Odo Tannhaus',
-      'legacy',
-    ]);
-    expect(names(pickRows(w.data, { query: 'Salzgrotte', legacy: true }))).toEqual(['Salzgrotte']);
-  });
 });
 
 describe('Eingabetaste in der Auswahl', () => {
@@ -230,14 +220,6 @@ describe('Eingabetaste in der Auswahl', () => {
     const rows = pickRows(w.data, { query: '', create: true, allowParty: true });
     expect(enterAction(rows, null, '')).toEqual({ type: 'none' });
     expect(enterAction(rows, 0, '')).toEqual({ type: 'party' });
-  });
-
-  it('legt auf dem alten Weg nur an, wenn sonst nichts zur Wahl steht', () => {
-    const w = world();
-    const none = pickRows(w.data, { query: 'Graufels', legacy: true });
-    expect(enterAction(none, null, 'Graufels')).toEqual({ type: 'legacy' });
-    const similar = pickRows(w.data, { query: 'Tann', legacy: true });
-    expect(enterAction(similar, null, 'Tann')).toEqual({ type: 'none' });
   });
 
   it('überspringt beim Markieren Zeilen, die nur ein Hinweis sind', () => {

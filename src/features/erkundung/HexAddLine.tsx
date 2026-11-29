@@ -290,6 +290,7 @@ export function HexAddLine({
       {changeParent && rows.some((row) => row.type === 'newPlace') && (
         <div className="wf-erk-add__pick">
           <EntityPicker
+            create={{ onlyKinds: true }}
             value={parentId}
             onChange={(next) => {
               setParent(next);
