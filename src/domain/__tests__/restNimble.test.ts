@@ -191,6 +191,20 @@ describe('Kurze Rast und Lager über Nacht', () => {
     expect(marchStart({ rests: { r1: pause } }, 1600)).toBe(1600 - 1440);
     // Ein unterbrochenes Lager zählt erst, wenn es abgeschlossen ist.
     expect(lastNightRestEnd([{ ...camp, status: 'interrupted' }])).toBeNull();
+    // Ein Lager von einer Stunde ist keine Nacht: Der Reisetag geht weiter.
+    const nap = rest({ kind: 'short', camp: true, start: 1000, end: 1060 });
+    expect(lastNightRestEnd([nap])).toBeNull();
+    expect(marchStart({ rests: { r1: nap } }, 1600)).toBe(1600 - 1440);
+    // Fortgesetzt zählt die Ruhe ohne die Unterbrechung.
+    const resumed = rest({
+      kind: 'short',
+      camp: true,
+      start: 1000,
+      end: 1460,
+      interruptions: [{ at: 1200, minutes: 120, text: '' }],
+    });
+    expect(lastNightRestEnd([resumed])).toBeNull();
+    expect(lastNightRestEnd([{ ...resumed, end: 1480 }])).toBe(1480);
   });
 
   it('ein unterbrochenes Lager lässt sich fortsetzen, ohne Strafstunde', () => {

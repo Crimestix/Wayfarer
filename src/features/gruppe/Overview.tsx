@@ -302,7 +302,7 @@ export function Overview({
           icon={<Tent />}
           onClick={() => openRest()}
           disabled={!active.length}
-          title="Kurze oder Lange Rast: Die Zeit vergeht, die Gruppe erholt sich"
+          title="Kurze Rast, Lange Rast oder Lager über Nacht – vorgewählt nach dem Ort: Die Zeit vergeht, die Gruppe erholt sich"
         >
           Rast …
         </Button>

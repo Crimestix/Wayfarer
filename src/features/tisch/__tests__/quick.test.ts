@@ -80,6 +80,10 @@ describe('Kurzwahl „/“ in der Mitschrift', () => {
     expect(restKindIn('Rast')).toBe(null);
     expect(restKindIn('Lager am Fluss')).toBe('camp');
     expect(restKindIn('lange Rast')).toBe('long');
+    // Wie beim Erkennen: „lange Rast“ geht vor dem Lager, nur ganze Wörter zählen.
+    expect(restKindIn('lange Rast am Lagerfeuer')).toBe('long');
+    expect(restKindIn('Rast in der Lagerhalle')).toBe(null);
+    expect(restKindIn('Rast im Zelt')).toBe('camp');
   });
 });
 

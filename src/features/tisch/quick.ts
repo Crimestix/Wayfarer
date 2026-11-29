@@ -241,18 +241,22 @@ export function placeIn(data: CampaignData, text: string, refs: readonly string[
 }
 
 /**
- * Welche Rast der Satz meint: „kurz“ = Kurze Rast, „Lager“, „Feuer“, „Zelt“, „unter freiem Himmel“
- * = Lager über Nacht, „lang“ = Lange Rast. Sonst null – dann wählt die Rast nach dem Ort vor
- * (Rasten nach Nimble: am sicheren Ort die Lange Rast, `defaultRestMode`).
+ * Welche Rast der Satz meint: „kurz“ = Kurze Rast, „lang“ = Lange Rast, „Lager“, „am Feuer“,
+ * „Zelt“, „unter freiem Himmel“ = Lager über Nacht – in dieser Reihenfolge wie beim Erkennen
+ * (`recognizeEntry`), nur ganze Wörter („Lagerhalle“ ist kein Lager). Sonst null – dann wählt die
+ * Rast nach dem Ort vor (Rasten nach Nimble: am sicheren Ort die Lange Rast, `defaultRestMode`).
  */
 export const restKindIn = (text: string): RestMode | null =>
   /\bkurze?n?\b/i.test(text)
     ? 'short'
-    : /(lager|feuer|zelt|unter freiem himmel)/i.test(text)
-      ? 'camp'
-      : /\blange?n?\b/i.test(text)
-        ? 'long'
+    : /\blange?n?\b/i.test(text)
+      ? 'long'
+      : CAMP_WORDS.test(text)
+        ? 'camp'
         : null;
+
+const CAMP_WORDS =
+  /(?<![\p{L}])(lagern|lagerten|lagert|nachtlager|lager|lagerfeuer|am feuer|unter freiem himmel|zelten|zelteten|zelt\p{L}*)(?![\p{L}])/iu;
 
 /**
  * Die Rast zu einem erkannten Satz: ein Lager bleibt ein Lager, ausdrücklich „Lange Rast“ bleibt

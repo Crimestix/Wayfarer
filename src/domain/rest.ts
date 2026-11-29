@@ -233,14 +233,26 @@ export function lastLongRestEnd(rests: readonly Rest[]): WorldTime | null {
 /**
  * Ende der letzten Nachtruhe: einer abgeschlossenen Langen Rast oder eines Lagers über Nacht. Damit
  * beginnt ein neuer Reisetag (Gewaltmarsch, „acht Stunden seit der Rast“) – das Lager ist nach
- * Nimble eine Kurze Rast, beendet den Tag unterwegs aber ebenso.
+ * Nimble eine Kurze Rast, beendet den Tag unterwegs aber ebenso – wenn es mindestens sechs
+ * Stunden Ruhe hatte (`CAMP_SLEEP_MINUTES`); ein kürzeres Lager ist nur eine Pause.
  */
 export function lastNightRestEnd(rests: readonly Rest[]): WorldTime | null {
   let last: WorldTime | null = null;
   for (const rest of rests)
-    if ((rest.kind === 'long' || rest.camp) && rest.status === 'done' && rest.end !== null)
+    if (
+      (rest.kind === 'long' || (rest.camp && campSleptMinutes(rest) >= CAMP_SLEEP_MINUTES)) &&
+      rest.status === 'done' &&
+      rest.end !== null
+    )
       if (last === null || rest.end > last) last = rest.end;
   return last;
+}
+
+/** Wie lange in einem abgeschlossenen Lager geruht wurde: die ganze Dauer ohne Unterbrechungen. */
+export function campSleptMinutes(rest: Rest): number {
+  if (rest.end === null) return 0;
+  const pauses = rest.interruptions.reduce((sum, i) => sum + i.minutes, 0);
+  return Math.max(0, rest.end - rest.start - pauses);
 }
 
 /**

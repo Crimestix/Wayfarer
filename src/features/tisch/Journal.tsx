@@ -101,7 +101,7 @@ function quickPlaceholder(option: QuickOption): string {
     case 'spell':
       return 'Welcher Zauber? Wer wirkt ihn? (@ verknüpft)';
     case 'rest':
-      return 'Kurze oder Lange Rast?';
+      return 'Kurze Rast, Lange Rast oder Lager über Nacht?';
     default:
       return 'Was ist geschehen? (@ verknüpft)';
   }

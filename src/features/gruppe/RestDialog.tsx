@@ -139,11 +139,16 @@ export function RestDialog({
     (_, i) => i + 1,
   );
 
-  /** Art, Dauer oder Lager geändert: Wachplan und Störung neu. */
+  /** Art geändert oder fortsetzen umgeschaltet: Wachplan und Störung neu. */
   const reset = () => {
     setEdited(null);
     setStopHours(0);
   };
+  /**
+   * Dauer oder Lager geändert: Nur der Wachplan wird neu. Eine vorgewählte Störung (Nachtprüfung
+   * unterwegs) bleibt – `stopAt` kürzt sie, wenn die Nacht kürzer wird.
+   */
+  const replan = () => setEdited(null);
   const toggle = (id: string) => {
     setEdited(null);
     setChosen((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]));
@@ -234,7 +239,7 @@ export function RestDialog({
               checked={camp}
               onChange={(next) => {
                 setCamp(next);
-                reset();
+                replan();
               }}
             >
               Lager über Nacht (Feuer, mindestens 6 Stunden Schlaf)
@@ -246,7 +251,7 @@ export function RestDialog({
                   onChange={(e) => {
                     const value = Number(e.target.value);
                     setHours((prev) => ({ ...prev, [hourKey]: value }));
-                    reset();
+                    replan();
                   }}
                 >
                   {HOUR_CHOICES.map((hour) => (
