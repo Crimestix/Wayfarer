@@ -53,6 +53,8 @@ import {
   fightFromDungeon,
   fightLine,
   fightLineTitle,
+  joinFromBoard,
+  type FightLineGroup,
   type LingeringCondition,
 } from '../../domain/fightLinks';
 import { recordEntry } from '../../data/record';
@@ -421,10 +423,15 @@ export function beginDungeonFight(
       fight.status === 'running' && fight.board?.kind === 'dungeon' && fight.board.id === dungeonId,
   );
   if (already) return { fight: already, undo: () => undefined };
-  const encounter = createEncounter({
-    name: `Kampf in ${dungeon.name.trim() || 'dem Dungeon'}`,
-    placeId: dungeon.placeId ?? data.state.placeId,
-  });
+  const name = `Kampf in ${dungeon.name.trim() || 'dem Dungeon'}`;
+  const placeId = dungeon.placeId ?? data.state.placeId;
+  // Eine leere Begegnung gleichen Namens von einem früheren Kampf hier wird wieder genommen – so
+  // sammeln sich über die Abende keine leeren „Kampf in …“ im Bestiarium.
+  const reused =
+    Object.values(data.encounters).find(
+      (e) => e.name === name && e.placeId === placeId && e.foes.length === 0 && !e.notes.trim(),
+    ) ?? null;
+  const encounter = reused ?? createEncounter({ name, placeId });
   const fight = fightFromDungeon(data, dungeon, {
     encounterId: encounter.id,
     at: data.state.now,
@@ -433,7 +440,7 @@ export function beginDungeonFight(
   if ('problem' in fight) return fight;
   const before = dungeon.play;
   db.batch(() => {
-    db.put('encounters', encounter);
+    if (!reused) db.put('encounters', encounter);
     db.put('fights', fight);
     followBoard(db, fight.id);
   });
@@ -443,11 +450,34 @@ export function beginDungeonFight(
       db.batch(() => {
         const now = db.getSnapshot();
         if (now.fights[fight.id]) db.remove('fights', fight.id);
-        if (now.encounters[encounter.id]) db.remove('encounters', encounter.id);
+        if (!reused && now.encounters[encounter.id]) db.remove('encounters', encounter.id);
         if (now.dungeons[dungeonId]) db.patch('dungeons', dungeonId, { play: before });
       }),
   };
 }
+
+/** Holt Figuren des Bretts in den laufenden Kampf (`joinFromBoard`) – ein Schritt im Logbuch. */
+export function addBoardFoes(
+  db: CampaignDb,
+  fightId: string,
+  tokenIds: readonly string[],
+): FightOutcomeOf {
+  return commit(db, fightId, (data, fight) => {
+    const dungeon = fight.board?.kind === 'dungeon' ? data.dungeons[fight.board.id] : undefined;
+    return dungeon
+      ? joinFromBoard(data, dungeon, fight, tokenIds)
+      : { problem: 'Dieser Kampf steht auf keinem Brett.' };
+  });
+}
+
+/**
+ * Liest eine Zeile „/kampf …“ (`fightLine`) mit dem Bestiarium: Ein Wesen, das es gibt, darf
+ * heißen, wie es heißt; ein neues nur wie ein Name (höchstens zwei Wörter, groß geschrieben).
+ */
+export const fightLineIn = (
+  data: Pick<CampaignData, 'creatures'>,
+  text: string,
+): FightLineGroup[] | null => fightLine(text, (name) => creatureByName(data, name) !== null);
 
 /**
  * „/kampf 3 Duergar und 1 Basilisk“: Wesen gleichen Namens aus dem Bestiarium (auch in der
@@ -459,9 +489,9 @@ export function fightFromLine(
   db: CampaignDb,
   text: string,
 ): { fight: Fight; created: string[]; undo: () => void } | { problem: string } | null {
-  const groups = fightLine(text);
-  if (!groups) return null;
   const data = db.getSnapshot();
+  const groups = fightLineIn(data, text);
+  if (!groups) return null;
   const made: string[] = [];
   return db.batch(() => {
     const encounter = db.put(

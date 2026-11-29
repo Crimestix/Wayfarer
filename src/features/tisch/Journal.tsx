@@ -63,7 +63,7 @@ import {
   type QuickChoice,
   type QuickOption,
 } from './quick';
-import { fightLine } from '../../domain/fightLinks';
+import { fightLineIn } from '../kampf/actions';
 import { useStartFight } from '../kampf/useStartFight';
 
 // ── Eingabezeile mit @-Verweisen ───────────────────────────────────────────
@@ -506,7 +506,7 @@ function useQuickRun() {
       case 'record': {
         // „/kampf 3 Duergar und 1 Basilisk“: Begegnung und Kampf am Tisch. Ohne Anzahl bleibt
         // „/kampf …“ das gewöhnliche Festhalten.
-        if (choice === 'fight' && action.type === 'choice' && fightLine(text)) {
+        if (choice === 'fight' && action.type === 'choice' && fightLineIn(db.getSnapshot(), text)) {
           void startFight.line(text).then((fight) => {
             if (fight && fight !== 'none') clear();
           });

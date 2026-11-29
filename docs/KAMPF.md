@@ -365,6 +365,22 @@ Schema: `combatant.tokenId` (`DATA_VERSION` 55). Abschnitt „Kampf“ in `CLAUD
   einer abwählbar), festgehalten als Eintrag „Zustand“; Rückgängig der Meldung nimmt sie mit.
 - **Gefährten / Konzentration**: wie in K1 (`concentration.timerId`); kein weiterer Anschluss.
 
+Nachbesserung K3 (30. 11.):
+
+- „Zurück“ auf dem Brett nimmt während eines Kampfes nur Stellung, Sicht und Zeit zurück
+  (`boardBackInFight`) – Trefferpunkte, Initiative, Runde und Zug bleiben die des Kampfes, sonst
+  verschwände Schaden still vom Gefährten. Trefferpunkte und Initiative, die auf dem Brett von Hand
+  geändert werden, gehen über den Kampf (`boardEditInFight`).
+- Gefährten bei 0 Trefferpunkten kommen liegend in den Kampf (Todesrettungswürfe). Gegner nur,
+  wenn sie im Kampf sind (bemerkt, oder gesehen und wach); die übrigen auf einen Klick dazu
+  (`BoardFoesLeft`, `addBoardFoes`, ein Schritt im Logbuch, mit Figur).
+- Vor der ersten Runde steht das Brett schon in Runden (niemand am Zug), damit dort nichts von
+  selbst zieht; „Kampf beginnen“ steht auch auf dem Brett.
+- Die leere Begegnung „Kampf in …“ wird beim nächsten Kampf im selben Dungeon wieder genommen.
+- „/kampf …“: Ein neues Wesen heißt höchstens zwei Wörter, das letzte groß („Ein Wolf greift an“
+  bleibt Festhalten). Ein Wesen „Wölfe“ aus einer früheren Zeile findet „1 Wolf“
+  (`creatureIsPluralOf`).
+
 ## 6. Risiken und offene Fragen
 
 - **Platzhalter-Wesen in Begegnungen**: Entscheidung vom 28. 11. – ein Platzhalter wird „nie in

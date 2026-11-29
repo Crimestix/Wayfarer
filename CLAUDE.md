@@ -428,22 +428,35 @@ nicht übernommen.
   Spieltisch); Bausteine `StartFightButton`, `StartFightLink`, `StartFightIcon` an jeder
   Begegnung (Seite der Begegnung, Abend-Blatt, Blatt der Geschichte, Szenen am Spieltisch, Halt
   unterwegs, Fund auf der Hexkarte). „/kampf 3 Duergar und 1 Basilisk“ in der Mitschrift liest
-  `fightLine` (jede Gruppe braucht eine Anzahl, sonst bleibt es Festhalten); `fightFromLine`
-  nimmt Wesen über `creatureByName`, legt Unbekanntes als Platzhalter-Wesen an (im Kampf
-  erlaubt, ohne Werte) und stellt eine Begegnung am Ort der Gruppe auf – mit Rückgängig.
-  **Dungeon:** „Kampf am Tisch“ auf dem Brett (`beginDungeonFight`, `fightFromDungeon`: Figuren,
-  die stehen, auf den Ebenen der Gruppe, `combatant.tokenId`, `fight.board`); danach **führt der
+  `fightLineIn` (`fightLine` mit dem Bestiarium: jede Gruppe braucht eine Anzahl, ein neues
+  Wesen heißt höchstens zwei Wörter, das letzte groß – „Ein Wolf greift an“ bleibt Festhalten,
+  nie geraten); `fightFromLine` nimmt Wesen über `creatureByName` (auch „Wölfe“ für „Wolf“),
+  legt Unbekanntes als Platzhalter-Wesen mit dem Wort der Zeile an (im Kampf erlaubt, ohne Werte)
+  und stellt eine Begegnung am Ort der Gruppe auf – mit Rückgängig.
+  **Dungeon:** „Kampf am Tisch“ auf dem Brett (`beginDungeonFight`, `fightFromDungeon`:
+  Gefährten – auch bei 0 liegend –, freie Figuren, die stehen, und Gegner auf den Ebenen der
+  Gruppe, die im Kampf sind – bemerkt oder gesehen und wach –, sonst alle dort; die übrigen bietet
+  `BoardFoesLeft` an, `boardFoesLeft`/`addBoardFoes`; `combatant.tokenId`, `fight.board`; die
+  leere Begegnung „Kampf in …“ wird beim nächsten Kampf dort wieder genommen); danach **führt der
   Kampf**: Nach jedem Befehl lässt `followBoard` das Brett folgen (`dungeonAfterFight`: wer am
-  Zug ist, Runde, Initiative, Trefferpunkte; ein beendeter Kampf beendet die Runden), „Zug
-  beenden“ auf dem Brett ist `nextFightTurn`. Nie das Brett in den Kampf zurückschreiben; die
-  Runden des Dungeons (`startRounds`) gelten nur ohne Kampf. Im Probelauf gibt es keinen Kampf.
+  Zug ist, Runde, Initiative, Trefferpunkte; vor der ersten Runde steht das Brett schon in Runden,
+  niemand am Zug; ein beendeter Kampf beendet die Runden), „Zug beenden“ auf dem Brett ist
+  `nextFightTurn`. Nie das Brett in den Kampf zurückschreiben: „Zurück“ auf dem Brett nimmt
+  während des Kampfes nur Stellung, Sicht und Zeit zurück (`boardBackInFight`), Trefferpunkte
+  und Initiative einer Figur im Kampf ändert das Brett über den Kampf (`boardEditInFight` →
+  `holdHpHere`, `setFightInit`). Die Runden des Dungeons (`startRounds`) gelten nur ohne Kampf.
+  Im Probelauf gibt es keinen Kampf.
   **Ende:** „Kampf beenden …“ ist das Fenster `bestiarium/FightDialog` (`recordFight` mit
   `fightId`, Verluste, Beute); Zustände der Gefährten ohne Ende bietet es an
-  (`lingeringConditions`, festgehalten über `recordLingering` → `recordEntry`, nie still).
+  (`lingeringConditions` – offen ist, was `activeConditions` sagt –, festgehalten über
+  `recordLingering` → `recordEntry`, nie still).
   Die Zeit des Kampfes (6 Sekunden je Runde) kommt nur auf Klick in die Weltzeit
   (`takeFightTime`, `advanceAndReport`). In der Chronik steht nur die eine Zeile „Kampf“; ihr
-  Logbuch öffnet `openFightLog` (`FightLogDialog`). Nicht in der Suche. Ein neuer Eingang zum
-  Kampf nimmt `useStartFight`, ein neuer Schritt bekommt seinen `FightStep` mit `before`.
+  Logbuch öffnet `openFightLog` (`FightLogDialog`; `ui/chronicle.tsx` ruft es aus
+  `shell/commands` – neben `ui/create.tsx` die zweite Stelle, an der `src/ui` einen Befehl von
+  außen holt). Nicht in der Suche. Ein neuer Eingang zum Kampf nimmt `useStartFight`, ein neuer
+  Schritt bekommt seinen `FightStep` mit `before`. Das Zeichen für „Kampf beginnen“ ist überall
+  die Flamme, „Begegnung öffnen“ das Schwert.
 - Hexkarte und Weg (Prüfung 27. 11., `erkundung/wayLink.ts`): Eine Hexkarte zwischen zwei Orten
   ist das Gelände des Weges zwischen ihnen. „Zwischen zwei Orten …“ legt sie über
   `addAreaWithWay` an (ein Schritt, ein Rückgängig): `wayLinkPlan` sagt, was geschieht – ein Weg
@@ -1421,7 +1434,8 @@ nicht übernommen.
   Pfeiltasten markierte Zeile, nie einen ähnlichen Treffer; Escape führt aus dem Formular zurück
   zur Liste (`Popover` mit `onEscape`), erst dann schließt es. Das kleine Formular (`CreateForm`)
   und die Meldung mit „Rückgängig“ (`useWriting`) stehen in `ui/create.tsx` – die eine Stelle,
-  an der `src/ui` einen Befehl aus `features` ruft. **Jedes Auswahlfeld legt an** (Vision 5.2):
+  an der `src/ui` einen Befehl aus `features` ruft (dazu `openFightLog` aus `shell/commands` in
+  `ui/chronicle.tsx`, siehe „Kampf“). **Jedes Auswahlfeld legt an** (Vision 5.2):
   jedes `EntityPicker`/`EntityRefsEditor`/`Picker` bekommt `create` – mit festen Arten
   `{ onlyKinds: true }` bzw. `fieldCreate(kinds)` (nur Gefährten: nichts); den alten Weg
   `onCreate` gibt es nicht mehr. Wer Angelegtes beim Abbrechen wegräumt, nimmt nur, was

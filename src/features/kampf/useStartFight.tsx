@@ -5,14 +5,13 @@
  * auf „Kampf“, und es geht zum Spieltisch, wenn man nicht schon dort ist.
  */
 import { useLocation } from 'wouter';
-import { Flame, Swords } from 'lucide-react';
+import { Flame } from 'lucide-react';
 import type { CampaignDb } from '../../data/db';
 import { useData, useDb } from '../../data/hooks';
-import { fightLine } from '../../domain/fightLinks';
 import type { Fight } from '../../domain/schema';
 import { Button, IconButton, confirmDialog, toast } from '../../ui';
 import { chooseStage } from '../tisch/stageView';
-import { beginDungeonFight, beginFight, endFight, fightFromLine } from './actions';
+import { beginDungeonFight, beginFight, endFight, fightFromLine, fightLineIn } from './actions';
 
 /**
  * Fragt, ob ein anderer laufender Kampf enden darf (`keep`: die Begegnung bzw. das Brett, dessen
@@ -86,7 +85,7 @@ export function useStartFight(): StartFight {
       return done.fight;
     },
     line: async (text) => {
-      if (!fightLineOk(text)) return 'none';
+      if (!fightLineIn(db.getSnapshot(), text)) return 'none';
       if (!(await endOtherFight(db))) return null;
       const done = fightFromLine(db, text);
       if (!done) return 'none';
@@ -108,9 +107,6 @@ export function useStartFight(): StartFight {
   };
 }
 
-/** Nennt die Zeile einen Kampf („3 Duergar“)? Ohne Anzahl bleibt sie ein Satz für die Chronik. */
-const fightLineOk = (text: string) => fightLine(text) !== null;
-
 /** „Kampf beginnen“ an einer Begegnung – als Knopf; läuft ihr Kampf schon, führt er dorthin. */
 export function StartFightButton({
   encounterId,
@@ -129,7 +125,7 @@ export function StartFightButton({
   return (
     <Button
       size={size}
-      icon={<Swords aria-hidden />}
+      icon={<Flame aria-hidden />}
       title={
         running
           ? 'Der Kampf läuft am Spieltisch – dorthin'

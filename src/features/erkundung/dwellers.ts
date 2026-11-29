@@ -26,12 +26,11 @@ import {
 import { regionRows, regionTable, saveRegionRows, type RegionRow } from '../reise/actions';
 import { lairsOnArea } from '../../domain/landscape';
 import { fieldTables } from './travel';
-import { namesCreature } from './quickAdd';
+import { creatureIsPluralOf, namesCreature } from './quickAdd';
 
 /** Wo die Bewohner eines Feldes eingetragen werden: Landschaft vor Gebiet. */
 export type DwellerHome =
-  | { type: 'landscape'; id: string; name: string }
-  | { type: 'region'; id: string; name: string };
+  { type: 'landscape'; id: string; name: string } | { type: 'region'; id: string; name: string };
 
 export function dwellerHome(
   data: Pick<CampaignData, 'entities'>,
@@ -107,11 +106,22 @@ export function dwellerRows(
     }
     const habitat: DwellerRow[] = [];
     for (const entity of Object.values(data.entities)) {
-      if (entity.kind !== 'animal' || seen.has(entity.id) || land.landscape.dwellerIds.includes(entity.id))
+      if (
+        entity.kind !== 'animal' ||
+        seen.has(entity.id) ||
+        land.landscape.dwellerIds.includes(entity.id)
+      )
         continue;
       if (!natureOf(entity).habitat.some((word) => norm(word) === norm(land.name))) continue;
       habitat.push(
-        row(entity.id, entity.name, true, true, !stats(entity.animal.creatureId), 'nennt sie als Lebensraum'),
+        row(
+          entity.id,
+          entity.name,
+          true,
+          true,
+          !stats(entity.animal.creatureId),
+          'nennt sie als Lebensraum',
+        ),
       );
       if (entity.animal.creatureId) seen.add(entity.animal.creatureId);
     }
@@ -181,14 +191,18 @@ export function setDweller(
     if (land?.kind !== 'landscape') return null;
     const before = land.landscape.dwellerIds;
     const after = withDwellerId(before, id, on);
-    if (after.length === before.length && after.every((entry, i) => entry === before[i])) return null;
+    if (after.length === before.length && after.every((entry, i) => entry === before[i]))
+      return null;
     db.put('entities', { ...land, landscape: { ...land.landscape, dwellerIds: after } });
     return () => {
       const now = db.getSnapshot().entities[home.id];
       if (now?.kind === 'landscape')
         db.put('entities', {
           ...now,
-          landscape: { ...now.landscape, dwellerIds: withDwellerId(now.landscape.dwellerIds, id, !on) },
+          landscape: {
+            ...now.landscape,
+            dwellerIds: withDwellerId(now.landscape.dwellerIds, id, !on),
+          },
         });
     };
   }
@@ -228,13 +242,17 @@ export function addDwellerByName(
       undo: () =>
         db.batch(() => {
           undo();
-          if (!found && db.getSnapshot().creatures[creature.id]) db.remove('creatures', creature.id);
+          if (!found && db.getSnapshot().creatures[creature.id])
+            db.remove('creatures', creature.id);
         }),
     };
   });
 }
 
-/** Das Wesen, das genau so heißt oder dessen Mehrzahl das Wort ist – bei mehreren das erste. */
+/**
+ * Das Wesen, das genau so heißt oder dessen Mehrzahl das Wort ist – sonst eines, das in der
+ * Mehrzahl des Wortes dasteht („Wölfe“ für „Wolf“); bei mehreren das erste.
+ */
 export function creatureByName(
   data: Pick<CampaignData, 'creatures'>,
   word: string,
@@ -243,6 +261,7 @@ export function creatureByName(
   return (
     all.find((creature) => norm(creature.name) === norm(word)) ??
     all.find((creature) => namesCreature(creature, word)) ??
+    all.find((creature) => creatureIsPluralOf(creature, word)) ??
     null
   );
 }

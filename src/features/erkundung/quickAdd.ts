@@ -14,7 +14,12 @@
  */
 import { orderPicks, hasName, nameKey } from '../../domain/pick';
 import { hasStatBlock } from '../../domain/creature';
-import { entitiesOfKind, placeAncestors, placeSubtreeIds, searchEntities } from '../../domain/derive';
+import {
+  entitiesOfKind,
+  placeAncestors,
+  placeSubtreeIds,
+  searchEntities,
+} from '../../domain/derive';
 import { hexKey, sameHex, type HexCoord } from '../../domain/hex';
 import { isRock } from '../../domain/passages';
 import type {
@@ -81,7 +86,8 @@ const NUMBER_WORDS: Record<string, number> = {
  */
 export function readCount(query: string): { count: number; name: string } | null {
   const text = query.replace(/\s+/g, ' ').trim();
-  const digits = /^(\d{1,3})\s*[x×]?\s+(.+)$/i.exec(text) ?? /^(\d{1,3})\s*[x×]\s*(.+)$/i.exec(text);
+  const digits =
+    /^(\d{1,3})\s*[x×]?\s+(.+)$/i.exec(text) ?? /^(\d{1,3})\s*[x×]\s*(.+)$/i.exec(text);
   if (digits) {
     const count = Number(digits[1]);
     return count >= 1 ? { count, name: digits[2]!.trim() } : null;
@@ -108,6 +114,13 @@ export function namesCreature(creature: Pick<Creature, 'name'>, word: string): b
   if (nameKey(creature.name) === nameKey(word)) return true;
   return singulars(word).has(plain(creature.name));
 }
+
+/**
+ * Steht das Wesen in der Mehrzahl des Wortes da („Wölfe“ für „Wolf“)? So findet „1 Wolf“ ein
+ * Platzhalter-Wesen, das aus „/kampf 3 Wölfe“ entstand – nur als letzter Ausweg (`creatureByName`).
+ */
+export const creatureIsPluralOf = (creature: Pick<Creature, 'name'>, word: string): boolean =>
+  singulars(creature.name).has(plain(word));
 
 /** Liegt das Feld im Fels (eine Karte mit Gängen, durch dieses Feld führt keiner)? */
 const inRock = (hex: Hex): boolean => hex.exits !== null && isRock(hex);
@@ -200,10 +213,16 @@ export function hexAddRows(
     .filter((entity) => entity.kind !== 'place')
     .map((entity) => ({ type: 'taken', entity }));
   const create: HexAddRow[] = [];
-  if (counted && !inRock(hex) && !creatures.some((creature) => namesCreature(creature, creatureWord)))
+  if (
+    counted &&
+    !inRock(hex) &&
+    !creatures.some((creature) => namesCreature(creature, creatureWord))
+  )
     create.push({ type: 'newCreature', name: counted.name, count: counted.count });
   if (!named.length) create.push({ type: 'newPlace', name });
-  const dungeonNamed = Object.values(data.dungeons).some((dungeon) => nameKey(dungeon.name) === key);
+  const dungeonNamed = Object.values(data.dungeons).some(
+    (dungeon) => nameKey(dungeon.name) === key,
+  );
   // Ein neuer Dungeon braucht einen Ort: den des Feldes, einen Ort dieses Namens oder einen neuen.
   if (!dungeonNamed && (hex.placeId || named.every((entity) => entity.kind === 'place')))
     create.push({ type: 'newDungeon', name });
@@ -226,7 +245,9 @@ export function moveHexAddMark(
   marked: number | null,
   step: 1 | -1,
 ): number | null {
-  const choices = rows.map((row, index) => (isHexAddChoice(row) ? index : -1)).filter((i) => i >= 0);
+  const choices = rows
+    .map((row, index) => (isHexAddChoice(row) ? index : -1))
+    .filter((i) => i >= 0);
   if (!choices.length) return null;
   const at = marked === null ? -1 : choices.indexOf(marked);
   if (at < 0) return step > 0 ? choices[0]! : choices[choices.length - 1]!;
@@ -387,8 +408,7 @@ export function unplacedPlaces(
   const places = entitiesOfKind(data, 'place');
   const inRegion = places.filter((place) => near.has(place.id));
   for (const place of inRegion) take(place);
-  if (caves)
-    for (const place of places) if (isPlaceUnderground(data, place.id)) take(place);
+  if (caves) for (const place of places) if (isPlaceUnderground(data, place.id)) take(place);
   return [...picked.values()].slice(0, UNPLACED_SHOWN);
 }
 
@@ -397,7 +417,10 @@ export function namesFromLines(text: string): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const line of text.split(/\r?\n/)) {
-    const name = line.replace(/^[\s\-–•*]+/, '').replace(/\s+/g, ' ').trim();
+    const name = line
+      .replace(/^[\s\-–•*]+/, '')
+      .replace(/\s+/g, ' ')
+      .trim();
     const key = nameKey(name);
     if (!key || seen.has(key)) continue;
     seen.add(key);

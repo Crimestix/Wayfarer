@@ -312,8 +312,8 @@
 .wf-chron__log {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 5px;
+  gap: var(--s-1);
+  margin-top: var(--s-1);
   padding: 0;
   border: 0;
   background: none;
@@ -326,6 +326,6 @@
   text-decoration: underline;
 }
 .wf-chron__log svg {
-  width: 15px;
-  height: 15px;
+  width: 1em;
+  height: 1em;
 }

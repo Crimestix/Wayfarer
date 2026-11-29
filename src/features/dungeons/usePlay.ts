@@ -8,7 +8,6 @@ import type { CampaignDb } from '../../data/db';
 import { edgeRun, thingAt, type DungeonPick } from '../../domain/dungeon';
 import {
   addToken,
-  backTo,
   breachCell,
   inTrial,
   playerRoute,
@@ -59,8 +58,9 @@ import type { DungeonEditor } from './editor';
 import { hasPast, rememberPast, takePast } from './pasts';
 import { enterDungeon, heroesOf, syncDungeon, writeHeroHp } from './playWorld';
 import { toast } from '../../ui';
-import { fightOnBoard } from '../../domain/fightLinks';
-import { nextFightTurn } from '../kampf/actions';
+import { boardBackInFight, boardEditInFight, fightOnBoard } from '../../domain/fightLinks';
+import { holdHpHere, nextFightTurn, setFightInit } from '../kampf/actions';
+import { SELF } from '../../domain/fight';
 import { report } from '../kampf/report';
 
 export { heroesOf } from './playWorld';
@@ -103,11 +103,14 @@ export function usePlay(db: CampaignDb, dungeon: Dungeon, editor: DungeonEditor)
   const back = useCallback(() => {
     const past = takePast(dungeon.id);
     if (past === undefined) return;
-    // Schon übernommene Minuten bleiben übernommen – die Weltzeit dreht sich nicht zurück.
-    write(backTo(past, latest.current.play), false);
+    // Schon übernommene Minuten bleiben übernommen – die Weltzeit dreht sich nicht zurück. Läuft
+    // ein Kampf auf dem Brett, bleiben Trefferpunkte, Initiative und Zug die des Kampfes.
+    const data = db.getSnapshot();
+    const fight = fightOnBoard(data, 'dungeon', dungeon.id);
+    write(boardBackInFight(data, past, latest.current.play, fight), false);
     setHalt(null);
     setSearch(null);
-  }, [dungeon.id, write]);
+  }, [db, dungeon.id, write]);
 
   // Was gewählt war, gibt es nicht mehr.
   useEffect(() => {
@@ -386,10 +389,20 @@ export function usePlay(db: CampaignDb, dungeon: Dungeon, editor: DungeonEditor)
 
   const token = useCallback(
     (id: string, change: Partial<Omit<DungeonToken, 'id'>>) => {
-      const next = patchToken(latest.current, id, change);
-      if (next) write(next);
+      // Läuft ein Kampf auf dem Brett, gehen Trefferpunkte und Initiative seiner Figuren über ihn.
+      const fight = fightOnBoard(db.getSnapshot(), 'dungeon', dungeon.id);
+      const tok = latest.current.play?.tokens.find((t) => t.id === id);
+      const edit = tok ? boardEditInFight(fight, tok, change) : { rest: change };
+      if (Object.keys(edit.rest).length) {
+        const next = patchToken(latest.current, id, edit.rest);
+        if (next) write(next);
+      }
+      if (fight && edit.init)
+        report(setFightInit(db, fight.id, edit.init.combatantId, edit.init.value));
+      if (fight && edit.hp)
+        report(holdHpHere(db, fight.id, edit.hp.combatantId, SELF, edit.hp.value));
     },
-    [write],
+    [db, dungeon.id, write],
   );
 
   const light = useCallback(

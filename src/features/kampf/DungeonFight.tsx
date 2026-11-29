@@ -7,11 +7,11 @@
 import { useLocation } from 'wouter';
 import { Flame } from 'lucide-react';
 import { useData, useDb } from '../../data/hooks';
-import { fightOnBoard } from '../../domain/fightLinks';
+import { boardFoesLeft, fightOnBoard } from '../../domain/fightLinks';
 import type { Fight } from '../../domain/schema';
 import { Button } from '../../ui';
 import { chooseStage } from '../tisch/stageView';
-import { nextFightTurn } from './actions';
+import { addBoardFoes, nextFightTurn } from './actions';
 import { report } from './report';
 import { useStartFight } from './useStartFight';
 
@@ -59,6 +59,37 @@ export function DungeonFightTurn({ fight }: { fight: Fight }) {
       onClick={() => report(nextFightTurn(db, fight.id))}
     >
       {fight.round === 0 ? 'Kampf beginnen' : 'Zug beenden'}
+    </Button>
+  );
+}
+
+/**
+ * Gegner auf dem Brett, die nicht in der Reihe stehen (schlafend, nicht bemerkt, fern) – auf einen
+ * Klick dazu, mit ihrer Figur. Nur ein Angebot; ohne solche steht nichts da.
+ */
+export function BoardFoesLeft({ fight }: { fight: Fight }) {
+  const db = useDb();
+  const data = useData();
+  const dungeon = fight.board?.kind === 'dungeon' ? data.dungeons[fight.board.id] : undefined;
+  const left = dungeon ? boardFoesLeft(dungeon, fight) : [];
+  if (!left.length) return null;
+  const names = left.map((t) => t.name.trim() || 'Gegner');
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      title={`Nicht in der Reihe: ${names.join(', ')}`}
+      onClick={() =>
+        report(
+          addBoardFoes(
+            db,
+            fight.id,
+            left.map((t) => t.id),
+          ),
+        )
+      }
+    >
+      {left.length === 1 ? `${names[0]} dazu` : `${left.length} weitere Gegner dazu`}
     </Button>
   );
 }

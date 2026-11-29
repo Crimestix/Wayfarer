@@ -52,7 +52,12 @@ import {
   Written,
   confirmDialog,
 } from '../../ui';
-import { DungeonFightButton, DungeonFightTurn, useBoardFight } from '../kampf/DungeonFight';
+import {
+  BoardFoesLeft,
+  DungeonFightButton,
+  DungeonFightTurn,
+  useBoardFight,
+} from '../kampf/DungeonFight';
 import type { DungeonEditor } from './editor';
 import type { DungeonPlayer } from './usePlay';
 
@@ -598,7 +603,7 @@ function GroupPanel({
     editor.dungeon.levels.find((l) => l.id === id)?.name.trim() || 'Ebene';
   return (
     <Panel
-      title={rounds ? `Runde ${rounds.round}` : 'Die Gruppe'}
+      title={fight && fight.round === 0 ? 'Kampf' : rounds ? `Runde ${rounds.round}` : 'Die Gruppe'}
       actions={
         <span className="wf-dungeon-clock" title="Vergangene Zeit im Dungeon">
           {clockWords(play.seconds)}
@@ -676,6 +681,7 @@ function GroupPanel({
                 Initiative würfeln
               </Button>
             )}
+            {fight && <BoardFoesLeft fight={fight} />}
             {fight ? (
               <DungeonFightButton dungeonId={editor.dungeon.id} trial={trial} />
             ) : (
