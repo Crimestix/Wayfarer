@@ -963,3 +963,28 @@ export function catchUpOffers(data: CampaignData): CatchUpOffer[] {
     }));
   return [...behind, ...ahead];
 }
+
+/** Gemessene Breiten einer Marke im Kopf (Pixel): Rahmen, Feder und Abstände, Name, Wort. */
+export interface MarkWidths {
+  chrome: number;
+  name: number;
+  word: number;
+}
+
+/**
+ * Passen alle Marken mit ihrem Wort in die Breite? Sonst fällt das Wort jeder Marke weg (es steht
+ * im Titel), und nur der Name bleibt – nie gekürzt, solange es irgend geht. `inner` ist der
+ * Abstand zwischen Name und Wort, `gap` der zwischen den Marken.
+ */
+export function marksFitWithWords(
+  available: number,
+  marks: readonly MarkWidths[],
+  inner: number,
+  gap: number,
+): boolean {
+  if (!marks.length) return true;
+  const need =
+    marks.reduce((sum, m) => sum + m.chrome + m.name + (m.word > 0 ? m.word + inner : 0), 0) +
+    gap * (marks.length - 1);
+  return need <= available + 0.5;
+}

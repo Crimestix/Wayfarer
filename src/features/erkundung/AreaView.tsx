@@ -103,9 +103,17 @@ import {
 } from './travel';
 import { TravelPanel } from './TravelPanel';
 import { TravelPanel as JourneyPanel } from '../reise/TravelPanel';
-import { journeyUnderway } from '../../domain/journey';
+import { hexNavigation, journeyUnderway } from '../../domain/journey';
+import { forcedMarch, marchedMinutes } from '../../domain/march';
+import { stageAlert } from './stageAlert';
 import { focusOn } from '../../shell/focus';
-import { ExternalLink, PanelRightClose, PanelRightOpen } from 'lucide-react';
+import {
+  Compass,
+  ExternalLink,
+  PanelRightClose,
+  PanelRightOpen,
+  TriangleAlert,
+} from 'lucide-react';
 import './erkundung.css';
 
 /** Feldgrößen in Bildpunkten, von „ganze Karte im Blick“ bis „jedes Feld lesbar“. */
@@ -174,8 +182,11 @@ export function AreaView({
   // Die Bühne des Spieltischs merkt sich ihre eigene Lage – getrennt von der Seite der Hexkarten.
   const keepKey = stage ? `tisch:buehne:${area.id}` : area.id;
   const [kept] = useState(() => mapViews.get(keepKey));
-  /** Auf der Bühne: liegt das Blatt mit den Angaben offen über der Karte? */
-  const [detailOpen, setDetailOpen] = useState(true);
+  /**
+   * Auf der Bühne: liegt das Blatt mit den Angaben offen über der Karte? Zu Beginn zu – am Tisch
+   * gehört die Fläche der Karte; ein Feld zu wählen oder der Hinweis auf der Karte öffnet es.
+   */
+  const [detailOpen, setDetailOpen] = useState(false);
   const journey = stage ? journeyUnderway(data) : null;
   const [zoom, setZoom] = useState(() => kept.zoom ?? fitZoom(area));
   const [selected, setSelected] = useState<HexCoord | null>(null);
@@ -426,6 +437,24 @@ export function AreaView({
   };
   const size = SIZES[zoom]!;
   const hex = selected ? area.hexes.find((h) => sameHex(h, selected)) : undefined;
+  // Auf der Bühne öffnet ein gewähltes Feld das Blatt – dort steht „Hierher ziehen“.
+  useEffect(() => {
+    if (stage && selected) setDetailOpen(true);
+  }, [stage, selected]);
+  // Was bei zugeklapptem Blatt nicht untergehen darf: Halt, Verirrt, Gewaltmarsch, Orientierung.
+  const alert = useMemo(() => {
+    if (!stage) return null;
+    const partyAt = area.party;
+    const partyHex = partyAt ? area.hexes.find((h) => sameHex(h, partyAt)) : undefined;
+    const nav = partyHex ? hexNavigation(data, partyHex) : null;
+    const march = partyAt || journey ? forcedMarch(marchedMinutes(data, data.state.now)) : null;
+    return stageAlert({
+      halt: journey?.halt ?? null,
+      lost: !!partyAt?.lost,
+      navDc: nav?.dc ?? null,
+      marchDc: march?.dc ?? null,
+    });
+  }, [stage, area, data, journey]);
   const start = area.hexes.find((h) => h.placeId !== null && h.placeId === area.fromId);
   const shares = useMemo(() => terrainShares(area), [area]);
   const discovered = area.hexes.filter((h) => h.discovered).length;
@@ -652,14 +681,19 @@ export function AreaView({
             >
               Vorbereiten
             </Button>
-            <IconButton
-              label="Angaben"
+            <Button
               size="sm"
+              icon={detailOpen ? <PanelRightClose /> : <PanelRightOpen />}
               aria-pressed={detailOpen}
+              title={
+                detailOpen
+                  ? 'Das Blatt mit Reise und Feld zuklappen – die Karte hat dann die ganze Fläche'
+                  : 'Das Blatt mit Reise und Feld aufklappen'
+              }
               onClick={() => setDetailOpen((on) => !on)}
             >
-              {detailOpen ? <PanelRightClose /> : <PanelRightOpen />}
-            </IconButton>
+              {journey ? 'Reise' : 'Angaben'}
+            </Button>
           </header>
         ) : (
           <header className="wf-erk-head">
@@ -860,6 +894,19 @@ export function AreaView({
         {!editing && <HexHoverLine target={mapRef} area={area} data={data} prep={false} />}
       </section>
 
+      {stage && !detailOpen && alert && (
+        <button
+          type="button"
+          className="wf-erk-stagealert"
+          data-tone={alert.tone}
+          title="Das Blatt mit Reise und Feld aufklappen"
+          onClick={() => setDetailOpen(true)}
+        >
+          {alert.tone === 'halt' ? <TriangleAlert aria-hidden /> : <Compass aria-hidden />}
+          {alert.text}
+          <PanelRightOpen aria-hidden />
+        </button>
+      )}
       {(!stage || detailOpen) && (
         <aside
           className={cx('wf-erk-detail', stage && 'wf-erk-detail--float')}

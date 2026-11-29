@@ -2048,15 +2048,57 @@
   font-size: var(--text-lg);
   color: var(--ink);
 }
-/* Die Angaben (Reise, Feld) liegen als Blatt rechts über der Karte. */
+/* Die Angaben (Reise, Feld) liegen als schmales Blatt rechts über der Karte – zu Beginn
+   zugeklappt; die Karte behält immer die ganze Fläche. */
 .wf-erk-detail--float {
   position: absolute;
   top: 52px;
   right: var(--s-3);
   bottom: var(--s-3);
   z-index: 3;
-  width: min(340px, 45%);
+  width: min(320px, 45%);
   border: 1px solid var(--line-strong);
   background: var(--bg-1);
   box-shadow: var(--shadow-float);
+}
+
+/* Bei zugeklapptem Blatt: der eine Hinweis, der nicht untergehen darf (`stageAlert`). */
+.wf-erk-stagealert {
+  position: absolute;
+  top: 60px;
+  right: var(--s-3);
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  max-width: calc(100% - 2 * var(--s-3));
+  padding: 6px var(--s-3);
+  border: 1px solid var(--line-strong);
+  background: var(--bg-1);
+  box-shadow: var(--shadow-float);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-md);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.wf-erk-stagealert[data-tone='halt'] {
+  border-color: var(--ember);
+}
+.wf-erk-stagealert svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--gold);
+}
+.wf-erk-stagealert[data-tone='halt'] svg:first-child {
+  color: var(--ember);
+}
+.wf-erk-stagealert:hover {
+  border-color: var(--gold-deep);
+  background: var(--bg-3);
+}
+.wf-erk-stagealert:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
 }

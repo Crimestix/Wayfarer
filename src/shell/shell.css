@@ -383,6 +383,14 @@
   background: var(--blood-bright);
   box-shadow: 0 0 8px var(--blood-bright);
 }
+/* Keine Session: ein leerer Ring. */
+.wf-session-dot--off {
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--ink-mute);
+  background: none;
+  box-shadow: none;
+}
 
 .wf-main {
   position: relative;
@@ -1088,8 +1096,8 @@
 /* Der Kopf am Spieltisch: eine Zeile. */
 .wf-tablebar {
   align-items: center;
-  gap: var(--s-4);
-  padding: 0 var(--s-4);
+  gap: var(--s-2);
+  padding: 0 var(--s-3);
 }
 .wf-tablebar__when {
   flex: none;
@@ -1110,7 +1118,7 @@
 }
 .wf-tablebar__date {
   font-family: var(--font-display);
-  font-size: var(--text-lg);
+  font-size: var(--text-md);
   font-weight: 600;
   color: var(--ink-soft);
 }
@@ -1147,25 +1155,13 @@
   gap: var(--s-2);
   margin-left: auto;
 }
-/* Wird es eng (Anzeige vergrößert), wird zuerst das Datum kleiner und kürzer – die Uhr bleibt. */
-@media (max-width: 1365px) {
-  .wf-tablebar {
-    gap: var(--s-3);
-    padding: 0 var(--s-3);
-  }
-  .wf-tablebar__date {
-    font-size: var(--text-md);
-  }
-}
-.wf-tablebar__date--short {
+/* Das Wetter im Kopf nur als Zeichen – was es sagt, steht im Titel und im Menü. */
+.wf-tablebar .wf-wetter-chip__temp,
+.wf-tablebar .wf-wetter-chip__text {
   display: none;
 }
-/* Bei 1280 Breite: das Datum ohne Jahr (das Jahr steht im Titel und oben im Menü „Zeit“). */
-@media (max-width: 1299px) {
-  .wf-tablebar__date {
-    display: none;
-  }
-  .wf-tablebar__date.wf-tablebar__date--short {
-    display: inline;
-  }
+.wf-tablebar .wf-wetter-chip {
+  flex: none;
+  padding: 0 8px;
 }
+

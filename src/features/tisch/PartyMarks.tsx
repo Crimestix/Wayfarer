@@ -2,9 +2,9 @@
  * Die Gefährten im Kopf des Spieltischs: je Gefährte eine kleine Marke mit Namen und einem Wort
  * (`markOf`), daneben die Feder – ein Klick setzt den Namen in die Mitschrift. Ein Klick auf den
  * Namen öffnet die Einzelheiten (`MateCard`). Am Ende der Reihe „Wer macht was …“, bei getrennten
- * Wegen davor die Teilgruppen.
+ * Wegen davor die Teilgruppen. Wird es eng, fällt erst das Wort weg – der Name bleibt immer lesbar.
  */
-import { useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Link } from 'wouter';
 import { Feather, Split, Users } from 'lucide-react';
 import { useData } from '../../data/hooks';
@@ -13,7 +13,7 @@ import { isSplit, partyOverview } from '../../domain/party';
 import { Button, Popover } from '../../ui';
 import { MateCard } from './Companions';
 import { nameIntoJournal } from './journalInsert';
-import { companions, markOf, type Companion } from './model';
+import { companions, markOf, marksFitWithWords, type Companion } from './model';
 import { MergeDialog, PartyGroupBar, SplitButton, SplitDialog } from './PartyGroups';
 
 function Mark({ companion }: { companion: Companion }) {
@@ -23,7 +23,6 @@ function Mark({ companion }: { companion: Companion }) {
   const mark = markOf(companion, resting?.name ?? null);
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const initial = character.name.trim().charAt(0).toUpperCase() || '?';
   return (
     <div className="wf-tisch-mark" data-tone={mark.tone}>
       <button
@@ -37,9 +36,6 @@ function Mark({ companion }: { companion: Companion }) {
         onClick={() => setOpen((o) => !o)}
       >
         <span className="wf-tisch-mark__name">{character.name}</span>
-        <span className="wf-tisch-mark__initial" aria-hidden>
-          {initial}
-        </span>
         <span className="wf-tisch-mark__word">{mark.word}</span>
       </button>
       <button
@@ -107,10 +103,53 @@ function GroupsButton() {
   );
 }
 
+/** Abstand zwischen Name und Wort und zwischen den Marken – wie in `tisch.css`. */
+const INNER_GAP = 4;
+const MARK_GAP = 3;
+
+/**
+ * Passen alle Marken mit Wort in die Reihe? Gemessen am Inhalt (auch ein weggeblendetes Wort hat
+ * seine `scrollWidth`), nie am Ergebnis – so springt die Reihe nicht hin und her.
+ */
+function useWordsFit(box: RefObject<HTMLDivElement | null>, deps: unknown): boolean {
+  const [fit, setFit] = useState(true);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => {
+      const listEl = el.querySelector<HTMLElement>('.wf-tisch-marks__list');
+      if (!listEl) return;
+      const others = [...el.children]
+        .filter((child) => child !== listEl)
+        .reduce((sum, child) => sum + child.getBoundingClientRect().width + 8, 0);
+      const marks = [...listEl.querySelectorAll<HTMLElement>('.wf-tisch-mark')].map((mark) => {
+        const name = mark.querySelector<HTMLElement>('.wf-tisch-mark__name');
+        const word = mark.querySelector<HTMLElement>('.wf-tisch-mark__word');
+        const shownName = name?.getBoundingClientRect().width ?? 0;
+        const shownWord = word?.getBoundingClientRect().width ?? 0;
+        const shownInner = shownWord > 0 ? INNER_GAP : 0;
+        return {
+          chrome: mark.getBoundingClientRect().width - shownName - shownWord - shownInner,
+          name: name?.scrollWidth ?? 0,
+          word: word?.scrollWidth ?? 0,
+        };
+      });
+      setFit(marksFitWithWords(el.clientWidth - others, marks, INNER_GAP, MARK_GAP));
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [box, deps]);
+  return fit;
+}
+
 export function PartyMarks() {
   const data = useData();
   const list = useMemo(() => companions(data), [data]);
   const split = isSplit(data);
+  const box = useRef<HTMLDivElement>(null);
+  const wordsFit = useWordsFit(box, list);
   if (list.length === 0)
     return (
       <div className="wf-tisch-marks">
@@ -125,13 +164,19 @@ export function PartyMarks() {
       </div>
     );
   return (
-    <div className="wf-tisch-marks" aria-label="Gefährten" role="group">
+    <div
+      ref={box}
+      className="wf-tisch-marks"
+      data-tight={wordsFit ? undefined : true}
+      aria-label="Gefährten"
+      role="group"
+    >
       <div className="wf-tisch-marks__list">
         {list.map((companion) => (
           <Mark key={companion.character.id} companion={companion} />
         ))}
       </div>
-      {split ? <GroupsButton /> : list.length > 1 ? <SplitButton /> : null}
+      {split ? <GroupsButton /> : list.length > 1 ? <SplitButton iconOnly /> : null}
     </div>
   );
 }

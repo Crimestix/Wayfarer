@@ -9,7 +9,7 @@ import { Button, MenuItem, Popover } from '../ui';
 export function SessionMenu({
   compact = false,
 }: {
-  /** Nur Zeichen und Nummer. */ compact?: boolean;
+  /** Nur Zeichen und Nummer; ohne Session ein leerer Ring (Worte im Titel). */ compact?: boolean;
 }) {
   const db = useDb();
   const data = useData();
@@ -22,18 +22,30 @@ export function SessionMenu({
         ref={anchor}
         variant="ghost"
         onClick={() => setOpen((o) => !o)}
-        icon={session ? <i className="wf-session-dot" /> : undefined}
+        icon={
+          session ? (
+            <i className="wf-session-dot" />
+          ) : compact ? (
+            <i className="wf-session-dot wf-session-dot--off" />
+          ) : undefined
+        }
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={compact ? (session ? `Session ${session.number}` : 'Keine Session') : undefined}
-        title={session ? `Session ${session.number} läuft` : 'Keine Session läuft'}
+        title={
+          session
+            ? `Session ${session.number} läuft`
+            : compact
+              ? 'Keine Session läuft – Klick: Session beginnen'
+              : 'Keine Session läuft'
+        }
       >
         {session ? (
           <>
             {!compact && <span className="wf-bar__mid">Session</span>}
             {session.number}
           </>
-        ) : (
+        ) : compact ? null : (
           'Keine Session'
         )}
         <ChevronDown />

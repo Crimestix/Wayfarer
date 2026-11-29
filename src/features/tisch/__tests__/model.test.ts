@@ -29,6 +29,7 @@ import {
   journal,
   keptMentions,
   markOf,
+  marksFitWithWords,
   mentionSuggestions,
   nearbyPlaces,
   ongoingOccurrences,
@@ -622,5 +623,20 @@ describe('Gefährten', () => {
     // Was nicht im Wort steht, steht im Titel.
     expect(mark.detail.join(' ')).toContain('vergiftet');
     expect(markOf(hurt).detail.some((line) => line.startsWith('Erschöpfung 2'))).toBe(true);
+  });
+});
+
+describe('marksFitWithWords', () => {
+  const mark = (name: number, word: number) => ({ chrome: 40, name, word });
+  it('passt, wenn Rahmen, Namen, Wörter und Abstände in die Breite gehen', () => {
+    // 2 × (40 + 50 + 4 + 20) + 4 = 232
+    expect(marksFitWithWords(232, [mark(50, 20), mark(50, 20)], 4, 4)).toBe(true);
+    expect(marksFitWithWords(231, [mark(50, 20), mark(50, 20)], 4, 4)).toBe(false);
+  });
+  it('eine Marke ohne Wort braucht keinen Abstand dafür', () => {
+    expect(marksFitWithWords(90, [mark(50, 0)], 4, 4)).toBe(true);
+  });
+  it('ohne Gefährten passt es immer', () => {
+    expect(marksFitWithWords(0, [], 4, 4)).toBe(true);
   });
 });

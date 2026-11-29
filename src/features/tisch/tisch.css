@@ -31,20 +31,17 @@
 }
 .wf-tisch-stage__tabs {
   display: flex;
-  flex: 0 1 auto;
+  flex: none;
   gap: 2px;
-  min-width: 0;
 }
+/* Ein Reiter ist eine Zeile: Zeichen und voller Name, nie gekürzt. */
 .wf-tisch-stage__tab {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: auto auto;
-  column-gap: var(--s-2);
+  display: inline-flex;
   align-items: center;
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 15rem;
-  padding: 4px var(--s-3) 5px;
+  gap: var(--s-2);
+  flex: none;
+  height: 40px;
+  padding: 0 var(--s-3);
   border: 1px solid var(--line-faint);
   border-bottom-color: var(--line);
   background: var(--bg-1);
@@ -68,7 +65,7 @@
   box-shadow: inset 0 -2px 0 var(--gold-deep);
 }
 .wf-tisch-stage__tab > svg {
-  grid-row: 1 / 3;
+  flex: none;
   width: 18px;
   height: 18px;
   stroke-width: 1.6;
@@ -76,16 +73,9 @@
 .wf-tisch-stage__label {
   white-space: nowrap;
   font-family: var(--font-caps);
-  font-size: var(--text-xs);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-.wf-tisch-stage__sub {
   font-size: var(--text-sm);
-  color: var(--ink-mute);
-}
-.wf-tisch-stage__tab[aria-pressed='true'] .wf-tisch-stage__sub {
-  color: var(--ink-soft);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 .wf-tisch-stage__aside {
   display: flex;
@@ -103,26 +93,25 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-/* Wird es eng, kürzen erst die Unterzeilen der Reiter (sie schrumpfen mit), dann bleibt nur das
-   Etikett, und „Weiterziehen“ wird ein Zeichen. Gemessen an der Breite der Bühne selbst. */
-@media (max-width: 1500px) {
-  .wf-tisch-stage__tab {
-    max-width: 11rem;
-  }
+/* Das Zeichen „Weiterarbeiten“ und sein „×“: schmal, neben den Reitern. */
+.wf-tisch-resume--sign {
+  flex: none;
+  gap: 0;
 }
-@container tisch-stage (max-width: 820px) {
-  .wf-tisch-stage__sub {
-    display: none;
-  }
-  .wf-tisch-stage__tab {
-    grid-template-rows: auto;
-    padding-block: 7px;
-  }
-  .wf-tisch-stage__tab > svg {
-    grid-row: 1;
-  }
+/* Wird es eng, wird „Weiterziehen“ ein Zeichen, dann rücken die Reiter zusammen – ihre Namen
+   bleiben ganz. Gemessen an der Breite der Bühne selbst. */
+@container tisch-stage (max-width: 900px) {
   .wf-tisch-stage__go-label {
     display: none;
+  }
+}
+@container tisch-stage (max-width: 780px) {
+  .wf-tisch-stage__tab {
+    padding: 0 var(--s-2);
+    gap: 6px;
+  }
+  .wf-tisch-stage__label {
+    letter-spacing: 0.04em;
   }
 }
 .wf-tisch-stage__surface {
@@ -1306,7 +1295,7 @@ button.wf-tisch-story__title:enabled:hover b {
 }
 
 /* ── Mitschrift ─────────────────────────────────────────────────────────── */
-/* Oben in der rechten Spalte: die Zeile und die letzten zwei Einträge. */
+/* Oben in der rechten Spalte: die Zeile und die letzten zwei Einträge, je eine Zeile. */
 .wf-tisch-journal {
   flex: none;
   display: flex;
@@ -1344,11 +1333,50 @@ button.wf-tisch-story__title:enabled:hover b {
   font-size: var(--text-md);
 }
 .wf-tisch-journal__last {
+  margin: 0;
   padding: 0 0 var(--s-2);
+  list-style: none;
 }
-.wf-tisch-journal__last .wf-chron {
-  padding-top: 4px;
-  padding-bottom: 4px;
+.wf-tisch-recent {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  width: 100%;
+  min-height: 28px;
+  padding: 2px var(--s-4);
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.wf-tisch-recent:hover {
+  background: var(--bg-2);
+  color: var(--ink);
+}
+.wf-tisch-recent:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+.wf-tisch-recent > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--gold-deep);
+}
+.wf-tisch-recent__time {
+  flex: none;
+  color: var(--ink-mute);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.wf-tisch-recent__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 /* Das Fach „Verlauf“: Filter oben, darunter rollt der Abend. */
 .wf-tisch-journal__fold {
@@ -1500,8 +1528,8 @@ button.wf-tisch-story__title:enabled:hover b {
 .wf-tisch-nosession {
   display: flex;
   align-items: center;
-  gap: var(--s-3);
-  padding: var(--s-2) var(--s-3) var(--s-2) var(--s-4);
+  gap: var(--s-2);
+  padding: 4px var(--s-3) 4px var(--s-4);
   border-bottom: 1px solid var(--line-faint);
   background: var(--bg-inset);
   font-size: var(--text-sm);
@@ -1509,8 +1537,13 @@ button.wf-tisch-story__title:enabled:hover b {
   line-height: 1.3;
   color: var(--ink-mute);
 }
+/* Eine Zeile: der Satz kürzt (ganz im Titel), der Knopf bleibt. */
 .wf-tisch-nosession > span {
   flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .wf-tisch-nosession .wf-btn {
   flex: none;
@@ -2648,7 +2681,6 @@ button.wf-tisch-cast__who:focus-visible {
 
 /* ── Gefährten als Marken im Kopf (PartyMarks) ──────────────────────────── */
 .wf-tisch-marks {
-  container-type: inline-size;
   flex: 1 1 0;
   display: flex;
   align-items: center;
@@ -2656,11 +2688,11 @@ button.wf-tisch-cast__who:focus-visible {
   gap: var(--s-2);
   min-width: 0;
 }
-/* Nie still abgeschnitten: Wird es eng, werden alle Marken gleichmäßig schmaler (erst das Wort,
-   dann der Name kürzt mit „…“) – Anfangsbuchstabe und Feder jedes Gefährten bleiben zu sehen. */
+/* Nie unlesbar: Wird es eng, fällt erst das Wort jeder Marke weg (es steht im Titel und im
+   Popover); der Name bleibt in Lesegröße stehen. */
 .wf-tisch-marks__list {
   display: flex;
-  gap: var(--s-1);
+  gap: 3px;
   min-width: 0;
 }
 .wf-tisch-mark {
@@ -2683,10 +2715,10 @@ button.wf-tisch-cast__who:focus-visible {
 .wf-tisch-mark__main {
   display: inline-flex;
   align-items: baseline;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
   overflow: hidden;
-  padding: 0 4px 0 9px;
+  padding: 0 5px 0 7px;
   border: 0;
   background: none;
   color: inherit;
@@ -2707,16 +2739,10 @@ button.wf-tisch-cast__who:focus-visible {
 }
 .wf-tisch-mark__name {
   flex: 0 1 auto;
-  min-width: 1.5em;
+  /* Kürzen nur als Letztes (sieben und mehr Gefährten auf 1280); kurze Namen nie aufblähen. */
+  min-width: 1.6em;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.wf-tisch-mark__initial {
-  flex: none;
-  display: none;
-  font-family: var(--font-display);
-  font-size: var(--text-md);
-  font-weight: 600;
   color: var(--ink);
 }
 /* Das Wort ist Inhalt (Zustand, Schicksal, Ort): Fließschrift in Lesegröße, nie Versalien. */
@@ -2724,7 +2750,7 @@ button.wf-tisch-cast__who:focus-visible {
   flex: 0 100 auto;
   min-width: 0;
   overflow: hidden;
-  max-width: 10em;
+  max-width: 7em;
   font-family: var(--font-body);
   font-size: var(--text-sm);
   text-overflow: ellipsis;
@@ -2736,12 +2762,12 @@ button.wf-tisch-cast__who:focus-visible {
 .wf-tisch-mark[data-tone='apart'] .wf-tisch-mark__word {
   color: var(--arcane);
 }
-/* Die Feder: immer zu sehen, eine Trefferfläche von 26 Pixeln. */
+/* Die Feder: immer zu sehen, eine Trefferfläche von 22 Pixeln. */
 .wf-tisch-mark__write {
   flex: none;
   display: grid;
   place-items: center;
-  width: 26px;
+  width: 22px;
   padding: 0;
   border: 0;
   border-left: 1px solid var(--line-faint);
@@ -2773,20 +2799,22 @@ button.wf-tisch-cast__who:focus-visible {
 .wf-tisch-mark--empty:hover {
   color: var(--ink);
 }
-/* Wird der Platz knapp (MacBook, sechs Gefährten): Anfangsbuchstabe statt Name – der volle Name
-   steht im Titel und im Popover. */
-@container (max-width: 720px) {
-  .wf-tisch-mark__name {
-    display: none;
+/* Passen nicht alle Marken mit Wort (`useWordsFit`, MacBook 1280 mit sechs Gefährten): ohne Wort,
+   nur Name und Feder. Das Wort bleibt messbar (Breite null statt weg), damit es zurückkommt,
+   sobald wieder Platz ist. */
+.wf-tisch-marks[data-tight] .wf-tisch-mark__word {
+  max-width: 0;
+}
+.wf-tisch-marks[data-tight] .wf-tisch-mark__main {
+  gap: 0;
+}
+/* MacBook 1280: Rand und Feder rücken zusammen – der Name bleibt in Lesegröße. */
+@media (max-width: 1365px) {
+  .wf-tisch-mark__main {
+    padding: 0 4px 0 6px;
   }
-  .wf-tisch-mark__initial {
-    display: inline;
-  }
-  .wf-tisch-mark__word {
-    max-width: 8em;
-  }
-  .wf-tisch-marks > .wf-btn {
-    padding: 0 8px;
+  .wf-tisch-mark__write {
+    width: 20px;
   }
 }
 /* Das Popover einer Marke und das der Teilgruppen. */

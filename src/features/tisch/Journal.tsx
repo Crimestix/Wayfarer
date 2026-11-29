@@ -8,11 +8,14 @@ import { CornerDownLeft, Feather, Play, Trash2, X } from 'lucide-react';
 import { logEntry, startSession } from '../../data/actions';
 import { useData, useDb } from '../../data/hooks';
 import { isSplit } from '../../domain/party';
+import { formatClock } from '../../domain/time/calendar';
 import type { Recognized } from '../../domain/recognize';
 import type { CampaignData, ChronicleEntry } from '../../domain/schema';
 import {
   Button,
   ChronicleList,
+  chronicleEntryIcon,
+  chronicleEntryLabel,
   Dialog,
   EmptyState,
   EntityRefsEditor,
@@ -645,8 +648,9 @@ function EntryDialog({ entry, onClose }: { entry: ChronicleEntry; onClose: () =>
 // ── Mitschrift ─────────────────────────────────────────────────────────────
 
 /**
- * Oben in der rechten Spalte: die Zeile zum Festhalten und darunter nur die letzten zwei
- * Einträge. Der ganze Abend steht im Fach „Verlauf“ (`JournalLog`).
+ * Oben in der rechten Spalte: die Zeile zum Festhalten und darunter die letzten zwei Einträge, je
+ * eine Zeile (der ganze Satz im Titel, ein Klick ändert). Der ganze Abend steht im Fach „Verlauf“
+ * (`JournalLog`) – so behält das offene Fach darunter den Platz.
  */
 export function JournalPanel() {
   const db = useDb();
@@ -655,8 +659,6 @@ export function JournalPanel() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const editing = editingId ? data.chronicle[editingId] : undefined;
   const runQuick = useQuickRun();
-  const placeId = data.state.placeId;
-  const hidden = useMemo(() => (placeId ? [placeId] : []), [placeId]);
 
   return (
     <section className="wf-tisch-journal" aria-label="Mitschrift">
@@ -676,8 +678,11 @@ export function JournalPanel() {
         </Link>
       </header>
       {!log.session && (
-        <div className="wf-tisch-nosession">
-          <span>Es läuft keine Session. Was du festhältst, steht trotzdem in der Chronik.</span>
+        <div
+          className="wf-tisch-nosession"
+          title="Es läuft keine Session. Was du festhältst, steht trotzdem in der Chronik."
+        >
+          <span>Keine Session – Festgehaltenes steht trotzdem in der Chronik.</span>
           <Button
             size="sm"
             icon={<Play />}
@@ -689,7 +694,7 @@ export function JournalPanel() {
               });
             }}
           >
-            Session beginnen
+            Beginnen
           </Button>
         </div>
       )}
@@ -702,18 +707,38 @@ export function JournalPanel() {
         onQuick={runQuick}
       />
       {log.entries.length > 0 && (
-        <div className="wf-tisch-journal__last">
-          <ChronicleList
-            entries={log.entries}
-            hideRefs={hidden}
-            onEdit={(entry) => setEditingId(entry.id)}
-          />
-        </div>
+        <ul className="wf-tisch-journal__last" aria-label="Zuletzt festgehalten">
+          {log.entries.map((entry) => (
+            <RecentLine key={entry.id} entry={entry} onEdit={() => setEditingId(entry.id)} />
+          ))}
+        </ul>
       )}
       {editing && (
         <EntryDialog key={editing.id} entry={editing} onClose={() => setEditingId(null)} />
       )}
     </section>
+  );
+}
+
+/** Ein zuletzt festgehaltener Eintrag in einer Zeile: Zeichen, Uhrzeit, Satz (gekürzt, ganz im Titel). */
+function RecentLine({ entry, onEdit }: { entry: ChronicleEntry; onEdit: () => void }) {
+  const data = useData();
+  const Icon = chronicleEntryIcon(entry);
+  const said = entryHeadline(data, entry) || entry.text;
+  const kind = entry.kind === 'note' ? '' : `${chronicleEntryLabel(entry)} · `;
+  return (
+    <li>
+      <button
+        type="button"
+        className="wf-tisch-recent"
+        title={[`${formatClock(entry.at)} · ${kind}${said}`, 'Klick: ändern'].join('\n')}
+        onClick={onEdit}
+      >
+        <Icon aria-hidden />
+        <span className="wf-tisch-recent__time">{formatClock(entry.at)}</span>
+        <span className="wf-tisch-recent__text">{said}</span>
+      </button>
+    </li>
   );
 }
 

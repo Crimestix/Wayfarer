@@ -144,19 +144,36 @@ export function PartyGroupBar({
 }
 
 /** Der Knopf in der Leiste, solange die Gruppe zusammen ist. */
-export function SplitButton() {
+export function SplitButton({
+  iconOnly = false,
+}: {
+  /** Nur das Zeichen (Kopf am Spieltisch) – die Worte stehen im Titel. */ iconOnly?: boolean;
+}) {
   const [open, setOpen] = useState(false);
+  const title =
+    'Wer macht was … – die Gruppe trennt sich: wer was wo wie lange macht, jede Teilgruppe bekommt ihre eigene Uhr';
   return (
     <>
-      <Button
-        size="sm"
-        variant="ghost"
-        icon={<Split />}
-        title="Die Gruppe trennt sich: wer was wo wie lange macht – jede Teilgruppe bekommt ihre eigene Uhr"
-        onClick={() => setOpen(true)}
-      >
-        Wer macht was …
-      </Button>
+      {iconOnly ? (
+        <Button
+          variant="ghost"
+          className="wf-btn--icon"
+          icon={<Split />}
+          aria-label="Wer macht was …"
+          title={title}
+          onClick={() => setOpen(true)}
+        />
+      ) : (
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={<Split />}
+          title={title}
+          onClick={() => setOpen(true)}
+        >
+          Wer macht was …
+        </Button>
+      )}
       {open && <SplitDialog onClose={() => setOpen(false)} />}
     </>
   );

@@ -1,6 +1,6 @@
 /**
  * Der Kopf am Spieltisch – eine Zeile (`--bar-slim`): Uhrzeit groß und Datum, „Zeit“, der Ort der
- * Gruppe mit Wetter oder Licht, die Gefährten als Marken, die Session, die Suche und „Festhalten“,
+ * Gruppe mit Wetter oder Licht (als Zeichen, die Worte im Titel), die Gefährten als Marken, die Session, die Suche und „Festhalten“,
  * der eine Messingknopf (Bauplan `docs/SPIELTISCH-MACBOOK.md`, S1). Wochentag, zweite Zeitrechnung
  * und Monde stehen im Titel des Datums und oben im Menü „Zeit“.
  */
@@ -25,11 +25,9 @@ export function TableBar() {
     <header className="wf-bar wf-tablebar">
       <div className="wf-tablebar__when" title={`${formatDate(cal, now)} · ${aside}`}>
         <span className="wf-tablebar__clock">{formatClock(now)}</span>
-        <span className="wf-tablebar__date">{formatDate(cal, now)}</span>
-        {/* Wird es eng, bleibt das Datum ohne Jahr stehen – nie nur im Titel. */}
-        <span className="wf-tablebar__date wf-tablebar__date--short">
-          {formatDayMonth(cal, now)}
-        </span>
+        {/* Tag und Monat; Jahr, Wochentag und zweite Zeitrechnung stehen im Titel und oben im
+            Menü „Zeit“ – der Platz im Kopf gehört den Gefährten. */}
+        <span className="wf-tablebar__date">{formatDayMonth(cal, now)}</span>
       </div>
       <TimeMenu
         compact

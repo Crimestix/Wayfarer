@@ -12,6 +12,7 @@ import {
   Castle,
   Footprints,
   Hexagon,
+  History,
   MapPin,
   Plus,
   Route as RouteIcon,
@@ -75,14 +76,15 @@ export function Stage() {
                 className="wf-tisch-stage__tab"
                 aria-pressed={shown === tab.key}
                 title={`${tab.label}: ${tab.sub}`}
+                aria-label={`${tab.label}: ${tab.sub}`}
                 onClick={() => {
                   closePeek();
                   chooseStage(tab.key);
                 }}
               >
                 <Icon aria-hidden />
+                {/* Einzeilig mit vollem Namen; was er gerade zeigt, steht im Titel. */}
                 <span className="wf-tisch-stage__label">{tab.label}</span>
-                <span className="wf-tisch-stage__sub wf-clamp-1">{tab.sub}</span>
               </button>
             );
           })}
@@ -317,17 +319,27 @@ function DungeonStage({ plan }: { plan: StagePlan }) {
   );
 }
 
-/** Nach dem Start: eine ruhige Zeile zurück dorthin, wo zuletzt gearbeitet wurde. */
+/**
+ * Nach dem Start: ein ruhiges Zeichen zurück dorthin, wo zuletzt gearbeitet wurde – wohin, steht
+ * im Titel. Es teilt sich die Zeile mit den Reitern und schiebt nie etwas über sie.
+ */
 function ResumeLine() {
   const data = useData();
   const line = resumeLine(data, useResumeOffer());
   if (!line) return null;
+  const said = `Weiterarbeiten: ${line.label}`;
   return (
-    <div className="wf-tisch-resume">
-      <Link href={line.href} className="wf-tisch-resume__go" onClick={dismissResume}>
-        Weiterarbeiten: {line.label} <ArrowRight aria-hidden />
+    <div className="wf-tisch-resume wf-tisch-resume--sign">
+      <Link
+        href={line.href}
+        className="wf-btn wf-btn--ghost wf-btn--icon"
+        onClick={dismissResume}
+        title={said}
+        aria-label={said}
+      >
+        <History aria-hidden />
       </Link>
-      <IconButton label="Ausblenden" variant="ghost" onClick={dismissResume}>
+      <IconButton label="Weiterarbeiten ausblenden" variant="ghost" onClick={dismissResume}>
         <X aria-hidden />
       </IconButton>
     </div>

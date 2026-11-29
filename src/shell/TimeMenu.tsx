@@ -16,7 +16,7 @@ export function TimeMenu({
   compact = false,
   head,
 }: {
-  /** Nur der eine Knopf „Zeit“; +10 Min., +1 Std. und „zurück“ stehen dann im Menü. */
+  /** Nur der eine Knopf „Zeit“ (als Zeichen); +10 Min., +1 Std. und „zurück“ stehen dann im Menü. */
   compact?: boolean;
   /** Oben im Menü, etwa Wochentag und Monde. */
   head?: ReactNode;
@@ -58,11 +58,12 @@ export function TimeMenu({
           aria-label="Zeit vergehen lassen"
           title={
             compact
-              ? '+1 Stunde, Rast, bis zum Morgen, andere Dauer, Zeitsprung zurück …'
+              ? 'Zeit: +1 Stunde, Rast, bis zum Morgen, andere Dauer, Zeitsprung zurück …'
               : 'Rast, bis zum Morgen, andere Dauer …'
           }
         >
-          <span className={compact ? undefined : 'wf-bar__mid'}>Zeit</span> <ChevronDown />
+          {/* Am Spieltisch nur das Zeichen – der Name steht im Titel, der Platz gehört den Gefährten. */}
+          {!compact && <span className="wf-bar__mid">Zeit</span>} <ChevronDown />
         </Button>
         {!compact && (
           <IconButton
