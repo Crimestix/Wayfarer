@@ -5,7 +5,7 @@
  */
 import type { CampaignDb } from '../../data/db';
 import { isDesktopApp, onSyncProgress, type SyncProgress } from '../../data/platform';
-import { noteRestoreInTestMode } from '../../data/testMode';
+import { noteRestoreInTestMode, testModeInfo } from '../../data/testMode';
 import { DATA_VERSION, type CampaignData } from '../../domain/schema';
 import { createSyncEngine, type EngineOptions, type SyncEngine } from './engine';
 import { desktopPort, type SyncPort } from './port';
@@ -87,11 +87,19 @@ export function setActiveSync(next: { engine: SyncEngine; port: SyncPort; root: 
  * Vor dem Austausch des ganzen Spielstands (Sicherung einspielen, alte Version übernehmen, neu
  * beginnen): Der gemeinsame Stand gilt danach nicht mehr – der nächste Abgleich lädt nichts
  * still hoch, sondern fragt, welcher Stand gilt. Ohne Verbindung geschieht nichts.
+ *
+ * `folder` ist der Ordner, dessen Stand ausgetauscht wird: Ruht der Abgleich dort (Ordner in einer
+ * Cloud), wird der gemeinsame Stand trotzdem verworfen – liefe er später wieder an, hielte er den
+ * ausgetauschten Stand sonst für eigene Änderungen und lüde ihn still hoch.
  */
-export async function syncBeforeRestore(): Promise<void> {
-  // Im Testmodus ruht der Abgleich: Das Zeichen merkt es sich für den Fall, dass der Spielleiter
-  // beim Ausschalten behält, was entstand (`endTestMode` mit `dropSyncBase`).
-  if (!active) return noteRestoreInTestMode();
+export async function syncBeforeRestore(folder?: string): Promise<void> {
+  if (!active) {
+    // Im Testmodus ruht der Abgleich: Das Zeichen merkt es sich für den Fall, dass der
+    // Spielleiter beim Ausschalten behält, was entstand (`endTestMode` mit `dropSyncBase`).
+    if (testModeInfo()) return noteRestoreInTestMode();
+    if (folder) return dropBaseAt(folder);
+    return;
+  }
   const { engine, port, root } = active;
   // Nie neben einem laufenden Abgleich: Er schriebe sonst den alten gemeinsamen Stand zurück.
   await engine.hold(async () => {
@@ -108,7 +116,7 @@ export async function syncBeforeRestore(): Promise<void> {
  */
 export async function replaceAllForSync(db: CampaignDb, next: CampaignData): Promise<void> {
   db.checkReplace(next);
-  await syncBeforeRestore();
+  await syncBeforeRestore(db.store.location);
   db.replaceAll(next);
 }
 
@@ -118,6 +126,11 @@ export async function replaceAllForSync(db: CampaignDb, next: CampaignData): Pro
  */
 export async function dropSyncBase(root: string): Promise<void> {
   if (active) return syncBeforeRestore();
+  return dropBaseAt(root);
+}
+
+/** Ohne laufenden Abgleich: den gemeinsamen Stand des Ordners verwerfen, falls er verbunden ist. */
+async function dropBaseAt(root: string): Promise<void> {
   const env = syncEnv();
   if (!env) return;
   const st = await env.port.state(root, DATA_VERSION);

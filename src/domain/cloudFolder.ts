@@ -417,12 +417,14 @@ export const CLOUD_NAMES: Record<CloudService, string> = {
  * Woran ein Teil des Pfades eine Cloud verrät – ohne Groß und klein, je Ordnername. Google Drive
  * für Desktop zeigt am PC ein eigenes Laufwerk („G:\Meine Ablage“, „G:\My Drive“, geteilte
  * Ablagen), spiegelt sonst nach „…\Meine Ablage“ oder (früher) „…\Google Drive“, am Mac unter
- * „Library/CloudStorage/GoogleDrive-<konto>“ oder (früher) „/Volumes/GoogleDrive“.
+ * „Library/CloudStorage/GoogleDrive-<konto>“ oder (früher) „/Volumes/GoogleDrive“. Ordner, die
+ * über eine Verknüpfung aus „Für mich freigegeben“ geöffnet werden, liegen am PC unter
+ * „G:\.shortcut-targets-by-id\<kennung>\…“.
  */
 const CLOUD_SEGMENTS: readonly { service: CloudService; test: RegExp }[] = [
   {
     service: 'googleDrive',
-    test: /^(meine ablage|my drive|mein laufwerk|geteilte ablagen|shared drives|google ?drive|googledrive-.+|google drive-.+)$/i,
+    test: /^(meine ablage|my drive|mein laufwerk|geteilte ablagen|shared drives|für mich freigegeben|shared with me|\.shortcut-targets-by-id|google ?drive|googledrive-.+|google drive-.+)$/i,
   },
   { service: 'oneDrive', test: /^(onedrive|onedrive[ -].+)$/i },
   { service: 'iCloud', test: /^(icloud ?drive|icloud~.+|com~apple~clouddocs)$/i },

@@ -7,7 +7,7 @@
  * Push, Merge, Token (außer GitHubs eigene Beschriftungen in Anführungszeichen), Dateipfade.
  * Gezählt wird in Einträgen.
  */
-import { CLOUD_NAMES, type CloudService } from '../../domain/cloudFolder';
+import { CLOUD_NAMES, cloudOf, type CloudService } from '../../domain/cloudFolder';
 import { KIND_LABEL } from '../../domain/derive';
 import {
   COLLECTION_NAMES,
@@ -1322,6 +1322,40 @@ export const PREVIEW_ONLY = 'Der Abgleich arbeitet nur in der installierten App.
  */
 export function cloudRestText(service: CloudService): string {
   return `Dieser Kampagnenordner liegt in ${CLOUD_NAMES[service]} – ${CLOUD_NAMES[service]} hält deine Rechner gleich, der Abgleich mit GitHub ruht deshalb.`;
+}
+
+/**
+ * Ruht der Abgleich mit GitHub für diesen Ordner? Im Testmodus immer (nichts davon darf den
+ * anderen Rechner erreichen); in einer Cloud ebenso – außer in der Probe der Vorschau, deren
+ * Ordner nur erfunden sind.
+ */
+export function syncRests(
+  location: string,
+  { testing, probe }: { testing: boolean; probe: boolean },
+): boolean {
+  return testing || (!probe && cloudOf(location) !== null);
+}
+
+/** In einer Cloud besteht für den Ordner noch eine Verbindung von früher – sie ruht. */
+export const CLOUD_STILL_LINKED =
+  'Von früher besteht für diesen Ordner noch eine Verbindung zu GitHub. Sie ruht; wenn du sie nicht mehr brauchst, trenne sie hier.';
+
+/**
+ * Startbildschirm: Ein gewählter Ordner in einer Cloud wirkt leer. Vielleicht ist der Spielstand
+ * vom anderen Rechner nur noch nicht ganz angekommen – dann nie von GitHub holen (der ältere
+ * Stand würde hochgeladen und überschriebe dort den neueren). Null, wenn er in keiner Cloud liegt.
+ */
+export function cloudEmptyText(dir: string | null | undefined): string | null {
+  const service = cloudOf(dir);
+  if (!service) return null;
+  return `Dieser Ordner liegt in ${CLOUD_NAMES[service]}. Liegt die Kampagne vom anderen Rechner schon darin, ist sie hier vielleicht noch nicht ganz angekommen: Warte, bis ${CLOUD_NAMES[service]} fertig ist, und wähle den Ordner dann noch einmal.`;
+}
+
+/** Startbildschirm: Holen von GitHub in einen Ordner, der in einer Cloud liegt – null, wenn es geht. */
+export function fetchBlockedText(dir: string | null | undefined): string | null {
+  const service = cloudOf(dir);
+  if (!service) return null;
+  return `Dieser Ordner liegt in ${CLOUD_NAMES[service]}. Dorthin bringt ${CLOUD_NAMES[service]} den Spielstand vom anderen Rechner, nicht der Abgleich mit GitHub – wähle ihn über „Kampagnenordner wählen“, sobald er angekommen ist.`;
 }
 export const NOT_SET_UP =
   'Einmal einrichten dauert etwa zehn Minuten. Du brauchst ein kostenloses Konto bei GitHub. Danach gleicht Wayfarer von selbst ab: beim Öffnen, nach Änderungen und beim Schließen.';

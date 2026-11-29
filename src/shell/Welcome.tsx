@@ -22,7 +22,13 @@ import { DATA_VERSION } from '../domain/schema';
 import { hasCampaignFiles } from '../domain/sync';
 import { FetchPanel } from '../features/abgleich/FetchPanel';
 import { syncEnv, type SyncEnv } from '../features/abgleich';
-import { FETCH_NOT_EMPTY, PARTS_IN_FOLDER, fetchErrorText } from '../features/abgleich/model';
+import {
+  FETCH_NOT_EMPTY,
+  PARTS_IN_FOLDER,
+  cloudEmptyText,
+  fetchBlockedText,
+  fetchErrorText,
+} from '../features/abgleich/model';
 import { showSyncSettings } from '../features/abgleich/open';
 import { importV157Backup } from '../features/import/v157';
 import { Button, Panel, toast } from '../ui';
@@ -153,6 +159,13 @@ export function Welcome({
     run(async () => {
       const target = picked ?? (await env.pickFolder('Neuen, leeren Ordner anlegen und wählen'));
       if (!target) return;
+      // In einer Cloud bringt der Dienst den Stand – nie von GitHub hineinholen (ein halb
+      // angekommener Ordner wirkt leer; der ältere Stand überschriebe dort den neueren).
+      const blocked = fetchBlockedText(target);
+      if (blocked) {
+        setMode({ kind: 'start' });
+        throw new Error(blocked);
+      }
       setDir(target);
       const seen = await lookInto(target);
       if (seen.pending) return setMode({ kind: 'interrupted', fetching: seen.pending === 'adopt' });
@@ -234,6 +247,9 @@ export function Welcome({
     </button>
   );
 
+  /** Ein leerer Ordner in einer Cloud: vielleicht nur noch nicht angekommen – nie „Holen“. */
+  const emptyCloud = mode.kind === 'empty' ? cloudEmptyText(dir) : null;
+
   const title =
     mode.kind === 'empty'
       ? 'Dieser Ordner ist noch leer'
@@ -283,7 +299,7 @@ export function Welcome({
                   In <span className="wf-gold">{dir}</span> liegt noch keine Kampagne. Womit soll
                   sie beginnen?
                 </p>
-                {sync && fetchCard}
+                {emptyCloud ? <p className="wf-soft">{emptyCloud}</p> : sync && fetchCard}
                 {mode.parts && <p className="wf-soft">{PARTS_IN_FOLDER}</p>}
                 <button
                   type="button"

@@ -638,3 +638,29 @@ describe('Wörter', () => {
     expect(gitSha('')).toBe('e69de29bb2d1d6434b8b29ae775ad8c2e48c5391');
   });
 });
+
+describe('Ordner in einer Cloud', () => {
+  const drive = 'G:/Meine Ablage/Wayfarer-Cloud';
+
+  it('der Abgleich ruht im Testmodus und in einer Cloud, nie in der Probe', () => {
+    expect(model.syncRests('D:/Kampagnen/Elaris', { testing: false, probe: false })).toBe(false);
+    expect(model.syncRests('D:/Kampagnen/Elaris', { testing: true, probe: false })).toBe(true);
+    expect(model.syncRests(drive, { testing: false, probe: false })).toBe(true);
+    expect(model.syncRests(drive, { testing: false, probe: true })).toBe(false);
+    expect(model.syncRests(drive, { testing: true, probe: true })).toBe(true);
+  });
+
+  it('sagt in einem Satz, wer die Rechner gleich hält', () => {
+    const text = model.cloudRestText('googleDrive');
+    expect(text).toContain('Google Drive');
+    expect(text).not.toMatch(/Repository|Token|Commit/);
+  });
+
+  it('bietet in einem Ordner in der Cloud nie das Holen von GitHub an', () => {
+    expect(model.fetchBlockedText(drive)).toContain('Google Drive');
+    expect(model.fetchBlockedText('D:/Kampagnen/Neu')).toBeNull();
+    expect(model.fetchBlockedText(null)).toBeNull();
+    expect(model.cloudEmptyText(drive)).toContain('noch nicht ganz angekommen');
+    expect(model.cloudEmptyText('D:/Kampagnen/Neu')).toBeNull();
+  });
+});

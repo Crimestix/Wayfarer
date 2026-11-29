@@ -26,13 +26,14 @@ import { AsideList } from './AsideList';
 import { FirstSyncDialog, type FirstChoice } from './FirstSyncDialog';
 import { KeyForm, KeyGuide, OutLink } from './KeyParts';
 import { Setup } from './Setup';
-import { activeSync, syncEnv, useSync } from './index';
+import { activeSync, syncEnv, useSync, type SyncEnv } from './index';
 import {
   DISCONNECT_AFTER,
   DISCONNECT_TEXT,
   DISCONNECT_TITLE,
   NOT_SET_UP,
   PREVIEW_ONLY,
+  CLOUD_STILL_LINKED,
   cloudRestText,
   RELEASES_URL,
   keyErrorText,
@@ -127,16 +128,15 @@ function KeyReplace({ onDone, primary }: { onDone: () => void; primary: boolean 
   );
 }
 
-function Disconnect() {
-  const sync = activeSync();
+/** „Abgleich trennen“ – über den laufenden Ablauf oder, wenn er ruht (Cloud), direkt. */
+function Disconnect({ disconnect }: { disconnect: (removeKey: boolean) => Promise<void> }) {
   const [open, setOpen] = useState(false);
   const [removeKey, setRemoveKey] = useState(false);
   const [busy, setBusy] = useState(false);
-  if (!sync) return null;
   const run = async () => {
     setBusy(true);
     try {
-      await sync.engine.disconnect(removeKey);
+      await disconnect(removeKey);
       setOpen(false);
       toast({ title: 'Abgleich getrennt', body: DISCONNECT_AFTER, duration: 12000 });
     } catch (e) {
@@ -176,6 +176,41 @@ function Disconnect() {
         </div>
       </Dialog>
     </>
+  );
+}
+
+/**
+ * Der Ordner liegt in einer Cloud, der Abgleich ruht. Besteht von früher noch eine Verbindung,
+ * bleibt „Abgleich trennen“ erreichbar – auf Wunsch samt Zugangsschlüssel dieses Rechners.
+ */
+function CloudRest({ env, root, text }: { env: SyncEnv; root: string; text: string }) {
+  const [info, setInfo] = useState<SyncStateInfo | null>(null);
+  const [round, setRound] = useState(0);
+  useEffect(() => {
+    let gone = false;
+    env.port.state(root, DATA_VERSION).then(
+      (st) => !gone && setInfo(st),
+      () => undefined,
+    );
+    return () => {
+      gone = true;
+    };
+  }, [env, root, round]);
+  const disconnect = async (removeKey: boolean) => {
+    await env.port.link(root, null);
+    if (removeKey) await env.port.clearKey();
+    setRound((n) => n + 1);
+  };
+  return (
+    <div className="wf-col">
+      <p className="wf-soft">{text}</p>
+      {info?.link && (
+        <>
+          <p className="wf-mute">{CLOUD_STILL_LINKED}</p>
+          <Disconnect disconnect={disconnect} />
+        </>
+      )}
+    </div>
   );
 }
 
@@ -219,7 +254,8 @@ export function SyncSection() {
   const view = useSync();
   const surface = useSurface();
   const data = useData();
-  const cloud = cloudOf(useDb().store.location);
+  const root = useDb().store.location;
+  const cloud = cloudOf(root);
   const localImages = useLocalMediaCount();
   const [setup, setSetup] = useState(false);
   const [info, setInfo] = useState<SyncStateInfo | null>(null);
@@ -263,7 +299,7 @@ export function SyncSection() {
   }, [surface.focus]);
 
   // In einer Cloud ruht der Abgleich (`App.tsx` startet ihn dort nicht): ein Satz, kein Einrichten.
-  if (env && cloud) return <p className="wf-soft">{cloudRestText(cloud)}</p>;
+  if (env && cloud && !sync) return <CloudRest env={env} root={root} text={cloudRestText(cloud)} />;
   if (!env || !sync) return <p className="wf-soft">{PREVIEW_ONLY}</p>;
 
   const linked = !!view.link && view.phase !== 'off' && view.phase !== 'unlinked';
@@ -458,7 +494,7 @@ export function SyncSection() {
         <MediaSection primary={!needs} />
       </div>
 
-      <Disconnect />
+      <Disconnect disconnect={(removeKey) => sync.engine.disconnect(removeKey)} />
       <FirstSyncQuestion open={question} onClose={() => setQuestion(false)} />
     </div>
   );

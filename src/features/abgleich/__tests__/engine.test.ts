@@ -21,6 +21,7 @@ import {
   pauseSyncFor,
   replaceAllForSync,
   setActiveSync,
+  setProbeEnv,
   syncBeforeRestore,
 } from '../index';
 import { FakeRepo, gitSha, machine, markerText, settle, until, type Machine } from './fake';
@@ -818,6 +819,29 @@ describe('Gegengelesen', () => {
       expect(pc.port.calls.at(-1)).toBe('mark:dropBase');
     } finally {
       setActiveSync(null);
+    }
+  });
+
+  it('ruht der Abgleich (Ordner in einer Cloud), verwirft das Einspielen trotzdem den gemeinsamen Stand', async () => {
+    const { repo, pc } = await twoMachines();
+    setActiveSync(null);
+    setProbeEnv({ port: pc.port, onProgress: () => () => undefined });
+    try {
+      const now = pc.db.getSnapshot();
+      const someone = firstOf(pc);
+      const backup = {
+        ...now,
+        entities: { ...now.entities, [someone.id]: { ...someone, tagline: 'aus der Sicherung' } },
+      };
+      await replaceAllForSync(pc.db, backup);
+      expect(pc.port.calls.at(-1)).toBe('mark:dropBase');
+      // Läuft er später wieder an, lädt er den ausgetauschten Stand nicht still hoch.
+      const head = repo.head;
+      await pc.engine.syncNow();
+      expect(repo.head).toBe(head);
+      expect(pc.engine.view.get().needs?.why).toBe('firstSync');
+    } finally {
+      setProbeEnv(null);
     }
   });
 

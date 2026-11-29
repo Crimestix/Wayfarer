@@ -11,6 +11,12 @@ describe('cloudOf', () => {
     expect(cloudOf('C:\\Users\\Spieler\\Meine Ablage\\Elaris')).toBe('googleDrive');
   });
 
+  it('erkennt Ordner aus „Für mich freigegeben“ in Google Drive', () => {
+    expect(cloudOf('G:\\.shortcut-targets-by-id\\1AbCdEf\\Wayfarer-Cloud')).toBe('googleDrive');
+    expect(cloudOf('G:\\Für mich freigegeben\\Wayfarer-Cloud')).toBe('googleDrive');
+    expect(cloudOf('G:\\Shared with me\\Wayfarer-Cloud')).toBe('googleDrive');
+  });
+
   it('erkennt Google Drive am Mac', () => {
     expect(
       cloudOf(

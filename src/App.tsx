@@ -12,7 +12,7 @@ import {
   machineIdentity,
   markMachine,
 } from './data/cloudFolder';
-import { cloudOf } from './domain/cloudFolder';
+import { syncRests } from './features/abgleich/model';
 import { openCampaign, whyNotOpened, type HeldOpen } from './data/openCampaign';
 import {
   getConfig,
@@ -158,22 +158,21 @@ export function App() {
     // Abgleich (nur installierte App, nur mit Verbindung für diesen Ordner; sonst tut er nichts).
     // Im Testmodus ruht er: Nichts davon darf den anderen Rechner erreichen. Liegt der Ordner in
     // einer Cloud (Google Drive …), hält der Dienst die Rechner gleich – dann ruht er ebenso.
-    const sync =
-      testing || (!probe && cloudOf(db.store.location))
-        ? null
-        : startSync(db, {
-            beforeScan: flushEdits,
-            drafts: draftRegister,
-            // Nach „Der Stand aus der Ablage gilt“: neu laden; `openCampaign` bringt es zu Ende.
-            reload: probe
-              ? () => {
-                  const current = probe!;
-                  setPhase({ kind: 'loading' });
-                  void current.reopen().then((next) => setPhase({ kind: 'ready', db: next }));
-                }
-              : // Erst „nicht mehr offen“, sonst hielte das Zeichen den anderen Rechner auf.
-                () => void leaveFolder().finally(() => window.location.reload()),
-          });
+    const sync = syncRests(db.store.location, { testing, probe: !!probe })
+      ? null
+      : startSync(db, {
+          beforeScan: flushEdits,
+          drafts: draftRegister,
+          // Nach „Der Stand aus der Ablage gilt“: neu laden; `openCampaign` bringt es zu Ende.
+          reload: probe
+            ? () => {
+                const current = probe!;
+                setPhase({ kind: 'loading' });
+                void current.reopen().then((next) => setPhase({ kind: 'ready', db: next }));
+              }
+            : // Erst „nicht mehr offen“, sonst hielte das Zeichen den anderen Rechner auf.
+              () => void leaveFolder().finally(() => window.location.reload()),
+        });
     const offSyncClose = sync ? onAppClosingAfterSave(() => sync.beforeClose()) : () => undefined;
     const away = () => sync?.pushSoon();
     const back = () => {
