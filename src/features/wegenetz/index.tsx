@@ -21,8 +21,13 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import { useData, useDb } from '../../data/hooks';
-import { netFocus, netView, type NetLinkView, type NetPointView } from '../../domain/net';
-import { placeAncestors } from '../../domain/derive';
+import {
+  netFocus,
+  netView,
+  partyFocusIds,
+  type NetLinkView,
+  type NetPointView,
+} from '../../domain/net';
 import { type Net } from '../../domain/schema';
 import { formatWayTime } from '../../domain/ways';
 import { Button, Dialog, EmptyState, EntityPicker, IconButton, Select, cx } from '../../ui';
@@ -131,9 +136,7 @@ export function NetSheet({
   const showAll = () => board.fit(view.points, 80);
   /** Auf der Bühne: der Punkt der Gruppe und seine Nachbarn. */
   const showHere = () => {
-    const here = data.state.placeId;
-    const ids = here ? [here, ...placeAncestors(data, here).map((place) => place.id)] : [];
-    board.fit(netFocus(view, ids), 120);
+    board.fit(netFocus(view, partyFocusIds(data)), 120);
   };
   // Beim Öffnen liegt das ganze Netz im Bild – auf der Bühne die Stelle der Gruppe, außer sie
   // hat sich ihren Ausschnitt gemerkt.
@@ -211,7 +214,7 @@ export function NetSheet({
               Vorbereiten
             </Button>
             <IconButton
-              label={panelOpen ? 'Angaben einklappen' : 'Angaben zeigen'}
+              label="Angaben"
               size="sm"
               aria-pressed={panelOpen}
               onClick={() => setPanelOpen((on) => !on)}

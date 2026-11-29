@@ -11,6 +11,7 @@ import { inTrial, unsyncedMinutes } from '../../domain/dungeonPlay';
 import { tableDungeons, tableHexSpot } from '../../domain/hexSpots';
 import { journeyUnderway } from '../../domain/journey';
 import { netsOfPlace } from '../../domain/net';
+import { isUnderground } from '../../domain/passages';
 import { partyArea } from '../../domain/partyMap';
 import type { Area, CampaignData } from '../../domain/schema';
 import { boardFocusKeys } from '../../domain/whiteboard';
@@ -47,8 +48,11 @@ export interface StagePlan {
   dungeon: { dungeonId: string; name: string; minutes: number } | null;
 }
 
-const underground = (area: Area) =>
-  area.hexes.some((hex) => hex.exits !== null || hex.terrain === 'underdark');
+const underground = (area: Area) => area.hexes.some(isUnderground);
+
+/** Ist dieser Dungeon der auf der Bühne? (Sonst öffnet man ihn auf seiner Seite.) */
+export const dungeonOnStage = (data: CampaignData, dungeonId: string): boolean =>
+  stagePlan(data).dungeon?.dungeonId === dungeonId;
 
 /** Was die Reiter der Bühne zeigen. */
 export function stagePlan(data: CampaignData): StagePlan {
@@ -111,9 +115,13 @@ export function stagePlan(data: CampaignData): StagePlan {
 export const stageAvailable = (plan: StagePlan, key: StageKey): boolean =>
   key !== 'dungeon' || plan.dungeon !== null;
 
-/** Was von selbst vorn liegt: ein Dungeon am Tisch, sonst die Hexkarte, auf der die Gruppe steht, sonst der Ort. */
+/**
+ * Was von selbst vorn liegt: ein Dungeon, solange darin Zeit offen ist (noch nicht in der
+ * Weltzeit), sonst die Hexkarte, auf der die Gruppe steht, sonst der Ort. Ein Stand am Tisch bleibt
+ * nach dem Spielen stehen – er allein holt den Dungeon nie nach vorn, sonst verdeckte er den Ort.
+ */
 export function stageFront(plan: StagePlan): StageKey {
-  if (plan.dungeon) return 'dungeon';
+  if (plan.dungeon && plan.dungeon.minutes >= 1) return 'dungeon';
   if (plan.hex?.onIt) return 'hex';
   return 'place';
 }

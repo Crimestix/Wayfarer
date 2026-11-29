@@ -8,7 +8,7 @@ import { CampaignDb } from '../../../data/db';
 import { elarisCampaign } from '../../../data/seed';
 import { MemoryStore } from '../../../data/store';
 import { planJourney } from '../../../domain/journey';
-import { netFocus, netView } from '../../../domain/net';
+import { netFocus, netView, partyFocusIds } from '../../../domain/net';
 import {
   AreaSchema,
   DungeonPlaySchema,
@@ -26,7 +26,15 @@ import { placeParty } from '../../erkundung/actions';
 import { startJourney } from '../../reise/actions';
 import { hexMapForWay, withHexes } from '../../reise/hexway';
 import { addNet, addPoint, connectPoints } from '../../wegenetz/actions';
-import { hereSummary, stageFront, stagePlan, stageShown, stageTabs } from '../stagePlan';
+import {
+  dungeonOnStage,
+  hereSummary,
+  stageAvailable,
+  stageFront,
+  stagePlan,
+  stageShown,
+  stageTabs,
+} from '../stagePlan';
 
 async function setup() {
   const db = await CampaignDb.create(new MemoryStore(), elarisCampaign());
@@ -152,7 +160,7 @@ describe('Bühne des Spieltischs', () => {
     expect(stagePlan(data()).net?.netId).toBe(b.id);
   });
 
-  it('Dungeon: nur mit Stand am Tisch und nicht im Probelauf – dann liegt er vorn', async () => {
+  it('Dungeon: nur mit Stand am Tisch und nicht im Probelauf – vorn, solange Zeit offen ist', async () => {
     const { db, data, city } = await setup();
     moveParty(db, city.id);
     const dungeon = db.put('dungeons', createDungeon({ name: 'Gruft', placeId: city.id }));
@@ -164,6 +172,16 @@ describe('Bühne des Spieltischs', () => {
     expect(plan.dungeon).toEqual({ dungeonId: dungeon.id, name: 'Gruft', minutes: 10 });
     expect(stageFront(plan)).toBe('dungeon');
     expect(stageTabs(data(), plan).at(-1)!.key).toBe('dungeon');
+    expect(dungeonOnStage(data(), dungeon.id)).toBe(true);
+    expect(dungeonOnStage(data(), 'anderer')).toBe(false);
+    // Ist die Zeit übernommen, bleibt der Reiter – vorn liegt wieder der Ort.
+    db.patch('dungeons', dungeon.id, {
+      play: DungeonPlaySchema.parse({ seconds: 600, synced: 600 }),
+    });
+    const settled = stagePlan(data());
+    expect(settled.dungeon?.minutes).toBe(0);
+    expect(stageFront(settled)).toBe('place');
+    expect(stageAvailable(settled, 'dungeon')).toBe(true);
     db.patch('dungeons', dungeon.id, { aside: { play: null } });
     expect(stagePlan(data()).dungeon).toBeNull();
   });
@@ -226,6 +244,14 @@ describe('Einpassen auf der Bühne', () => {
     db.setState({ placeId: null });
     const away = netView(data(), data().nets[net.id]!);
     expect(netFocus(away, ['niemand'])).toHaveLength(3);
+  });
+
+  it('die Orte zum Einpassen: der Ort der Gruppe und die darüber', async () => {
+    const { db, data, city } = await setup();
+    moveParty(db, city.id);
+    expect(partyFocusIds(data())[0]).toBe(city.id);
+    db.setState({ placeId: null });
+    expect(partyFocusIds(data())).toEqual([]);
   });
 
   it('das Brett: erst „hier steht die Gruppe“, sonst Geschichten und lose Fäden im Spiel', async () => {

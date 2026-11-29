@@ -329,3 +329,9 @@ export function netFocus(
     }
   return view.points.filter((point) => keys.has(point.place.id));
 }
+
+/** Die Orte, auf die ein Netz am Tisch eingepasst wird: der Ort der Gruppe und alle darüber. */
+export function partyFocusIds(data: CampaignData): string[] {
+  const here = data.state.placeId;
+  return here ? [here, ...placeAncestors(data, here).map((place) => place.id)] : [];
+}

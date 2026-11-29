@@ -153,7 +153,8 @@ Schritt geprüft, der ihren Baustein anfasst. Keine neuen Tokens für Schrift; n
     Geschichten im Spiel (`story.inPlay`), sonst leer (ganzes Brett).
   - **dungeon**: nur, wenn ein Dungeon des Ortes (`tableDungeons`) einen Stand am Tisch hat
     (`dungeon.play`, nicht im Probelauf).
-- `stageFront(plan)`: Dungeon mit Stand › Hexkarte mit `onIt` › Ort.
+- `stageFront(plan)`: Dungeon mit offener Zeit (`minutes ≥ 1`; ein Stand allein bleibt nach dem
+  Spielen stehen und holt ihn nie nach vorn) › Hexkarte mit `onIt` › Ort.
 - `stageShown(plan, chosen, lastFront)`: die eigene Wahl, solange sie verfügbar ist; ändert sich
   `stageFront` (die Gruppe betritt eine Hexkarte, kommt an, die Reise endet), gilt einmal die neue
   Front – danach wieder die Wahl. Fälle im Test: Reise mit/ohne Hexkarte, getrennte Wege (fremde

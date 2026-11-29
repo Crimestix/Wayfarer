@@ -606,6 +606,11 @@ export function AreaView({
                     type="button"
                     className="wf-btn wf-btn--sm"
                     aria-pressed={level === i}
+                    title={
+                      i === 0
+                        ? 'Die oberste Ebene: Start und Ziel'
+                        : `${i} ${i === 1 ? 'Ebene' : 'Ebenen'} tiefer`
+                    }
                     onClick={() => {
                       setLevel(i);
                       setSelected(null);
@@ -648,7 +653,7 @@ export function AreaView({
               Vorbereiten
             </Button>
             <IconButton
-              label={detailOpen ? 'Angaben einklappen' : 'Angaben zeigen'}
+              label="Angaben"
               size="sm"
               aria-pressed={detailOpen}
               onClick={() => setDetailOpen((on) => !on)}

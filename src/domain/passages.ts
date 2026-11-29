@@ -60,6 +60,10 @@ export const exitsOf = (hex: Pick<Hex, 'exits'>): readonly Exit[] => hex.exits ?
 /** Fels: ein Feld, aus dem kein Ausgang führt. */
 export const isRock = (hex: Pick<Hex, 'exits'>): boolean => !!hex.exits && hex.exits.length === 0;
 
+/** Gehört dieses Feld zum Unterreich – wird es also als Fels mit Gängen gezeichnet? */
+export const isUnderground = (hex: Pick<Hex, 'exits' | 'terrain'>): boolean =>
+  hex.exits !== null || hex.terrain === 'underdark';
+
 /** Wie viele Ausgänge ein Feld hat (verborgene mitgezählt). */
 export const exitCount = (hex: Pick<Hex, 'exits'>): number => exitsOf(hex).length;
 

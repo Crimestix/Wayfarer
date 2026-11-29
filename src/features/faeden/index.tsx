@@ -514,6 +514,8 @@ export default function FaedenPage({ stage = false }: { stage?: boolean } = {}) 
       const target = event.target as HTMLElement | null;
       if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
       if (event.key === 'Escape') {
+        // Ein Kurzblick darüber hat Escape schon für sich genommen.
+        if (event.defaultPrevented) return;
         clearPicks();
         setDrafting(null);
         setDropAsk(null);
@@ -1155,11 +1157,17 @@ export default function FaedenPage({ stage = false }: { stage?: boolean } = {}) 
               </IconButton>
               {stage && (
                 <IconButton
-                  label={
-                    sideOpen
-                      ? 'Seitenteil einklappen'
-                      : 'Seitenteil zeigen – gewählte Karte und lose Fäden'
-                  }
+                  label="Was die Gruppe weiß – nur die Fäden, die sie kennt, und ihre Hinweise"
+                  size="sm"
+                  aria-pressed={view === 'party'}
+                  onClick={() => setView(view === 'party' ? 'truth' : 'party')}
+                >
+                  <EyeOff />
+                </IconButton>
+              )}
+              {stage && (
+                <IconButton
+                  label="Seitenteil – gewählte Karte und lose Fäden"
                   size="sm"
                   aria-pressed={sideOpen}
                   onClick={() => setSideOpen((on) => !on)}

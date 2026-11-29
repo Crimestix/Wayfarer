@@ -1546,7 +1546,8 @@ nicht übernommen.
 - Spieltisch (`features/tisch`, Bauplan `docs/SPIELTISCH-MACBOOK.md`): in der Mitte die
   **Bühne** (`Stage.tsx`) – Reiter Ort (bei einer Reise „Unterwegs“), Hexkarte, Wegenetz,
   Fadenbrett, Dungeon auf einer großen Fläche; was jeder zeigt, sagt `stagePlan()`, was von selbst
-  vorn liegt `stageFront()`, was gezeigt wird `stageShown()` (eigene Wahl, bis sich die Front
+  vorn liegt `stageFront()` (der Dungeon nur, solange Zeit in ihm offen ist; ob ein Dungeon der
+  auf der Bühne ist, `dungeonOnStage`), was gezeigt wird `stageShown()` (eigene Wahl, bis sich die Front
   ändert; gemerkt nur im Arbeitsspeicher, `stageView.ts`). Nur der gewählte Reiter ist gemountet;
   die Seiten sind mit `stage` eingebettet (`AreaView`, `NetSheet`, `FaedenPage`) und merken ihre
   Lage unter `tisch:buehne:*`. Kurzblick und das Schild „hier“ (`hereSummary`) liegen über der

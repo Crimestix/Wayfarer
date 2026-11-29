@@ -75,6 +75,9 @@ export function PeekPanel() {
           stepPeek(e.key === 'ArrowDown' ? 1 : -1);
         } else if (e.key === 'Escape') {
           e.preventDefault();
+          // Kurzblick zuerst: Die Seite darunter (Brett, Karte) soll ihre Auswahl behalten.
+          e.stopPropagation();
+          e.nativeEvent.stopImmediatePropagation();
           closePeek();
         }
       }}

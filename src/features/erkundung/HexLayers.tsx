@@ -16,7 +16,7 @@ import { memo, useMemo } from 'react';
 import { HEX_DIRECTIONS, hexCenter, hexKey, type HexOrientation } from '../../domain/hex';
 import { SOLID_ROCK, WIDE_CAVE_KINDS, kindKeyOf } from '../../domain/hexKinds';
 import { linkSides, namedLines, type LineKind } from '../../domain/hexLines';
-import { isRock } from '../../domain/passages';
+import { isRock, isUnderground } from '../../domain/passages';
 import { caveOutline, outlinePath, type CaveBlob } from './caveOutline';
 import { Feather } from './HexGround';
 import type { Hex, PassageKind } from '../../domain/schema';
@@ -243,9 +243,7 @@ export const LineLayer = memo(function LineLayer({
 
 // ── Unterreich ─────────────────────────────────────────────────────────────
 
-/** Gehört dieses Feld zum Unterreich – wird es also als Fels mit Gängen gezeichnet? */
-export const isUnderground = (hex: Hex): boolean =>
-  hex.exits !== null || hex.terrain === 'underdark';
+export { isUnderground };
 
 /**
  * Fels, durch den nichts führt: als Massivfels gemalt – oder ohne Ausgang. Eine Höhle ohne Ausgang

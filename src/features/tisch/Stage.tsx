@@ -97,8 +97,9 @@ export function Stage() {
               icon={<Footprints />}
               onClick={() => openMoveParty()}
               title="Die Gruppe an einen anderen Ort bringen – über einen Weg, mit der Zeit des Weges"
+              aria-label="Weiterziehen"
             >
-              Weiterziehen …
+              <span className="wf-tisch-stage__go-label">Weiterziehen …</span>
             </Button>
           )}
         </div>

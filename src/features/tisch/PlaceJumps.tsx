@@ -10,7 +10,7 @@ import { Castle, Hexagon } from 'lucide-react';
 import { useLocation } from 'wouter';
 import { useData } from '../../data/hooks';
 import { hexSpotLine, tableDungeons, tableHexSpot } from '../../domain/hexSpots';
-import { inTrial } from '../../domain/dungeonPlay';
+import { dungeonOnStage } from './stagePlan';
 import { chooseStage, showHexOnStage } from './stageView';
 import { Button, MenuItem, Popover } from '../../ui';
 
@@ -24,9 +24,8 @@ export function PlaceJumps({ placeId }: { placeId: string }) {
 
   const openDungeon = (id: string) => {
     setChoosing(false);
-    const dungeon = data.dungeons[id];
     // Läuft er am Tisch, steht er als Reiter auf der Bühne.
-    if (dungeon?.play && !inTrial(dungeon) && dungeons[0]?.id === id) chooseStage('dungeon');
+    if (dungeonOnStage(data, id)) chooseStage('dungeon');
     else navigate(`/dungeons/${id}`);
   };
   const above = hex && !hex.own ? data.entities[hex.placeId]?.name : null;
