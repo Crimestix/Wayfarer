@@ -16,6 +16,7 @@ import { formatDate } from '../../domain/time/calendar';
 import { Button, Dialog, Field, Input, toast } from '../../ui';
 import { errorText } from './files';
 import { CAMPAIGN_NAME_MAX, cleanCampaignName, isInsideFolder } from './model';
+import { MoveCampaign } from './MoveCampaign';
 import { ActionRow, Notice } from './parts';
 import { replaceAllForSync } from '../abgleich';
 
@@ -269,7 +270,10 @@ export function CampaignSection() {
       </div>
 
       {desktop ? (
-        <FolderSwitch />
+        <>
+          <FolderSwitch />
+          <MoveCampaign />
+        </>
       ) : (
         <Notice
           icon={<FlaskConical />}
