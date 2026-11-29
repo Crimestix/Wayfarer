@@ -18,7 +18,7 @@ pub const MAX_DEPTH: usize = 4;
 /// Längster erlaubter relativer Pfad in Zeichen.
 const MAX_PATH_CHARS: usize = 240;
 /// Größere Dateien sind keine Wayfarer-Dokumente und werden beim Einlesen übergangen.
-const MAX_FILE_BYTES: u64 = 16 * 1024 * 1024;
+pub(crate) const MAX_FILE_BYTES: u64 = 16 * 1024 * 1024;
 /// Schutz davor, versehentlich einen riesigen Ordner (etwa „Dokumente“) als Kampagne zu öffnen.
 const MAX_FILES: usize = 100_000;
 const MAX_TOTAL_BYTES: u64 = 512 * 1024 * 1024;
@@ -222,7 +222,7 @@ fn describe(err: &io::Error) -> String {
 
 /// Text einer Datei. Ungültiges UTF-8 wird nie still ersetzt: Mit Ersatzzeichen geladen und
 /// wieder gespeichert, wären die ursprünglichen Zeichen verloren.
-fn decode(bytes: Vec<u8>) -> Result<String, String> {
+pub(crate) fn decode(bytes: Vec<u8>) -> Result<String, String> {
     // Manche Programme stellen ein Byte-Order-Mark voran; JSON verträgt das nicht.
     let bytes = bytes
         .strip_prefix(b"\xEF\xBB\xBF")

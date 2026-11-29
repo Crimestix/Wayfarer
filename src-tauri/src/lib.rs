@@ -324,6 +324,16 @@ fn wayfarer<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
             Ok(())
         })
         .on_window_event(|window, event| {
+            // Zurück im Fenster: Der Nachblick sieht sofort nach, was im Ordner angekommen ist.
+            if let WindowEvent::Focused(true) = event {
+                if window.label() == MAIN_WINDOW {
+                    if let Ok(active) = window.state::<WatchState>().0.lock() {
+                        if let Some(watch) = active.as_ref() {
+                            watch.recheck();
+                        }
+                    }
+                }
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 // Erst speichern lassen, dann schließen.
                 if let Some(main) = window
