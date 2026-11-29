@@ -44,7 +44,10 @@ export const DAMAGE_TYPES: Record<DamageType, { label: string; words: readonly s
     words: ['gleißend', 'gleißender', 'gleißenden', 'licht', 'radiant'],
   },
   slashing: { label: 'Hieb', words: ['hieb', 'hiebschaden', 'slashing'] },
-  thunder: { label: 'Donner', words: ['donner', 'donnerschaden', 'schall', 'thunder'] },
+  thunder: {
+    label: 'Schall',
+    words: ['schall', 'schallschaden', 'donner', 'donnerschaden', 'thunder'],
+  },
 };
 
 const fold = (word: string): string =>

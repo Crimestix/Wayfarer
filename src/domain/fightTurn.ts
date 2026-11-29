@@ -6,6 +6,7 @@
  */
 import {
   activeOrder,
+  addPending,
   combatantById,
   headsOf,
   isOut,
@@ -29,7 +30,7 @@ const replace = (fight: Fight, c: Combatant): Fight => ({
 
 /**
  * Zustände, die am Anfang bzw. Ende eines Zuges von `of` fällig sind, zählen einen herunter;
- * bei 0 enden sie – mit Meldung (und „Trotzdem behalten“ in der Oberfläche).
+ * bei 0 enden sie – mit Meldung und offenem Hinweis („Trotzdem behalten“, `fight.pending`).
  */
 export function tickConditions(
   fight: Fight,
@@ -56,7 +57,18 @@ export function tickConditions(
     });
     return changed ? { ...c, conditions } : c;
   });
-  return { fight: { ...fight, combatants }, notes };
+  let next: Fight = { ...fight, combatants };
+  for (const note of notes) {
+    const added = addPending(next, {
+      kind: 'condition-ended',
+      combatantId: note.combatantId!,
+      text: note.text,
+      condition: note.condition ?? null,
+    });
+    next = added.fight;
+    note.pendingId = added.pending.id;
+  }
+  return { fight: next, notes };
 }
 
 /** Die Zustände, die am Anfang bzw. Ende eines Zuges von `of` enden würden. */
@@ -113,63 +125,77 @@ function startOfTurn(
       });
   }
   next = replace(next, fresh);
-  return { fight: next, notes };
+  return { fight: { ...next, begun: [...next.begun, id] }, notes };
 }
 
 const eligible = (data: CampaignData, fight: Fight, row: OrderRow): boolean =>
   row.kind === 'lair' ? !!fight.lair : !row.delayed && !isOut(data, fight, row.combatant!);
 
-/** Die Zeile, die nach `from` (Index in der Reihe) dran ist – null, wenn die Runde zu Ende ist. */
-function nextRow(
-  data: CampaignData,
-  fight: Fight,
-  order: OrderRow[],
-  from: number,
-): OrderRow | null {
-  for (let at = from + 1; at < order.length; at++)
-    if (eligible(data, fight, order[at]!)) return order[at]!;
-  return null;
+/**
+ * Die Zeile, die als Nächstes dran ist: die erste der Reihe, deren Zug in dieser Runde noch nicht
+ * vorbei ist – null, wenn die Runde zu Ende ist. Gezählt wird, wer schon dran war (`fight.acted`),
+ * nie die Stelle in der Reihe: Wird mitten im Zug eine Zeile entfernt oder eine Initiative
+ * geändert, handelt niemand doppelt und niemand verliert seinen Zug.
+ */
+function nextRow(data: CampaignData, fight: Fight): OrderRow | null {
+  const acted = new Set(fight.acted);
+  return (
+    activeOrder(fight).find((row) => !acted.has(row.key) && eligible(data, fight, row)) ?? null
+  );
 }
 
 /**
  * Der nächste Zug. In dieser Reihenfolge: Ende des Zuges, der lief (Zustände laufen ab; die
- * Hortaktion gilt als genommen); die nächste Zeile (Verzögernde und wer aus dem Kampf ist, werden
- * übersprungen; nach der letzten eine neue Runde – Nachzügler sind dann dabei, wer verzögert hat
- * und nicht mehr handelte, hat die Runde ausgelassen); Anfang des neuen Zuges.
+ * Hortaktion gilt als genommen; wer verzögert, beendet seinen Zug noch nicht); die nächste Zeile
+ * (Verzögernde und wer aus dem Kampf ist, werden übersprungen; nach der letzten eine neue Runde –
+ * Nachzügler sind dann dabei, wer verzögert hat und nicht mehr handelte, hat die Runde
+ * ausgelassen, und sein Zug endet jetzt); Anfang des neuen Zuges – nur einmal je Runde: Wer
+ * verzögert hat und nun handelt, beginnt ihn nicht noch einmal. Eben geendete Zustände vom Zug
+ * davor sind dann entschieden (`pending`).
  */
 export function nextTurn(data: CampaignData, fight: Fight, die: Die): FightChange {
   const notes: FightNote[] = [];
-  let next = fight;
-  let from = -1;
-  if (next.round === 0) next = { ...next, round: 1 };
+  let next: Fight = {
+    ...fight,
+    pending: fight.pending.filter((p) => p.kind !== 'condition-ended'),
+  };
+  const running = next.round > 0;
+  if (!running) next = { ...next, round: 1, acted: [], begun: [] };
   else if (next.turn) {
-    if (next.turn === LAIR)
+    const turn = next.turn;
+    if (turn === LAIR) {
       next = next.lair ? { ...next, lair: { ...next.lair, usedRound: next.round } } : next;
-    else if (!combatantById(next, next.turn)?.delayed) {
-      const ended = tickConditions(next, 'end', next.turn);
-      next = ended.fight;
+      next = { ...next, acted: [...next.acted, LAIR] };
+    } else if (!combatantById(next, turn)?.delayed) {
+      const ended = tickConditions(next, 'end', turn);
+      next = { ...ended.fight, acted: [...ended.fight.acted, turn] };
       notes.push(...ended.notes);
     }
-    from = activeOrder(next).findIndex((row) => row.key === next.turn);
   }
-  let row = nextRow(data, next, activeOrder(next), from);
-  if (!row && from >= 0) {
+  let row = nextRow(data, next);
+  if (!row && running && (next.acted.length > 0 || next.combatants.some((c) => c.delayed))) {
     const missed = next.combatants.filter((c) => c.delayed);
-    for (const c of missed)
+    for (const c of missed) {
       notes.push({
         kind: 'delayed-missed',
         text: `${c.name} hat verzögert und in Runde ${next.round} nicht mehr gehandelt.`,
         combatantId: c.id,
       });
+      const ended = tickConditions(next, 'end', c.id);
+      next = ended.fight;
+      notes.push(...ended.notes);
+    }
     next = {
       ...next,
       round: next.round + 1,
+      acted: [],
+      begun: [],
       combatants: next.combatants.map((c) => (c.delayed ? { ...c, delayed: false } : c)),
     };
     for (const c of next.combatants)
       if (c.joinedRound === next.round)
         notes.push({ kind: 'join', text: `${c.name} ist ab jetzt dabei.`, combatantId: c.id });
-    row = nextRow(data, next, activeOrder(next), -1);
+    row = nextRow(data, next);
   }
   if (!row)
     return {
@@ -186,7 +212,7 @@ export function nextTurn(data: CampaignData, fight: Fight, die: Die): FightChang
       text: `Hortaktion (Initiative ${LAIR_INIT}): ${next.lair?.text ?? ''}`,
       combatantId: null,
     });
-  } else {
+  } else if (!next.begun.includes(row.key)) {
     const started = startOfTurn(data, next, row.key, die);
     next = started.fight;
     notes.push(...started.notes);
@@ -201,7 +227,11 @@ export function nextTurn(data: CampaignData, fight: Fight, die: Die): FightChang
   };
 }
 
-/** Verzögern: wer dran ist, wartet auf seinen Moment – der Zug geht weiter. */
+/**
+ * Verzögern: wer dran ist, wartet auf seinen Moment – der Zug geht weiter. Sein Zugbeginn ist
+ * schon gewesen (er läuft nicht noch einmal), sein Zugende kommt, wenn er gehandelt hat – oder am
+ * Ende der Runde, wenn er nicht mehr handelt.
+ */
 export function delay(data: CampaignData, fight: Fight, id: string, die: Die): FightResult {
   const c = combatantById(fight, id);
   if (!c) return { problem: 'Diese Zeile gibt es nicht mehr.' };

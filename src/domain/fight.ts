@@ -56,6 +56,7 @@ import {
   type FightCondition,
   type FightCore,
   type FightEnds,
+  type FightPending,
   type FightStep,
   type FightStepKind,
   type FightWorld,
@@ -73,7 +74,7 @@ export const LAIR_INIT = 20;
 /** Sekunden je Runde. */
 export const ROUND_SECONDS = 6;
 /** Wie viele Schritte „Zurück“ nehmen kann – ältere behalten nur ihre Zeile. */
-export const UNDO_DEPTH = 60;
+export const UNDO_DEPTH = 30;
 /** Wie viele Zeilen das Logbuch höchstens hat. */
 export const LOG_LIMIT = 500;
 
@@ -95,7 +96,8 @@ export type FightNoteKind =
   | 'condition-ended'
   | 'lair'
   | 'join'
-  | 'delayed-missed';
+  | 'delayed-missed'
+  | 'troop';
 
 /** Eine Meldung im Moment des Auslösers – mit fertigem Wert, nur ein Hinweis. */
 export interface FightNote {
@@ -108,7 +110,52 @@ export interface FightNote {
   condition?: FightCondition;
   /** Die Fähigkeit beim Aufladen. */
   featureId?: string;
+  /** Der offene Hinweis, der zu dieser Meldung gespeichert ist (`fight.pending`). */
+  pendingId?: string;
 }
+
+/** Hängt einen offenen Hinweis an den Kampf und gibt ihn zurück. */
+export function addPending(
+  fight: Fight,
+  input: Pick<FightPending, 'kind' | 'combatantId' | 'text'> &
+    Partial<Pick<FightPending, 'dc' | 'condition'>>,
+): { fight: Fight; pending: FightPending } {
+  const pending: FightPending = {
+    id: newId(),
+    round: fight.round,
+    dc: input.dc ?? null,
+    condition: input.condition ?? null,
+    kind: input.kind,
+    combatantId: input.combatantId,
+    text: input.text,
+  };
+  return { fight: { ...fight, pending: [...fight.pending, pending] }, pending };
+}
+
+/** Nimmt offene Hinweise weg, auf die `drop` zutrifft. */
+export const dropPending = (fight: Fight, drop: (p: FightPending) => boolean): Fight =>
+  fight.pending.some(drop) ? { ...fight, pending: fight.pending.filter((p) => !drop(p)) } : fight;
+
+/** Einen offenen Hinweis wegklicken (die Entscheidung fiel am Tisch). */
+export function dismissPending(fight: Fight, pendingId: string): FightResult {
+  const pending = fight.pending.find((p) => p.id === pendingId);
+  if (!pending) return { problem: 'Dieser Hinweis ist schon erledigt.' };
+  return change(
+    dropPending(fight, (p) => p.id === pendingId),
+    'note',
+    `Erledigt: ${pending.text}`,
+  );
+}
+
+/** Hält eine Zahl in den Grenzen (ganzzahlig). */
+export const clampInt = (value: number, min: number, max: number): number =>
+  Math.max(min, Math.min(max, Math.round(Number.isFinite(value) ? value : 0)));
+/** Grenzen der Initiative und des Bonus wie im Schema. */
+export const INIT_MIN = -20;
+export const INIT_MAX = 99;
+export const BONUS_MIN = -20;
+export const BONUS_MAX = 40;
+const clampBonus = (value: number) => clampInt(value, BONUS_MIN, BONUS_MAX);
 
 const EMPTY_WORLD = (): FightWorld => ({ foes: {}, characters: {}, timers: {} });
 
@@ -136,6 +183,9 @@ const change = (
 export const coreOf = (fight: Fight): FightCore => ({
   round: fight.round,
   turn: fight.turn,
+  acted: fight.acted,
+  begun: fight.begun,
+  pending: fight.pending,
   combatants: fight.combatants,
   lair: fight.lair,
 });
@@ -200,6 +250,8 @@ export interface Head {
   /** null = Trefferpunkte werden nicht geführt. */
   hp: number | null;
   max: number | null;
+  /** Der Höchstwert ist bekannt (ein Gefährte mit TP, aber ohne Höchstwert: nur geschätzt). */
+  maxKnown: boolean;
   temp: number;
   /** Wo die Trefferpunkte stehen. */
   where: 'foe' | 'character' | 'own' | 'none';
@@ -208,8 +260,16 @@ export interface Head {
   gone: boolean;
 }
 
-/** Die Köpfe einer Zeile mit ihren Trefferpunkten – gelesen, wo sie stehen. */
-export function headsOf(data: CampaignData, fight: Fight, c: Combatant): Head[] {
+/**
+ * Die Köpfe einer Zeile mit ihren Trefferpunkten – gelesen, wo sie stehen. `written` ist, was ein
+ * Schritt schon geschrieben hat, aber noch nicht draußen steht (mehrere Ziele in einem Schritt).
+ */
+export function headsOf(
+  data: CampaignData,
+  fight: Fight,
+  c: Combatant,
+  written: FightWorld | null = null,
+): Head[] {
   const own = (key: string, label: string, gone = false): Head => {
     const held = c.own[key];
     return {
@@ -217,6 +277,7 @@ export function headsOf(data: CampaignData, fight: Fight, c: Combatant): Head[] 
       label,
       hp: held ? held.hp : null,
       max: held ? held.max : null,
+      maxKnown: !!held,
       temp: c.temp[key] ?? 0,
       where: held ? 'own' : 'none',
       down: !!held && held.hp <= 0,
@@ -228,13 +289,15 @@ export function headsOf(data: CampaignData, fight: Fight, c: Combatant): Head[] 
     const character = characterOf(data, c);
     const { hp, hpMax } = character?.character ?? { hp: null, hpMax: null };
     if (!character || (hp === null && hpMax === null)) return [own(SELF, c.name)];
-    const now = hp ?? hpMax ?? 0;
+    const stored = written?.characters[character.id];
+    const now = (stored !== undefined ? stored : hp) ?? hpMax ?? 0;
     return [
       {
         key: SELF,
         label: character.name,
         hp: now,
-        max: hpMax,
+        max: hpMax ?? Math.max(1, now),
+        maxKnown: hpMax !== null,
         temp: c.temp[SELF] ?? 0,
         where: 'character',
         down: now <= 0,
@@ -249,12 +312,14 @@ export function headsOf(data: CampaignData, fight: Fight, c: Combatant): Head[] 
     const resolved = resolveCreature(data.creatures, foe.creatureId);
     if (!resolved || !hasStatBlock(data.creatures, foe.creatureId)) return own(foeId, foe.name);
     const max = statsOf(resolved.block).hp;
-    const hp = Math.min(max, foeHpOf(data.creatures, foe) ?? max);
+    const stored = written?.foes[foeId];
+    const hp = Math.min(max, stored ?? foeHpOf(data.creatures, foe) ?? max);
     return {
       key: foeId,
       label: foe.name,
       hp,
       max,
+      maxKnown: true,
       temp: c.temp[foeId] ?? 0,
       where: 'foe',
       down: hp <= 0,
@@ -307,7 +372,7 @@ export function combatantOfCharacter(character: Character): Combatant {
     side: 'party',
     ref: { kind: 'character', id: character.id },
     name: character.name,
-    initBonus: character.character.initiative ?? 0,
+    initBonus: clampBonus(character.character.initiative ?? 0),
   };
 }
 
@@ -329,7 +394,7 @@ export function combatantOfFoes(
     side: 'foe',
     ref: { kind: 'foes', foeIds: foes.map((foe) => foe.id) },
     name: foes.length > 1 ? `${resolved?.creature.name ?? first.name}-Truppe` : first.name,
-    initBonus: resolved ? statsOf(resolved.block).initiative : 0,
+    initBonus: clampBonus(resolved ? statsOf(resolved.block).initiative : 0),
     legendary: legendary > 0 ? { max: legendary, left: legendary } : null,
     recharge: Object.fromEntries(
       rechargeFeatures(resolved).map((feature) => [feature.id, { ready: true, roll: null }]),
@@ -348,7 +413,7 @@ export function freeCombatant(
     side: options.side ?? 'ally',
     ref: { kind: 'free' },
     name: name.trim() || 'Figur',
-    initBonus: options.initBonus ?? 0,
+    initBonus: clampBonus(options.initBonus ?? 0),
     own: hp ? { [SELF]: { hp, max: hp } } : {},
   };
 }
@@ -447,7 +512,10 @@ export function joinFight(fight: Fight, c: Combatant): FightChange {
 export function removeCombatant(fight: Fight, id: string): FightResult {
   const c = combatantById(fight, id);
   if (!c) return { problem: 'Diese Zeile gibt es nicht mehr.' };
-  const next = { ...fight, combatants: fight.combatants.filter((entry) => entry.id !== id) };
+  const next = dropPending(
+    { ...fight, combatants: fight.combatants.filter((entry) => entry.id !== id) },
+    (p) => p.combatantId === id,
+  );
   return change(next, 'edit', `${c.name} steht nicht mehr in der Reihe.`);
 }
 
@@ -469,7 +537,9 @@ export function editCombatant(
           ? `${c.name} hat die Reaktion verbraucht.`
           : `${c.name} hat die Reaktion wieder.`
         : `${patch.name ?? c.name} geändert.`;
-  return change(patchCombatant(fight, id, patch), 'edit', words);
+  const clean =
+    patch.initBonus === undefined ? patch : { ...patch, initBonus: clampBonus(patch.initBonus) };
+  return change(patchCombatant(fight, id, clean), 'edit', words);
 }
 
 // ── Truppen ────────────────────────────────────────────────────────────────
@@ -493,6 +563,17 @@ export function formTroop(data: CampaignData, fight: Fight, ids: readonly string
   );
   const foeIds = members.flatMap((c) => (c.ref.kind === 'foes' ? c.ref.foeIds : []));
   const resolved = resolvedOf(data, fight, lead);
+  // Eine Truppe hat eine Konzentration, eine Leiste legendärer Aktionen, einen Stand fürs Aufladen:
+  // die der ersten, sonst die eines anderen. Was dabei wegfällt, sagt eine Meldung.
+  const concentrating = members.filter((c) => c.concentration);
+  const notes: FightNote[] = concentrating.slice(1).map((c) => ({
+    kind: 'troop',
+    text: `${c.name}: Konzentration${c.concentration!.label ? ` (${c.concentration!.label})` : ''} nicht übernommen – eine Truppe hat eine.`,
+    combatantId: lead.id,
+  }));
+  const recharge: Combatant['recharge'] = {};
+  for (const c of [...rest].reverse()) Object.assign(recharge, c.recharge);
+  Object.assign(recharge, lead.recharge);
   const merged: Combatant = {
     ...lead,
     ref: { kind: 'foes', foeIds },
@@ -500,16 +581,22 @@ export function formTroop(data: CampaignData, fight: Fight, ids: readonly string
     conditions,
     own: Object.assign({}, ...members.map((c) => c.own)),
     temp: Object.assign({}, ...members.map((c) => c.temp)),
+    concentration: concentrating[0]?.concentration ?? null,
+    legendary: lead.legendary ?? members.find((c) => c.legendary)?.legendary ?? null,
+    recharge,
   };
   const gone = new Set(rest.map((c) => c.id));
   const next: Fight = {
     ...fight,
     turn: fight.turn && gone.has(fight.turn) ? lead.id : fight.turn,
+    pending: fight.pending.map((p) =>
+      gone.has(p.combatantId) ? { ...p, combatantId: lead.id } : p,
+    ),
     combatants: fight.combatants
       .filter((c) => !gone.has(c.id))
       .map((c) => (c.id === lead.id ? merged : c)),
   };
-  return change(next, 'edit', `${merged.name}: ${foeIds.length} zusammengefasst.`);
+  return change(next, 'edit', `${merged.name}: ${foeIds.length} zusammengefasst.`, notes);
 }
 
 /** Nimmt Köpfe aus einer Truppe heraus – sie bekommen eine eigene Zeile mit derselben Initiative. */
@@ -531,6 +618,9 @@ export function splitTroop(fight: Fight, id: string, foeIds: readonly string[]):
     conditions: c.conditions.filter((condition) => condition.who && moving.includes(condition.who)),
     own: pick(c.own, moving),
     temp: pick(c.temp, moving),
+    // Die Konzentration und die Todesrettungswürfe bleiben bei der Truppe – nie doppelt.
+    concentration: null,
+    death: null,
   };
   const kept: Combatant = {
     ...c,
@@ -568,9 +658,7 @@ export function setInit(fight: Fight, id: string, value: number | null): FightRe
   const c = combatantById(fight, id);
   if (!c) return { problem: 'Diese Zeile gibt es nicht mehr.' };
   const init =
-    value === null || !Number.isFinite(value)
-      ? null
-      : Math.max(-20, Math.min(99, Math.round(value)));
+    value === null || !Number.isFinite(value) ? null : clampInt(value, INIT_MIN, INIT_MAX);
   return change(
     patchCombatant(fight, id, { init, tie: 0 }),
     'init',
@@ -580,7 +668,9 @@ export function setInit(fight: Fight, id: string, value: number | null): FightRe
 
 /** Würfelt die Initiative aller, die noch keine haben. */
 export function rollInitiative(data: CampaignData, fight: Fight, die: Die): FightChange {
-  const combatants = rollMissing(fight.combatants, die, (c) => initBonusOf(data, fight, c));
+  const combatants = rollMissing(fight.combatants, die, (c) => initBonusOf(data, fight, c)).map(
+    (c) => (c.init === null ? c : { ...c, init: clampInt(c.init, INIT_MIN, INIT_MAX) }),
+  );
   const rolled = combatants.filter((_, i) => fight.combatants[i]!.init === null);
   const text = rolled.length
     ? `Initiative gewürfelt: ${rolled.map((c) => `${c.name} ${c.init}`).join(', ')}.`
@@ -666,6 +756,9 @@ export const CONDITION_SUGGESTIONS: readonly string[] = [
   'Versteinert',
 ];
 
+/** Höchstens so viele Züge Dauer (Grenze des Schemas). */
+export const MAX_AFTER = 1000;
+
 /**
  * „Bis zum Anfang/Ende des nächsten Zuges von X“: Fällt das Ende in den Zug, der gerade läuft,
  * zählt dieser nicht – es ist der nächste gemeint.
@@ -677,7 +770,7 @@ export function endsAtNext(
   turns = 1,
 ): FightEnds {
   const after = Math.max(1, Math.floor(turns)) + (at === 'end' && fight.turn === of ? 1 : 0);
-  return { at, of, after };
+  return { at, of, after: Math.min(MAX_AFTER, after) };
 }
 
 /** Setzt einen Zustand – mit Dauer oder bis von Hand entfernt. */
@@ -694,7 +787,7 @@ export function addCondition(
     id: newId(),
     label,
     who: input.who ?? null,
-    ends: input.ends ?? null,
+    ends: input.ends ? { ...input.ends, after: clampInt(input.ends.after, 1, MAX_AFTER) } : null,
     since: fight.round,
   };
   const of = input.ends ? (combatantById(fight, input.ends.of)?.name ?? 'jemand') : null;
@@ -726,8 +819,17 @@ export function removeCondition(fight: Fight, id: string, conditionId: string): 
 export function keepCondition(fight: Fight, id: string, condition: FightCondition): FightResult {
   const c = combatantById(fight, id);
   if (!c) return { problem: 'Diese Zeile gibt es nicht mehr.' };
+  const kept = dropPending(
+    fight,
+    (p) => p.kind === 'condition-ended' && p.condition?.id === condition.id,
+  );
   return change(
-    patchCombatant(fight, id, { conditions: [...c.conditions, { ...condition, ends: null }] }),
+    patchCombatant(kept, id, {
+      conditions: [
+        ...c.conditions.filter((entry) => entry.id !== condition.id),
+        { ...condition, ends: null },
+      ],
+    }),
     'condition',
     `${whoName(c, condition.who)}: ${condition.label} bleibt.`,
   );
@@ -763,9 +865,34 @@ export function defenseAt(
   return resolved ? defenseOf(resolved.block, type) : NO_DEFENSE;
 }
 
-function pickHead(heads: readonly Head[], key: string | null | undefined): Head | null {
+/**
+ * Der Kopf eines Ziels: der genannte, sonst der erste, der noch steht. `hit` sind die Köpfe, die
+ * derselbe Schritt schon traf – nennt er dieselbe Truppe mehrmals, trifft es jedes Mal einen anderen.
+ */
+function pickHead(
+  heads: readonly Head[],
+  key: string | null | undefined,
+  hit: ReadonlySet<string> = new Set(),
+): Head | null {
   if (key) return heads.find((head) => head.key === key) ?? null;
-  return heads.find((head) => !head.gone && !head.down) ?? heads.find((head) => !head.gone) ?? null;
+  const fresh = heads.filter((head) => !hit.has(head.key));
+  return (
+    fresh.find((head) => !head.gone && !head.down) ??
+    heads.find((head) => !head.gone && !head.down) ??
+    heads.find((head) => !head.gone) ??
+    null
+  );
+}
+
+/** Merkt je Zeile, welche Köpfe ein Schritt schon traf. */
+function hitTracker() {
+  const hit = new Map<string, Set<string>>();
+  return {
+    of: (id: string): Set<string> => hit.get(id) ?? new Set<string>(),
+    add: (id: string, key: string) => {
+      hit.set(id, new Set([...(hit.get(id) ?? []), key]));
+    },
+  };
 }
 
 /** Die laufenden Konzentrationen einer Zeile: eigene Angabe, bei Gefährten dazu ihre Zauber. */
@@ -827,13 +954,15 @@ export function planDamage(data: CampaignData, fight: Fight, input: DamageInput)
   const world = EMPTY_WORLD();
   const notes: FightNote[] = [];
   const parts: string[] = [];
+  const hit = hitTracker();
   let next = fight;
   for (const target of input.targets) {
     let c = combatantById(next, target.combatantId);
     if (!c) continue;
-    const heads = headsOf(data, next, c);
-    const head = pickHead(heads, target.head);
+    const heads = headsOf(data, next, c, world);
+    const head = pickHead(heads, target.head, hit.of(c.id));
     if (!head) continue;
+    hit.add(c.id, head.key);
     const name = heads.length > 1 ? head.label : c.name;
     const defense = defenseAt(data, next, c, input.type);
     if (defense.note)
@@ -856,7 +985,11 @@ export function planDamage(data: CampaignData, fight: Fight, input: DamageInput)
         text: `${name}: Trefferpunkte werden nicht geführt – ${n} Schaden steht im Logbuch.`,
         combatantId: c.id,
       });
-      for (const conc of concentrating) notes.push(concentrationNote(c, conc.label, n));
+      for (const conc of concentrating) {
+        const asked = askConcentration(next, c, conc.label, n);
+        next = asked.fight;
+        notes.push(asked.note);
+      }
       continue;
     }
     const state: HpState = { hp: head.hp, max: head.max, temp: c.temp[head.key] ?? 0 };
@@ -870,8 +1003,9 @@ export function planDamage(data: CampaignData, fight: Fight, input: DamageInput)
     }
     const isCharacter = c.ref.kind === 'character';
     const wasDown = head.hp <= 0;
+    const massive = (amount: number) => head.maxKnown && isMassive(amount, head.max!);
     if (isCharacter && wasDown && n > 0) {
-      if (isMassive(n, head.max))
+      if (massive(n))
         notes.push({
           kind: 'massive',
           text: `${name}: massiver Schaden am Boden (${n} ≥ ${head.max}) – tot?`,
@@ -898,7 +1032,7 @@ export function planDamage(data: CampaignData, fight: Fight, input: DamageInput)
       if (isCharacter) {
         c = { ...c, death: FRESH_DEATH };
         notes.push(
-          isMassive(result.overflow, head.max)
+          massive(result.overflow)
             ? {
                 kind: 'massive',
                 text: `${name}: massiver Schaden (${result.overflow} über 0, Höchstwert ${head.max}) – tot?`,
@@ -912,52 +1046,87 @@ export function planDamage(data: CampaignData, fight: Fight, input: DamageInput)
         );
       } else notes.push({ kind: 'down', text: `${name} ist besiegt.`, combatantId: c.id });
     }
+    const done = c;
+    next = {
+      ...next,
+      combatants: next.combatants.map((entry) => (entry.id === done.id ? done : entry)),
+    };
     if (result.next.hp <= 0 && concentrating.length) {
       for (const conc of concentrating) if (conc.timerId) world.timers[conc.timerId] = true;
-      c = { ...c, concentration: null };
+      next = dropPending(
+        patchCombatant(next, done.id, { concentration: null }),
+        (p) => p.kind === 'concentration' && p.combatantId === done.id,
+      );
       notes.push({
         kind: 'concentration-lost',
         text: `${name}: Konzentration endet (${concentrating.map((conc) => conc.label).join(', ')}).`,
-        combatantId: c.id,
+        combatantId: done.id,
       });
-    } else for (const conc of concentrating) notes.push(concentrationNote(c, conc.label, n));
-    next = {
-      ...next,
-      combatants: next.combatants.map((entry) => (entry.id === c!.id ? c! : entry)),
-    };
+    } else
+      for (const conc of concentrating) {
+        const asked = askConcentration(next, done, conc.label, n);
+        next = asked.fight;
+        notes.push(asked.note);
+      }
   }
   if (!parts.length) return { problem: 'Wen trifft es?' };
   const by = input.by?.trim();
   return change(next, 'damage', `${by ? `${by} → ` : ''}${parts.join('; ')}.`, notes, world);
 }
 
-function concentrationNote(c: Combatant, label: string, damage: number): FightNote {
+/** Meldung und offener Hinweis: Rettungswurf auf Konzentration mit fertigem SG. */
+function askConcentration(
+  fight: Fight,
+  c: Combatant,
+  label: string,
+  damage: number,
+): { fight: Fight; note: FightNote } {
   const dc = concentrationDc(damage);
+  const text = `${c.name}: Konzentration halten${label ? ` (${label})` : ''} – Rettungswurf auf Konstitution, SG ${dc}.`;
+  const added = addPending(fight, { kind: 'concentration', combatantId: c.id, text, dc });
   return {
-    kind: 'concentration',
-    text: `${c.name}: Konzentration halten${label ? ` (${label})` : ''} – Rettungswurf auf Konstitution, SG ${dc}.`,
-    combatantId: c.id,
-    dc,
+    fight: added.fight,
+    note: { kind: 'concentration', text, combatantId: c.id, dc, pendingId: added.pending.id },
   };
 }
 
-/** Heilung: nie über das Höchstmaß; wer bei 0 lag, ist wieder wach. */
+/** Ist ein Gefährte tot (drei Fehlschläge)? Heilung holt ihn nicht von selbst zurück. */
+const isDead = (c: Combatant): boolean => c.ref.kind === 'character' && (c.death?.fail ?? 0) >= 3;
+
+/**
+ * Heilung: nie über das Höchstmaß (ohne bekannten Höchstwert ohne Grenze); wer bei 0 lag, ist
+ * wieder wach. Ein toter Gefährte (drei Fehlschläge) wird nur mit `force` geheilt – sonst ein
+ * Hinweis „Trotzdem heilen“.
+ */
 export function planHeal(
   data: CampaignData,
   fight: Fight,
-  input: { amount: number; targets: readonly HpTarget[] },
+  input: { amount: number; targets: readonly HpTarget[]; force?: boolean },
 ): FightResult {
   const world = EMPTY_WORLD();
   const notes: FightNote[] = [];
   const parts: string[] = [];
+  const hit = hitTracker();
   let next = fight;
   for (const target of input.targets) {
     let c = combatantById(next, target.combatantId);
     if (!c) continue;
-    const heads = headsOf(data, next, c);
-    const head = target.head ? pickHead(heads, target.head) : (heads.find((h) => !h.gone) ?? null);
+    const heads = headsOf(data, next, c, world);
+    const already = hit.of(c.id);
+    const head = target.head
+      ? pickHead(heads, target.head)
+      : (heads.find((h) => !h.gone && !already.has(h.key)) ?? heads.find((h) => !h.gone) ?? null);
     if (!head) continue;
     const name = heads.length > 1 ? head.label : c.name;
+    if (isDead(c) && !input.force) {
+      notes.push({
+        kind: 'dead',
+        text: `${name} ist tot (drei Fehlschläge) – Heilung wirkt nicht. „Trotzdem heilen“ holt ${name} zurück.`,
+        combatantId: c.id,
+      });
+      continue;
+    }
+    hit.add(c.id, head.key);
     const n = Math.max(0, Math.floor(target.override ?? input.amount));
     parts.push(`${name} +${n}`);
     if (head.hp === null || head.max === null) {
@@ -968,7 +1137,10 @@ export function planHeal(
       });
       continue;
     }
-    const healed = heal({ hp: head.hp, max: head.max, temp: 0 }, n);
+    const healed = heal(
+      { hp: head.hp, max: head.maxKnown ? head.max : Number.MAX_SAFE_INTEGER, temp: 0 },
+      n,
+    );
     c = writeHp(data, c, head, healed.hp, world);
     if (head.hp <= 0 && healed.hp > 0) {
       c = { ...c, death: null };
@@ -983,7 +1155,10 @@ export function planHeal(
       combatants: next.combatants.map((entry) => (entry.id === c!.id ? c! : entry)),
     };
   }
-  if (!parts.length) return { problem: 'Wen heilt es?' };
+  if (!parts.length) {
+    if (notes.length) return change(fight, 'heal', 'Heilung: nichts geändert.', notes);
+    return { problem: 'Wen heilt es?' };
+  }
   return change(next, 'heal', `Heilung: ${parts.join('; ')}.`, notes, world);
 }
 
@@ -995,13 +1170,15 @@ export function planTemp(
 ): FightResult {
   const notes: FightNote[] = [];
   const parts: string[] = [];
+  const hit = hitTracker();
   let next = fight;
   for (const target of input.targets) {
     const c = combatantById(next, target.combatantId);
     if (!c) continue;
     const heads = headsOf(data, next, c);
-    const head = pickHead(heads, target.head);
+    const head = pickHead(heads, target.head, hit.of(c.id));
     if (!head) continue;
+    hit.add(c.id, head.key);
     const name = heads.length > 1 ? head.label : c.name;
     const n = Math.max(0, Math.floor(input.amount));
     const result = setTemp(
@@ -1125,8 +1302,11 @@ export function setConcentration(
   const concentration = value
     ? { label: value.label.trim(), timerId: value.timerId ?? null }
     : null;
+  const cleared = concentration
+    ? fight
+    : dropPending(fight, (p) => p.kind === 'concentration' && p.combatantId === id);
   return change(
-    patchCombatant(fight, id, { concentration }),
+    patchCombatant(cleared, id, { concentration }),
     'concentration',
     concentration
       ? `${c.name} konzentriert sich${concentration.label ? ` (${concentration.label})` : ''}.`
@@ -1151,16 +1331,22 @@ export function concentrationCheck(
     .map((entry) => entry.label)
     .filter(Boolean)
     .join(', ');
+  const open = fight.pending.filter((p) => p.kind === 'concentration' && p.combatantId === id);
   if (kept)
     return change(
-      fight,
+      // Ein Rettungswurf je Treffer: „Gehalten“ erledigt den ältesten offenen.
+      open[0] ? dropPending(fight, (p) => p.id === open[0]!.id) : fight,
       'concentration',
       `${c.name} hält die Konzentration${labels ? ` (${labels})` : ''}.`,
     );
   const world = EMPTY_WORLD();
   for (const entry of held) if (entry.timerId) world.timers[entry.timerId] = true;
   return change(
-    patchCombatant(fight, id, { concentration: null }),
+    patchCombatant(
+      dropPending(fight, (p) => p.kind === 'concentration' && p.combatantId === id),
+      id,
+      { concentration: null },
+    ),
     'concentration',
     `${c.name} verliert die Konzentration${labels ? ` (${labels})` : ''}.`,
     [],
@@ -1451,13 +1637,15 @@ export function fightView(data: CampaignData, fight: Fight): FightView {
   const active = rows.filter((row) => !row.waiting);
   const at = active.findIndex((row) => row.current);
   const eligible = (row: FightRow) => !row.out && !row.delayed;
-  const after = at >= 0 ? [...active.slice(at + 1), ...active.slice(0, at)] : active;
+  // Wer in dieser Runde noch nicht dran war – sonst der Erste der nächsten Runde.
+  const acted = new Set(fight.acted);
+  const later = active.find((row) => !row.current && eligible(row) && !acted.has(row.key));
   const foes = rows.filter((row) => row.side === 'foe');
   return {
     round: fight.round,
     rows,
     current: at >= 0 ? active[at]! : null,
-    next: after.find(eligible) ?? null,
+    next: later ?? active.find(eligible) ?? null,
     fallen: foes.filter((row) => row.out).length,
     standing: foes.filter((row) => !row.out).length,
     waiting: rows.filter((row) => row.waiting).length,
@@ -1542,12 +1730,26 @@ export interface FightHint {
   key: string;
   text: string;
   combatantId: string | null;
+  /** Ein offener Hinweis, der eine Entscheidung braucht (Konzentration, „Trotzdem behalten“). */
+  pending?: FightPending;
 }
 
-/** Was gerade ansteht: Todesrettungswurf, Hortaktion, Nachzügler, übrige legendäre Aktionen. */
+/**
+ * Was gerade ansteht: offene Rettungswürfe auf Konzentration (mit SG) und eben geendete Zustände
+ * (`fight.pending` – sie überstehen einen Neustart), Todesrettungswurf, Hortaktion (noch frei),
+ * Nachzügler, übrige legendäre Aktionen, Zustände, deren Dauer am Zug von jemandem hängt, der
+ * nicht mehr handelt.
+ */
 export function fightHints(data: CampaignData, fight: Fight): FightHint[] {
   if (fight.round === 0) return [];
   const hints: FightHint[] = [];
+  for (const pending of fight.pending) {
+    const c = combatantById(fight, pending.combatantId);
+    if (!c) continue;
+    // Endete die Konzentration anderswo (Wirkung beendet), ist nichts mehr zu würfeln.
+    if (pending.kind === 'concentration' && !concentrationsOf(data, c).length) continue;
+    hints.push({ key: `pending:${pending.id}`, text: pending.text, combatantId: c.id, pending });
+  }
   const current = combatantById(fight, fight.turn);
   if (current && current.ref.kind === 'character') {
     const head = headsOf(data, fight, current)[0];
@@ -1558,10 +1760,10 @@ export function fightHints(data: CampaignData, fight: Fight): FightHint[] {
         combatantId: current.id,
       });
   }
-  if (fight.turn === LAIR && fight.lair)
+  if (fight.turn === LAIR && fight.lair && fight.lair.usedRound !== fight.round)
     hints.push({
       key: `lair:${fight.round}`,
-      text: `Hortaktion: ${fight.lair.text}`,
+      text: `Hortaktion noch frei: ${fight.lair.text}`,
       combatantId: null,
     });
   for (const c of fight.combatants) {
@@ -1577,6 +1779,16 @@ export function fightHints(data: CampaignData, fight: Fight): FightHint[] {
         text: `${c.name}: noch ${c.legendary.left} legendäre Aktion${c.legendary.left === 1 ? '' : 'en'} – am Ende eines fremden Zuges.`,
         combatantId: c.id,
       });
+    for (const condition of c.conditions) {
+      if (!condition.ends) continue;
+      const of = combatantById(fight, condition.ends.of);
+      if (of && !isOut(data, fight, of)) continue;
+      hints.push({
+        key: `orphan:${condition.id}`,
+        text: `${whoName(c, condition.who)}: ${condition.label} hängt am Zug von ${of?.name ?? 'jemandem, der nicht mehr in der Reihe steht'}${of ? ', der nicht mehr handelt' : ''} – endet nicht von selbst.`,
+        combatantId: c.id,
+      });
+    }
   }
   return hints;
 }

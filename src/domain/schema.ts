@@ -13,8 +13,8 @@ export const PARTY_ID = 'party';
  * Felder wegspeichert, die er nicht kennt. `DATA_SHAPE` ist der Fingerabdruck der Gestalt – der
  * Test `dataVersion.test.ts` sagt, wann beides neu zu setzen ist.
  */
-export const DATA_VERSION = 53;
-export const DATA_SHAPE = '01305943dbb41add';
+export const DATA_VERSION = 54;
+export const DATA_SHAPE = '57935ecfef8e5b18';
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 
@@ -4037,10 +4037,34 @@ export const FightWorldSchema = z.object({
 });
 export type FightWorld = z.infer<typeof FightWorldSchema>;
 
+/**
+ * Ein offener Hinweis im Kampf, der eine Entscheidung braucht – gespeichert, damit er einen
+ * Neustart oder Reiterwechsel übersteht: Rettungswurf auf Konzentration (mit SG), ein Zustand, der
+ * eben von selbst endete („Trotzdem behalten“).
+ */
+export const FightPendingSchema = z.object({
+  id,
+  kind: z.enum(['concentration', 'condition-ended']),
+  combatantId: id,
+  text: z.string().default(''),
+  /** Der SG beim Rettungswurf auf Konzentration. */
+  dc: z.number().int().min(1).max(30).nullable().default(null),
+  /** Der Zustand, der endete. */
+  condition: FightConditionSchema.nullable().default(null),
+  round: z.number().int().nonnegative().default(0),
+});
+export type FightPending = z.infer<typeof FightPendingSchema>;
+
 const fightCore = {
   round: z.number().int().nonnegative().default(0),
   /** Wer dran ist: Kennung eines Kämpfers oder 'lair' (Hortaktion); null = noch nicht begonnen. */
   turn: z.string().nullable().default(null),
+  /** Wessen Zug in dieser Runde vorbei ist (Kennungen, 'lair') – so zählt die Reihe richtig weiter. */
+  acted: z.array(z.string()).default([]),
+  /** Wessen Zugbeginn in dieser Runde schon lief – Verzögern beginnt den Zug nicht zweimal. */
+  begun: z.array(z.string()).default([]),
+  /** Offene Hinweise, die eine Entscheidung brauchen. */
+  pending: z.array(FightPendingSchema).default([]),
   combatants: z.array(CombatantSchema).default([]),
   /** Hortaktion: eine Zeile bei Initiative 20, die jeden Gleichstand verliert. */
   lair: z

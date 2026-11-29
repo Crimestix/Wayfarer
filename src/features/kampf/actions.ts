@@ -11,6 +11,7 @@ import {
   combatantOfCharacter,
   combatantOfFoes,
   concentrationCheck,
+  dismissPending,
   editCombatant,
   formTroop,
   freeCombatant,
@@ -176,7 +177,7 @@ export const applyDamageTo = (
 export const healTo = (
   db: CampaignDb,
   fightId: string,
-  input: { amount: number; targets: readonly HpTarget[] },
+  input: { amount: number; targets: readonly HpTarget[]; force?: boolean },
 ) => commit(db, fightId, (data, fight) => planHeal(data, fight, input));
 
 export const giveTempHp = (
@@ -230,6 +231,10 @@ export const setFightConcentration = (
   id: string,
   value: { label: string; timerId?: string | null } | null,
 ) => commit(db, fightId, (_, fight) => setConcentration(fight, id, value));
+
+/** Einen offenen Hinweis wegklicken (am Tisch entschieden). */
+export const dismissFightHint = (db: CampaignDb, fightId: string, pendingId: string) =>
+  commit(db, fightId, (_, fight) => dismissPending(fight, pendingId));
 
 /** „Gehalten“ / „Verloren“ am Hinweis zur Konzentration. */
 export const concentrationResult = (db: CampaignDb, fightId: string, id: string, kept: boolean) =>

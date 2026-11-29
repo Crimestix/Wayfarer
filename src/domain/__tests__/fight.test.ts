@@ -3,10 +3,20 @@ import { CampaignDb } from '../../data/db';
 import { elarisCampaign } from '../../data/seed';
 import { MemoryStore } from '../../data/store';
 import { addFoes } from '../../features/bestiarium/encounterActions';
+import { DAMAGE_TYPES } from '../damage';
 import {
   activeOrder,
   addCondition,
+  characterOf,
   combatantById,
+  combatantOfCharacter,
+  concentrationCheck,
+  dismissPending,
+  editCombatant,
+  keepCondition,
+  removeCombatant,
+  setConcentration,
+  setDeath,
   endsAtNext,
   fightHints,
   fightSeconds,
@@ -44,6 +54,7 @@ import {
   createEncounter,
   createEntity,
   createTimer,
+  FightSchema,
   type Character,
   type Fight,
 } from '../schema';
@@ -627,5 +638,323 @@ describe('Ansicht und Rückgängig', () => {
     expect(troop.hp).toEqual({ now: 78, max: 78, temp: 0 });
     expect(view.rows.find((row) => row.name === 'Veres')!.ac).toBe(15);
     expect(view.rows.find((row) => row.name === 'Mira')!.hp).toBeNull();
+  });
+});
+
+describe('Nachbesserung: Reihe, Verzögern, offene Hinweise', () => {
+  const turnsOf = (t: Awaited<ReturnType<typeof ordered>>, fight: Fight, n: number) => {
+    const seen: string[] = [];
+    let at = fight;
+    for (let i = 0; i < n; i++) {
+      at = nextTurn(t.data(), at, dice(1)).fight;
+      seen.push(`${at.round}:${combatantById(at, at.turn)?.name ?? at.turn}`);
+    }
+    return { seen, fight: at };
+  };
+
+  it('Zeile entfernen während ihres Zuges: die Runde läuft weiter, niemand handelt doppelt', async () => {
+    const t = await ordered();
+    let fight = nextTurn(t.data(), t.fight, dice(1)).fight; // König
+    fight = ok(removeCombatant(fight, named(fight, 'Grubenkönig 1').id)).fight;
+    expect(turnsOf(t, fight, 4).seen).toEqual(['1:Veres', '1:Duergar-Truppe', '1:Mira', '2:Veres']);
+    // Die Hortaktion während ihres Zuges entfernt.
+    let lair = setLair(t.fight, 'Der Boden bebt.').fight;
+    lair = nextTurn(t.data(), lair, dice(1)).fight; // König
+    lair = nextTurn(t.data(), lair, dice(1)).fight; // Hortaktion
+    expect(lair.turn).toBe(LAIR);
+    lair = setLair(lair, null).fight;
+    expect(turnsOf(t, lair, 2).seen).toEqual(['1:Veres', '1:Duergar-Truppe']);
+  });
+
+  it('Initiative ändern während eines Zuges: niemand verliert seinen Zug, keiner handelt doppelt', async () => {
+    const t = await ordered();
+    let fight = nextTurn(t.data(), t.fight, dice(1)).fight; // König 21
+    fight = ok(setInit(fight, named(fight, 'Grubenkönig 1').id, 5)).fight; // Tippfehler
+    expect(turnsOf(t, fight, 4).seen).toEqual(['1:Veres', '1:Duergar-Truppe', '1:Mira', '2:Veres']);
+    // Erhöht: Wer schon dran war, kommt nicht noch einmal; wer noch nicht dran war, kommt gleich.
+    fight = nextTurn(t.data(), nextTurn(t.data(), t.fight, dice(1)).fight, dice(1)).fight; // Veres
+    fight = ok(setInit(fight, named(fight, 'Grubenkönig 1').id, 40)).fight;
+    fight = ok(setInit(fight, named(fight, 'Mira').id, 30)).fight;
+    expect(turnsOf(t, fight, 3).seen).toEqual(['1:Mira', '1:Duergar-Truppe', '2:Grubenkönig 1']);
+  });
+
+  it('Verzögern: der Zugbeginn läuft nur einmal (Zähler, Aufladen, Reaktion)', async () => {
+    const t = await ordered();
+    const troop = named(t.fight, 'Duergar-Truppe').id;
+    let fight: Fight = {
+      ...t.fight,
+      combatants: t.fight.combatants.map((c) =>
+        c.id === troop ? { ...c, recharge: { breath: { ready: false, roll: null } } } : c,
+      ),
+    };
+    fight = ok(
+      addCondition(fight, troop, {
+        label: 'Vergiftet',
+        ends: { at: 'start', of: troop, after: 3 },
+      }),
+    ).fight;
+    fight = nextTurn(t.data(), fight, dice(4)).fight; // König
+    fight = nextTurn(t.data(), fight, dice(4)).fight; // Veres
+    const started = nextTurn(t.data(), fight, dice(4)); // Duergar: Zugbeginn
+    expect(started.notes.filter((n) => n.kind === 'recharge')).toHaveLength(1);
+    fight = started.fight;
+    expect(named(fight, 'Duergar-Truppe').conditions[0]!.ends!.after).toBe(2);
+    fight = ok(editCombatant(fight, troop, { reaction: true })).fight;
+    fight = ok(delay(t.data(), fight, troop, dice(6))).fight; // Mira
+    expect(combatantById(fight, fight.turn)!.name).toBe('Mira');
+    fight = ok(resumeHere(fight, troop)).fight;
+    const again = nextTurn(t.data(), fight, dice(6));
+    expect(combatantById(again.fight, again.fight.turn)!.name).toBe('Duergar-Truppe');
+    expect(again.notes.filter((n) => n.kind === 'recharge')).toHaveLength(0);
+    const d = named(again.fight, 'Duergar-Truppe');
+    expect(d.conditions[0]!.ends!.after).toBe(2);
+    expect(d.recharge.breath).toEqual({ ready: false, roll: 4 });
+    expect(d.reaction).toBe(true);
+    // Danach Runde 2 – dort beginnt sein Zug wieder ganz normal.
+    const r2 = turnsOf(t, again.fight, 4);
+    expect(r2.seen).toEqual(['2:Grubenkönig 1', '2:Veres', '2:Mira', '2:Duergar-Truppe']);
+    expect(named(r2.fight, 'Duergar-Truppe').conditions[0]!.ends!.after).toBe(1);
+  });
+
+  it('Verzögert und nie gehandelt: sein Zugende kommt am Ende der Runde', async () => {
+    const t = await ordered();
+    let fight = nextTurn(t.data(), t.fight, dice(1)).fight; // König
+    fight = nextTurn(t.data(), fight, dice(1)).fight; // Veres
+    const veres = named(fight, 'Veres').id;
+    fight = ok(
+      addCondition(fight, veres, { label: 'Gesegnet', ends: { at: 'end', of: veres, after: 1 } }),
+    ).fight;
+    fight = ok(delay(t.data(), fight, veres, dice(1))).fight; // Duergar
+    expect(named(fight, 'Veres').conditions).toHaveLength(1);
+    fight = nextTurn(t.data(), fight, dice(1)).fight; // Mira
+    const done = nextTurn(t.data(), fight, dice(1)); // Runde 2
+    expect(done.notes.map((n) => n.kind)).toEqual(
+      expect.arrayContaining(['delayed-missed', 'condition-ended']),
+    );
+    expect(named(done.fight, 'Veres').conditions).toHaveLength(0);
+  });
+
+  it('offene Hinweise bleiben stehen: Konzentration mit SG, geendeter Zustand', async () => {
+    const t = await ordered();
+    const veres = named(t.fight, 'Veres').id;
+    let fight = nextTurn(t.data(), t.fight, dice(1)).fight;
+    fight = ok(setConcentration(fight, veres, { label: 'Segnen' })).fight;
+    const hit = ok(
+      planDamage(t.data(), fight, { amount: 12, type: null, targets: [{ combatantId: veres }] }),
+    );
+    expect(hit.notes.find((n) => n.kind === 'concentration')!.pendingId).toBeTruthy();
+    fight = hit.fight;
+    expect(fight.pending).toMatchObject([{ kind: 'concentration', dc: 10 }]);
+    // Ein Zugwechsel (oder Neustart – es steht im Kampf) lässt ihn stehen.
+    fight = nextTurn(t.data(), fight, dice(1)).fight;
+    const hints = fightHints(t.data(), fight).filter((h) => h.pending);
+    expect(hints).toHaveLength(1);
+    expect(hints[0]!.text).toContain('SG 10');
+    fight = ok(concentrationCheck(t.data(), fight, veres, true)).fight;
+    expect(fight.pending).toHaveLength(0);
+    // Ein Zustand endet: „Trotzdem behalten“ steht als offener Hinweis, bis entschieden.
+    const mira = named(fight, 'Mira').id;
+    fight = ok(
+      addCondition(fight, mira, { label: 'Geblendet', ends: { at: 'end', of: veres, after: 1 } }),
+    ).fight;
+    const ended = nextTurn(t.data(), fight, dice(1));
+    const open = ended.fight.pending.find((p) => p.kind === 'condition-ended')!;
+    expect(open.condition!.label).toBe('Geblendet');
+    const kept = ok(keepCondition(ended.fight, mira, open.condition!)).fight;
+    expect(kept.pending).toHaveLength(0);
+    expect(named(kept, 'Mira').conditions).toMatchObject([{ label: 'Geblendet', ends: null }]);
+    expect(ok(dismissPending(ended.fight, open.id)).fight.pending).toHaveLength(0);
+    // Zurück bringt einen offenen Hinweis mit zurück.
+    let logged = withStep(t.data(), fight, ok(setConcentration(fight, veres, { label: 'Schild' })));
+    logged = withStep(
+      t.data(),
+      logged,
+      ok(
+        planDamage(t.data(), logged, { amount: 4, type: null, targets: [{ combatantId: veres }] }),
+      ),
+    );
+    logged = withStep(t.data(), logged, ok(concentrationCheck(t.data(), logged, veres, true)));
+    const back = undoPlan(t.data(), logged);
+    if ('problem' in back) throw new Error(back.problem);
+    expect(back.fight.pending).toHaveLength(1);
+  });
+
+  it('mehrere Ziele auf derselben Truppe ohne Kopf: jeder Kopf einmal, Schaden stapelt sich', async () => {
+    const t = await ordered();
+    const troop = named(t.fight, 'Duergar-Truppe');
+    const ids = troop.ref.kind === 'foes' ? troop.ref.foeIds : [];
+    const area = ok(
+      planDamage(t.data(), t.fight, {
+        amount: 10,
+        type: null,
+        targets: [{ combatantId: troop.id }, { combatantId: troop.id }, { combatantId: troop.id }],
+      }),
+    );
+    expect(area.world.foes).toEqual({ [ids[0]!]: 16, [ids[1]!]: 16, [ids[2]!]: 16 });
+    const twice = ok(
+      planDamage(t.data(), t.fight, {
+        amount: 10,
+        type: null,
+        targets: [
+          { combatantId: troop.id, head: ids[0] },
+          { combatantId: troop.id, head: ids[0] },
+        ],
+      }),
+    );
+    expect(twice.world.foes[ids[0]!]).toBe(6);
+    const veres = named(t.fight, 'Veres').id;
+    const hero = ok(
+      planDamage(t.data(), t.fight, {
+        amount: 5,
+        type: null,
+        targets: [{ combatantId: veres }, { combatantId: veres }],
+      }),
+    );
+    expect(hero.world.characters[t.veres.id]).toBe(10);
+  });
+
+  it('Heilung eines Toten: nur ein Hinweis, „Trotzdem heilen“ holt zurück', async () => {
+    const t = await ordered();
+    const veres = named(t.fight, 'Veres').id;
+    let fight = apply(
+      t.db,
+      t.fight,
+      ok(
+        planDamage(t.data(), t.fight, {
+          amount: 20,
+          type: null,
+          targets: [{ combatantId: veres }],
+        }),
+      ),
+    );
+    fight = ok(setDeath(fight, veres, { ok: 0, fail: 3, stable: false })).fight;
+    const refused = ok(planHeal(t.data(), fight, { amount: 8, targets: [{ combatantId: veres }] }));
+    expect(refused.world.characters).toEqual({});
+    expect(refused.notes[0]).toMatchObject({ kind: 'dead' });
+    expect(combatantById(refused.fight, veres)!.death!.fail).toBe(3);
+    const forced = ok(
+      planHeal(t.data(), fight, { amount: 8, targets: [{ combatantId: veres }], force: true }),
+    );
+    expect(forced.world.characters[t.veres.id]).toBe(8);
+    expect(combatantById(forced.fight, veres)!.death).toBeNull();
+  });
+
+  it('Zustand am Zug von jemandem, der fiel oder fehlt: ein Hinweis', async () => {
+    const t = await ordered();
+    const king = named(t.fight, 'Grubenkönig 1').id;
+    let fight = nextTurn(t.data(), t.fight, dice(1)).fight;
+    fight = ok(
+      addCondition(fight, named(fight, 'Veres').id, {
+        label: 'Verängstigt',
+        ends: endsAtNext(fight, king, 'end'),
+      }),
+    ).fight;
+    expect(fightHints(t.data(), fight).some((h) => h.key.startsWith('orphan:'))).toBe(false);
+    fight = ok(editCombatant(fight, king, { out: true })).fight;
+    expect(fightHints(t.data(), fight).find((h) => h.key.startsWith('orphan:'))!.text).toContain(
+      'Grubenkönig 1, der nicht mehr handelt',
+    );
+    fight = ok(removeCombatant(fight, king)).fight;
+    expect(fightHints(t.data(), fight).some((h) => h.key.startsWith('orphan:'))).toBe(true);
+  });
+
+  it('Gefährte mit TP, aber ohne Höchstwert: TP werden geführt; Grenzen des Schemas halten', async () => {
+    const t = await ordered();
+    t.db.patch('entities', t.mira.id, {
+      character: { ...(t.data().entities[t.mira.id] as Character).character, hp: 12 },
+    });
+    const mira = named(t.fight, 'Mira');
+    expect(headsOf(t.data(), t.fight, mira)[0]).toMatchObject({ hp: 12, where: 'character' });
+    const hit = ok(
+      planDamage(t.data(), t.fight, { amount: 5, type: null, targets: [{ combatantId: mira.id }] }),
+    );
+    expect(hit.world.characters[t.mira.id]).toBe(7);
+    const healed = ok(
+      planHeal(t.data(), t.fight, { amount: 9, targets: [{ combatantId: mira.id }] }),
+    );
+    expect(healed.world.characters[t.mira.id]).toBe(21);
+    // Ausreißer am Bogen: Bonus und gewürfelte Initiative bleiben in den Grenzen.
+    const wild = combatantOfCharacter({
+      ...t.veres,
+      character: { ...t.veres.character, initiative: 45 },
+    });
+    expect(wild.initBonus).toBe(40);
+    const fight: Fight = { ...t.fight, combatants: [{ ...wild, init: null }] };
+    const rolled = rollInitiative(t.data(), fight, dice(20));
+    expect(rolled.fight.combatants[0]!.init).toBeLessThanOrEqual(99);
+    expect(FightSchema.safeParse(rolled.fight).success).toBe(true);
+    expect(endsAtNext(t.fight, 'x', 'start', 5000).after).toBe(1000);
+  });
+
+  it('Zwei in einem Körper: die Zeile folgt dem, der die Kontrolle hat', async () => {
+    const t = await ordered();
+    const kael = t.db.put(
+      'entities',
+      createEntity({
+        kind: 'character',
+        name: 'Kael',
+        character: { active: true, hp: 9, hpMax: 14, bodyWith: t.veres.id, resting: true },
+      } as never),
+    ) as Character;
+    t.db.patch('entities', t.veres.id, {
+      character: { ...(t.data().entities[t.veres.id] as Character).character, bodyWith: kael.id },
+    });
+    const row = named(t.fight, 'Veres');
+    expect(characterOf(t.data(), row)!.name).toBe('Veres');
+    // Mitten im Kampf gewechselt: Veres ruht, Kael hat die Kontrolle.
+    t.db.patch('entities', t.veres.id, {
+      character: { ...(t.data().entities[t.veres.id] as Character).character, resting: true },
+    });
+    t.db.patch('entities', kael.id, {
+      character: { ...(t.data().entities[kael.id] as Character).character, resting: false },
+    });
+    expect(characterOf(t.data(), row)!.name).toBe('Kael');
+    const hit = ok(
+      planDamage(t.data(), t.fight, { amount: 4, type: null, targets: [{ combatantId: row.id }] }),
+    );
+    expect(hit.world.characters).toEqual({ [kael.id]: 5 });
+  });
+
+  it('Zurück über einen Zugwechsel: erst der Zug, dann der Schaden', async () => {
+    const t = await ordered();
+    const troop = named(t.fight, 'Duergar-Truppe');
+    const head = troop.ref.kind === 'foes' ? troop.ref.foeIds[0]! : '';
+    let fight = apply(t.db, t.fight, nextTurn(t.data(), t.fight, dice(1))); // König
+    fight = apply(
+      t.db,
+      fight,
+      ok(
+        planDamage(t.data(), fight, {
+          amount: 8,
+          type: null,
+          targets: [{ combatantId: troop.id, head }],
+        }),
+      ),
+    );
+    fight = apply(t.db, fight, nextTurn(t.data(), fight, dice(1))); // Veres
+    const first = undoPlan(t.data(), fight);
+    if ('problem' in first) throw new Error(first.problem);
+    expect(combatantById(first.fight, first.fight.turn)!.name).toBe('Grubenkönig 1');
+    expect(first.fight.acted).toEqual([]);
+    const second = undoPlan(t.data(), first.fight);
+    if ('problem' in second) throw new Error(second.problem);
+    expect(second.world.foes[head]).toBe(26);
+    // Danach geht es wieder richtig weiter.
+    expect(nextTurn(t.data(), first.fight, dice(1)).fight.turn).toBe(named(fight, 'Veres').id);
+  });
+
+  it('Truppen: Konzentration nie doppelt; Schall heißt Schall', async () => {
+    const t = await ordered();
+    const troop = named(t.fight, 'Duergar-Truppe');
+    const ids = troop.ref.kind === 'foes' ? troop.ref.foeIds : [];
+    let fight = ok(setConcentration(t.fight, troop.id, { label: 'Vergrößern' })).fight;
+    fight = ok(splitTroop(fight, troop.id, [ids[2]!])).fight;
+    const split = fight.combatants.find((c) => c.name.endsWith('(geteilt)'))!;
+    expect(split.concentration).toBeNull();
+    fight = ok(setConcentration(fight, split.id, { label: 'Unsichtbarkeit' })).fight;
+    const merged = ok(formTroop(t.data(), fight, [troop.id, split.id]));
+    expect(named(merged.fight, 'Duergar-Truppe').concentration!.label).toBe('Vergrößern');
+    expect(merged.notes[0]).toMatchObject({ kind: 'troop' });
+    expect(DAMAGE_TYPES.thunder.label).toBe('Schall');
   });
 });

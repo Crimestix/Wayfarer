@@ -150,11 +150,21 @@ plus Meldungen zurück; gewürfelt wird über einen übergebenen `Die` (`fairDie
 - `endingConditions(fight, at, of): FightCondition[]` und `tickConditions` – `after` zählt Züge von
   `of` herunter; bei 0 endet er (Meldung „Vergiftet endet am Ende ihres Zuges“, ein Klick
   „Trotzdem behalten“).
+- **Reihe nach Zügen, nie nach Stelle** (Nachbesserung K1): `fight.acted` sagt, wessen Zug in der
+  Runde vorbei ist, `fight.begun`, wessen Zugbeginn schon lief. Dran ist die erste Zeile der Reihe,
+  die noch nicht gehandelt hat – so verliert niemand seinen Zug und keiner handelt doppelt, wenn
+  mitten im Zug eine Zeile entfernt oder eine Initiative korrigiert wird. Wer verzögert, beginnt
+  seinen Zug nicht zweimal (Zähler, Aufladen, Reaktion); handelt er nicht mehr, endet sein Zug am
+  Ende der Runde.
+- **Offene Hinweise** (`fight.pending`, `addPending`, `dropPending`, `dismissPending`): Rettungswurf
+  auf Konzentration mit SG (erledigt über `concentrationCheck`) und eben geendete Zustände
+  (`keepCondition`, beim nächsten Zug entschieden) stehen im Kampf – sie überstehen Neustart und
+  Reiterwechsel und kommen mit „Zurück“ zurück.
 - `fightSeconds(fight) = (round - 1) * 6` + Bruchteil; `unsyncedFightMinutes(fight)` aufgerundet.
 
 **Schaden** (`damage.ts`)
 - `DAMAGE_TYPES` – 13 Arten deutsch mit englischen Wörtern zum Lesen (Säure, Wucht, Kälte, Feuer,
-  Energie, Blitz, Nekrotisch, Stich, Gift, Psychisch, Gleißend, Hieb, Donner); `damageTypeOf(word)`.
+  Energie, Blitz, Nekrotisch, Stich, Gift, Psychisch, Gleißend, Hieb, Schall); `damageTypeOf(word)`.
 - `defenseOf(block, type): 'immune' | 'resistant' | 'vulnerable' | null` – aus `block.immune`,
   `resistant`, `vulnerable` (Text, Komma/„und“); Wendungen wie „nichtmagisch“ ergeben nur einen
   Hinweis (`defenseNote`), nie eine Rechnung.
@@ -168,7 +178,10 @@ plus Meldungen zurück; gewürfelt wird über einen übergebenen `Die` (`fairDie
   der Spielleiter über `recordEntry`); Wesen bei 0: besiegt.
 - `concentrationDc(damage) = min(30, max(10, floor(damage / 2)))` – je Schadensereignis; bei 0 TP
   endet die Konzentration (eindeutige Regel: still, im Logbuch, zurücknehmbar).
-- `heal(state, n)` – nie über das Maximum; aus 0 TP wach, Todesrettungswürfe zurück.
+- `heal(state, n)` – nie über das Maximum; aus 0 TP wach, Todesrettungswürfe zurück. Ein toter
+  Gefährte (drei Fehlschläge) wird nur mit `force` geheilt („Trotzdem heilen“), sonst ein Hinweis.
+- Mehrere Ziele in einem Schritt rechnen mit dem, was der Schritt schon schrieb (`headsOf(…,
+  written)`); nennt er dieselbe Truppe mehrmals ohne Kopf, trifft es jedes Mal einen anderen.
 - `setTemp(state, n)` – kein Stapeln, der höhere Wert bleibt (Hinweis, wenn niedriger).
 - `deathSave(death, roll)` – 1 = zwei Fehlschläge, 20 = 1 TP und wach, ≥ 10 Erfolg; drei Erfolge
   stabil, drei Fehlschläge tot (nur Meldung + Klick).
@@ -180,15 +193,19 @@ plus Meldungen zurück; gewürfelt wird über einen übergebenen `Die` (`fairDie
 - `turnBlock(data, c)` – Werteblock des Wesens (`resolveCreature`, `statsOf`, `attackMath`,
   `saveDcOf`, `fillPlaceholders`), Angriffe mit „× N“ für die Köpfe einer Truppe, legendäre
   Aktionen als Rauten, Aufladen mit letztem Wurf. Platzhalter-Wesen: „Werte fehlen noch“, TP frei.
-- `fightHints(data, fight): Hint[]` – die stehenden Hinweise (Konzentration offen, Zugbeginn,
-  Todesrettungswurf, Hortaktion noch frei, Einstimmung …), jeder mit Schlüssel und „×“.
+- `fightHints(data, fight): Hint[]` – die stehenden Hinweise (offene aus `fight.pending` mit
+  `hint.pending`, Todesrettungswurf, Hortaktion noch frei, Nachzügler, legendäre Aktionen, Zustände,
+  deren Dauer am Zug von jemandem hängt, der fiel oder fehlt), jeder mit Schlüssel und „×“.
 - `suggestedOutcome(view)` – für das vorhandene „Begegnung beenden“.
 
 **Rückgängig**
 - `step(fight, kind, text, before)` hängt einen Schritt an; `undoStep(data, fight)` gibt das
   Zurückzuschreibende des jüngsten nicht zurückgenommenen Schritts – nur, wenn die Werte noch die
   von danach sind (sonst Hinweis „inzwischen geändert“, nichts geschieht). `pruneSteps` behält
-  `before` an den letzten 60 Schritten, das Logbuch höchstens 500 Zeilen.
+  `before` an den letzten 30 Schritten (`UNDO_DEPTH`, klein gehalten für Tempo und Abgleich), das
+  Logbuch höchstens 500 Zeilen.
+- Eine Truppe hat einen Stand fürs Aufladen, eine Konzentration, eine Leiste legendärer Aktionen
+  (bewusst: ein Zug); wer es je Kopf braucht, teilt die Truppe. Zusammenfassen meldet, was wegfällt.
 
 ## 3. Oberfläche (K2, `src/features/kampf/`, CSS `kampf.css`, Präfix `wf-kampf-`)
 
