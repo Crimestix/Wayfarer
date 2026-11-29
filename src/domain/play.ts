@@ -33,9 +33,13 @@ import {
   threadNodes,
   threadWarning,
   whereOf,
+  PACE_LABEL,
+  THREAD_STATE_LABEL,
+  untilText,
   type BoardCard,
+  type StoryPace,
 } from './story';
-import { MINUTES_PER_DAY, startOfDay } from './time/calendar';
+import { MINUTES_PER_DAY, startOfDay, type WorldTime } from './time/calendar';
 import { partyTravel } from './mounts';
 import { formatWayTime, routeBetween } from './ways';
 import { isEveryday, isNear } from './weight';
@@ -353,4 +357,99 @@ export function playClaims(view: PlayView): Set<string> {
     for (const { thread, hint } of play.hints) claims.add(`hint:${thread.id}:${hint.id}`);
   }
   return claims;
+}
+
+// ── Zugeklappt am Tisch ───────────────────────────────────────────────────
+
+/** Was „Als Nächstes“ einer Geschichte im Spiel braucht – eine `PlayCard` passt. */
+export interface NextUpSource {
+  card: {
+    clock: {
+      paused: boolean;
+      next: { at: WorldTime; step: { text: string; sign: string } } | null;
+    } | null;
+  };
+  scenes: readonly Pick<StoryScene, 'text' | 'encounterId'>[];
+  hints: readonly { hint: { text: string } }[];
+  entries: readonly { entry: { text: string }; fits: boolean }[];
+}
+
+export interface NextUp {
+  /** Woher es kommt: der nächste Schritt der Uhr, eine Szene, ein Hinweis oder Einstieg hier. */
+  from: 'clock' | 'scene' | 'hint' | 'entry';
+  /** Die Zeile in den Worten des Spielleiters, mit Frist oder Art davor. */
+  text: string;
+  /** Woran die Gruppe den nächsten Schritt merkt – leer, wenn nichts dasteht. */
+  sign: string;
+}
+
+const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/**
+ * „Als Nächstes“ bei einer Geschichte im Spiel – nur aus dem, was schon dasteht: der nächste
+ * Schritt ihrer Uhr (angehalten: „Angehalten vor …“), sonst die nächste Szene (die sicheren
+ * zuerst), sonst ein Hinweis oder ein passender Einstieg, der hier liegt. Null, wenn nichts
+ * davon da ist. Wayfarer formuliert nichts.
+ */
+export function nextUp(
+  play: NextUpSource,
+  now: WorldTime,
+  encounters: Readonly<Record<string, { name: string } | undefined>> = {},
+): NextUp | null {
+  const next = play.card.clock?.next;
+  if (play.card.clock && next)
+    return {
+      from: 'clock',
+      text: `${play.card.clock.paused ? 'Angehalten vor' : upperFirst(untilText(next.at - now))}: ${next.step.text}`,
+      sign: next.step.sign.trim(),
+    };
+  const scene = play.scenes.find(
+    (entry) => entry.text.trim() || (entry.encounterId && encounters[entry.encounterId]),
+  );
+  if (scene)
+    return {
+      from: 'scene',
+      text: `Szene: ${scene.text.trim() || encounters[scene.encounterId ?? '']!.name}`,
+      sign: '',
+    };
+  const hint = play.hints.find((entry) => entry.hint.text.trim());
+  if (hint) return { from: 'hint', text: `Hinweis hier: ${hint.hint.text.trim()}`, sign: '' };
+  const entry = play.entries.find((item) => item.fits && item.entry.text.trim());
+  if (entry) return { from: 'entry', text: `Einstieg hier: ${entry.entry.text.trim()}`, sign: '' };
+  return null;
+}
+
+/** Was die eine Zeile unter einer zugeklappten Geschichte braucht – eine `PlayCard` passt. */
+export interface PlayLineSource {
+  where: string;
+  card: { story: object | null; pace: StoryPace; threads: readonly Pick<Thread, 'state'>[] };
+  hints: readonly unknown[];
+  entries: readonly unknown[];
+  threads: readonly unknown[];
+  promises: readonly unknown[];
+  present: readonly Pick<Entity, 'name'>[];
+}
+
+const counted = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
+
+/**
+ * Das Wichtigste einer zugeklappten Geschichte in einer Zeile: wie nah, wie ihre Uhr steht, was
+ * hier bereitliegt, Fäden, Abmachungen und wer von ihren Leuten hier ist. Den Schritt der Uhr
+ * selbst sagt `nextUp`.
+ */
+export function playLine(play: PlayLineSource): string {
+  const ready = play.hints.length + play.entries.length;
+  const loose = play.card.threads[0];
+  return [
+    play.where,
+    play.card.story
+      ? play.card.pace !== 'none' && `Uhr ${PACE_LABEL[play.card.pace]}`
+      : loose && `loser Faden, ${THREAD_STATE_LABEL[loose.state].toLowerCase()}`,
+    ready > 0 && `${counted(ready, 'Sache liegt', 'Sachen liegen')} hier bereit`,
+    play.threads.length > 0 && counted(play.threads.length, 'Faden', 'Fäden'),
+    play.promises.length > 0 && counted(play.promises.length, 'Abmachung', 'Abmachungen'),
+    play.present.length > 0 && play.present.map((entity) => entity.name).join(', '),
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }

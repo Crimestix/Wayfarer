@@ -290,6 +290,38 @@ der Reiter da ist.
   sonst hielte jedes zugeklappte Feld den Abgleich an.
 - Lange Namen von Geschichten: zwei Zeilen (`wf-clamp-2`), Rest im Titel.
 
+### Gebaut (29. 11. 2026) – Abweichungen vom Plan
+
+- **`hereSummary` bleibt in `stagePlan.ts`**; `folds.ts` nimmt es von dort. Dazu in `folds.ts`:
+  `foldInput` (die Eingaben der Kopfzeilen aus dem Spielstand), `eveningSummary` (die Zeile von
+  „Dieser Abend“, vorher in `EveningBlock`) und `sideAgenda` (was „Sonst noch“ zeigt, ohne das, was
+  bei einer Geschichte im Spiel steht – vorher in `AgendaPanel`). Test `__tests__/folds.test.ts`.
+- **`defaultFold`**: Steht der Ort schon auf der Bühne, sagte „Hier“ nur das – dann ist der
+  **Verlauf** von selbst offen statt „Hier“.
+- **`nextUp`/`playLine`** stehen in `domain/play.ts` mit schmalen Eingabetypen (eine `PlayCard`
+  passt); Test `domain/__tests__/play.test.ts`. `playLine` sagt Nähe und Stand der Uhr
+  („Uhr läuft“), den Schritt selbst sagt nur `nextUp` – nie doppelt.
+- **`CastList.tsx`** (neu) statt eines Bausteins in `PlacePanel`: `CastLine`, `CastGroup`, `InView`
+  sind dorthin umgezogen; `PlacePanel` und `HereFold` nutzen `CastList` (mit `inViewOnly` für
+  einen Ort, über den noch nichts eingetragen ist).
+- **Im Spiel** (`PlayFold`, Datei bleibt `PlayPanel.tsx`): Keine Geschichte ist von selbst
+  aufgeklappt, die erste ist hervorgehoben; welche aufgeklappt ist, merkt `foldView.ts`
+  (`setOpenStory`), damit sie einen Wechsel der Fächer übersteht. „+ Geschichte“ und „Fadenbrett“
+  stehen am Ende des Fachs. „Dieser Abend“ steht nicht mehr darin (eigenes Fach).
+- **Mitschrift** (`JournalPanel`): eine schmale Kopfzeile mit „Session n“, den Regeln des Tisches
+  und „Chronik“; „Session beginnen“ darunter wie bisher. Die Zeile ist ≥ 52 px plus Rahmen hoch und
+  in `--text-md`. Der Verlauf ist `JournalLog` im Fach.
+- **`EveningBlock`** hat keinen eigenen Kopf mehr (das Fach ist der Kopf); oben steht leise, für
+  welche Session das Blatt ist.
+- **Das Schild „hier“** über Karte, Netz und Brett öffnet jetzt das Fach „Hier“ statt den Reiter
+  „Ort“ – die Karte bleibt stehen.
+- „Sonst noch“ endet mit „Alles im Kalender“ (vorher Knopf im Kopf des Panels).
+- Schrift: Hinweis unter der Zeile, Auswahl „Geschichte“, „ausgeblendet“ der Suche, Notizen am
+  Brett jetzt `--text-sm`.
+- Nicht in einem Browser geprüft – die Sichtprüfung bei 1440 × 820, 1280 × 800 und 1920 × 1080
+  steht aus (besonders: Höhe der Mitschrift mit „Session beginnen“, lange Zeilen der Fachköpfe,
+  Fach „Hier“ an großen Orten).
+
 ---
 
 ## Reihenfolge, Prüfen, Abschluss

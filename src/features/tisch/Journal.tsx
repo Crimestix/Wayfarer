@@ -1,4 +1,7 @@
-/** Mitschrift am Spieltisch: eine Zeile zum Festhalten und darunter der Verlauf der Session. */
+/**
+ * Mitschrift am Spieltisch: oben in der rechten Spalte die Zeile zum Festhalten mit den letzten
+ * zwei Einträgen (`JournalPanel`), der ganze Abend im Fach „Verlauf“ (`JournalLog`).
+ */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import { CornerDownLeft, Feather, Play, Trash2, X } from 'lucide-react';
@@ -18,7 +21,6 @@ import {
   KindIcon,
   MenuItem,
   NameMemory,
-  Panel,
   Popover,
   TextArea,
   toast,
@@ -642,53 +644,37 @@ function EntryDialog({ entry, onClose }: { entry: ChronicleEntry; onClose: () =>
 
 // ── Mitschrift ─────────────────────────────────────────────────────────────
 
+/**
+ * Oben in der rechten Spalte: die Zeile zum Festhalten und darunter nur die letzten zwei
+ * Einträge. Der ganze Abend steht im Fach „Verlauf“ (`JournalLog`).
+ */
 export function JournalPanel() {
   const db = useDb();
   const data = useData();
-  const cal = data.campaign.calendar;
-  // Getrennte Wege: alles vom Abend mit Marke, Fremdes schwach – oder nur die geleitete Teilgruppe.
-  const split = isSplit(data);
-  const [onlyLed, setOnlyLed] = useState(false);
-  const log = useMemo(() => journal(data, 60, split && onlyLed), [data, split, onlyLed]);
-  const groups = useMemo(
-    () => groupByDay(cal, data.state.now, log.entries),
-    [cal, data.state.now, log.entries],
-  );
+  const log = useMemo(() => journal(data, LAST_SHOWN), [data]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const editing = editingId ? data.chronicle[editingId] : undefined;
   const runQuick = useQuickRun();
   const placeId = data.state.placeId;
   const hidden = useMemo(() => (placeId ? [placeId] : []), [placeId]);
-  // Kommt oben etwas Neues dazu, rollt der Verlauf dorthin – sonst bliebe es ungesehen.
-  const logBox = useRef<HTMLDivElement>(null);
-  const newestId = log.entries[0]?.id;
-  useEffect(() => {
-    if (logBox.current) logBox.current.scrollTop = 0;
-  }, [newestId]);
 
   return (
-    <Panel
-      flush
-      className="wf-tisch-journal"
-      title={
-        <>
-          Mitschrift
-          {log.session && <span className="wf-panel__count">Session {log.session.number}</span>}
-        </>
-      }
-      actions={
-        <span className="wf-row">
-          <TableRulesButton />
-          <Link
-            href="/chronik"
-            className="wf-btn wf-btn--ghost wf-btn--sm"
-            title="Die ganze Chronik öffnen"
-          >
-            Chronik
-          </Link>
-        </span>
-      }
-    >
+    <section className="wf-tisch-journal" aria-label="Mitschrift">
+      <header className="wf-tisch-journal__head">
+        <span className="wf-tisch-journal__title">Mitschrift</span>
+        {log.session && (
+          <span className="wf-tisch-journal__session">Session {log.session.number}</span>
+        )}
+        <span className="wf-grow" />
+        <TableRulesButton />
+        <Link
+          href="/chronik"
+          className="wf-btn wf-btn--ghost wf-btn--sm"
+          title="Die ganze Chronik öffnen"
+        >
+          Chronik
+        </Link>
+      </header>
       {!log.session && (
         <div className="wf-tisch-nosession">
           <span>Es läuft keine Session. Was du festhältst, steht trotzdem in der Chronik.</span>
@@ -715,6 +701,50 @@ export function JournalPanel() {
         onSubmit={(text, refs) => logEntry(db, { text, refs })}
         onQuick={runQuick}
       />
+      {log.entries.length > 0 && (
+        <div className="wf-tisch-journal__last">
+          <ChronicleList
+            entries={log.entries}
+            hideRefs={hidden}
+            onEdit={(entry) => setEditingId(entry.id)}
+          />
+        </div>
+      )}
+      {editing && (
+        <EntryDialog key={editing.id} entry={editing} onClose={() => setEditingId(null)} />
+      )}
+    </section>
+  );
+}
+
+/** So viele Einträge stehen unter der Zeile; der Rest im Fach „Verlauf“. */
+const LAST_SHOWN = 2;
+
+/** Das Fach „Verlauf“: alles vom Abend nach Tagen, bei getrennten Wegen mit Filter. */
+export function JournalLog() {
+  const data = useData();
+  const cal = data.campaign.calendar;
+  // Getrennte Wege: alles vom Abend mit Marke, Fremdes schwach – oder nur die geleitete Teilgruppe.
+  const split = isSplit(data);
+  const [onlyLed, setOnlyLed] = useState(false);
+  const log = useMemo(() => journal(data, 60, split && onlyLed), [data, split, onlyLed]);
+  const groups = useMemo(
+    () => groupByDay(cal, data.state.now, log.entries),
+    [cal, data.state.now, log.entries],
+  );
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const editing = editingId ? data.chronicle[editingId] : undefined;
+  const placeId = data.state.placeId;
+  const hidden = useMemo(() => (placeId ? [placeId] : []), [placeId]);
+  // Kommt oben etwas Neues dazu, rollt der Verlauf dorthin – sonst bliebe es ungesehen.
+  const logBox = useRef<HTMLDivElement>(null);
+  const newestId = log.entries[0]?.id;
+  useEffect(() => {
+    if (logBox.current) logBox.current.scrollTop = 0;
+  }, [newestId]);
+
+  return (
+    <div className="wf-tisch-journal__fold">
       {split && (
         <div className="wf-tisch-journal__filter">
           <span className="wf-btn-group" role="group" aria-label="Welche Einträge">
@@ -776,6 +806,6 @@ export function JournalPanel() {
       {editing && (
         <EntryDialog key={editing.id} entry={editing} onClose={() => setEditingId(null)} />
       )}
-    </Panel>
+    </div>
   );
 }

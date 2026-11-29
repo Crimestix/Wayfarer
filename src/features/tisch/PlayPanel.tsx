@@ -1,6 +1,7 @@
 /**
- * „Im Spiel“: die Geschichten, die gerade am Tisch wichtig sind – mit allem, was an ihnen hängt.
- * Die erste steht aufgeklappt da, die übrigen als Zeile. Welche im Spiel sind, entscheidet der
+ * „Im Spiel“ (ein Fach der rechten Spalte): die Geschichten, die gerade am Tisch wichtig sind.
+ * Zugeklappt je Geschichte Name, „Als Nächstes“ (`nextUp`) und eine Zeile (`playLine`), die erste
+ * hervorgehoben; aufgeklappt (höchstens eine, `foldView.ts`) alles, was an ihr hängt. Welche im Spiel sind, entscheidet der
  * Spielleiter; was den Ort berührt und noch fehlt, bietet Wayfarer unten an. Die Rechnung steht
  * in `domain/play.ts`.
  */
@@ -12,12 +13,11 @@ import { logEntry, setPromiseOutcome } from '../../data/actions';
 import { useData, useDb } from '../../data/hooks';
 import { HANDOUT_KIND_LABEL } from '../../domain/handout';
 import { lootLine, lootRecipient } from '../../domain/loot';
-import { playChoices, playView, type PlayCard } from '../../domain/play';
+import { nextUp, playChoices, playLine, playView, type PlayCard } from '../../domain/play';
 import { tableRecap } from '../../domain/recap';
 import type { ChronicleEntry } from '../../domain/schema';
 import {
   ENTRY_STANDING_LABEL,
-  PACE_LABEL,
   THREAD_STATE_LABEL,
   boardCards,
   untilText,
@@ -31,7 +31,6 @@ import {
   EntityLink,
   Input,
   MenuItem,
-  Panel,
   Popover,
   TextArea,
   cx,
@@ -43,12 +42,11 @@ import { giveHandout } from '../handouts/actions';
 import { newStory, setHintFound, setInPlay, setSceneDone, setStoryMemo } from '../faeden/actions';
 import { leadNote } from '../../domain/threadWeb';
 import { dismissRecap } from './commands';
-import { EveningBlock } from './EveningBlock';
 import { BoardNowBox } from './BoardNowBox';
+import { setOpenStory, useFoldMemo } from './foldView';
 import { whenLabel } from './model';
 
 const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-const count = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
 /** So hoch, dass der Merkzettel ohne Rollen zu lesen ist – bis zu einer Grenze. */
 const memoRows = (memo: string) =>
   memo.trim()
@@ -83,12 +81,12 @@ function TableRecap() {
   );
 }
 
-export function PlayPanel() {
+export function PlayFold() {
   const db = useDb();
   const data = useData();
   const view = useMemo(() => playView(data), [data]);
-  /** Von Hand auf- oder zugeklappt; sonst gilt: die erste steht offen. */
-  const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  /** Welche Geschichte aufgeklappt ist – höchstens eine, gemerkt im Arbeitsspeicher. */
+  const fold = useFoldMemo();
   const add = useRef<HTMLButtonElement>(null);
   const [adding, setAdding] = useState(false);
   const [, navigate] = useLocation();
@@ -118,36 +116,8 @@ export function PlayPanel() {
   const none = choices.stories.length + choices.threads.length === 0;
 
   return (
-    <Panel
-      flush
-      scroll
-      className="wf-tisch-play"
-      title="Im Spiel"
-      count={view.cards.length || undefined}
-      actions={
-        <>
-          <Button
-            ref={add}
-            size="sm"
-            icon={<Plus />}
-            aria-haspopup="menu"
-            onClick={() => setAdding((open) => !open)}
-            title="Eine Geschichte oder einen losen Faden ins Spiel nehmen"
-          >
-            Geschichte
-          </Button>
-          <Link
-            href="/faeden"
-            className="wf-btn wf-btn--ghost wf-btn--sm"
-            title="Alle Geschichten auf dem Fadenbrett"
-          >
-            Fadenbrett
-          </Link>
-        </>
-      }
-    >
+    <div className="wf-tisch-play">
       <TableRecap />
-      <EveningBlock />
       <BoardNowBox />
       {view.cards.length === 0 && (
         <p className="wf-tisch-play__none">
@@ -157,13 +127,14 @@ export function PlayPanel() {
         </p>
       )}
       {view.cards.map((play, index) => {
-        const open = toggled[play.card.key] ?? index === 0;
+        const open = fold.story === play.card.key;
         return (
           <PlayStory
             key={play.card.key}
             play={play}
+            lead={index === 0}
             open={open}
-            onToggle={() => setToggled({ ...toggled, [play.card.key]: !open })}
+            onToggle={() => setOpenStory(open ? null : play.card.key)}
           />
         );
       })}
@@ -199,6 +170,25 @@ export function PlayPanel() {
           )}
         </div>
       )}
+      <div className="wf-tisch-play__more">
+        <Button
+          ref={add}
+          size="sm"
+          icon={<Plus />}
+          aria-haspopup="menu"
+          onClick={() => setAdding((open) => !open)}
+          title="Eine Geschichte oder einen losen Faden ins Spiel nehmen"
+        >
+          Geschichte
+        </Button>
+        <Link
+          href="/faeden"
+          className="wf-btn wf-btn--ghost wf-btn--sm"
+          title="Alle Geschichten auf dem Fadenbrett"
+        >
+          Fadenbrett
+        </Link>
+      </div>
       <Popover
         open={adding}
         onClose={() => {
@@ -255,16 +245,19 @@ export function PlayPanel() {
           Neue Geschichte schreiben …
         </MenuItem>
       </Popover>
-    </Panel>
+    </div>
   );
 }
 
 function PlayStory({
   play,
+  lead,
   open,
   onToggle,
 }: {
   play: PlayCard;
+  /** Die erste Geschichte – hervorgehoben. */
+  lead: boolean;
   open: boolean;
   onToggle: () => void;
 }) {
@@ -285,17 +278,9 @@ function PlayStory({
       ? `${card.clock.paused ? 'Angehalten vor' : upper(untilText(next.at - now))}: ${next.step.text}`
       : 'Alles ist geschehen.'
     : null;
-  /** Zugeklappt: das Wichtigste in einer Zeile. */
-  const brief = [
-    clockLine,
-    play.hints.length + play.entries.length > 0 &&
-      `${count(play.hints.length + play.entries.length, 'Sache liegt', 'Sachen liegen')} hier bereit`,
-    play.threads.length > 0 && count(play.threads.length, 'Faden', 'Fäden'),
-    play.promises.length > 0 && count(play.promises.length, 'Abmachung', 'Abmachungen'),
-    play.present.length > 0 && play.present.map((entity) => entity.name).join(', '),
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  /** Zugeklappt: „Als Nächstes“ und das Wichtigste in einer Zeile. */
+  const upNext = nextUp(play, now, data.encounters);
+  const line = playLine(play);
 
   const settle = (entry: ChronicleEntry, outcome: 'kept' | 'failed') => {
     setPromiseOutcome(db, entry.id, outcome);
@@ -333,27 +318,29 @@ function PlayStory({
     <section
       className={cx('wf-tisch-gesch', open && 'wf-tisch-gesch--open')}
       data-near={card.nearness}
+      data-lead={lead || undefined}
     >
       <button
         type="button"
         className="wf-tisch-gesch__head"
         aria-expanded={open}
         onClick={onToggle}
+        title={card.title}
       >
         {open ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />}
-        <span className="wf-tisch-gesch__title">{card.title}</span>
-        <span className="wf-tisch-gesch__where">
-          {[
-            play.where,
-            story
-              ? card.pace !== 'none' && PACE_LABEL[card.pace]
-              : `loser Faden, ${THREAD_STATE_LABEL[card.threads[0]!.state].toLowerCase()}`,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </span>
+        <span className="wf-tisch-gesch__title wf-clamp-2">{card.title}</span>
       </button>
-      {!open && brief && <div className="wf-tisch-gesch__brief wf-clamp-2">{brief}</div>}
+      {!open && upNext && (
+        <div className="wf-tisch-gesch__next wf-clamp-2" title={upNext.text}>
+          <em>Als Nächstes</em>
+          {upNext.text}
+        </div>
+      )}
+      {line && (
+        <div className="wf-tisch-gesch__brief wf-clamp-2" title={line}>
+          {line}
+        </div>
+      )}
       {open && card.clock && (
         <div className="wf-tisch-gesch__clock">
           <span className="wf-tisch-gesch__pips" aria-hidden>

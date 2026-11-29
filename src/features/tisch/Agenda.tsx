@@ -1,5 +1,5 @@
 /**
- * „Sonst noch“: Überfälliges, laufende und kommende Termine, offene Abmachungen, Wirkungen –
+ * „Sonst noch“ (ein Fach der rechten Spalte): Überfälliges, laufende und kommende Termine, offene Abmachungen, Wirkungen –
  * soweit sie nicht schon bei einer Geschichte im Spiel stehen (`domain/play.ts`).
  */
 import { Fragment, useMemo } from 'react';
@@ -18,15 +18,12 @@ import {
   Castle,
 } from 'lucide-react';
 import { useData, useDb } from '../../data/hooks';
-import { playClaims, playView } from '../../domain/play';
 import { openQuickLog } from '../../shell/commands';
-import { Button, EntityLinks, Panel, toast } from '../../ui';
+import { Button, EntityLinks, toast } from '../../ui';
 import { settleAgendaItem } from './commands';
-import { buildAgenda, type AgendaItem, type AgendaMark } from './model';
+import { AGENDA_DAYS, sideAgenda } from './folds';
+import type { AgendaItem, AgendaMark } from './model';
 import { RechargeOffers } from './RechargeOffers';
-
-/** So viele Tage voraus zeigt der Spieltisch Termine. */
-const DAYS_AHEAD = 7;
 
 const MARKS: Record<AgendaMark, LucideIcon> = {
   deadline: Flag,
@@ -111,42 +108,18 @@ function AgendaRow({ item }: { item: AgendaItem }) {
   );
 }
 
-export function AgendaPanel() {
+/** Das Fach „Sonst noch“ der rechten Spalte. */
+export function AgendaList() {
   const data = useData();
-  const items = useMemo(() => {
-    // Was bei einer Geschichte im Spiel steht, steht hier nicht noch einmal.
-    const claimed = playClaims(playView(data));
-    return buildAgenda(data, DAYS_AHEAD).filter(
-      (item) => !claimed.has(`${item.source}:${item.id}`),
-    );
-  }, [data]);
-  const overdue = items.filter((item) => item.tone === 'overdue').length;
+  // Was bei einer Geschichte im Spiel steht, steht hier nicht noch einmal (`sideAgenda`).
+  const items = useMemo(() => sideAgenda(data), [data]);
   return (
-    <Panel
-      flush
-      scroll
-      className="wf-tisch-agenda"
-      title={
-        <>
-          Sonst noch
-          {overdue > 0 && <span className="wf-tisch-agenda__overdue">{overdue} überfällig</span>}
-        </>
-      }
-      actions={
-        <Link
-          href="/kalender"
-          className="wf-btn wf-btn--ghost wf-btn--sm"
-          title="Den Kalender öffnen"
-        >
-          Kalender
-        </Link>
-      }
-    >
+    <div className="wf-tisch-agenda">
       <RechargeOffers />
       {items.length === 0 ? (
         <div className="wf-tisch-agenda__empty">
           <p className="wf-tisch-hint">
-            In den nächsten {DAYS_AHEAD} Tagen steht sonst nichts an. Hier erscheinen Termine,
+            In den nächsten {AGENDA_DAYS} Tagen steht sonst nichts an. Hier erscheinen Termine,
             Fristen, offene Abmachungen und laufende Wirkungen, die zu keiner Geschichte im Spiel
             gehören.
           </p>
@@ -165,15 +138,20 @@ export function AgendaPanel() {
           </div>
         </div>
       ) : (
-        items.map((item, i) => (
-          <Fragment key={item.key}>
-            {item.undated && !items[i - 1]?.undated && (
-              <div className="wf-tisch-subtitle wf-tisch-agenda__open">Offen, ohne Frist</div>
-            )}
-            <AgendaRow item={item} />
-          </Fragment>
-        ))
+        <>
+          {items.map((item, i) => (
+            <Fragment key={item.key}>
+              {item.undated && !items[i - 1]?.undated && (
+                <div className="wf-tisch-subtitle wf-tisch-agenda__open">Offen, ohne Frist</div>
+              )}
+              <AgendaRow item={item} />
+            </Fragment>
+          ))}
+          <Link href="/kalender" className="wf-tisch-more" title="Den Kalender öffnen">
+            Alles im Kalender
+          </Link>
+        </>
       )}
-    </Panel>
+    </div>
   );
 }

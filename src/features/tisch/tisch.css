@@ -1,6 +1,6 @@
 /* Spieltisch: in der Mitte die Bühne (Ort, Hexkarte, Wegenetz, Fadenbrett, Dungeon als Reiter),
-   rechts Mitschrift, was im Spiel ist und was sonst noch ansteht. Die Gefährten stehen als Marken
-   im Kopf (`TableBar`, `PartyMarks`). */
+   rechts die Mitschrift und darunter Fächer, von denen eines offen ist (`TableSide`). Die
+   Gefährten stehen als Marken im Kopf (`TableBar`, `PartyMarks`). */
 
 .wf-tisch {
   display: grid;
@@ -771,6 +771,25 @@ button.wf-tisch-story__title:enabled:hover b {
 .wf-tisch-gesch[data-near='here'] .wf-tisch-gesch__where {
   color: var(--gold);
 }
+.wf-tisch-gesch[data-lead]:not(.wf-tisch-gesch--open) {
+  border-left-color: var(--gold);
+  background: linear-gradient(90deg, var(--gold-glow), transparent 70%);
+}
+.wf-tisch-gesch__next {
+  margin: 3px 0 0 19px;
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+.wf-tisch-gesch__next em {
+  margin-right: var(--s-2);
+  color: var(--ember);
+  font-family: var(--font-caps);
+  font-size: var(--text-2xs);
+  font-style: normal;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
 .wf-tisch-gesch__brief {
   margin: 1px 0 0 19px;
   color: var(--ink-mute);
@@ -1286,25 +1305,189 @@ button.wf-tisch-story__title:enabled:hover b {
 }
 
 /* ── Mitschrift ─────────────────────────────────────────────────────────── */
+/* Oben in der rechten Spalte: die Zeile und die letzten zwei Einträge. */
 .wf-tisch-journal {
-  flex: 1 1 0;
-  min-height: 0;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--line-faint);
 }
-.wf-tisch-journal > .wf-panel__body {
+.wf-tisch-journal__head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 36px;
+  padding: var(--s-1) var(--s-3) 0 var(--s-4);
+}
+.wf-tisch-journal__title {
+  font-family: var(--font-caps);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.wf-tisch-journal__session {
+  font-family: var(--font-caps);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.12em;
+  color: var(--ink-mute);
+}
+.wf-tisch-journal .wf-tisch-composer {
+  border-bottom: 0;
+  padding-top: var(--s-2);
+}
+/* Die Zeile ist das Werkzeug des Abends: groß genug für einen ganzen Satz. */
+.wf-tisch-journal .wf-tisch-composer__field {
+  min-height: 52px;
+  font-size: var(--text-md);
+}
+.wf-tisch-journal__last {
+  padding: 0 0 var(--s-2);
+}
+.wf-tisch-journal__last .wf-chron {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+/* Das Fach „Verlauf“: Filter oben, darunter rollt der Abend. */
+.wf-tisch-journal__fold {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+.wf-tisch-journal__fold .wf-tisch-journal__filter {
+  padding-top: var(--s-2);
+}
+
+/* ── Fächer der rechten Spalte: höchstens eines offen ───────────────────── */
+.wf-tisch-folds {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
   min-height: 0;
 }
-.wf-tisch-journal .wf-panel__count {
-  letter-spacing: 0.12em;
+.wf-tisch-fold {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-bottom: 1px solid var(--line-faint);
 }
-/* Die Nummer der Session steht unter „Mitschrift“, damit daneben Platz für Regeln und Chronik
-   bleibt – auch bei 1280 Punkten Breite. */
-.wf-tisch-journal .wf-panel__head .wf-panel__count {
-  display: block;
-  margin-left: 0;
+.wf-tisch-fold--open {
+  flex: 1 1 auto;
+}
+.wf-tisch-fold__head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s-3);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--s-2) var(--s-4);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.wf-tisch-fold__head:hover .wf-tisch-fold__label,
+.wf-tisch-fold__head:focus-visible .wf-tisch-fold__label {
+  color: var(--gold-bright);
+}
+.wf-tisch-fold--open > .wf-tisch-fold__head {
+  border-bottom: 1px solid var(--line-faint);
+  background: var(--bg-2);
+}
+.wf-tisch-fold__label {
+  flex: none;
+  font-family: var(--font-caps);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.wf-tisch-fold__line {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-mute);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+.wf-tisch-fold__count {
+  flex: none;
+  font-family: var(--font-caps);
+  font-size: var(--text-xs);
+  color: var(--ink-faint);
+}
+.wf-tisch-fold__count[data-overdue] {
+  color: var(--blood-bright);
+}
+.wf-tisch-fold__chev {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--ink-faint);
+}
+.wf-tisch-fold--open .wf-tisch-fold__chev {
+  transform: rotate(90deg);
+}
+/* Das offene Fach füllt den Rest der Spalte und rollt als einzige Fläche. */
+.wf-tisch-fold__body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+.wf-tisch-fold__body:has(> .wf-tisch-journal__fold) {
+  overflow: hidden;
+}
+.wf-tisch-fold__note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-3);
+  margin: 0;
+  padding: var(--s-4);
+}
+.wf-tisch-fold__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--gold);
+  font: inherit;
+  cursor: pointer;
+}
+.wf-tisch-fold__link:hover {
+  color: var(--gold-bright);
+}
+.wf-tisch-herefold {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  padding: var(--s-3) var(--s-4) var(--s-4);
+}
+.wf-tisch-play__more {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-4);
+}
+.wf-tisch-abend__for {
+  padding: var(--s-2) var(--s-4) 0;
+  color: var(--ink-mute);
+  font-size: var(--text-sm);
+}
+.wf-tisch-abend > .wf-tisch-dazu {
+  padding: 0 var(--s-4) var(--s-4);
+}
+.wf-tisch-abend.wf-tisch-abend--blank {
+  border-bottom: 0;
+  padding: var(--s-4);
 }
 .wf-tisch-nosession {
   display: flex;
@@ -1380,7 +1563,7 @@ button.wf-tisch-story__title:enabled:hover b {
 }
 .wf-tisch-composer__hint {
   margin-top: 5px;
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   color: var(--ink-faint);
 }
 .wf-tisch-composer__refs {
@@ -1497,15 +1680,9 @@ button.wf-tisch-story__title:enabled:hover b {
 }
 
 /* ── Anstehend ──────────────────────────────────────────────────────────── */
-.wf-tisch__side > .wf-tisch-play {
-  flex: 1 1 0;
-  min-height: 0;
-}
+/* ── Sonst noch ─────────────────────────────────────────────────────────── */
 .wf-tisch-agenda {
-  flex: 0 1 auto;
-  /* Die Mitschrift ist das Werkzeug des Abends: Sie bekommt den größeren Teil der Spalte. */
-  max-height: 26%;
-  min-height: 0;
+  padding-bottom: var(--s-2);
 }
 .wf-tisch-agenda__overdue {
   margin-left: var(--s-2);
@@ -1964,9 +2141,6 @@ button.wf-tisch-story__title:enabled:hover b {
     padding-top: 6px;
     padding-bottom: 6px;
   }
-  .wf-tisch-agenda {
-    max-height: 24%;
-  }
 }
 
 /* Was hier passieren kann: Szenen, die an den Ort der Gruppe geheftet sind */
@@ -2068,12 +2242,12 @@ button.wf-tisch-story__title:enabled:hover b {
 .wf-tisch-play__picknear {
   display: block;
   color: var(--ink-mute);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
 }
 .wf-tisch-play__pickmore {
   padding: 4px 12px 8px;
   color: var(--ink-mute);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   font-style: italic;
 }
 
@@ -2136,7 +2310,7 @@ button.wf-tisch-cast__who:focus-visible {
 }
 .wf-tisch-castsearch__more {
   flex: none;
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   color: var(--ink-faint);
 }
 .wf-tisch-castpart + .wf-tisch-castpart {
@@ -2421,7 +2595,7 @@ button.wf-tisch-cast__who:focus-visible {
 }
 .wf-tisch-board__step em {
   color: var(--ink-mute);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
 }
 .wf-tisch-board__peek {
   color: var(--ink-mute);
@@ -2439,7 +2613,7 @@ button.wf-tisch-cast__who:focus-visible {
 }
 .wf-tisch-brett em {
   color: var(--ink-mute);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
 }
 .wf-tisch-brett__name {
   font-weight: 600;

@@ -1550,8 +1550,15 @@ nicht übernommen.
   auf der Bühne ist, `dungeonOnStage`), was gezeigt wird `stageShown()` (eigene Wahl, bis sich die Front
   ändert; gemerkt nur im Arbeitsspeicher, `stageView.ts`). Nur der gewählte Reiter ist gemountet;
   die Seiten sind mit `stage` eingebettet (`AreaView`, `NetSheet`, `FaedenPage`) und merken ihre
-  Lage unter `tisch:buehne:*`. Kurzblick und das Schild „hier“ (`hereSummary`) liegen über der
-  Bühne. Rechts Mitschrift, **„Im Spiel“** (`PlayPanel`) und „Sonst noch“. Im Spiel ist, was
+  Lage unter `tisch:buehne:*`. Kurzblick und das Schild „hier“ (`hereSummary`, öffnet das Fach
+  „Hier“) liegen über der Bühne. **Rechts eine Spalte** (`TableSide`): oben die Mitschrift (Zeile
+  und die letzten zwei Einträge, `JournalPanel`), darunter Fächer – **„Im Spiel“** (`PlayFold`),
+  „Hier“ (`HereFold`: `CastList`, Szenen, Brett, Wege; steht der Ort auf der Bühne, nur der
+  Hinweis – nie doppelt), „Dieser Abend“, „Sonst noch“ (`AgendaList`, `sideAgenda`), „Verlauf“
+  (`JournalLog`). Höchstens eines offen, die anderen sagen eine Zeile (`folds.ts`: `foldLines`,
+  `defaultFold`, `toggleFold`; offen und aufgeklappte Geschichte nur im Arbeitsspeicher,
+  `foldView.ts`). Eine Geschichte steht zugeklappt mit „Als Nächstes“ (`nextUp`) und einer Zeile
+  (`playLine`, beide `domain/play.ts`); aufgeklappt höchstens eine. Im Spiel ist, was
   der Spielleiter hereinnimmt (`story.inPlay`, bei losen Fäden `thread.inPlay`, gesetzt über
   `setInPlay`) – nie von selbst. Was an einer Geschichte hängt (Uhr, was am Ort bereitliegt,
   wer hier ist, Fäden, Abmachungen, Termine, Notizen, Merkzettel `story.memo`), sammelt
@@ -1576,15 +1583,13 @@ nicht übernommen.
   Anmerkung leer, wenn nur der Ort dasteht (`moveNote`). Zauber sind Wirkungen der Art `spell`
   (`castSpell`, `SpellDialog`, `tisch/spells.ts`): ein neuer Konzentrationszauber beendet die
   Konzentration desselben Wirkers. **Kurzblick** (`tisch/peek.ts`, `PeekPanel`): Ein Klick in
-  „Wer hier ist“ zeigt die Person in der Mitte statt „Im Spiel“, ↑ ↓ blättert, Escape schließt.
+  „Wer hier ist“ zeigt die Person über der Bühne, ↑ ↓ blättert, Escape schließt.
   „Im Blick“ (`state.inView`, `toggleInView`) steht über „Wer hier ist“; ab `CAST_SEARCH_FROM`
   Personen bekommt die Liste ein Suchfeld und Abschnitte nach den Orten darin
   (`castMatches`, `castSections`) – beides ordnet nur. „Seit eurem letzten Besuch“ steht
   eingeklappt als eine Zeile mit dem Neuesten (aufklappen gilt für den Aufenthalt), damit „Wer
-  hier ist“ ohne Rollen zu sehen ist; die Spalte der Mitschrift ist so breit wie die des Ortes
-  (Rundgang 15. 11. 2026, vom Spielleiter angenommen).
-  **Rahmen fürs MacBook** (Bauplan `docs/SPIELTISCH-MACBOOK.md`, S1 gebaut; S2 Bühne, S3 rechte
-  Spalte folgen): Am Spieltisch ist die Leiste links schmal (`shell/railView.ts`: `railModeFor`,
+  hier ist“ ohne Rollen zu sehen ist.
+  **Rahmen fürs MacBook** (Bauplan `docs/SPIELTISCH-MACBOOK.md`, S1–S3 gebaut): Am Spieltisch ist die Leiste links schmal (`shell/railView.ts`: `railModeFor`,
   `isTablePage`; sonst eigene Wahl, Ansicht bis zum Neustart) mit den Reitern des Bereichs als
   Zeichen darunter (dann ohne Reiterzeile in `AreaTabs`); Vorbereiten/Spielen steht unten in der
   schmalen Leiste, nur nicht am Spieltisch (dort wird immer gespielt). Der Kopf
