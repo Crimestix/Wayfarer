@@ -56,6 +56,7 @@ import {
   type DungeonMarker,
   type DungeonPlay,
   type DungeonToken,
+  type CampaignData,
 } from './schema';
 
 // ── Regelwerte ─────────────────────────────────────────────────────────────
@@ -1897,6 +1898,69 @@ export function backTo(past: DungeonPlay | null, now: DungeonPlay | null): Dunge
   return { ...past, synced: now.synced };
 }
 
+/** Was „Übernehmen“ in die Chronik schreibt: Zeile und was danach als berichtet gilt. */
+export interface DungeonReport {
+  text: string;
+  reported: NonNullable<DungeonPlay['reported']>;
+}
+
+/**
+ * Die zusammengefasste Zeile für die Chronik: wie lange, welche Räume die Gruppe betreten hat,
+ * wer besiegt ist, welche Fallen ausgelöst haben – nur, was seit der letzten Zeile dazukam. Nur
+ * die Namen, die der Spielleiter gebaut hat; ein Raum ohne Namen wird gezählt.
+ */
+export function dungeonReport(dungeon: Dungeon, minutes: number): DungeonReport | null {
+  const play = dungeon.play;
+  if (!play) return null;
+  const before = play.reported ?? { rooms: [], down: [], sprung: [] };
+  const rooms = play.rooms.filter((id) => !before.rooms.includes(id));
+  const down = play.tokens
+    .filter((t) => t.kind === 'foe' && t.hp === 0 && !before.down.includes(t.id))
+    .map((t) => t.id);
+  const sprung = play.sprung.filter((id) => !before.sprung.includes(id));
+  const roomById = new Map(dungeon.levels.flatMap((lv) => lv.rooms.map((r) => [r.id, r] as const)));
+  const trapById = new Map(dungeon.levels.flatMap((lv) => lv.traps.map((t) => [t.id, t] as const)));
+  const named = (names: string[]) => [...new Set(names.map((n) => n.trim()).filter(Boolean))];
+  const roomNames = named(rooms.map((id) => roomById.get(id)?.name ?? ''));
+  const nameless = rooms.filter((id) => !(roomById.get(id)?.name ?? '').trim()).length;
+  const foeNames = named(down.map((id) => play.tokens.find((t) => t.id === id)?.name ?? ''));
+  const foesNameless = down.length - down.filter((id) => (play.tokens.find((t) => t.id === id)?.name ?? '').trim()).length;
+  const trapNames = named(sprung.map((id) => trapById.get(id)?.name ?? ''));
+  const trapsNameless = sprung.filter((id) => !(trapById.get(id)?.name ?? '').trim()).length;
+  const list = (names: string[], rest: number, one: string, many: string) =>
+    [...names, ...(rest > 0 ? [rest === 1 ? one : `${rest} ${many}`] : [])].join(', ');
+  const parts = [
+    `Im Dungeon „${dungeon.name.trim() || 'ohne Namen'}“: ${minutes === 1 ? 'eine Minute' : `${minutes} Minuten`}.`,
+  ];
+  if (rooms.length)
+    parts.push(`Räume: ${list(roomNames, nameless, 'ein Raum ohne Namen', 'Räume ohne Namen')}.`);
+  if (down.length)
+    parts.push(`Besiegt: ${list(foeNames, foesNameless, 'ein Gegner', 'Gegner')}.`);
+  if (sprung.length)
+    parts.push(
+      `Fallen ausgelöst: ${list(trapNames, trapsNameless, 'eine Falle ohne Namen', 'Fallen ohne Namen')}.`,
+    );
+  return {
+    text: parts.join(' '),
+    reported: {
+      rooms: [...before.rooms, ...rooms],
+      down: [...before.down, ...down],
+      sprung: [...before.sprung, ...sprung],
+    },
+  };
+}
+
+/** Dungeons, deren Minuten am Tisch noch nicht in der Weltzeit stehen (ohne Probelauf). */
+export function unsyncedDungeons(
+  data: Pick<CampaignData, 'dungeons'>,
+): { dungeon: Dungeon; minutes: number }[] {
+  return Object.values(data.dungeons)
+    .filter((d) => d.play && !inTrial(d))
+    .map((dungeon) => ({ dungeon, minutes: unsyncedMinutes(dungeon.play!) }))
+    .filter((row) => row.minutes >= 1)
+    .sort((a, b) => b.minutes - a.minutes || a.dungeon.name.localeCompare(b.dungeon.name, 'de'));
+}
+
 // ── Probelauf ──────────────────────────────────────────────────────────────
 
 /** Läuft gerade ein Probelauf? Dann liegt der Stand am Tisch beiseite (`dungeon.aside`). */
@@ -1922,6 +1986,12 @@ export interface HeroInit {
   speed?: number;
   darkvision?: number;
   passive?: number;
+  /** Trefferpunkte des Gefährten (`character.hp`); fehlt = werden nicht geführt. */
+  hp?: number | null;
+  hpMax?: number | null;
+  /** Ein Licht, das schon brennt, und wann es erlischt (Sekunden ab Beginn). */
+  light?: DungeonLight;
+  lightEnds?: number | null;
 }
 
 /** Stellt die Gruppe auf: die Gefährten auf einem Feld und den freien daneben. */

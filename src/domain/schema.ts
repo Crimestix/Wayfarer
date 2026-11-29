@@ -13,8 +13,8 @@ export const PARTY_ID = 'party';
  * Felder wegspeichert, die er nicht kennt. `DATA_SHAPE` ist der Fingerabdruck der Gestalt – der
  * Test `dataVersion.test.ts` sagt, wann beides neu zu setzen ist.
  */
-export const DATA_VERSION = 50;
-export const DATA_SHAPE = 'a398bf0fdee2a4c7';
+export const DATA_VERSION = 51;
+export const DATA_SHAPE = '75e709a5c4e02606';
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 
@@ -3845,6 +3845,17 @@ export const DungeonPlaySchema = z.object({
   seconds: z.number().int().nonnegative().default(0),
   /** Bis hierhin ist die Zeit schon in die Weltzeit übernommen. */
   synced: z.number().int().nonnegative().default(0),
+  /**
+   * Was „Übernehmen“ schon in die Chronik geschrieben hat (Räume, besiegte Gegner, ausgelöste
+   * Fallen) – die nächste Zeile nennt nur, was seitdem dazukam (`dungeonReport`).
+   */
+  reported: z
+    .object({
+      rooms: z.array(id).default([]),
+      down: z.array(id).default([]),
+      sprung: z.array(id).default([]),
+    })
+    .optional(),
   /** Etagenwechsel, die am Tisch entriegelt wurden. */
   unlocked: z.array(id).default([]),
   /**

@@ -5,7 +5,6 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CampaignDb } from '../../data/db';
-import { activeParty } from '../../domain/derive';
 import { edgeRun, thingAt, type DungeonPick } from '../../domain/dungeon';
 import {
   addToken,
@@ -22,7 +21,6 @@ import {
   endRounds,
   foeTurn,
   hiddenNear,
-  markSynced,
   moveTokens,
   nextTurn,
   passTime,
@@ -39,18 +37,15 @@ import {
   setTrapDisarmed,
   startPlay,
   startRounds,
-  unsyncedMinutes,
   useMarker as pullMarker,
   useStair as takeStair,
   visibleCells,
   LIGHT_LABEL,
   SEARCH_SECONDS,
   type Halt,
-  type HeroInit,
   type Hidden,
 } from '../../domain/dungeonPlay';
 import type {
-  CampaignData,
   Dungeon,
   DungeonCell,
   DungeonLight,
@@ -59,26 +54,13 @@ import type {
 } from '../../domain/schema';
 import { advanceAndReport } from '../../shell/dialogs';
 import { fairDie } from '../bestiarium/model';
-import { marchRows } from '../gruppe/march';
 import type { PlayControl } from './DungeonCanvas';
 import type { DungeonEditor } from './editor';
 import { hasPast, rememberPast, takePast } from './pasts';
+import { enterDungeon, heroesOf, syncDungeon, writeHeroHp } from './playWorld';
+import { toast } from '../../ui';
 
-/** Wer mitspielt: die Gefährten in Marschordnung, sonst vier freie Figuren. */
-export function heroesOf(data: CampaignData): HeroInit[] {
-  const party = activeParty(data);
-  if (party.length === 0)
-    return [1, 2, 3, 4].map((n) => ({ name: `Figur ${n}`, speed: 30, passive: 10 }));
-  const ordered = marchRows(data).flat();
-  const list = ordered.length === party.length ? ordered : party;
-  return list.map((hero) => ({
-    name: hero.name,
-    characterId: hero.id,
-    speed: hero.character.speed || 30,
-    darkvision: hero.character.darkvision ?? 0,
-    passive: hero.character.passivePerception ?? 10,
-  }));
-}
+export { heroesOf } from './playWorld';
 
 export function usePlay(db: CampaignDb, dungeon: Dungeon, editor: DungeonEditor) {
   const play = dungeon.play;
@@ -103,8 +85,13 @@ export function usePlay(db: CampaignDb, dungeon: Dungeon, editor: DungeonEditor)
       const before = latest.current.play;
       if (next === before) return;
       if (remember) rememberPast(dungeon.id, before);
+      const was = latest.current;
       latest.current = { ...latest.current, play: next };
-      db.patch('dungeons', dungeon.id, { play: next });
+      db.batch(() => {
+        db.patch('dungeons', dungeon.id, { play: next });
+        // Schaden an einer Figur eines Gefährten sind seine Trefferpunkte.
+        writeHeroHp(db, was, before, next);
+      });
       bump((n) => n + 1);
     },
     [db, dungeon.id],
@@ -190,7 +177,16 @@ export function usePlay(db: CampaignDb, dungeon: Dungeon, editor: DungeonEditor)
         // Noch nicht begonnen: Der erste Klick stellt die Gruppe auf.
         onCell: (cell) => {
           const started = startPlay(latest.current, heroesOf(db.getSnapshot()), level.id, cell);
-          if (started) write(started);
+          if (!started) return;
+          write(started);
+          // Die Gruppe steht jetzt dort, wo der Dungeon liegt.
+          const entered = enterDungeon(db, latest.current);
+          if (entered)
+            toast({
+              title: `Die Gruppe ist jetzt in ${db.getSnapshot().entities[entered.placeId]?.name ?? 'diesem Ort'}`,
+              action: { label: 'Rückgängig', run: entered.undo },
+              slot: 'dungeon',
+            });
         },
       };
     const shown = playerView ? playerLevel(level, play) : playLevel(level, play);
@@ -540,14 +536,13 @@ export function usePlay(db: CampaignDb, dungeon: Dungeon, editor: DungeonEditor)
 
   /** Übernimmt die im Dungeon vergangenen Minuten in die Weltzeit – nur auf Klick. */
   const syncTime = useCallback(() => {
-    const now = latest.current.play;
-    // Ein Probelauf rührt die Weltzeit nicht an.
-    if (!now || inTrial(latest.current)) return;
-    const minutes = unsyncedMinutes(now);
-    if (minutes < 1) return;
-    advanceAndReport(db, db.getSnapshot().state.now + minutes);
-    write(markSynced(now, minutes), false);
-  }, [db, write]);
+    // Ein Probelauf rührt die Weltzeit nicht an; die Zeile in der Chronik ist geheim.
+    if (inTrial(latest.current)) return;
+    syncDungeon(db, dungeon.id, (to) => advanceAndReport(db, to));
+    const stored = db.getSnapshot().dungeons[dungeon.id];
+    if (stored) latest.current = { ...latest.current, play: stored.play };
+    bump((n) => n + 1);
+  }, [db, dungeon.id]);
 
   /** Am Tisch wird es auf der gezeigten Ebene hell oder dunkel – das Gebaute bleibt. */
   const setLit = useCallback(

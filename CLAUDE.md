@@ -930,6 +930,13 @@ nicht übernommen.
   0 = besiegt, bewegt sich nicht mehr von selbst); „Initiative würfeln“ (`rollInits` mit
   `fairDie`) würfelt nur, wo keine steht. Die Minuten des Dungeons übernimmt „Übernehmen“ in die
   Weltzeit (`unsyncedMinutes`, `markSynced`, über `advanceAndReport`) – nur auf Klick.
+  **Der Dungeon erreicht die Welt** (`dungeons/playWorld.ts`): Mitspieler sind die geleitete
+  Teilgruppe ohne Ruhende mit `character.hp` und ihren Lichtern (`heroesOf`); das Aufstellen
+  versetzt die Gruppe über `moveParty` an `dungeon.placeId` (`enterDungeon`, mit Rückgängig);
+  Schaden an einer Figur eines Gefährten schreibt `character.hp` (`writeHeroHp`, in `write`);
+  „Übernehmen“ schreibt über `syncDungeon` eine geheime Zeile (`dungeonReport` – nur, was seit
+  `play.reported` dazukam). Am Spieltisch steht ruhig, was nicht übernommen ist
+  (`unsyncedDungeons`). Ein Probelauf rührt nichts davon an.
   **Gelände, Höhen, Höhlen, Auslöser** (Wunsch 18. 11.: „echte Höhen“, „Höhlen beides“, „alle
   Pakete“; `domain/dungeonTerrain.ts`): Was eine Geländeart für die Regeln heißt, steht einzig in
   `TILE_RULE` (langsam, verdeckt die Sicht, lichtlos, löscht Fackeln, Gefahr mit SG und Schaden –

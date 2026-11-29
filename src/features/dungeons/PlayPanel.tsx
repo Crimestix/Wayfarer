@@ -888,7 +888,11 @@ export function PlayPanel({
   const restart = async () => {
     const ok = await confirmDialog({
       title: 'Neu beginnen?',
-      body: 'Figuren, Gesehenes, geöffnete Türen und Gefundenes werden zurückgesetzt. Der Dungeon selbst bleibt, wie er gebaut ist.',
+      body:
+        'Figuren, Gesehenes, geöffnete Türen und Gefundenes werden zurückgesetzt. Der Dungeon selbst bleibt, wie er gebaut ist.' +
+        (unsyncedMinutes(play) >= 1 && !trial
+          ? ` Die ${clockWords(unsyncedMinutes(play) * 60)} im Dungeon sind noch nicht in die Weltzeit übernommen – sie gehen dabei verloren.`
+          : ''),
       confirmLabel: 'Neu beginnen',
       danger: true,
     });

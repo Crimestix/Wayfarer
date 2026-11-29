@@ -18,6 +18,8 @@ import { closePeek, usePeek } from './peek';
 import { PeekPanel } from './PeekPanel';
 import { PlayPanel } from './PlayPanel';
 import { journeyUnderway } from '../../domain/journey';
+import { unsyncedDungeons } from '../../domain/dungeonPlay';
+import { formatDuration } from '../../domain/time/calendar';
 import { TravelPanel } from '../reise/TravelPanel';
 import './tisch.css';
 
@@ -42,6 +44,7 @@ export default function TischPage() {
       </div>
       <div className="wf-tisch__play">
         <ResumeLine />
+        <DungeonLine />
         {peek.id ? <PeekPanel /> : <PlayPanel />}
       </div>
       <div className="wf-tisch__side">
@@ -66,6 +69,23 @@ function ResumeLine() {
       <IconButton label="Ausblenden" variant="ghost" onClick={dismissResume}>
         <X aria-hidden />
       </IconButton>
+    </div>
+  );
+}
+
+/** Ruhig: Im Dungeon ist Zeit vergangen, die noch nicht in der Weltzeit steht. */
+function DungeonLine() {
+  const data = useData();
+  const rows = unsyncedDungeons(data);
+  if (!rows.length) return null;
+  return (
+    <div className="wf-tisch-resume">
+      {rows.slice(0, 2).map(({ dungeon, minutes }) => (
+        <Link key={dungeon.id} href={`/dungeons/${dungeon.id}`} className="wf-tisch-resume__go">
+          Dungeon {dungeon.name.trim() || 'ohne Namen'}: {formatDuration(minutes)} nicht übernommen{' '}
+          <ArrowRight aria-hidden />
+        </Link>
+      ))}
     </div>
   );
 }
