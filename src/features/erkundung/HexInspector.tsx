@@ -1,7 +1,6 @@
 /**
  * Der Feld-Inspektor der Ansicht „Vorbereiten“: rechts neben der Karte steht alles, was an den
- * gewählten Feldern ist – knapp, damit Malen und Füllen ohne Wechsel gehen (ein Klick mit dem
- * Pinsel malt und öffnet das Feld, `press.ts`): erst was hier ist (Ort, Baue, die Karte
+ * gewählten Feldern ist – knapp, nur mit „Auswählen“ (V; ein Pinsel malt nur, `press.ts`): erst was hier ist (Ort, Baue, die Karte
  * „Fundstelle“ – oben wie unten, mit Vorschlägen), Seltenes als leise Zeile „Hinzufügen: …“, dann
  * das Gelände. „Nächster Vorschlag“ (N) führt von Vorschlag zu Vorschlag. Mehrere Felder lassen
  * sich zugleich ändern; ohne Auswahl steht da, was auf der Karte schon vorbereitet ist. Jeder

@@ -456,16 +456,19 @@ nicht übernommen.
   **Hexkarte beleben** (Rückmeldung 28. 11.: „Ich möchte nicht so viel rumswitchen müssen. Orte
   setzen muss viel leichter sein“; Entwurf und Entscheidungen in `docs/HEXKARTE-BELEBEN.md`) – geht
   vor allem, was weiter unten zu Werkzeugen steht:
-  – *Klick malt und öffnet:* Mit einem Mal-Pinsel malt ein Klick das Feld und öffnet es zugleich;
-  nach einem Strich steht rechts das zuletzt berührte Feld. Ohne Pinsel („Kein Pinsel“, V, die
-  Vorgabe – nur eine leere Karte beginnt mit dem Gelände-Pinsel) öffnet er nur. Was ein Druck tut,
-  sagt einzig `pressOf` (`erkundung/press.ts`): Umschalt + Ziehen wählt mehrere Felder in der
-  Pinselgröße (`'mark'`, `markSelection`; auf einem gewählten Feld begonnen nimmt es heraus),
-  Strg-Klick nimmt dazu, Strg-/Alt-Klick mit dem Gelände-Pinsel ist die Pipette, Schacht und
-  Größe behalten ihren Klick, ein Klick auf eine Linie wählt sie nur (`fieldAfterStroke`). Tasten
-  liest `keyActionOf`; Entf nimmt den Ort vom Feld (`removePlaceAt`), N springt zum nächsten
-  Vorschlag (`nextProposal`). Das Öffnen nimmt nie den Fokus, solange ein Pinsel gewählt ist; rechts
-  steht das Feld zuerst, die Tafel des Pinsels darunter zuklappbar (mit „Zuletzt“, `KindButton`).
+  – *Malen und Auswählen getrennt* (Rückmeldung 29. 11.: „Wir brauchen … nur ‚Gelände malen‘ und
+  ‚Gelände auswählen‘ … nicht so vermischt“ – das frühere „Klick malt und öffnet“ ist verworfen):
+  **Auswählen** (V, die Vorgabe – nur eine leere Karte beginnt mit dem Gelände-Pinsel) öffnet ein
+  Feld, Strg-Klick nimmt dazu, Umschalt + Ziehen wählt mehrere in der Pinselgröße (`'mark'`,
+  `markSelection`; auf einem gewählten Feld begonnen nimmt es heraus); nur hier lassen sich
+  Ortspunkte ziehen, Baue und Namen von Gebieten anklicken. **Ein Pinsel** (Gelände malen B und
+  die übrigen) malt nur und öffnet nie ein Feld; Orte, Baue und Gebietsnamen nehmen dann keinen
+  Druck (`data-painting` ohne `data-open-only`), rechts steht nur die Tafel des Werkzeugs, die
+  Auswahl ist nicht zu sehen. Was ein Druck tut, sagt einzig `pressOf` (`erkundung/press.ts`):
+  Strg-/Alt-Klick mit dem Gelände-Pinsel ist die Pipette, Schacht und Größe behalten ihren Klick,
+  ein Klick auf eine Linie wählt sie. Tasten liest `keyActionOf`; beim Auswählen nimmt Entf den
+  Ort vom Feld (`removePlaceAt`) und die Eingabetaste führt in „Was ist hier?“; N springt zum
+  nächsten Vorschlag (`nextProposal`).
   Start und Ziel bleiben auf ihrem Feld (`placeProblem`, Hinweis `EndsHere`). Eine Meldung je
   Handgriff (`noteCreated`/`takeFresh`); alles geht über `editor.record`/`recordAction`.
   – *Was ist hier?* oben in jedem Feld (`HexAddLine.tsx`; Zeilen und Eingabetaste aus `quickAdd.ts`
@@ -476,7 +479,7 @@ nicht übernommen.
   ein vorhandenes bleibt; unter der Erde mit Klima `settleBelow`), Dungeon oder „neu als Dungeon“,
   „3 Wölfe“ als Bau (unbekanntes Wesen entsteht nur mit Namen – `hasStatBlock`, „Werte fehlen
   noch“: nie gewürfelt, nie in Begegnung oder Beleben, keine EP), freier Text nur auf Wahl als
-  Fundstelle, Verborgenes, Notiz. Mit Pinsel bringt die Eingabetaste den Fokus in die Zeile.
+  Fundstelle, Verborgenes, Notiz. Die Eingabetaste bringt den Fokus in die Zeile.
   – *Orte ziehen:* In der Übersicht „Noch nicht auf der Karte“ (`UnplacedPlaces.tsx`,
   `unplacedPlaces`) mit Suche über alle Orte, „Namen eintragen“ (`enterNames`) und „Orte aus der
   Welt“. Orte und Ortspunkte zieht man aufs Feld (`placeDrag.ts`, `PlaceDragGhost`, wer zieht,
@@ -505,7 +508,7 @@ nicht übernommen.
   das Feld unter der Erde ist. Nie wieder zwei Oberflächen für ein Feld.
   **Vorbereiten und Spielen** (Wunsch 17. 11.: „Wir brauchen ne richtige Editor-Ansicht“): Die
   Seite einer Hexkarte hat zwei Ansichten (Umschalter im Kopf). **Vorbereiten** ist der Editor:
-  Werkzeugleiste links der Karte in Gruppen (`HexToolbar`, Grundwerkzeug „Kein Pinsel“), alles
+  Werkzeugleiste links der Karte in Gruppen (`HexToolbar`, Grundwerkzeug „Auswählen“), alles
   sichtbar (`HexMap fog={false}`), rechts der Feld-Inspektor (`erkundung/HexInspector.tsx`: ein
   Feld nach Gelände und Wege, Was man merkt, Was hier ist, Verborgen, Nur für dich; mehrere Felder
   mit Umschalt- oder Strg-Klick – `toggleSelection`, `marked` – zugleich ändern über
@@ -823,8 +826,8 @@ nicht übernommen.
   nonce)`, der Anlass aus `freshSeed()`; Tafeln: Höhle `feature:cave`, Sackgasse
   `feature:deadend`, sonst `site:underdark`, Verborgenes `hidden`). Nie Vorschläge an diesen
   Funktionen vorbei schreiben oder am Tisch lesen. Mehrere Felder: „Vorschläge annehmen /
-  verwerfen“. Ein gewähltes Feld bleibt rechts stehen, auch mit Pinsel (das Werkzeug steht
-  darunter). Beim Vorbereiten trägt ein Feld mit Vorschlag einen gestrichelten Rand
+  verwerfen“. Ein gewähltes Feld bleibt gewählt, während ein Pinsel malt, und steht wieder
+  rechts, sobald „Auswählen“ gewählt ist. Beim Vorbereiten trägt ein Feld mit Vorschlag einen gestrichelten Rand
   (`data-proposed`, `.wf-erk-proposed`), beim Spielen nie.
   **Bewohner unter der Erde** (`domain/landscape.ts`): Wer hausen kann, sagt `caveDwellers` – die
   Wesen der Begegnungstabellen von Feld, sonst Karte, sonst Gegend (`tablesAt`), sonst Wesen mit

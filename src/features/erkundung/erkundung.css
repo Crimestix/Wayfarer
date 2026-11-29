@@ -1275,6 +1275,13 @@
 .wf-hexmap[data-painting][data-open-only] {
   cursor: pointer;
 }
+/* Mit einem Pinsel nehmen Orte, Baue und Namen von Gebieten keinen Druck: Darunter wird gemalt.
+   Ziehen, öffnen und wählen geht nur mit „Auswählen“ (Entscheidung 29. 11.). */
+.wf-hexmap[data-painting]:not([data-open-only]) .wf-hexmap__place,
+.wf-hexmap[data-painting]:not([data-open-only]) .wf-hexmap__lair,
+.wf-hexmap[data-painting]:not([data-open-only]) .wf-hexmap__region {
+  pointer-events: none;
+}
 /* Ein Gebiet der Welt auf dem Feld: ein innerer Umriss */
 .wf-hex__region {
   fill: none;

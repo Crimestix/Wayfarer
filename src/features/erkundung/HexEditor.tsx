@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { PASSAGE_LABEL, levelCount } from '../../domain/passages';
 import { useData, useDb } from '../../data/hooks';
+import { endPlaceDrag, setPendingDrop } from './placeDrag';
 import { hexDistance, hexKey, hexLine, type HexCoord } from '../../domain/hex';
 import {
   PASSAGE_KINDS,
@@ -79,7 +80,6 @@ import { isBlankMap } from './freeMap';
 import { placeOnHex } from './inspect';
 import {
   PLACE_PROBLEM_TEXT,
-  fieldAfterStroke,
   placeProblem,
   pressOf,
   type PressKeys,
@@ -119,11 +119,11 @@ export type HexTool =
   'select' | 'tunnel' | 'rock' | 'shaft' | 'terrain' | 'road' | 'river' | 'erase' | 'cells';
 
 const TOOL_LABEL: Record<HexTool, string> = {
-  select: 'Kein Pinsel',
+  select: 'Auswählen',
   tunnel: 'Gang',
   rock: 'Fels',
   shaft: 'Schacht',
-  terrain: 'Gelände',
+  terrain: 'Gelände malen',
   road: 'Weg',
   river: 'Fluss',
   erase: 'Radierer',
@@ -132,14 +132,14 @@ const TOOL_LABEL: Record<HexTool, string> = {
 
 const TOOL_HINT: Record<HexTool, string> = {
   select:
-    'Ein Klick öffnet ein Feld, Strg-Klick nimmt eins dazu, Umschalt + Ziehen wählt viele – rechts bekommen sie zusammen ein Gebiet, Gelände oder Inhalt. Mit einem Pinsel malt der Klick und öffnet das Feld zugleich.',
+    'Ein Klick öffnet ein Feld – rechts setzt du dort Orte, Inhalt und Gebiet. Strg-Klick nimmt eins dazu, Umschalt + Ziehen wählt viele („,“ und „.“: wie breit); Orte auf der Karte lassen sich hier auf ein anderes Feld ziehen. Gelände malt hier nichts – ein Klick auf ein Plus am Rand fügt nur ein leeres Feld an.',
   tunnel:
     'Mit gedrückter Maus von Feld zu Feld einen Gang ziehen – die Seiten dazwischen gehen auf. Hier wählst du die Art: eng, Kletterei, unter Wasser, verborgen.',
   rock: 'Felder zu Fels machen: kein Ausgang mehr, auch nicht von den Nachbarn.',
   shaft:
     'Klick auf ein Feld: Schacht hinab zur Ebene darunter öffnen oder schließen. Nur auf Karten mit mehreren Ebenen.',
   terrain:
-    'Mit gedrückter Maus Gelände malen – auch auf die leeren Felder am Rand: So wächst die Karte.',
+    'Mit gedrückter Maus Gelände malen – auch auf die leeren Felder am Rand: So wächst die Karte. Der Pinsel malt nur; Felder öffnen und Orte setzen geht mit „Auswählen“ (V).',
   road: 'Von Feld zu Feld ziehen. Auf Straße und Pfad reist die Gruppe im Tempo offenen Landes – auch durch Wald und Sumpf –, und ein Fluss hält sie dort nicht auf. Ein Klick auf einen Weg wählt ihn.',
   river:
     'Von Feld zu Feld ziehen. Wo keine Straße und kein Pfad hinüberführt, hält die Reise am Fluss: Die Gruppe muss ihn überqueren. Ein Klick auf einen Fluss wählt ihn.',
@@ -159,25 +159,25 @@ export const toolHint = (tool: HexTool, caves: boolean): string =>
 /** Die Zeile unten über der Karte: was die Maus und die Tasten mit diesem Werkzeug tun. */
 export const TOOL_KEYS_LINE: Record<HexTool, string> = {
   select:
-    'Klick: Feld öffnen · Umschalt + Ziehen: mehrere · „,“ und „.“: Pinselgröße · Entf: Ort vom Feld · N: nächster Vorschlag · Escape: Auswahl aufheben',
+    'Klick: Feld öffnen · Strg-Klick: dazunehmen · Umschalt + Ziehen: mehrere („,“ und „.“: wie breit) · Ort ziehen: umsetzen · Entf: Ort vom Feld · N: nächster Vorschlag · Escape: Auswahl aufheben · B: Gelände malen',
   terrain:
-    'Klick malt und öffnet das Feld · Strich malt · Umschalt + Ziehen: mehrere wählen · Strg-Klick: Gelände aufnehmen · „,“ und „.“: Pinselgröße',
-  road: 'Von Feld zu Feld ziehen · Klick auf eine Linie wählt sie · Strg+Z: zurück · V: kein Pinsel',
+    'Klick oder Strich malt · Strg-Klick: Gelände aufnehmen · „,“ und „.“: Pinselgröße · Strg+Z: zurück · V: Auswählen',
+  road: 'Von Feld zu Feld ziehen · Klick auf eine Linie wählt sie · Strg+Z: zurück · V: Auswählen',
   river:
-    'Von Feld zu Feld ziehen · Klick auf eine Linie wählt sie · Strg+Z: zurück · V: kein Pinsel',
+    'Von Feld zu Feld ziehen · Klick auf eine Linie wählt sie · Strg+Z: zurück · V: Auswählen',
   erase:
-    'Mit gedrückter Maus über Felder fahren · „,“ und „.“: Pinselgröße · Strg+Z: zurück · V: kein Pinsel',
+    'Mit gedrückter Maus über Felder fahren · „,“ und „.“: Pinselgröße · Strg+Z: zurück · V: Auswählen',
   cells:
-    'Klick auf + fügt ein Feld an · Klick auf ein Feld nimmt es weg · Strg+Z: zurück · V: kein Pinsel',
-  tunnel: 'Mit gedrückter Maus von Feld zu Feld ziehen · Strg+Z: zurück · V: kein Pinsel',
-  rock: 'Klick oder Strich macht Felder zu Fels · Strg+Z: zurück · V: kein Pinsel',
-  shaft: 'Klick aufs Feld öffnet oder schließt den Schacht · Strg+Z: zurück · V: kein Pinsel',
+    'Klick auf + fügt ein Feld an · Klick auf ein Feld nimmt es weg · Strg+Z: zurück · V: Auswählen',
+  tunnel: 'Mit gedrückter Maus von Feld zu Feld ziehen · Strg+Z: zurück · V: Auswählen',
+  rock: 'Klick oder Strich macht Felder zu Fels · Strg+Z: zurück · V: Auswählen',
+  shaft: 'Klick aufs Feld öffnet oder schließt den Schacht · Strg+Z: zurück · V: Auswählen',
 };
 
 /** Die Zeile für das gewählte Werkzeug – ein Gang hat keine Pinselgröße. */
 export const toolKeysLine = (tool: HexTool, tunnelBrush: boolean): string =>
   tool === 'terrain' && tunnelBrush
-    ? 'Klick gräbt und öffnet das Feld · ein Gang ist ein Feld breit · Strg-Klick: Gelände aufnehmen · V: kein Pinsel'
+    ? 'Klick oder Strich gräbt · ein Gang ist ein Feld breit · Strg-Klick: Gelände aufnehmen · Strg+Z: zurück · V: Auswählen'
     : TOOL_KEYS_LINE[tool];
 
 /** Statt „Rückgängig“ in einer Meldung: Zurück geht es im Editor nur über den Verlauf. */
@@ -199,8 +199,8 @@ const coordOf = (hex: Hex): HexCoord => ({ q: hex.q, r: hex.r, level: hex.level 
 
 export interface HexEditorOptions {
   /**
-   * Ein Feld öffnen (rechts im Inspektor): nach einem Klick oder Strich mit einem Pinsel das
-   * zuletzt berührte Feld; `add` – mit Umschalt- oder Strg-Klick zur Auswahl dazu.
+   * Ein Feld öffnen (rechts im Inspektor) – nur mit „Auswählen“; `add` – mit Strg-Klick zur
+   * Auswahl dazu.
    */
   onOpen?: (coord: HexCoord, add: boolean) => void;
   /**
@@ -231,7 +231,7 @@ export function useHexEditor(area: Area, options: HexEditorOptions = {}) {
   const marking = useRef(false);
   const caves = area.hexes.some((hex) => hex.exits !== null);
   const levels = levelCount(area.hexes);
-  // Vorgabe ist „Kein Pinsel“ (V). Eine Karte, auf der noch nichts gemalt ist, beginnt gleich mit
+  // Vorgabe ist „Auswählen“ (V). Eine Karte, auf der noch nichts gemalt ist, beginnt gleich mit
   // dem Gelände-Pinsel – dort gibt es noch nichts zu öffnen.
   const [tool, setToolState] = useState<HexTool>(
     () => kept.tool ?? (isBlankMap(area) ? 'terrain' : 'select'),
@@ -376,14 +376,18 @@ export function useHexEditor(area: Area, options: HexEditorOptions = {}) {
   /** Der Stand der Felder vor dem laufenden Strich – zum Zurücknehmen. */
   const before = useRef<Hex[] | null>(null);
   const touched = useRef(0);
-  /** Das zuletzt berührte Feld des laufenden Strichs – danach steht es rechts. */
-  const lastTouched = useRef<HexCoord | null>(null);
   /** Der Strich begann mit einem Klick auf eine vorhandene Linie (Weg, Fluss): Er wählt sie nur. */
   const onLine = useRef(false);
 
   const setTool = (next: HexTool) => {
     setToolState(next);
     setLineSel(null);
+    // Ein bereitgehaltener Ort und die Frage „Tauschen oder Ersetzen“ gehören zum Auswählen – ein
+    // Pinsel malt nur (29. 11.).
+    if (next !== 'select') {
+      endPlaceDrag();
+      setPendingDrop(null);
+    }
   };
   const write = (hexes: Hex[]) => db.patch('areas', area.id, { hexes });
   const lineValue = (): LineValue =>
@@ -392,7 +396,6 @@ export function useHexEditor(area: Area, options: HexEditorOptions = {}) {
   const change = (): HexPaint | null =>
     tool === 'terrain' ? brushPaint(db.getSnapshot(), kind) : null;
   const apply = (at: HexCoord) => {
-    lastTouched.current = at;
     if (tool === 'tunnel') {
       const last = lastCell.current;
       lastCell.current = at;
@@ -452,13 +455,13 @@ export function useHexEditor(area: Area, options: HexEditorOptions = {}) {
   };
   const onStart = (at: HexCoord, keys: PressKeys = {}) => {
     const press = pressOf(tool, keys);
-    // Umschalt + Ziehen: Felder in der Pinselgröße wählen – gemalt wird dabei nicht.
+    // Umschalt + Ziehen (nur beim Auswählen): Felder in der Pinselgröße wählen.
     if (press === 'mark') {
       marking.current = true;
       onMark.current?.(at, under(area, at, radius), true);
       return;
     }
-    // Strg-Klick: das Feld zur Auswahl dazu – gemalt wird dabei nicht.
+    // Strg-Klick (nur beim Auswählen): das Feld zur Auswahl dazu.
     if (press === 'add') {
       onOpen.current?.(at, true);
       return;
@@ -511,7 +514,7 @@ export function useHexEditor(area: Area, options: HexEditorOptions = {}) {
         });
       return;
     }
-    // Ohne Pinsel öffnet der Klick nur das Feld.
+    // Auswählen: Der Klick öffnet nur das Feld.
     if (press === 'open') {
       onOpen.current?.(at, false);
       return;
@@ -519,7 +522,6 @@ export function useHexEditor(area: Area, options: HexEditorOptions = {}) {
     before.current = current();
     touched.current = 0;
     lastCell.current = null;
-    lastTouched.current = null;
     onLine.current = false;
     strokeStart.current = at;
     if (tool === 'terrain') freezeRim();
@@ -553,18 +555,8 @@ export function useHexEditor(area: Area, options: HexEditorOptions = {}) {
     // Nach dem Loslassen darf die Karte wieder mit ihrem Rand wachsen.
     setFrozenRim(null);
     if (!old) return;
-    // Klick malt und öffnet: Rechts steht danach das zuletzt berührte Feld (Entscheidung 28. 11.).
-    const shown = fieldAfterStroke({
-      tool,
-      start,
-      last: lastTouched.current,
-      onLine: onLine.current,
-      touched: touched.current > 0,
-    });
-    lastTouched.current = null;
+    // Ein Pinsel malt nur – er öffnet kein Feld (Entscheidung 29. 11.: Malen und Auswählen getrennt).
     onLine.current = false;
-    if (shown && current().some((hex) => hexKey(hex) === hexKey(shown)))
-      onOpen.current?.(shown, false);
     if (tool === 'road' || tool === 'river') {
       // Danach ist die Linie gewählt, zu der der Strich gehört: So bekommt sie gleich ihren Eintrag.
       const at = end ?? start;
@@ -599,14 +591,12 @@ export function useHexEditor(area: Area, options: HexEditorOptions = {}) {
       before.current = old;
       touched.current = 0;
       lastCell.current = null;
-      lastTouched.current = null;
       onLine.current = false;
       strokeStart.current = null;
       freezeRim();
     }
     const paint = painting ? brushPaint(db.getSnapshot(), kind) : null;
     if (!addHex(db, area.id, at, paint)) return;
-    if (before.current) lastTouched.current = at;
     // Unter der Erde gräbt der Pinsel auch ins neue Feld hinein.
     if (caves && paint && hexKind(kind)?.group === 'underdark') {
       const from = lastCell.current;
@@ -875,7 +865,7 @@ export function toolOfKey(key: string, caves: boolean, levels = 1): HexTool | nu
   return tools.find((tool) => TOOL_KEY[tool] === key.toUpperCase()) ?? null;
 }
 
-/** Mit Pinselgröße: Gelände, Radierer – und ohne Pinsel die Breite von Umschalt + Ziehen. */
+/** Mit Pinselgröße: Gelände, Radierer – und beim Auswählen die Breite von Umschalt + Ziehen. */
 export const brushTool = (tool: HexTool) =>
   tool === 'terrain' || tool === 'erase' || tool === 'select';
 
@@ -921,98 +911,12 @@ export function HexToolRail({ editor }: { editor: HexEditor }) {
   );
 }
 
-/** Mal-Pinsel, deren Tafel unter einem geöffneten Feld zugeklappt sein darf. */
-const FOLDABLE_TOOLS: ReadonlySet<HexTool> = new Set<HexTool>([
-  'terrain',
-  'tunnel',
-  'rock',
-  'erase',
-]);
-
-/**
- * Ob die Tafel des Pinsels unter einem Feld zugeklappt ist – gilt, solange die App läuft. Zu Beginn
- * zugeklappt: Wer ein Feld geöffnet hat, will es füllen. Nur Ansicht, nie Spielstand.
- */
-const toolPanelFolded = { value: true };
-
-/** Eine Zeile für die zugeklappte Tafel: was der Pinsel malt und wie weit. */
-function toolSummary(editor: HexEditor, data: CampaignData): string {
-  const size = editor.brush && editor.brush > 1 ? ` · Pinselgröße ${editor.brush}` : '';
-  if (editor.tool === 'terrain') {
-    const kind = editor.kind;
-    const label = kind.startsWith('landscape:')
-      ? (data.entities[kind.slice('landscape:'.length)]?.name ?? 'Landschaft')
-      : (hexKind(kind)?.label ?? kind);
-    return `Malt „${label}“${size}`;
-  }
-  if (editor.tool === 'tunnel') return `Gräbt: ${PASSAGE_LABEL[editor.passage]}`;
-  return `${TOOL_LABEL[editor.tool]}${size}`;
-}
-
 /** Rechts neben der Karte, wenn ein Werkzeug gewählt ist: was es braucht. */
-export function HexToolPanel({
-  editor,
-  foldable = false,
-}: {
-  editor: HexEditor;
-  /**
-   * Unter einem geöffneten Feld: Die Tafel eines Mal-Pinsels lässt sich zuklappen – dann steht nur
-   * eine Zeile da, was der Pinsel malt, und das Feld darüber bleibt im Blick. Werkzeuge, die ihre
-   * Tafel zum Arbeiten brauchen (Ort, Gebiet, Weg, Fluss, Größe), bleiben offen.
-   */
-  foldable?: boolean;
-}) {
+export function HexToolPanel({ editor }: { editor: HexEditor }) {
   const tool = editor.tool;
-  const [folded, setFoldedState] = useState(() => toolPanelFolded.value);
-  const setFolded = (next: boolean) => {
-    toolPanelFolded.value = next;
-    setFoldedState(next);
-  };
-  const canFold = foldable && FOLDABLE_TOOLS.has(tool);
-  const data = useData();
-  if (canFold && folded)
-    return (
-      <Panel
-        title={
-          <button
-            type="button"
-            className="wf-erk-palette__fold"
-            aria-expanded={false}
-            title="Die Tafel des Pinsels aufklappen"
-            onClick={() => setFolded(false)}
-          >
-            <ChevronRight aria-hidden /> {TOOL_LABEL[tool]}
-          </button>
-        }
-      >
-        <p className="wf-erk-tools__caption">{toolSummary(editor, data)}</p>
-        {/* Zuletzt Gemaltes bleibt einen Klick entfernt – Wechseln der Art braucht kein Aufklappen. */}
-        {tool === 'terrain' && editor.recent.length > 1 && (
-          <div className="wf-erk-palette__kinds">
-            {editor.recent.map((key) => (
-              <KindButton key={key} editor={editor} kindKey={key} />
-            ))}
-          </div>
-        )}
-      </Panel>
-    );
   return (
     <Panel
-      title={
-        canFold ? (
-          <button
-            type="button"
-            className="wf-erk-palette__fold"
-            aria-expanded
-            title="Die Tafel des Pinsels zuklappen – das Feld darüber bleibt im Blick"
-            onClick={() => setFolded(true)}
-          >
-            <ChevronDown aria-hidden /> {TOOL_LABEL[tool]}
-          </button>
-        ) : (
-          TOOL_LABEL[tool]
-        )
-      }
+      title={TOOL_LABEL[tool]}
       actions={
         // Ein Gang ist immer ein Feld breit – dann gibt es keine Pinselgröße zu wählen.
         brushTool(tool) && !editor.tunnelBrush ? (

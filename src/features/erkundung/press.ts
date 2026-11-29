@@ -1,10 +1,11 @@
 /**
  * Was ein Klick, ein Strich und eine Taste beim Vorbereiten einer Hexkarte tun (Entscheidung des
- * Spielleiters, 28. 11. 2026, `docs/HEXKARTE-BELEBEN.md`): **Ein Klick mit einem Mal-Pinsel malt
- * und öffnet das Feld zugleich**, ohne Pinsel („Kein Pinsel“, V) öffnet er nur. Ein Strich malt,
- * rechts steht danach das zuletzt berührte Feld. Eigene Klicks behalten: das Plus am Rand, ein Klick
- * auf eine Linie, Schacht (H), Größe (X), die Pipette (Strg-Klick mit dem Gelände-Pinsel),
- * Strg-Klick nimmt ein Feld zur Auswahl dazu, Umschalt + Ziehen wählt mehrere in der Pinselgröße.
+ * Spielleiters, 28. 11. 2026, `docs/HEXKARTE-BELEBEN.md`; getrennt am 29. 11. 2026: „Wir brauchen
+ * … nur ‚Gelände malen‘ und ‚Gelände auswählen‘ … nicht so vermischt“): **Auswählen (V)** öffnet
+ * ein Feld, Strg-Klick nimmt eins dazu, Umschalt + Ziehen wählt mehrere in der Pinselgröße – dort
+ * werden Orte gesetzt und gezogen. **Ein Pinsel (B und die übrigen) malt nur** und öffnet nie ein
+ * Feld. Eigene Klicks behalten: das Plus am Rand, ein Klick auf eine Linie, Schacht (H), Größe (X),
+ * die Pipette (Strg- oder Alt-Klick mit dem Gelände-Pinsel).
  *
  * Dazu, ob ein Ort auf ein Feld darf (`placeProblem`): Start und Ziel einer Karte zwischen zwei
  * Orten bleiben auf ihrem Feld – nie still überschreiben.
@@ -17,7 +18,7 @@ import type { HexTool } from './HexEditor';
 
 /** Was ein Druck auf ein Feld der Karte tut. */
 export type Press =
-  /** Nur das Feld öffnen (kein Pinsel). */
+  /** Nur das Feld öffnen (Auswählen). */
   | 'open'
   /** Das Feld zur Auswahl dazunehmen oder herausnehmen (Strg-Klick). */
   | 'add'
@@ -28,7 +29,7 @@ export type Press =
   | 'mark'
   /** Die Geländeart des Feldes aufnehmen (Pipette). */
   | 'pick'
-  /** Malen – und danach das Feld öffnen. */
+  /** Malen (der Pinsel öffnet nie ein Feld). */
   | 'paint'
   /** Das Werkzeug hat seinen eigenen Klick (Schacht, Größe) – es öffnet kein Feld. */
   | 'own';
@@ -45,34 +46,12 @@ export interface PressKeys {
 
 /** Was ein Druck mit diesem Werkzeug und diesen Tasten tut. */
 export function pressOf(tool: HexTool, keys: PressKeys = {}): Press {
-  if (keys.shift) return 'mark';
+  // Auswählen ist allein Sache von „Auswählen“ (V): öffnen, dazunehmen, mehrere wählen.
+  if (tool === 'select') return keys.shift ? 'mark' : keys.ctrl ? 'add' : 'open';
   // Die Pipette: Strg- oder Alt-Klick mit dem Gelände-Pinsel nimmt die Art eines Feldes auf.
   if (tool === 'terrain' && (keys.ctrl || keys.alt)) return 'pick';
-  if (keys.ctrl) return 'add';
-  if (tool === 'select') return 'open';
   if (OWN_CLICK.has(tool)) return 'own';
   return 'paint';
-}
-
-/** Öffnet dieses Werkzeug nach einem Klick oder Strich das Feld? */
-export const opensField = (tool: HexTool): boolean => tool !== 'select' && !OWN_CLICK.has(tool);
-
-/**
- * Welches Feld nach einem Strich rechts steht: das zuletzt berührte, sonst das, auf dem der Strich
- * begann. Ein Klick auf eine Weg- oder Flusslinie, der nichts zieht, wählt nur die Linie.
- */
-export function fieldAfterStroke(input: {
-  tool: HexTool;
-  start: HexCoord | null;
-  last: HexCoord | null;
-  /** Begann der Strich auf einer vorhandenen Linie (Weg, Fluss)? */
-  onLine: boolean;
-  /** Hat der Strich etwas berührt (gezogen, gemalt)? */
-  touched: boolean;
-}): HexCoord | null {
-  if (!opensField(input.tool)) return null;
-  if (input.onLine && !input.touched) return null;
-  return input.last ?? input.start;
 }
 
 /** Was eine Taste beim Vorbereiten tut. */
@@ -82,7 +61,7 @@ export type KeyAction =
   | { type: 'escape' }
   /** Entf oder Rücktaste: den Ort vom geöffneten Feld nehmen. */
   | { type: 'removePlace' }
-  /** Eingabetaste: in die Zeile „Was ist hier?“ des geöffneten Feldes (mit Pinsel hat sie den Fokus nicht). */
+  /** Eingabetaste: in die Zeile „Was ist hier?“ des geöffneten Feldes (nur beim Auswählen). */
   | { type: 'focusLine' }
   /** N: zum nächsten Feld mit Vorschlag (`nextProposal`). */
   | { type: 'nextProposal' }
@@ -106,7 +85,12 @@ export interface KeyInput {
  */
 export function keyActionOf(
   input: KeyInput,
-  context: { brush: boolean; toolOf: (key: string) => HexTool | null },
+  context: {
+    brush: boolean;
+    toolOf: (key: string) => HexTool | null;
+    /** Ist „Auswählen“ (V) gewählt? Nur dann gehören Entf, Eingabe und N dem geöffneten Feld. */
+    selecting?: boolean;
+  },
 ): KeyAction | null {
   if (input.inField || input.handled) return null;
   const key = input.key.toLowerCase();
@@ -114,9 +98,10 @@ export function keyActionOf(
   if (input.ctrl && (key === 'y' || (key === 'z' && input.shift))) return { type: 'redo' };
   if (key === 'escape') return { type: 'escape' };
   if (input.ctrl || input.alt) return null;
-  if (key === 'delete' || key === 'backspace') return { type: 'removePlace' };
-  if (key === 'enter' && !input.shift) return { type: 'focusLine' };
-  if (key === 'n' && !input.shift) return { type: 'nextProposal' };
+  const selecting = context.selecting ?? true;
+  if (selecting && (key === 'delete' || key === 'backspace')) return { type: 'removePlace' };
+  if (selecting && key === 'enter' && !input.shift) return { type: 'focusLine' };
+  if (selecting && key === 'n' && !input.shift) return { type: 'nextProposal' };
   if (key === ',' && context.brush) return { type: 'radius', by: -1 };
   if (key === '.' && context.brush) return { type: 'radius', by: 1 };
   const tool = context.toolOf(key);

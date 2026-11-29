@@ -4,7 +4,7 @@ Rückmeldung des Spielleiters: „Ich möchte nicht so viel rumswitchen müssen.
 
 ## Entscheidungen des Spielleiters
 
-1. **Klick mit Mal-Pinsel malt UND öffnet das Feld** (rechts steht das zuletzt berührte Feld). Ohne Pinsel („Auswählen“) öffnet der Klick nur. Damit Tastenkürzel weiter gehen, bekommt die Zeile „Was ist hier?“ den Fokus nur ohne Pinsel; mit Pinsel bringt die Eingabetaste oder ein Klick in die Zeile den Fokus dorthin.
+1. *(Am 29. 11. verworfen: Malen und Auswählen sind wieder getrennt – ein Pinsel malt nur, „Auswählen“ (V) öffnet Felder und setzt Orte; siehe CLAUDE.md.)* ~~**Klick mit Mal-Pinsel malt UND öffnet das Feld** (rechts steht das zuletzt berührte Feld). Ohne Pinsel („Auswählen“) öffnet der Klick nur. Damit Tastenkürzel weiter gehen, bekommt die Zeile „Was ist hier?“ den Fokus nur ohne Pinsel; mit Pinsel bringt die Eingabetaste oder ein Klick in die Zeile den Fokus dorthin.~~
 2. **Neuer Ort liegt von selbst im Gebiet** des Feldes bzw. der Karte – sichtbar und änderbar, ein vorhandenes „Liegt in“ wird nie überschrieben.
 3. **Unbekanntes Wesen wird Platzhalter-Wesen** nur mit Namen („Werte fehlen noch“); gewürfelt und in Begegnungen gezählt erst mit Werten.
 4. **Vorschläge auch oben** – „Karte füllen“ auf jeder Karte, gestrichelt bis zum Annehmen.
@@ -22,7 +22,7 @@ Rückmeldung des Spielleiters: „Ich möchte nicht so viel rumswitchen müssen.
 - **Klick malt (mit Pinsel) und öffnet das Feld zugleich** (Entscheidung 1). Ohne Pinsel öffnet er nur. Strg-Klick bleibt die Pipette. (Der ursprüngliche Vorschlag „Klick öffnet, Ziehen malt, Alt-Klick tupft“ ist verworfen.)
   - Ausnahmen, bei denen der Klick weiter wirkt: Plus am Rand, Linie anklicken, Schacht (H), Größe (X).
 - **Umschalt + Ziehen wählt mehrere Felder** in der Pinselgröße. Umschalt- und Strg-Klick bleiben. Es gibt nur noch eine Auswahl (`picked`); `regionSel` entfällt.
-- **Escape** nimmt die Auswahl weg, das Werkzeug bleibt. **V** heißt künftig „Kein Pinsel“ und ist die Vorgabe.
+- **Escape** nimmt die Auswahl weg, das Werkzeug bleibt. **V** heißt „Auswählen“ und ist die Vorgabe.
 - **Nichts geschieht still.** Ersetzt ein Ort einen anderen, sagt das die Meldung („Mühle ersetzt Turm – Rückgängig“). Start und Ziel bekommen auch im Feld einen Hinweis statt eines stillen Überschreibens.
 - **Eine Meldung je Handgriff** (Platz `hexkarte`). Jeder Handgriff geht über `editor.record`, also auch mit Strg+Z – Beleben eingeschlossen, das heute fehlt.
 - **Ein neuer Ort liegt dort, wo er gesetzt wurde.** Er liegt im Gebiet des Feldes, sonst im Ort der Karte (`area.parent`), sonst in der gemeinsamen Gegend von Start und Ziel. Das steht sichtbar in der Zeile („liegt in: Grauforst“) und lässt sich mit einem Klick ändern. Ein vorhandenes „Liegt in“ wird nie überschrieben.

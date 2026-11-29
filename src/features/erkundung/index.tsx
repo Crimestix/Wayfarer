@@ -377,8 +377,8 @@ function AreaView({
   useEffect(() => {
     mapViews.keep(area.id, { picked, level, partyLevel });
   }, [area.id, picked, level, partyLevel]);
-  // Klick malt und öffnet (Entscheidung 28. 11.): Nach einem Klick oder Strich mit einem Pinsel
-  // steht das zuletzt berührte Feld rechts; Umschalt- oder Strg-Klick nimmt es zur Auswahl dazu.
+  // Malen und Auswählen sind getrennt (29. 11.): Nur „Auswählen“ (V) öffnet Felder und nimmt sie
+  // mit Strg-Klick oder Umschalt + Ziehen dazu; ein Pinsel malt nur.
   /** Umschalt + Ziehen: nimmt der laufende Strich Felder dazu oder heraus? */
   const markAdd = useRef(true);
   const editor = useHexEditor(area, {
@@ -390,7 +390,7 @@ function AreaView({
     },
   });
   // Angesprungen: auf die Ebene des Feldes und das Feld wählen – beim Vorbereiten im Inspektor,
-  // beim Spielen in der Feldansicht. Das Werkzeug wird „Kein Pinsel“, damit der Inspektor dasteht.
+  // beim Spielen in der Feldansicht. Das Werkzeug wird „Auswählen“, damit der Inspektor dasteht.
   useEffect(() => {
     if (!target) return;
     const coord = { q: target.q, r: target.r, level: target.level };
@@ -426,6 +426,7 @@ function AreaView({
         {
           brush: brushTool(editor.tool),
           toolOf: (key) => toolOfKey(key, editor.caves, editor.levels),
+          selecting: editor.tool === 'select',
         },
       );
       if (!action) return;
@@ -439,8 +440,8 @@ function AreaView({
         else if (pendingDropNow()) setPendingDrop(null);
         else setPicked([]);
       } else if (action.type === 'focusLine') {
-        // Mit Pinsel hat „Was ist hier?“ den Fokus nicht – die Eingabetaste bringt ihn hin. Auf
-        // einem Knopf oder Verweis gehört die Eingabetaste ihm.
+        // Die Eingabetaste bringt den Fokus in „Was ist hier?“. Auf einem Knopf oder Verweis gehört
+        // sie ihm.
         if (
           target instanceof Element &&
           target.closest('button, a[href], [role="button"], [role="option"]')
@@ -849,8 +850,8 @@ function AreaView({
                 area={area}
                 data={data}
                 size={size}
-                selected={editor.marks ? null : (picked[0] ?? null)}
-                marked={editor.marks ?? picked}
+                selected={editor.marks || editor.tool !== 'select' ? null : (picked[0] ?? null)}
+                marked={editor.marks ?? (editor.tool === 'select' ? picked : [])}
                 fog={false}
                 onSelect={(coord, add) =>
                   setPicked((current) => (coord ? toggleSelection(current, coord, !!add) : []))
@@ -887,22 +888,18 @@ function AreaView({
       </section>
 
       <aside className="wf-erk-detail">
-        {/* Das geöffnete Feld steht oben, die Tafel des Werkzeugs darunter (bei einem Mal-Pinsel
-            zuklappbar) – malen und füllen ohne Wechsel. „Zur Übersicht“ oder Escape hebt die
-            Auswahl auf. */}
-        {editing && editor.tool !== 'select' && picked.length === 0 ? (
+        {/* Auswählen (V): das geöffnete Feld (oder ohne Auswahl die Übersicht). Ein Pinsel: nur
+            seine Tafel – Malen und Auswählen sind getrennt (29. 11.). */}
+        {editing && editor.tool !== 'select' ? (
           <HexToolPanel editor={editor} />
         ) : editing ? (
-          <>
-            <HexInspector
-              area={area}
-              selection={picked}
-              editor={editor}
-              onSelect={setPicked}
-              onNextProposal={() => goNextProposal.current()}
-            />
-            {editor.tool !== 'select' && <HexToolPanel editor={editor} foldable />}
-          </>
+          <HexInspector
+            area={area}
+            selection={picked}
+            editor={editor}
+            onSelect={setPicked}
+            onNextProposal={() => goNextProposal.current()}
+          />
         ) : (
           <>
             <TravelPanel area={area} route={route} last={last} onMove={move} onUndo={undoLast} />
@@ -1023,7 +1020,7 @@ function AreaView({
                     icon={<Pencil />}
                     onClick={() => {
                       setPicked([hex]);
-                      // Das Feld steht danach rechts im Inspektor – also mit „Kein Pinsel“.
+                      // Das Feld steht danach rechts im Inspektor – also mit „Auswählen“.
                       editor.setTool('select');
                       setMode('prep');
                     }}

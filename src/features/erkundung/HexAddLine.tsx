@@ -31,7 +31,7 @@ import {
 import { applyHexAdd, dropPlaceOnField } from './quickAddActions';
 import { setPendingDrop, startPlaceDrag, usePendingDrop } from './placeDrag';
 
-/** Bringt den Fokus in „Was ist hier?“ (Eingabetaste mit Pinsel). Gibt zurück, ob es die Zeile gibt. */
+/** Bringt den Fokus in „Was ist hier?“ (Eingabetaste beim Auswählen). Gibt zurück, ob es die Zeile gibt. */
 export function focusHexAddLine(): boolean {
   const input = document.querySelector<HTMLInputElement>('input[data-hex-add-line]');
   if (!input) return false;

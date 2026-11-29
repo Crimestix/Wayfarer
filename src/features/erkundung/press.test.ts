@@ -1,60 +1,33 @@
-/** Klick malt und öffnet: was ein Druck, ein Strich und eine Taste beim Vorbereiten tun. */
+/** Malen und Auswählen getrennt: was ein Druck und eine Taste beim Vorbereiten tun. */
 import { describe, expect, it } from 'vitest';
 import type { Hex } from '../../domain/schema';
 import type { HexTool } from './HexEditor';
-import {
-  PLACE_PROBLEM_TEXT,
-  fieldAfterStroke,
-  keyActionOf,
-  opensField,
-  placeProblem,
-  pressOf,
-} from './press';
+import { PLACE_PROBLEM_TEXT, keyActionOf, placeProblem, pressOf } from './press';
 
 const at = (q: number, r: number) => ({ q, r, level: 0 });
 
 describe('pressOf', () => {
-  it('ohne Pinsel öffnet ein Klick nur', () => {
+  it('Auswählen öffnet ein Feld, Strg-Klick nimmt dazu, Umschalt wählt mehrere', () => {
     expect(pressOf('select')).toBe('open');
+    expect(pressOf('select', { ctrl: true })).toBe('add');
+    expect(pressOf('select', { shift: true })).toBe('mark');
   });
-  it('mit einem Mal-Pinsel malt der Klick (und öffnet danach)', () => {
-    for (const tool of ['terrain', 'road', 'river', 'erase', 'tunnel', 'rock'] as const)
+  it('ein Pinsel malt nur – auch mit Umschalt oder Strg wählt er nie aus', () => {
+    for (const tool of ['terrain', 'road', 'river', 'erase', 'tunnel', 'rock'] as const) {
       expect(pressOf(tool)).toBe('paint');
+      expect(pressOf(tool, { shift: true })).toBe('paint');
+    }
+    expect(pressOf('road', { ctrl: true })).toBe('paint');
   });
   it('Schacht und Größe behalten ihren eigenen Klick', () => {
-    for (const tool of ['shaft', 'cells'] as const) expect(pressOf(tool)).toBe('own');
+    for (const tool of ['shaft', 'cells'] as const) {
+      expect(pressOf(tool)).toBe('own');
+      expect(pressOf(tool, { shift: true })).toBe('own');
+    }
   });
   it('Strg- oder Alt-Klick mit dem Gelände-Pinsel ist die Pipette', () => {
     expect(pressOf('terrain', { ctrl: true })).toBe('pick');
     expect(pressOf('terrain', { alt: true })).toBe('pick');
-  });
-  it('Umschalt wählt mehrere (Ziehen in Pinselgröße), Strg-Klick nimmt eins dazu – mit jedem Werkzeug', () => {
-    expect(pressOf('select', { shift: true })).toBe('mark');
-    expect(pressOf('terrain', { shift: true })).toBe('mark');
-    expect(pressOf('shaft', { shift: true })).toBe('mark');
-    expect(pressOf('select', { ctrl: true })).toBe('add');
-    expect(pressOf('road', { ctrl: true })).toBe('add');
-  });
-});
-
-describe('fieldAfterStroke', () => {
-  const base = { start: at(0, 0), last: at(2, 0), onLine: false, touched: true };
-  it('zeigt nach einem Strich das zuletzt berührte Feld', () => {
-    expect(fieldAfterStroke({ ...base, tool: 'terrain' })).toEqual(at(2, 0));
-  });
-  it('ohne berührtes Feld das, auf dem der Strich begann', () => {
-    expect(fieldAfterStroke({ ...base, tool: 'erase', last: null })).toEqual(at(0, 0));
-  });
-  it('ein Klick auf eine Linie wählt nur die Linie', () => {
-    expect(fieldAfterStroke({ ...base, tool: 'road', onLine: true, touched: false })).toBeNull();
-    // Wird von dort weitergezogen, steht das letzte Feld rechts.
-    expect(fieldAfterStroke({ ...base, tool: 'road', onLine: true })).toEqual(at(2, 0));
-  });
-  it('Werkzeuge mit eigenem Klick öffnen kein Feld', () => {
-    for (const tool of ['shaft', 'cells', 'select'] as const) {
-      expect(opensField(tool)).toBe(false);
-      expect(fieldAfterStroke({ ...base, tool })).toBeNull();
-    }
   });
 });
 
@@ -69,6 +42,13 @@ describe('keyActionOf', () => {
   it('Entf und Rücktaste nehmen den Ort vom Feld', () => {
     expect(keyActionOf({ key: 'Delete' }, ctx)).toEqual({ type: 'removePlace' });
     expect(keyActionOf({ key: 'Backspace' }, ctx)).toEqual({ type: 'removePlace' });
+  });
+  it('mit einem Pinsel gehören Entf, Eingabe und N nicht dem (unsichtbaren) Feld', () => {
+    const painting = { ...ctx, selecting: false };
+    expect(keyActionOf({ key: 'Delete' }, painting)).toBeNull();
+    expect(keyActionOf({ key: 'Enter' }, painting)).toBeNull();
+    expect(keyActionOf({ key: 'n' }, painting)).toBeNull();
+    expect(keyActionOf({ key: 'v' }, painting)).toEqual({ type: 'tool', tool: 'select' });
   });
   it('in einem Textfeld gehört jede Taste dem Feld', () => {
     expect(keyActionOf({ key: 'Backspace', inField: true }, ctx)).toBeNull();
