@@ -7,6 +7,7 @@
  * Push, Merge, Token (außer GitHubs eigene Beschriftungen in Anführungszeichen), Dateipfade.
  * Gezählt wird in Einträgen.
  */
+import { CLOUD_NAMES, type CloudService } from '../../domain/cloudFolder';
 import { KIND_LABEL } from '../../domain/derive';
 import {
   COLLECTION_NAMES,
@@ -1314,6 +1315,14 @@ export function compareRows(aside: Json | null, today: Json | null, ctx: WordsCo
 export const SECTION_LEAD =
   'Derselbe Spielstand auf deinem Windows-PC und deinem MacBook. Wayfarer gleicht den Kampagnenordner selbst mit einer privaten Ablage bei GitHub ab – du musst dafür nichts weiter installieren.';
 export const PREVIEW_ONLY = 'Der Abgleich arbeitet nur in der installierten App.';
+
+/**
+ * Liegt der Kampagnenordner in einer Cloud (`cloudOf`), ruht der Abgleich mit GitHub: Der Dienst
+ * hält die Rechner gleich (Plan `docs/CLOUD-ORDNER.md`, Schritt C3).
+ */
+export function cloudRestText(service: CloudService): string {
+  return `Dieser Kampagnenordner liegt in ${CLOUD_NAMES[service]} – ${CLOUD_NAMES[service]} hält deine Rechner gleich, der Abgleich mit GitHub ruht deshalb.`;
+}
 export const NOT_SET_UP =
   'Einmal einrichten dauert etwa zehn Minuten. Du brauchst ein kostenloses Konto bei GitHub. Danach gleicht Wayfarer von selbst ab: beim Öffnen, nach Änderungen und beim Schließen.';
 

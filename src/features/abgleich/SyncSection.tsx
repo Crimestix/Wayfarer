@@ -14,7 +14,8 @@ import {
   Unplug,
   X,
 } from 'lucide-react';
-import { useData } from '../../data/hooks';
+import { useData, useDb } from '../../data/hooks';
+import { cloudOf } from '../../domain/cloudFolder';
 import { useLocalMediaCount } from '../../data/media';
 import { toSyncFailure, type SyncStateInfo } from '../../data/platform';
 import { DATA_VERSION } from '../../domain/schema';
@@ -32,6 +33,7 @@ import {
   DISCONNECT_TITLE,
   NOT_SET_UP,
   PREVIEW_ONLY,
+  cloudRestText,
   RELEASES_URL,
   keyErrorText,
   lastLine,
@@ -217,6 +219,7 @@ export function SyncSection() {
   const view = useSync();
   const surface = useSurface();
   const data = useData();
+  const cloud = cloudOf(useDb().store.location);
   const localImages = useLocalMediaCount();
   const [setup, setSetup] = useState(false);
   const [info, setInfo] = useState<SyncStateInfo | null>(null);
@@ -259,6 +262,8 @@ export function SyncSection() {
     );
   }, [surface.focus]);
 
+  // In einer Cloud ruht der Abgleich (`App.tsx` startet ihn dort nicht): ein Satz, kein Einrichten.
+  if (env && cloud) return <p className="wf-soft">{cloudRestText(cloud)}</p>;
   if (!env || !sync) return <p className="wf-soft">{PREVIEW_ONLY}</p>;
 
   const linked = !!view.link && view.phase !== 'off' && view.phase !== 'unlinked';

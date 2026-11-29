@@ -222,7 +222,9 @@ export function marksOf(
     const touched = file.modifiedMs;
     byId.set(
       id,
-      typeof touched === 'number' && Number.isFinite(touched) ? { ...mark, touchedMs: touched } : mark,
+      typeof touched === 'number' && Number.isFinite(touched)
+        ? { ...mark, touchedMs: touched }
+        : mark,
     );
   }
   return [...byId.values()].sort((a, b) => a.id.localeCompare(b.id));
@@ -395,5 +397,59 @@ export function machineSign(news: FolderNews, now: Date): { label: string; detai
       detail: `${capital(`auf ${onWhich(by)}`)} ist Wayfarer gerade auch geöffnet${since}. Arbeite nur an einem Rechner, sonst überschreibt ihr euch gegenseitig.`,
     };
   }
+  return null;
+}
+
+// ── In welcher Cloud liegt der Ordner? (Schritt C3) ───────────────────────────
+
+/** Die Cloud-Laufwerke, die Wayfarer am Pfad erkennt. */
+export type CloudService = 'googleDrive' | 'oneDrive' | 'iCloud' | 'dropbox';
+
+/** So heißen sie sichtbar. */
+export const CLOUD_NAMES: Record<CloudService, string> = {
+  googleDrive: 'Google Drive',
+  oneDrive: 'OneDrive',
+  iCloud: 'iCloud Drive',
+  dropbox: 'Dropbox',
+};
+
+/**
+ * Woran ein Teil des Pfades eine Cloud verrät – ohne Groß und klein, je Ordnername. Google Drive
+ * für Desktop zeigt am PC ein eigenes Laufwerk („G:\Meine Ablage“, „G:\My Drive“, geteilte
+ * Ablagen), spiegelt sonst nach „…\Meine Ablage“ oder (früher) „…\Google Drive“, am Mac unter
+ * „Library/CloudStorage/GoogleDrive-<konto>“ oder (früher) „/Volumes/GoogleDrive“.
+ */
+const CLOUD_SEGMENTS: readonly { service: CloudService; test: RegExp }[] = [
+  {
+    service: 'googleDrive',
+    test: /^(meine ablage|my drive|mein laufwerk|geteilte ablagen|shared drives|google ?drive|googledrive-.+|google drive-.+)$/i,
+  },
+  { service: 'oneDrive', test: /^(onedrive|onedrive[ -].+)$/i },
+  { service: 'iCloud', test: /^(icloud ?drive|icloud~.+|com~apple~clouddocs)$/i },
+  { service: 'dropbox', test: /^(dropbox|dropbox[ -].+|dropbox \(.+\))$/i },
+];
+
+/**
+ * In welcher Cloud der Ordner liegt (Pfad unter Windows oder am Mac) – null, wenn in keiner, die
+ * Wayfarer kennt. Dort hält der Dienst die Rechner gleich; der GitHub-Abgleich ruht dann.
+ */
+export function cloudOf(path: string | null | undefined): CloudService | null {
+  if (!path) return null;
+  const parts = path.split(/[\\/]+/).filter(Boolean);
+  // Am Mac: alles unter „Library/CloudStorage“ und „Library/Mobile Documents“ ist eine Cloud.
+  for (let index = 0; index < parts.length - 1; index++) {
+    if (parts[index]!.toLowerCase() !== 'library') continue;
+    const next = parts[index + 1]!.toLowerCase();
+    if (next === 'mobile documents') return 'iCloud';
+    if (next === 'cloudstorage') {
+      const provider = (parts[index + 2] ?? '').toLowerCase();
+      if (provider.startsWith('googledrive')) return 'googleDrive';
+      if (provider.startsWith('onedrive')) return 'oneDrive';
+      if (provider.startsWith('dropbox')) return 'dropbox';
+      if (provider.startsWith('icloud')) return 'iCloud';
+    }
+  }
+  for (const part of parts)
+    for (const { service, test } of CLOUD_SEGMENTS) if (test.test(part.trim())) return service;
   return null;
 }
