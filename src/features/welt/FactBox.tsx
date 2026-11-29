@@ -11,7 +11,8 @@ import { useData, useDb } from '../../data/hooks';
 import type { Article } from '../../domain/schema';
 import { Input, Written, cx } from '../../ui';
 import { Inlines, type ArticleContext } from '../legendkeeper/Article';
-import { applyFacts } from '../wiki/FactsHint';
+import { boxDrift, type Drift } from '../wiki/facts';
+import { applyFacts, useDriftActions } from '../wiki/FactsHint';
 import { parseInline } from '../wiki/markdown';
 import { scaffoldOf } from '../wiki/scaffold';
 import { linkIndex, pageText } from '../wiki/text';
@@ -45,6 +46,15 @@ export function FactBox({ entity, article }: { entity: WorldEntity; article: Art
     isFilled(row) ? '' : worldValue(data, entity, row.field);
   const blanks = rows.filter((row) => !isFilled(row) && !knownOf(row)).length;
   const shown = hideBlank ? rows.filter((row) => isFilled(row) || knownOf(row)) : rows;
+  // Wo die Welt anders steht als der Steckbrief (am Tisch weitergezogen …): leise an der Zeile.
+  const drifts = useMemo(
+    () => (article ? boxDrift(data, article, entity) : []),
+    [data, article, entity],
+  );
+  const driftOf = (row: BoxRow) =>
+    drifts.find(
+      (d) => d.label.toLocaleLowerCase('de') === row.label.trim().toLocaleLowerCase('de'),
+    );
   const resolve = linkIndex(data.articles).resolve;
   const ctx = useMemo<ArticleContext>(
     () => ({
@@ -106,6 +116,8 @@ export function FactBox({ entity, article }: { entity: WorldEntity; article: Art
             key={row.label}
             row={row}
             known={knownOf(row)}
+            drift={driftOf(row)}
+            entityId={entity.id}
             ctx={ctx}
             render={(value) => parseInline(value, { resolve, headings: 0 })}
             onSave={(value) => save(row.label, value)}
@@ -134,11 +146,16 @@ export function FactBox({ entity, article }: { entity: WorldEntity; article: Art
 function BoxField({
   row,
   known,
+  drift,
+  entityId,
   ctx,
   render,
   onSave,
 }: {
   row: BoxRow;
+  /** Steht die Welt anders als diese Zeile, steht das leise darunter. */
+  drift: Drift | undefined;
+  entityId: string;
   /** Was die Welt zu dem leeren Feld schon weiß – gedämpft gezeigt, beim Schreiben vorgegeben. */
   known: string;
   ctx: ArticleContext;
@@ -199,8 +216,35 @@ function BoxField({
             )}
           </div>
         )}
+        {drift && !editing && <DriftNote entityId={entityId} drift={drift} />}
       </dd>
     </div>
+  );
+}
+
+/** „anders in der Welt: Grauwacht – übernehmen / so lassen“ */
+function DriftNote({ entityId, drift }: { entityId: string; drift: Drift }) {
+  const { take, keep } = useDriftActions(entityId);
+  return (
+    <span className="wf-welt-box__drift">
+      anders in der Welt: {drift.world} –{' '}
+      <button
+        type="button"
+        className="wf-welt-linkish"
+        title={
+          drift.history
+            ? 'Als Eintrag in der Chronik festhalten'
+            : `Den Wert des Steckbriefs (${drift.shown}) in die Welt übernehmen`
+        }
+        onClick={() => take(drift)}
+      >
+        {drift.history ? 'festhalten' : 'übernehmen'}
+      </button>{' '}
+      /{' '}
+      <button type="button" className="wf-welt-linkish" onClick={() => keep(drift)}>
+        so lassen
+      </button>
+    </span>
   );
 }
 

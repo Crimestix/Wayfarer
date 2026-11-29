@@ -3679,6 +3679,14 @@ button.wf-welt-gaps__count:hover {
   opacity: 1;
   color: var(--ink-mute);
 }
+.wf-welt-box__drift {
+  display: block;
+  font-size: var(--text-2xs);
+  color: var(--ink-mute);
+}
+.wf-welt-box__drift .wf-welt-linkish {
+  font-size: inherit;
+}
 .wf-welt-shoplead {
   margin-bottom: var(--s-6);
 }

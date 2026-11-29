@@ -13,6 +13,8 @@ import {
   readAttunement,
   readCharges,
 } from '../../domain/magicItem';
+import { FATE_LABEL } from '../../domain/chronicleKinds';
+import { SUGGESTION, isDismissed } from '../../domain/dismiss';
 import { rarityFromText, readPrice } from '../../domain/nature';
 import {
   PERSON_STATUS,
@@ -1123,6 +1125,8 @@ export interface RelationWish {
 export interface FactsPlan {
   /** Der Eintrag mit den Angaben aus dem Steckbrief; derselbe wie vorher, wenn sich nichts ändert. */
   entity: Entity;
+  /** Je Einzelangabe (`placeId` …), aus welcher Zeile sie stammt und wie ihr Wert heißt. */
+  sources: Record<string, { label: string; field: FactField; text: string; shown: string }>;
   /** Beziehungen, die neu aus dem Steckbrief entstehen. */
   addRelations: RelationWish[];
   /** Beziehungen aus einem früheren Stand des Steckbriefs, die dort nicht mehr stehen. */
@@ -1198,7 +1202,9 @@ export function articleShare(entity: Pick<Entity, 'fromArticle'>): {
 } {
   const fields: string[] = [];
   let relations = 0;
-  for (const key of Object.keys(entity.fromArticle)) {
+  for (const [key, value] of Object.entries(entity.fromArticle)) {
+    // Ein Name ohne Eintrag hat dem Eintrag noch nichts gegeben.
+    if (isUnresolved(value)) continue;
     if (key.includes('>') || key.includes('<')) relations++;
     else {
       const label = SHARE_LABEL[key];
@@ -1207,6 +1213,25 @@ export function articleShare(entity: Pick<Entity, 'fromArticle'>): {
   }
   return { fields, relations };
 }
+
+/**
+ * Merker in `fromArticle` für einen Wortlaut, zu dem es (noch) keinen Eintrag gab: „Aufenthalt:
+ * Nebelkate“, bevor es Nebelkate gibt. Entsteht der Eintrag später, wird er nur übernommen, wenn das
+ * Feld in der Welt leer ist – sonst überschriebe ein alter Name, was am Tisch geschah.
+ */
+export const UNRESOLVED = '?unaufgelöst:';
+export const isUnresolved = (value: string | undefined): boolean =>
+  value !== undefined && value.startsWith(UNRESOLVED);
+
+const isBlank = (value: unknown) =>
+  value === null ||
+  value === undefined ||
+  value === '' ||
+  (Array.isArray(value) && value.length === 0);
+
+/** Ob die Mitschrift begonnen hat: Danach sind Schicksal und Aufenthalt Geschichte. */
+export const campaignRunning = (data: Pick<CampaignData, 'sessions'>): boolean =>
+  Object.keys(data.sessions).length > 0;
 
 /**
  * Unter welchen Schlüsseln eine Einzelangabe in `fromArticle` steht. Solange ihr Name mehrdeutig
@@ -1235,14 +1260,23 @@ const relationMark = (entityId: string, wish: RelationWish) =>
  * Eintrag, wie er ist – auch wenn er inzwischen von Hand geändert wurde (ein NSC ist am Tisch
  * weitergezogen). Zweimal nacheinander ausgeführt, ändert der zweite Lauf deshalb nichts.
  */
-export function planFacts(data: CampaignData, article: Article, entity: Entity): FactsPlan {
+export function planFacts(
+  data: CampaignData,
+  article: Article,
+  entity: Entity,
+  options: { hold?: boolean } = {},
+): FactsPlan {
   const index = worldIndex(data);
   const readings = readFacts(index, articleFacts(data.articles, article), entity.kind, entity.id);
   const changes: string[] = [];
   /** Was diesmal im Steckbrief steht: je Angabe der Wortlaut. */
   const stated: Record<string, string> = {};
+  const sources: FactsPlan['sources'] = {};
   const wishes: RelationWish[] = [];
   let next: Entity = entity;
+  // Nach Beginn der Mitschrift sind Schicksal und Aufenthalt einer Person Geschichte: Der Steckbrief
+  // setzt sie nicht still, `FactsHint` bietet an, sie festzuhalten (`boxDrift`, `history`).
+  const holdHistory = (options.hold ?? true) && entity.kind === 'person' && campaignRunning(data);
 
   /** Setzt eine Einzelangabe, wenn der Steckbrief hier etwas Neues sagt. */
   const set = (
@@ -1252,13 +1286,27 @@ export function planFacts(data: CampaignData, article: Article, entity: Entity):
     shown: string,
     as: FactField = reading.field,
   ) => {
+    const was = entity.fromArticle[key];
     stated[key] = reading.text;
-    if (entity.fromArticle[key] === reading.text) return;
+    sources[key] = { label: reading.label, field: as, text: reading.text, shown };
+    if (was === reading.text) return;
     const group = next.kind;
     const details = (next as unknown as Record<string, Record<string, unknown>>)[group]!;
+    // Damals ohne Eintrag: Jetzt gilt der Name nur, wo die Welt noch nichts weiß.
+    if (was === UNRESOLVED + reading.text && !isBlank(details[key])) return;
     if (sameValue(details[key], value)) return;
+    if (holdHistory && (key === 'status' || (key === 'placeId' && !isBlank(details[key])))) {
+      // Gehalten: Der alte Wortlaut bleibt gemerkt, damit das Angebot bleibt, bis entschieden ist.
+      if (was === undefined) delete stated[key];
+      else stated[key] = was;
+      return;
+    }
     next = { ...next, [group]: { ...details, [key]: value } } as Entity;
     changes.push(`${FIELD_LABEL[as]}: ${shown}`);
+  };
+  /** Ein Name ohne Eintrag: gemerkt, aber nichts gesetzt (`UNRESOLVED`). */
+  const unresolved = (reading: Reading, key: string) => {
+    if (reading.text) stated[key] = UNRESOLVED + reading.text;
   };
   /**
    * Setzt eine Angabe der Magie (`item.magic`); ein Gegenstand ohne Magie wird dabei magisch.
@@ -1308,21 +1356,32 @@ export function planFacts(data: CampaignData, article: Article, entity: Entity):
         break;
       case 'whereabouts':
         if (target) set(reading, 'placeId', target.id, target.name);
+        else unresolved(reading, 'placeId');
         break;
       case 'home':
         if (target) set(reading, 'homeId', target.id, target.name);
+        else unresolved(reading, 'homeId');
         break;
       case 'origin':
         // Die Herkunft gilt als Zuhause, solange der Steckbrief keinen Wohnort nennt.
-        if (target && !has('home')) set(reading, 'homeId', target.id, target.name, 'home');
+        if (has('home')) break;
+        if (target) set(reading, 'homeId', target.id, target.name, 'home');
+        else if (!readings.some((r) => r.field === 'home')) unresolved(reading, 'homeId');
         break;
       case 'workplace':
         if (target) set(reading, 'workplaceId', target.id, target.name);
+        else unresolved(reading, 'workplaceId');
         break;
       case 'location':
         // Ein Ereignis geschah an einem Ort; ein Ort liegt in einem anderen.
         if (entity.kind === 'happening') {
           if (target) set(reading, 'placeId', target.id, target.name);
+          else unresolved(reading, 'placeId');
+          break;
+        }
+        // Noch kein Eintrag dieses Namens: gemerkt, damit er später nichts überschreibt.
+        if (!target) {
+          if (entity.kind === 'place') unresolved(reading, 'parentId');
           break;
         }
         // Ein Himmelskörper liegt in einer Dimension.
@@ -1341,6 +1400,7 @@ export function planFacts(data: CampaignData, article: Article, entity: Entity):
         break;
       case 'seat':
         if (target) set(reading, 'seatId', target.id, target.name);
+        else unresolved(reading, 'seatId');
         break;
       case 'kind':
         if (
@@ -1450,6 +1510,7 @@ export function planFacts(data: CampaignData, article: Article, entity: Entity):
       case 'owner':
         if (entity.kind === 'item') {
           if (target) set(reading, 'holderId', target.id, target.name);
+          else unresolved(reading, 'holderId');
         } else
           for (const other of others(reading))
             wishes.push({ from: other.id, to: entity.id, type: 'owns' });
@@ -1527,7 +1588,105 @@ export function planFacts(data: CampaignData, article: Article, entity: Entity):
   }
 
   if (!sameRecord(stated, next.fromArticle)) next = { ...next, fromArticle: stated };
-  return { entity: next, addRelations, removeRelations, readings, changes };
+  return { entity: next, sources, addRelations, removeRelations, readings, changes };
+}
+
+// ── Steckbrief und Welt laufen auseinander ─────────────────────────────────
+
+/** Eine Angabe, bei der die Welt anders steht als der Steckbrief. */
+export interface Drift {
+  /** Wo sie im Eintrag steht (`placeId`, `status` …). */
+  key: string;
+  field: FactField;
+  /** Bezeichnung und Wortlaut der Zeile im Steckbrief. */
+  label: string;
+  stated: string;
+  /** Was der Steckbrief setzen würde – und wie es heißt. */
+  value: unknown;
+  shown: string;
+  /** Wie es in der Welt steht („Grauwacht“, „leer“). */
+  world: string;
+  /** Schicksal oder Aufenthalt nach Beginn der Mitschrift: festhalten statt still setzen. */
+  history: boolean;
+  /** Schlüssel für „so lassen“ (`SUGGESTION.drift`). */
+  dismissKey: string;
+}
+
+/** Einzelangaben, die eine Abweichung haben können – mit einem Wert, den man lesen kann. */
+const DRIFT_KEYS = new Set([
+  'role',
+  'status',
+  'species',
+  'speciesId',
+  'placeId',
+  'homeId',
+  'workplaceId',
+  'parentId',
+  'worldId',
+  'dimensionId',
+  'seatId',
+  'holderId',
+  'category',
+]);
+
+/** Ein Wert der Welt in Worten: ein Name, ein Zustand oder der Text. */
+function worldWords(data: Pick<CampaignData, 'entities'>, key: string, value: unknown): string {
+  if (isBlank(value)) return 'leer';
+  if (key === 'status') return FATE_LABEL[value as PersonStatus] ?? String(value);
+  if (key.endsWith('Id') && typeof value === 'string') return data.entities[value]?.name ?? '?';
+  return String(value);
+}
+
+/**
+ * Wo Steckbrief und Welt auseinanderlaufen: Der Steckbrief sagt „Aufenthalt: Nebelkate“, am Tisch
+ * ist sie nach Grauwacht gezogen. Nur eine Sicht – nichts wird gesetzt; `FactBox` vermerkt es leise
+ * mit „übernehmen / so lassen“ (`takeDrift`, „so lassen“ über `SUGGESTION.drift`).
+ */
+export function boxDrift(data: CampaignData, article: Article, entity: Entity): Drift[] {
+  // Der Steckbrief, als sähe Wayfarer ihn zum ersten Mal – was setzte er?
+  const fresh = planFacts(data, article, { ...entity, fromArticle: {} }, { hold: false });
+  const group = (e: Entity) =>
+    (e as unknown as Record<string, Record<string, unknown>>)[e.kind] ?? {};
+  const before = group(entity);
+  const after = group(fresh.entity);
+  const history = entity.kind === 'person' && campaignRunning(data);
+  const out: Drift[] = [];
+  for (const [key, source] of Object.entries(fresh.sources)) {
+    if (!DRIFT_KEYS.has(key) || sameValue(before[key], after[key])) continue;
+    const dismissKey = SUGGESTION.drift(entity.id, key, source.text);
+    if (isDismissed(data, dismissKey)) continue;
+    out.push({
+      key,
+      field: source.field,
+      label: source.label,
+      stated: source.text,
+      value: after[key],
+      shown: source.shown,
+      world: worldWords(data, key, before[key]),
+      history: history && (key === 'status' || key === 'placeId'),
+      dismissKey,
+    });
+  }
+  return out;
+}
+
+/**
+ * Ob eine Einzelangabe (`placeId`, `parentId` …) gerade so steht, wie der Steckbrief sie sagt: dann
+ * der Wortlaut der Zeile, sonst null – für „aus dem Steckbrief“ auf der Seite. Was von Hand anders
+ * steht, meldet `boxDrift`; ein Name ohne Eintrag zählt nicht (`articleShare`).
+ */
+export function fromBox(data: CampaignData, entity: Entity, key: string): string | null {
+  const label = SHARE_LABEL[key];
+  if (!label || !articleShare(entity).fields.includes(label)) return null;
+  const article = entity.lk ? data.articles[entity.lk.resourceId] : undefined;
+  if (!article) return null;
+  const details = (entity as unknown as Record<string, Record<string, unknown>>)[entity.kind];
+  if (isBlank(details?.[key])) return null;
+  const fresh = planFacts(data, article, { ...entity, fromArticle: {} }, { hold: false });
+  const source = fresh.sources[key];
+  if (!source) return null;
+  const after = (fresh.entity as unknown as Record<string, Record<string, unknown>>)[entity.kind];
+  return sameValue(details?.[key], after?.[key]) ? source.text : null;
 }
 
 // ── Überblick: was noch nicht in der Welt steht ────────────────────────────
@@ -1552,6 +1711,8 @@ export interface PendingFacts {
   missing: MissingName[];
   /** Namen in Steckbriefen, die mehrere Einträge meinen können – der Spielleiter wählt. */
   ambiguous: AmbiguousFact[];
+  /** Schicksal und Aufenthalt, die der Steckbrief nach Beginn der Mitschrift anders sagt. */
+  held: { article: Article; entity: Entity; drift: Drift }[];
 }
 
 export interface AmbiguousFact extends AmbiguousName {
@@ -1568,7 +1729,7 @@ export interface AmbiguousFact extends AmbiguousName {
  */
 export function pendingFacts(data: CampaignData, articleIds?: readonly string[]): PendingFacts {
   const index = worldIndex(data);
-  const out: PendingFacts = { changes: [], create: [], missing: [], ambiguous: [] };
+  const out: PendingFacts = { changes: [], create: [], missing: [], ambiguous: [], held: [] };
   const missing = new Map<string, MissingName>();
   const ids = articleIds ?? Object.keys(data.articles);
   for (const id of ids) {
@@ -1584,6 +1745,9 @@ export function pendingFacts(data: CampaignData, articleIds?: readonly string[])
     for (const entity of owners) {
       const plan = planFacts(data, article, entity);
       if (plan.changes.length) out.changes.push({ article, entity, changes: plan.changes });
+      if (entity.kind === 'person' && campaignRunning(data))
+        for (const drift of boxDrift(data, article, entity))
+          if (drift.history) out.held.push({ article, entity, drift });
       for (const reading of plan.readings)
         for (const name of reading.ambiguous) {
           const same = (a: AmbiguousFact) =>

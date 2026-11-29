@@ -33,6 +33,7 @@ import {
   signedAttitude,
 } from '../../domain/derive';
 import { whereaboutsSince } from '../../domain/history';
+import { fromBox } from '../wiki/facts';
 import { hasStance } from '../../domain/known';
 import { creatureOfAnimal } from '../../domain/nature';
 import { RULES_ATTITUDE_LABEL, attitudeLevel, shownAttitude } from '../../domain/relations';
@@ -795,8 +796,11 @@ export function Belongings({ entity, title }: { entity: Entity; title: string })
 export function Whereabouts({ person, homeInBox }: { person: Person; homeInBox: boolean }) {
   const db = useDb();
   const data = useData();
-  const { placeId, homeId, status, met } = person.person;
+  const { homeId, status, met } = person.person;
+  // Wer die Gruppe begleitet, ist dort, wo sie ist (`personPlace`).
+  const placeId = personPlace(data, person);
   const partyPlaceId = data.state.placeId;
+  const stated = fromBox(data, person, 'placeId');
   const fateLabel = fateSinceLabel(data, person.id);
   const stay = whereaboutsSince(data, person.id);
   const staySince = stay
@@ -821,6 +825,12 @@ export function Whereabouts({ person, homeInBox }: { person: Person; homeInBox: 
               <>
                 Hält sich auf in <EntityLink id={placeId} icon={false} />
                 {staySince && <span className="wf-mute"> · {staySince.toLowerCase()}</span>}
+                {stated && placeId === person.person.placeId && (
+                  <span className="wf-mute" title={`Im Steckbrief: „${stated}“`}>
+                    {' '}
+                    · aus dem Steckbrief
+                  </span>
+                )}
               </>
             ) : (
               <span className="wf-mute">Aufenthalt unbekannt</span>

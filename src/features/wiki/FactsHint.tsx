@@ -12,12 +12,21 @@ import { KIND_LABEL } from '../../domain/derive';
 import type { Article, CampaignData, EntityKind } from '../../domain/schema';
 import { Button, KindIcon, MenuItem, Popover, entityHref, toast } from '../../ui';
 import { relationType } from '../../domain/relations';
-import { acceptHint, chooseMeant, createNamedEntity, dismissHint, syncFacts } from './actions';
+import { dismissSuggestion } from '../../data/actions';
+import {
+  acceptHint,
+  chooseMeant,
+  createNamedEntity,
+  dismissHint,
+  syncFacts,
+  takeDrift,
+} from './actions';
 import { flushEdits } from './editing';
 import {
   FIELD_LABEL,
   pendingFacts,
   type AmbiguousFact,
+  type Drift,
   type MissingName,
   type PendingFacts,
 } from './facts';
@@ -122,6 +131,66 @@ function AmbiguousRow({ entry }: { entry: AmbiguousFact }) {
           </MenuItem>
         ))}
       </Popover>
+    </div>
+  );
+}
+
+/**
+ * Übernimmt eine Abweichung zwischen Steckbrief und Welt (`takeDrift`) und meldet es mit
+ * „Rückgängig“; „so lassen“ blendet sie aus, bis der Steckbrief etwas anderes sagt.
+ */
+export function useDriftActions(entityId: string) {
+  const db = useDb();
+  const take = (drift: Drift, given = false) => {
+    flushEdits();
+    const done = takeDrift(db, entityId, drift, { given });
+    if (!done) return;
+    if (typeof done !== 'function') {
+      toast({ title: 'Nicht festgehalten', body: done.problem });
+      return;
+    }
+    toast({
+      title: drift.history && !given ? 'In der Chronik festgehalten' : 'Aus dem Steckbrief übernommen',
+      body: `${FIELD_LABEL[drift.field]}: ${drift.shown}`,
+      action: { label: 'Rückgängig', run: done },
+    });
+  };
+  const keep = (drift: Drift) => {
+    const undo = dismissSuggestion(db, drift.dismissKey);
+    toast({
+      title: 'Bleibt, wie es in der Welt steht',
+      body: 'Erst wenn der Steckbrief etwas anderes sagt, fragt Wayfarer wieder.',
+      action: { label: 'Rückgängig', run: undo },
+    });
+  };
+  return { take, keep };
+}
+
+/** Schicksal oder Aufenthalt nach Beginn der Mitschrift: festhalten statt still setzen. */
+function HeldRow({ entityId, drift }: { entityId: string; drift: Drift }) {
+  const { take, keep } = useDriftActions(entityId);
+  const fate = drift.key === 'status';
+  return (
+    <div className="wf-wiki-facts__row">
+      <span className="wf-wiki-facts__label">{drift.label}</span>
+      <span>
+        Im Steckbrief steht <span className="wf-wiki-facts__what">{drift.stated}</span>, in der
+        Welt {fate ? 'gilt' : 'steht'} <span className="wf-wiki-facts__what">{drift.world}</span>.
+      </span>
+      <button type="button" className="wf-wiki-facts__act" onClick={() => take(drift)}>
+        {fate ? 'Als Schicksal festhalten' : 'Als Aufenthalt festhalten'}
+      </button>
+      <button
+        type="button"
+        className="wf-wiki-facts__act"
+        title="Nur eintragen, ohne Zeile in der Chronik"
+        onClick={() => take(drift, true)}
+      >
+        War schon so
+      </button>
+      <button type="button" className="wf-wiki-facts__act" onClick={() => keep(drift)}>
+        So lassen
+      </button>
     </div>
   );
 }
@@ -242,6 +311,7 @@ export function FactsHint({ article }: { article: Article }) {
     !pending.create.length &&
     !pending.missing.length &&
     !pending.ambiguous.length &&
+    !pending.held.length &&
     !hints.length
   )
     return null;
@@ -279,6 +349,9 @@ export function FactsHint({ article }: { article: Article }) {
             Eintrag ansehen
           </button>
         </div>
+      ))}
+      {pending.held.map(({ entity, drift }) => (
+        <HeldRow key={`${entity.id}|${drift.key}`} entityId={entity.id} drift={drift} />
       ))}
       {pending.ambiguous.map((entry) => (
         <AmbiguousRow key={`${entry.label}|${entry.name}`} entry={entry} />

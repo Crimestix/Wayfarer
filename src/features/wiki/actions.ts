@@ -15,12 +15,21 @@ import {
   type CampaignData,
   type Entity,
   type EntityKind,
+  type PersonStatus,
 } from '../../domain/schema';
+import { recordEntry } from '../../data/record';
 import type { ImportSections } from '../import/v157';
 import { adoptFamilies, relate, type FamilyAdoption } from '../welt/actions';
 import { setKin } from '../welt/kin';
 import { planLkImport, type LkImportCounts, type LkImportPlan } from './apply';
-import { articleFacts, entryForTitle, planFacts, statedKind, twins } from './facts';
+import {
+  articleFacts,
+  entryForTitle,
+  planFacts,
+  statedKind,
+  twins,
+  type Drift,
+} from './facts';
 import { addBlankFactLines, linkNameInFact } from './factLines';
 import { scaffoldOf, scaffoldText, withScaffold, type ScaffoldKind } from './scaffold';
 import { SYMMETRIC, type RelationHint } from './sentences';
@@ -1090,4 +1099,45 @@ export function continueWriting(db: CampaignDb, articleId: string, typed: string
     savePageText(db, article.id, doc.id, withFirstWords(current, typed));
   }
   requestFocusEnd();
+}
+
+/**
+ * Nimmt bei einer Abweichung zwischen Steckbrief und Welt (`boxDrift`) den Wert des Steckbriefs.
+ * Schicksal und Aufenthalt nach Beginn der Mitschrift (`drift.history`) werden festgehalten – mit
+ * `given` („War schon so“) nur eingetragen, ohne Zeile in der Chronik. Gibt „Rückgängig“ zurück;
+ * null, wenn es nichts zu tun gibt.
+ */
+export function takeDrift(
+  db: CampaignDb,
+  entityId: string,
+  drift: Drift,
+  options: { given?: boolean } = {},
+): (() => void) | { problem: string } | null {
+  const before = db.getSnapshot().entities[entityId];
+  if (!before) return null;
+  if (drift.history && !options.given && before.kind === 'person') {
+    const result =
+      drift.key === 'status'
+        ? recordEntry(db, {
+            kind: 'fate',
+            refs: [entityId],
+            fate: { entityId, status: drift.value as PersonStatus },
+          })
+        : recordEntry(db, {
+            kind: 'whereabouts',
+            refs: [entityId],
+            whereabouts: { entityId, placeId: (drift.value as string | null) ?? null },
+          });
+    return 'problem' in result ? result : result.undo;
+  }
+  const details = (before as unknown as Record<string, Record<string, unknown>>)[before.kind];
+  if (!details) return null;
+  const next = { ...before, [before.kind]: { ...details, [drift.key]: drift.value } } as Entity;
+  db.put('entities', next);
+  return () => {
+    const now = db.getSnapshot().entities[entityId];
+    if (!now || now.kind !== before.kind) return;
+    const current = (now as unknown as Record<string, Record<string, unknown>>)[now.kind]!;
+    db.put('entities', { ...now, [now.kind]: { ...current, [drift.key]: details[drift.key] } } as Entity);
+  };
 }

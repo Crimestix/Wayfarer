@@ -51,6 +51,7 @@ import { ContinuityNote } from '../offen/ContinuityItem';
 import { ArticlePage, openForWriting, preloadEditor } from '../wiki';
 import { startEntityText } from './pageActions';
 import { FactsHint } from '../wiki/FactsHint';
+import { fromBox } from '../wiki/facts';
 import { scaffoldOf } from '../wiki/scaffold';
 import { pageText } from '../wiki/text';
 import { deleteEntityUndoable } from './actions';
@@ -164,6 +165,11 @@ export function Dossier({
   };
   // Der Pfad über dem Namen: Dimension › Himmelskörper › Orte darüber (`liesIn`).
   const above = liesIn(data, entity);
+  // „Liegt in“ aus dem Steckbrief: leise am Pfad, damit man sieht, woher der Ort darüber kommt.
+  const aboveStated = useMemo(
+    () => (entity.kind === 'place' ? fromBox(data, entity, 'parentId') : null),
+    [data, entity],
+  );
   const category = entity.kind === 'person' ? '' : entityCategory(entity).trim();
   const scale = entity.kind === 'place' ? placeScale(data, entity) : null;
 
@@ -323,6 +329,11 @@ export function Dossier({
                 <Link href={`/welt/${place.id}`}>{place.name}</Link>
               </Fragment>
             ))}
+            {aboveStated && (
+              <span className="wf-mute" title={`Im Steckbrief: „Liegt in: ${aboveStated}“`}>
+                · aus dem Steckbrief
+              </span>
+            )}
           </nav>
           <div className="wf-welt-hero__kind">
             <span>

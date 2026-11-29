@@ -34,6 +34,12 @@ export const SUGGESTION = {
   /** Ein Eintrag heißt wie eine Sammelseite („Minor NPCs“) – eher ein Text? (F18) */
   collection: (entityId: string) => `collection:${entityId}`,
   ownKind: (base: string, word: string) => `ownkind:${base}:${word.trim().toLocaleLowerCase('de')}`,
+  /**
+   * Steckbrief und Welt stehen bei einer Angabe verschieden – „so lassen“. Der Wortlaut gehört
+   * dazu: Schreibt der Spielleiter etwas anderes in den Steckbrief, fragt Wayfarer neu.
+   */
+  drift: (entityId: string, key: string, stated: string) =>
+    `drift:${entityId}:${key}:${stated.trim().toLocaleLowerCase('de')}`,
 } as const;
 
 export function isDismissed(data: Pick<CampaignData, 'state'>, key: string): boolean {
@@ -58,6 +64,7 @@ export const SUGGESTION_SORTS: Record<string, string> = {
   room: 'Orte, die wie ein Raum aussehen',
   floor: 'Orte, die wie eine Etage aussehen',
   profession: 'Berufe aus dem Text',
+  drift: 'Steckbrief und Welt stehen verschieden',
   family: 'Familien aus Nachnamen',
   prep: 'Angebote beim Vorbereiten eines Abends',
   tie: 'Fäden, die sich verbinden ließen',

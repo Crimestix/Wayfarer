@@ -1909,7 +1909,14 @@ nicht übernommen.
   Steckbrief, bekommt er mit dem ersten Wort das Gerüst (`writeBoxText`). Zeilen nur über
   `steckbriefFields` / `setSteckbriefField` (`wiki/factLines.ts`) – nie Kästen selbst zerlegen.
   Ein leeres Feld zeigt gedämpft, was die Welt schon weiß (`worldValue`), geschrieben wird es
-  erst auf Klick. Auf der Seite zeigt der Text die Felder des ersten Steckbriefs nicht noch
+  erst auf Klick.
+  **Woher ein Wert stammt** (`facts.ts`): Ein Name ohne Eintrag wird mit `UNRESOLVED` gemerkt und
+  später nur übernommen, wenn das Feld in der Welt leer ist. Wo Welt und Steckbrief verschieden
+  stehen, sagt `boxDrift` (an der Zeile „anders in der Welt: … – übernehmen / so lassen“,
+  `takeDrift`, `SUGGESTION.drift`); „aus dem Steckbrief“ sagt `fromBox`. Nach Beginn der
+  Mitschrift (`campaignRunning`) setzt `planFacts` Zustand und Aufenthalt einer Person nie still –
+  `FactsHint` bietet sie zum Festhalten an (`pendingFacts().held`, über `recordEntry`, oder „War
+  schon so“). Auf der Seite zeigt der Text die Felder des ersten Steckbriefs nicht noch
   einmal (`splitPage(…, { boxShownAbove })`).
 - Ohne Kategorie (Wunsch des Spielleiters, 18. 11. 2026: „ein Platz, um alle Artikel, die noch
   keiner Art zugewiesen wurden, anzuzeigen“ – „Nicht alles ist ja ein Wiki-Artikel“): Ansicht der

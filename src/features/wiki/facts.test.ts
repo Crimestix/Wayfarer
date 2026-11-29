@@ -5,7 +5,7 @@ import { fromTime } from '../../domain/time/calendar';
 import { CampaignDb } from '../../data/db';
 import { elarisCampaign } from '../../data/seed';
 import { MemoryStore } from '../../data/store';
-import { createEntity, type CampaignData, type Entity } from '../../domain/schema';
+import { createEntity, createSession, type CampaignData, type Entity } from '../../domain/schema';
 import { lkExportFixture } from './__fixtures__/lkExport';
 import {
   applyLkImport,
@@ -16,13 +16,17 @@ import {
   lastLkImport,
   savePageText,
   syncFacts,
+  takeDrift,
   undoLkImport,
 } from './actions';
 import { planLkImport } from './apply';
 import {
   articleFacts,
+  UNRESOLVED,
   articleShare,
+  boxDrift,
   factField,
+  fromBox,
   kindFromFolder,
   kindFromText,
   nameParts,
@@ -36,8 +40,13 @@ import { convertLkExport } from './lkexport';
 const imported = (): CampaignData =>
   planLkImport(elarisCampaign(), convertLkExport(lkExportFixture())).data;
 
-async function setup() {
-  const db = await CampaignDb.create(new MemoryStore(), imported());
+/** `beforeCampaign`: ohne Sessions – vor Beginn der Mitschrift setzt der Steckbrief alles still. */
+async function setup(options: { beforeCampaign?: boolean } = {}) {
+  const start = imported();
+  const db = await CampaignDb.create(
+    new MemoryStore(),
+    options.beforeCampaign ? { ...start, sessions: {} } : start,
+  );
   const data = () => db.getSnapshot();
   const entity = <K extends Entity['kind']>(name: string, kind: K) =>
     Object.values(data().entities).find((e) => e.name === name && e.kind === kind) as Extract<
@@ -98,7 +107,7 @@ describe('Steckbrief lesen', () => {
 
 describe('Steckbrief speist die Welt', () => {
   it('trägt bei einer Person ein, was im Steckbrief steht', async () => {
-    const { db, data, entity, write, relations } = await setup();
+    const { db, data, entity, write, relations } = await setup({ beforeCampaign: true });
     const before = entity('Vera Kohl', 'person');
     expect(before.person.role).toBe('');
     write(
@@ -209,7 +218,7 @@ describe('Steckbrief speist die Welt', () => {
   });
 
   it('lässt stehen, was von Hand geändert wurde, bis der Artikel etwas anderes sagt', async () => {
-    const { db, data, entity, write, relations } = await setup();
+    const { db, data, entity, write, relations } = await setup({ beforeCampaign: true });
     const text = (place: string) =>
       `> [!steckbrief]\n> Aufenthaltsort: ${place}\n> Zugehörigkeit: Die Aalfischer`;
     write('vera0001', text('Hafenviertel'));
@@ -258,7 +267,13 @@ describe('Steckbrief speist die Welt', () => {
 
   it('zeigt, was noch nicht in der Welt steht, und legt Fehlendes auf einen Klick an', async () => {
     const { db, data, entity, write, relations } = await setup();
-    expect(pendingFacts(data())).toEqual({ changes: [], create: [], missing: [], ambiguous: [] });
+    expect(pendingFacts(data())).toEqual({
+      changes: [],
+      create: [],
+      missing: [],
+      ambiguous: [],
+      held: [],
+    });
     write(
       'vera0001',
       '> [!steckbrief]\n> Beruf: Hafenmeisterin\n> Zugehörigkeit: Die Lotsen\n> Aufenthaltsort: Alte Idee\n> Arbeitet bei: Lotsen',
@@ -741,5 +756,102 @@ describe('Mehrdeutige Namen werden gemeldet, nicht still entschieden', () => {
     expect(anyway.entity.kind).toBe('faction');
     anyway.undo();
     expect(Object.keys(data().entities).length).toBe(count);
+  });
+});
+
+describe('Woher ein Wert stammt – ein unbekannter Name überschreibt später nichts', () => {
+  const place = (name: string) => createEntity({ kind: 'place', name });
+  async function person(text: string) {
+    const env = await setup({ beforeCampaign: true });
+    const article = createArticle(env.db, { title: 'Lene Kar', text })!;
+    const lene = env.db.put('entities', {
+      ...createEntity({ kind: 'person', name: 'Lene Kar' }),
+      lk: { resourceId: article.id, title: 'Lene Kar' },
+    });
+    const now = () => env.data().entities[lene.id] as Extract<Entity, { kind: 'person' }>;
+    return { ...env, article, lene, now };
+  }
+
+  it('übernimmt einen später angelegten Ort nur, wenn das Feld in der Welt leer ist', async () => {
+    const { db, data, article, now, write } = await person(
+      '> [!steckbrief]\n> Aufenthalt: Nebelkate\n',
+    );
+    const grau = db.put('entities', place('Grauwacht'));
+    syncFacts(db, [article.id]);
+    expect(now().person.placeId).toBeNull();
+    expect(now().fromArticle.placeId).toBe(`${UNRESOLVED}Nebelkate`);
+    expect(articleShare(now()).fields).toEqual([]);
+    // Am Tisch nach Grauwacht versetzt, danach Nebelkate angelegt und der Text geändert.
+    db.put('entities', { ...now(), person: { ...now().person, placeId: grau.id } });
+    const kate = db.put('entities', place('Nebelkate'));
+    write(article.id, '> [!steckbrief]\n> Aufenthalt: Nebelkate\n\nSie wartet auf Nachricht.');
+    syncFacts(db, [article.id]);
+    expect(now().person.placeId).toBe(grau.id);
+
+    // Die Abweichung ist zu sehen – und mit einem Klick übernommen (mit Rückgängig).
+    const drift = boxDrift(data(), data().articles[article.id]!, now());
+    expect(drift.map((d) => [d.key, d.label, d.shown, d.world, d.history])).toEqual([
+      ['placeId', 'Aufenthalt', 'Nebelkate', 'Grauwacht', false],
+    ]);
+    const undo = takeDrift(db, now().id, drift[0]!) as () => void;
+    expect(now().person.placeId).toBe(kate.id);
+    expect(boxDrift(data(), data().articles[article.id]!, now())).toEqual([]);
+    undo();
+    expect(now().person.placeId).toBe(grau.id);
+
+    // „So lassen“ blendet die Abweichung aus, bis der Steckbrief etwas anderes sagt.
+    db.setState({ dismissed: [...data().state.dismissed, drift[0]!.dismissKey] });
+    expect(boxDrift(data(), data().articles[article.id]!, now())).toEqual([]);
+  });
+
+  it('sagt, ob ein Wert aus dem Steckbrief stammt', async () => {
+    const { db, data, article, now } = await person('> [!steckbrief]\n> Aufenthalt: Grauwacht\n');
+    const grau = db.put('entities', place('Grauwacht'));
+    const other = db.put('entities', place('Felsgrund'));
+    syncFacts(db, [article.id]);
+    expect(now().person.placeId).toBe(grau.id);
+    expect(fromBox(data(), now(), 'placeId')).toBe('Grauwacht');
+    db.put('entities', { ...now(), person: { ...now().person, placeId: other.id } });
+    expect(fromBox(data(), now(), 'placeId')).toBeNull();
+  });
+
+  it('setzt den später angelegten Ort, wenn die Welt nichts weiß', async () => {
+    const { db, article, now } = await person('> [!steckbrief]\n> Aufenthalt: Nebelkate\n');
+    syncFacts(db, [article.id]);
+    const kate = db.put('entities', place('Nebelkate'));
+    syncFacts(db, [article.id]);
+    expect(now().person.placeId).toBe(kate.id);
+    expect(now().fromArticle.placeId).toBe('Nebelkate');
+  });
+
+  it('setzt nach Beginn der Mitschrift den Tod nicht still, sondern bietet ihn an', async () => {
+    const { db, data, article, now } = await person('> [!steckbrief]\n> Zustand: tot\n');
+    db.put('sessions', createSession({ number: 1, startAt: data().state.now }));
+    syncFacts(db, [article.id]);
+    expect(now().person.status).toBe('alive');
+    const held = pendingFacts(data(), [article.id]).held;
+    expect(held.map((h) => [h.drift.key, h.drift.world, h.drift.history])).toEqual([
+      ['status', 'lebt', true],
+    ]);
+    // Als Schicksal festgehalten: mit Zeile in der Chronik, mit Rückgängig.
+    const count = Object.keys(data().chronicle).length;
+    const undo = takeDrift(db, now().id, held[0]!.drift) as () => void;
+    expect(now().person.status).toBe('dead');
+    const fates = Object.values(data().chronicle).filter((c) => c.kind === 'fate');
+    expect(fates).toHaveLength(1);
+    expect(pendingFacts(data(), [article.id]).held).toEqual([]);
+    undo();
+    expect(now().person.status).toBe('alive');
+    expect(Object.keys(data().chronicle).length).toBe(count);
+    // „War schon so“: nur eingetragen, keine Zeile.
+    takeDrift(db, now().id, held[0]!.drift, { given: true });
+    expect(now().person.status).toBe('dead');
+    expect(Object.keys(data().chronicle).length).toBe(count);
+  });
+
+  it('setzt den Tod vor der ersten Session wie bisher', async () => {
+    const { db, article, now } = await person('> [!steckbrief]\n> Zustand: tot\n');
+    syncFacts(db, [article.id]);
+    expect(now().person.status).toBe('dead');
   });
 });
