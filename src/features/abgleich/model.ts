@@ -1444,7 +1444,7 @@ export function compareRows(aside: Json | null, today: Json | null, ctx: WordsCo
 // ── Erklärungen für das Einrichten (Wortlaut des Entwurfs) ────────────────────
 
 export const SECTION_LEAD =
-  'Derselbe Spielstand auf deinem Windows-PC und deinem MacBook. Wayfarer gleicht den Kampagnenordner selbst mit einer privaten Ablage bei GitHub ab – du musst dafür nichts weiter installieren.';
+  'Derselbe Spielstand auf deinem Windows-PC und deinem MacBook. Wayfarer gleicht den Kampagnenordner selbst ab – über eine Datei in deinem Cloud-Ordner (Google Drive) oder eine private Ablage bei GitHub.';
 export const PREVIEW_ONLY = 'Der Abgleich arbeitet nur in der installierten App.';
 
 /**
@@ -1452,7 +1452,7 @@ export const PREVIEW_ONLY = 'Der Abgleich arbeitet nur in der installierten App.
  * hält die Rechner gleich (Plan `docs/CLOUD-ORDNER.md`, Schritt C3).
  */
 export function cloudRestText(service: CloudService): string {
-  return `Dieser Kampagnenordner liegt in ${CLOUD_NAMES[service]} – ${CLOUD_NAMES[service]} hält deine Rechner gleich, der Abgleich mit GitHub ruht deshalb.`;
+  return `Solange dieser Kampagnenordner in ${CLOUD_NAMES[service]} liegt, ruht der Abgleich von Wayfarer – ${CLOUD_NAMES[service]} trägt den ganzen Ordner. Nach dem Umziehen auf die Festplatte lässt er sich hier einrichten.`;
 }
 
 /**

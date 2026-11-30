@@ -10,6 +10,7 @@ import { isDesktopApp } from '../data/platform';
 import { cloudHomeText } from '../domain/cloudFile';
 import { CLOUD_NAMES, cloudOf } from '../domain/cloudFolder';
 import { SUGGESTION, isDismissed } from '../domain/dismiss';
+import { focusOn } from './focus';
 
 /** Wo der Hinweis in den Einstellungen steht. */
 export const CLOUD_HOME_ID = 'wf-einstellungen-cloudhome';
@@ -45,6 +46,8 @@ export function CloudHomeSign({ compact = false }: { compact?: boolean }) {
       title={compact ? `${sign.label}\n${sign.text}` : sign.text}
       aria-label={compact ? sign.label : undefined}
       onClick={() => {
+        // Der Hinweis steht unter „Sichern und Abgleich“ – nicht in der Gruppe, die sich zuerst öffnet.
+        focusOn({ type: 'settings', section: 'sync' });
         navigate('/einstellungen');
         scrollWhenThere(CLOUD_HOME_ID);
       }}

@@ -376,7 +376,15 @@ Stand nach dem Bau (Abweichungen vom Plan und Entscheidungen):
   Stände der Reihe als Inhalte aufzubewahren.
 - Die Probe der Vorschau (`?abgleich`) spielt weiter nur GitHub; der Bote Datei ist nur in Tests
   und in der installierten App zu sehen.
-- Sichtprobe mit zwei Prüffassungen (Abschnitt „Prüfen ohne echte Cloud“) steht aus.
+- ~~Sichtprobe mit zwei Prüffassungen~~ – **echte Probe am 30. 11.** mit einer Kopie des
+  Spielstands (2238 Dateien, 7,3 MB): Datei `Elaris.wayfarer` 1,8 MB, erstes Schreiben 2,2 s
+  (Lauf 3,7 s), Lauf ohne Änderung schreibt nichts (rund 1,4 s Nachsehen), Schreiben 25 s nach der
+  letzten Änderung. Holen in einen leeren Ordner 18 s (Auspacken in den Eingang 7,8 s, Ablegen
+  8,3 s – je Datei mit `sync_all`), danach Datei für Datei gleich. Änderungen kamen an, Verschiedenes
+  wurde zusammengeführt, derselbe Satz hielt nur die eine Person an („Das entscheidest du“), eine
+  zweite Fassung mit Neuem ließ sich einarbeiten. Behoben: Zeichen → Einstellungen öffnete die Gruppe
+  „Kampagne“ statt „Sichern und Abgleich“ (Abgleich und „Liegt in Google Drive“); Worte, die nur
+  GitHub kannten.
 
 Ursprünglicher Plan:
 

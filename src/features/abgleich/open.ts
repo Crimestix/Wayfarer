@@ -3,6 +3,7 @@
  * ein Dialog). Der Dialog „Das entscheidest du“ öffnet erst nach einem frischen Lauf.
  */
 import { useSyncExternalStore } from 'react';
+import { focusOn } from '../../shell/focus';
 import { activeSync } from './index';
 
 type Surface = { decide: 'closed' | 'looking' | 'open'; focus: SettingsPart | null };
@@ -43,9 +44,13 @@ export function closeDecide(): void {
   set({ decide: 'closed' });
 }
 
-/** Zu Einstellungen → Abgleich (und dort zu einem Teil). */
+/**
+ * Zu Einstellungen → Abgleich (und dort zu einem Teil). Die Einstellungen öffnen sonst die Gruppe
+ * „Kampagne“ – der Abschnitt stünde gar nicht da; `focusOn` öffnet „Sichern und Abgleich“.
+ */
 export function showSyncSettings(navigate: (to: string) => void, part: SettingsPart = 'top') {
   set({ focus: part });
+  focusOn({ type: 'settings', section: 'sync' });
   navigate('/einstellungen');
 }
 

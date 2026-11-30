@@ -39,6 +39,9 @@ export type Focus =
 let pending: Focus | null = null;
 const listeners = new Set<() => void>();
 
+/** Was gerade vorgemerkt ist (für Tests). */
+export const pendingFocus = (): Focus | null => pending;
+
 /** Merkt vor, was die nächste Seite zeigen soll. */
 export function focusOn(focus: Focus | null): void {
   pending = focus;

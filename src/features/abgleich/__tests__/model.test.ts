@@ -654,6 +654,9 @@ describe('Ordner in einer Cloud', () => {
     const text = model.cloudRestText('googleDrive');
     expect(text).toContain('Google Drive');
     expect(text).not.toMatch(/Repository|Token|Commit/);
+    // Neben dem Hinweis „das ist langsam – auf die Festplatte holen?“ kein Lob des Ordners in der Cloud.
+    expect(text).not.toContain('hält deine Rechner gleich');
+    expect(text).toContain('Umziehen');
   });
 
   it('bietet in einem Ordner in der Cloud nie das Holen von GitHub an', () => {
