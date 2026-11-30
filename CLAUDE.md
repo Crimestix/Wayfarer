@@ -181,40 +181,67 @@ nicht übernommen.
   (`src/domain/schema.ts`); leere Sammlungen liefert `emptyCollections()`. Eine neue Sammlung
   gehört außerdem in `LATER_COLLECTIONS` (ältere Sicherungen kennen sie nicht) und bekommt eine
   Bezeichnung in `einstellungen/backup.ts` und `einstellungen/model.ts`.
-- **Spielstand in Google Drive** (Wunsch des Spielleiters, 29. 11. 2026: „flüssig von Macbook zu
-  PC und wieder zurück“; Plan `docs/CLOUD-ORDNER.md`, Anleitung `docs/ANLEITUNG-GOOGLE-DRIVE.md`).
-  Der Kampagnenordner darf in einer Cloud liegen (Ordner „Wayfarer-Cloud“ in Google Drive für
-  Desktop); das frühere „nie über ein Cloud-Laufwerk“ ist aufgehoben. Nie umgehen:
-  - **Rechner-Zeichen:** Jeder Rechner schreibt nur sein eigenes `rechner-<kennung>.json` oben im
-    Ordner (offen seit, Herzschlag `HEARTBEAT_MS`, zuletzt gespeichert, Datenversion; Kennung und
-    Name in der Konfiguration des Rechners, nie im Spielstand – Name änderbar unter Einstellungen →
-    Kampagne, `renameMachine`). Rechnung in `domain/cloudFolder.ts`
-    (`folderNews`, `openingVerdict`, `machineSign`, `OPEN_FRESH_MS` = zehn Minuten), Lesen und
-    Schreiben in `data/cloudFolder.ts` (`markMachine`, `lookAtFolder`, `leaveFolder`). Das Zeichen
-    ist nie Spielstand: `isMachineFile` – nie geladen, nie Ladeproblem, nie in `isSyncedPath`,
-    Sicherung, Testmodus oder `copy_campaign`. „Nicht mehr offen“ erst nach dem Speichern
-    (`closingWithMark`). Ein anderer offener Rechner ist nur eine Frage („Trotzdem öffnen“) und
-    in der Leiste ein ruhiges Zeichen (`shell/MachineSign`), nie ein Verbot.
-  - **Datenversion:** Hat ein anderer Rechner mit höherem `DATA_VERSION` gearbeitet, öffnet dieser
-    den Ordner nicht (Startbildschirm, `newerText`) und hält während der Arbeit das Speichern an
-    (`holdIfNewer` → `db.holdSaving`) – ein älteres Wayfarer schriebe neue Angaben weg. Deshalb
-    gilt bei jedem Schema-Wechsel weiter: `DATA_VERSION` erhöhen.
-  - **Abgleich ruht:** Liegt der Ordner in einer Cloud (`cloudOf`: Google Drive, OneDrive, iCloud
-    Drive, Dropbox), startet `App.tsx` den GitHub-Abgleich nicht (`syncRests`); Einstellungen →
-    Abgleich sagt es in einem Satz (`cloudRestText`), der Startbildschirm holt nie von GitHub in
-    einen Cloud-Ordner (`fetchBlockedText`). Umziehen: `einstellungen/MoveCampaign`, Rechnung in
-    `einstellungen/move.ts` – vollständige Kopie über `copy_campaign`, der alte Ordner bleibt.
-  - **Nachblick:** Neben der Dateiüberwachung sieht die Rust-Seite alle 30 Sekunden und beim
-    Zurückkehren ins Fenster nach Größe und Änderungszeit (`watch.rs`: `Ledger`, `start_lookout`;
-    beide teilen ein Gedächtnis, nichts kommt doppelt). Halb Angekommenes bleibt Ladeproblem und
-    wird erneut gelesen (höchstens 20-mal ohne Änderung) – nie überschrieben.
-  - **Konfliktkopien** (`domain/conflictCopy.ts`: `copyTarget`, `isCopyFile`, `conflictOriginal`):
-    nie geladen, nur gemeldet; ruhiges Zeichen (`shell/CopySign`, `copySign`) und Einstellungen →
-    „Welche Fassung gilt?“ (`CopiesSection`, Befehle `takeCopy`/`discardCopy` in
-    `einstellungen/copies.ts`, beide mit Rückgängig). Gelöscht wird nie: Verworfenes liegt unter
-    „Verworfene Kopien“ (`DISCARD_FOLDER`). Wayfarer selbst legt nie eine Kopie an.
-  - **Testmodus:** Im Cloud-Ordner kommt er beim anderen Rechner an (siehe „Testmodus“).
-- **Abgleich** (der ältere Weg, ruht in einem Cloud-Ordner: Mac und Windows teilen sich den
+- **Abgleich über eine Datei im Cloud-Ordner** (der empfohlene Weg seit 30. 11. 2026 – Rückmeldung
+  des Spielleiters: der Kampagnenordner direkt in Google Drive war mit rund 2200 kleinen Dateien
+  „soooo langsam“; Plan `docs/ABGLEICH-EINE-DATEI.md`, Anleitung `docs/ANLEITUNG-GOOGLE-DRIVE.md`).
+  Die Kampagne liegt **lokal** auf jedem Rechner; im Cloud-Ordner (etwa „Meine
+  Ablage/Wayfarer-Cloud“) liegt sie als **eine** gepackte Datei `<Kampagne>.wayfarer`, daneben
+  `<Kampagne>.rechner/` (Zeichen der Rechner) und `<Kampagne>.bilder/` (Bilder, nur Fehlendes wird
+  kopiert, nie überschrieben: `cloud_media_mirror`). Das Netz macht der Cloud-Dienst; Wayfarer
+  liest und schreibt nur Dateien. Nie umgehen:
+  - **Kein zweites Abgleichwerk:** Die Datei ist ein zweiter Bote hinter denselben Befehlen wie
+    GitHub (`SyncLink.kind: 'datei'`, `file`, `fileId`, `machine`; `isFileLink`). Plan,
+    Zusammenführen, Widersprüche, `takeRemote`, `useHoldDraft`, Beiseitelegen, Wiederaufnahme und
+    alles unter „Abgleich“ gelten unverändert. Eine Kampagne hat genau eine Verbindung; wer den
+    Cloud-Ordner einrichtet, löst eine GitHub-Verbindung (`GITHUB_REPLACED`).
+  - **Rechnung** in `domain/cloudFile.ts`: Kopf (`readPackageHead`), Namen (`packageName` – bei
+    Doppel „-2“, nie „ (2)“), Kennung des Stands (`standOf` = `stand_of` in Rust), Urteil
+    (`packageVerdict`), Kette (`chainVerdict`, `lineageAfter`, `descendsFrom`), zweite Fassungen
+    (`copiesOf`, `copyAction`), Wahl im Ordner (`packageChoices`, `suggestedCloudDir`), alle Worte.
+    Packen, Lesen mit Zeitgrenze, Schreiben über Zwischendatei + Umbenennen, `push` mit Schutz
+    gegen gleichzeitiges Schreiben, Basis (`.abgleich/basis.wayfarer`) und eigene Kette in
+    `src-tauri/src/sync/cloudfile.rs`.
+  - **Nie still zurückdrehen:** Baut der Stand in der Datei nicht auf dem eigenen letzten auf,
+    gilt der letzte gemeinsame aus der eigenen Kette als Basis (`follow_chain`); ohne Kette und
+    ohne Abstammung vom Gesehenen (`descends_from`) gibt es keinen gemeinsamen Stand mehr – dann
+    der erste Abgleich (`FirstSyncDialog`), nie gemischt. Neuere Datenversion in der Datei: nichts
+    holen, nichts schreiben (`needs: version`). Fehlt der Cloud-Ordner, ist das „offline“, nie
+    „geleert“.
+  - **Takt:** 25 s nach der letzten Änderung, alle 45 s und beim Fokus erst nur Größe und
+    Änderungszeit (`cloud_peek`, `FILE_TIMING`), beim Schließen der vorhandene Weg (`beforeClose`).
+  - **Zweite Fassung** des Cloud-Dienstes („Elaris (1).wayfarer“): nie von selbst gelesen, nur
+    gemeldet (`view.copy`, leise Zeile am Zeichen, Einstellungen `CopyNotice`). „Einarbeiten“ =
+    `engine.settleCopy(copy, true)`: erst ein Lauf, dann wird die Kopie die Datei
+    (`cloud_adopt_copy`, die bisherige liegt unter „Verworfene Kopien“) und ein Lauf mit ihr als
+    „dort“; ohne Neues (`copyAction` = `nothing`) nur beiseite. „Verwerfen“ = `cloud_discard_copy`.
+    Gelöscht wird nie.
+  - **Zeichen der Rechner** (`MachineMarker`, `rechner-<kennung>.json`, Herzschlag,
+    `openingVerdict`, `holdIfNewer`) liegen bei einer Verbindung über die Datei neben ihr
+    (`marksOfFolder` in `App.tsx`, `openCampaign`, beim Ordnerwechsel); ohne sie oben im
+    Kampagnenordner. Das Zeichen ist nie Spielstand (`isMachineFile`, nie in `isSyncedPath`,
+    Sicherung, Testmodus oder `copy_campaign`); „nicht mehr offen“ erst nach dem Speichern
+    (`closingWithMark`). Ein anderer offener Rechner ist nur eine Frage („Trotzdem öffnen“) und ein
+    ruhiges Zeichen (`shell/MachineSign`), nie ein Verbot. Bei jedem Schema-Wechsel weiter:
+    `DATA_VERSION` erhöhen.
+  - **Oberfläche:** Einrichten in Einstellungen → Sichern und Abgleich (Wahl „Über einen
+    Cloud-Ordner“ / „Über eine Ablage bei GitHub“; `FileSetup`: Ordner aus `cloud_guess`, neu
+    angelegt nur unter Vorhandenem über `cloud_folder`, neue Datei oder die des anderen Rechners,
+    dann `compareFirst`/`firstSync`). Zweiter Rechner: Startbildschirm → „Kampagne aus Cloud-Ordner
+    holen“ (`FileFetchPanel` über `fetchIntoEmptyFolder`; nie in einen Ordner in der Cloud,
+    `localTargetProblem`). Worte nur aus `features/abgleich/model.ts` (`fileNeedsInfo`,
+    `copyNotice`, `statusLine`) und `domain/cloudFile.ts`; sichtbar nie „Ablage bei GitHub“,
+    „Token“, „Commit“, Dateipfade (außer dem Ordnerort).
+  - **Kampagnenordner direkt in einer Cloud** (der Weg vom 29. 11., `docs/CLOUD-ORDNER.md`) bleibt
+    erlaubt, aber nur mit Hinweis: ruhiges Zeichen „Liegt in Google Drive“ (`shell/CloudHomeSign`)
+    und in den Einstellungen „Auf die Festplatte holen?“ mit „Umziehen …“ (`CloudHome`,
+    wegklickbar `SUGGESTION.cloudHome`). Dort startet `App.tsx` keinen Abgleich (`syncRests`,
+    `cloudRestText`), der Startbildschirm holt nie hinein (`fetchBlockedText`). Umziehen:
+    `einstellungen/MoveCampaign` (`copy_campaign`, der alte Ordner bleibt, `OLD_FOLDER_STAYS`,
+    danach `AFTER_MOVE_SETUP`). Nachblick (`watch.rs`) und Konfliktkopien einzelner Dateien
+    (`domain/conflictCopy.ts`, `shell/CopySign`, `CopiesSection`, „Verworfene Kopien“) gelten dort
+    weiter; Wayfarer selbst legt nie eine Kopie an. Testmodus: siehe „Testmodus“.
+- **Abgleich** (über GitHub der ältere Weg, über eine Datei der empfohlene – siehe oben; ruht in einem
+  Cloud-Ordner: Mac und Windows teilen sich den
   Spielstand über eine eigene private Ablage bei GitHub – nie das Code-Repository; Entwurf
   `docs/abgleich/abgleich-entwurf-fertig.md`). TypeScript entscheidet, Rust trägt: Plan und
   Zusammenführen stehen rein in `domain/sync.ts` (`planSync`, `isSyncedPath`, `blobSha`) und

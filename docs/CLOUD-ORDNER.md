@@ -1,5 +1,9 @@
 # Spielstand in Google Drive – Plan
 
+> **Abgelöst am 30. 11. 2026** durch `docs/ABGLEICH-EINE-DATEI.md` (Kampagne lokal, Abgleich über
+> eine Datei im Cloud-Ordner) – der Ordner direkt in Google Drive war zu langsam. Was hier gebaut
+> wurde (Rechner-Zeichen, Datenversion, Konfliktkopien, Umziehen), gilt weiter.
+
 Wunsch des Spielleiters, 29. 11. 2026: „Das Cloud ding was wir aktuell haben stört mich am meisten …
 so das ich einfach flüssig von Macbook zu PC und wieder zurück.“ Gewählt: **der Kampagnenordner liegt
 in Google Drive** (Ordner „Wayfarer-Cloud“ in „Meine Ablage“). Das Hin und Her macht Google Drive für

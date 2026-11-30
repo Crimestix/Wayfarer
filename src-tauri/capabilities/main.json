@@ -48,6 +48,9 @@
     "allow-cloud-guess",
     "allow-cloud-list",
     "allow-cloud-media-mirror",
+    "allow-cloud-folder",
+    "allow-cloud-discard-copy",
+    "allow-cloud-adopt-copy",
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     "dialog:allow-open"

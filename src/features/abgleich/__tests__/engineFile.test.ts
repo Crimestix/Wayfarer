@@ -5,11 +5,11 @@
 import { describe, expect, it } from 'vitest';
 import { demoCampaign } from '../../../data/__fixtures__/demoWorld';
 import type { SyncLink } from '../../../data/platform';
-import { FILE_TIMING } from '../../../domain/cloudFile';
+import { FILE_TIMING, lineageAfter } from '../../../domain/cloudFile';
 import { DATA_VERSION, type Entity } from '../../../domain/schema';
 import { isSyncedPath } from '../../../domain/sync';
 import { fetchIntoEmptyFolder } from '../engine';
-import { FakeCloud } from '../fake';
+import { FakeCloud, type FakePackage } from '../fake';
 import { FakeRepo, machine, settle, until, type Machine } from './fake';
 
 const FILE = '/Cloud/Wayfarer-Cloud/Nebelmark.wayfarer';
@@ -360,9 +360,123 @@ describe('Bote Datei: Entwurf und Version', () => {
 
   it('ein älteres Programm merkt sich, dass es hier gespeichert hat', async () => {
     const { cloud, pc } = await twoMachines();
-    cloud.writeAs(FILE, { id: 'mac000000001', name: 'MacBook' }, {}, { dataVersion: DATA_VERSION + 1 });
+    cloud.writeAs(
+      FILE,
+      { id: 'mac000000001', name: 'MacBook' },
+      {},
+      { dataVersion: DATA_VERSION + 1 },
+    );
     await pc.engine.syncNow();
     expect(pc.engine.view.get().needs?.why).toBe('version');
     expect(pc.port.stand?.olderEdits).toBe(true);
+  });
+});
+
+describe('Bote Datei: zweite Fassung im Cloud-Ordner', () => {
+  const COPY = '/Cloud/Wayfarer-Cloud/Nebelmark (1).wayfarer';
+  const ASIDE = '/Cloud/Wayfarer-Cloud/Verworfene Kopien';
+
+  /** Der Mac schrieb auf `old`, der Cloud-Dienst legte seine Fassung als Kopie daneben. */
+  function copyOn(cloud: FakeCloud, old: FakePackage, change: Record<string, string>) {
+    const texts = new Map(old.texts);
+    for (const [path, text] of Object.entries(change)) texts.set(path, text);
+    cloud.put(
+      COPY,
+      cloud.pack(texts, {
+        fileId: old.head.fileId,
+        campaign: old.head.campaign,
+        machine: { id: 'mac000000001', name: 'MacBook' },
+        dataVersion: old.head.dataVersion,
+        dataShape: old.head.dataShape,
+        basedOn: old.head.stand,
+        lineage: lineageAfter(old.head),
+      }),
+    );
+  }
+
+  it('wird gemeldet, nie gelesen; Verwerfen legt sie beiseite', async () => {
+    const { cloud, pc } = await twoMachines();
+    const [a, b] = people(pc);
+    const old = cloud.files.get(FILE)!;
+    pc.db.patch('entities', a!.id, { tagline: 'vom PC' });
+    await pc.engine.syncNow();
+    const path = `entities/${b!.id}.json`;
+    copyOn(cloud, old, { [path]: '{"aus":"der Kopie"}\n' });
+    await pc.engine.syncNow();
+    await settle();
+    expect(pc.engine.view.get().copy).toMatchObject({
+      name: 'Nebelmark (1).wayfarer',
+      file: COPY,
+      action: 'merge',
+      count: 1,
+    });
+    expect(pc.store.files.get(path)).not.toContain('der Kopie');
+    expect(await pc.engine.settleCopy(COPY, false)).toBe('aside');
+    expect(cloud.files.has(COPY)).toBe(false);
+    expect(cloud.files.has(`${ASIDE}/Nebelmark (1).wayfarer`)).toBe(true);
+    expect(pc.engine.view.get().copy).toBeNull();
+  });
+
+  it('Einarbeiten führt beide Seiten zusammen, die bisherige Datei liegt beiseite', async () => {
+    const { cloud, pc, mac } = await twoMachines();
+    const [a, b] = people(pc);
+    const old = cloud.files.get(FILE)!;
+    pc.db.patch('entities', a!.id, { tagline: 'vom PC' });
+    await pc.engine.syncNow();
+    const macText = mac.store.files.get(`entities/${b!.id}.json`)!;
+    const changed =
+      JSON.stringify({ ...JSON.parse(macText), tagline: 'aus der Kopie' }, null, 2) + '\n';
+    copyOn(cloud, old, { [`entities/${b!.id}.json`]: changed });
+    await pc.engine.syncNow();
+    await settle();
+    expect(await pc.engine.settleCopy(COPY, true)).toBe('merged');
+    expect(pc.engine.view.get().phase).toBe('synced');
+    expect(pc.db.getSnapshot().entities[a!.id]!.tagline).toBe('vom PC');
+    expect(pc.db.getSnapshot().entities[b!.id]!.tagline).toBe('aus der Kopie');
+    expect(cloud.files.has(COPY)).toBe(false);
+    expect(cloud.files.has(`${ASIDE}/Nebelmark.wayfarer`)).toBe(true);
+    expect(inCloud(cloud)).toEqual(synced(pc));
+    await mac.engine.syncNow();
+    expect(synced(mac)).toEqual(synced(pc));
+  });
+
+  it('eine Fassung ohne Neues wird nur beiseitegelegt', async () => {
+    const { cloud, pc } = await twoMachines();
+    const old = cloud.files.get(FILE)!;
+    pc.db.patch('entities', people(pc)[0]!.id, { tagline: 'vom PC' });
+    await pc.engine.syncNow();
+    cloud.put(COPY, old);
+    await pc.engine.syncNow();
+    await settle();
+    expect(pc.engine.view.get().copy?.action).toBe('nothing');
+    const stand = cloud.files.get(FILE)!.head.stand;
+    expect(await pc.engine.settleCopy(COPY, true)).toBe('aside');
+    expect(cloud.files.get(FILE)!.head.stand).toBe(stand);
+    expect(cloud.files.has(`${ASIDE}/Nebelmark (1).wayfarer`)).toBe(true);
+  });
+
+  it('ohne bekannten gemeinsamen Stand: wie ein erster Abgleich, nie still gemischt', async () => {
+    const { cloud, pc } = await twoMachines();
+    const [a, b] = people(pc);
+    const old = cloud.files.get(FILE)!;
+    // Der PC hat nur geholt (keine eigene Kette): Der Mac schrieb einmal auf den alten Stand …
+    const bPath = `entities/${b!.id}.json`;
+    const bJson = { ...JSON.parse(pc.store.files.get(bPath)!), tagline: 'vom Mac' };
+    cloud.writeAs(
+      FILE,
+      { id: 'mac000000001', name: 'MacBook' },
+      {
+        [bPath]: `${JSON.stringify(bJson, null, 2)}\n`,
+      },
+    );
+    await pc.engine.syncNow();
+    expect(pc.engine.view.get().phase).toBe('synced');
+    // … und noch einmal auf den alten – die Kopie baut nicht auf dem Gesehenen auf.
+    copyOn(cloud, old, { [`entities/${a!.id}.json`]: '{"anders":true}\n' });
+    await pc.engine.syncNow();
+    await settle();
+    expect(await pc.engine.settleCopy(COPY, true)).toBe('merged');
+    expect(pc.engine.view.get().needs?.why).toBe('firstSync');
+    expect(pc.store.files.get(`entities/${a!.id}.json`)).not.toContain('anders');
   });
 });

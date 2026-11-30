@@ -1413,6 +1413,40 @@ pub async fn cloud_list(dir: String) -> Result<Vec<cloudfile::Entry>> {
     .await
 }
 
+/// Legt den Cloud-Ordner an, wenn der Ordner darüber da ist.
+#[tauri::command]
+pub async fn cloud_folder(dir: String) -> Result<()> {
+    blocking(move || {
+        let path = PathBuf::from(&dir);
+        if !path.is_absolute() {
+            return Err(SyncError::new("input", "Der Ordner muss als vollständiger Pfad angegeben sein."));
+        }
+        cloudfile::make_folder(&path)
+    })
+    .await
+}
+
+/// Eine zweite Fassung nach „Verworfene Kopien/“ legen (nie löschen).
+#[tauri::command]
+pub async fn cloud_discard_copy(copy: String) -> Result<()> {
+    blocking(move || {
+        let copy = cloudfile::check_file(&copy)?;
+        cloudfile::discard(&copy).map(|_| ())
+    })
+    .await
+}
+
+/// „Einarbeiten“: die zweite Fassung wird die Datei, die bisherige liegt beiseite.
+#[tauri::command]
+pub async fn cloud_adopt_copy(file: String, copy: String) -> Result<()> {
+    blocking(move || {
+        let file = cloudfile::check_file(&file)?;
+        let copy = cloudfile::check_file(&copy)?;
+        cloudfile::adopt_copy(&file, &copy)
+    })
+    .await
+}
+
 /// Bilder zwischen `media/` und `<Kampagne>.bilder/`: nur Fehlendes, nie überschreiben.
 #[tauri::command]
 pub async fn cloud_media_mirror(root: String, file: String) -> Result<cloudfile::Mirrored> {

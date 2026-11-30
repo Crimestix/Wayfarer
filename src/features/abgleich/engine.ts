@@ -31,8 +31,16 @@ import {
 } from '../../data/platform';
 import {
   FILE_TIMING,
+  besidePackage,
+  copiesOf,
+  copyAction,
+  copyActionText,
   newerVersionText,
+  packageDirOf,
+  packageFileName,
   peekChanged,
+  readPackageHead,
+  type PackageEntry,
   type PackagePeek,
 } from '../../domain/cloudFile';
 import { frontOf } from '../../domain/party';
@@ -134,6 +142,13 @@ export interface SyncEngine {
    * abgeglichen wird. Ergebnis: wie viele zurückgeholt wurden.
    */
   restoreAside(run: number, only?: { side: 'hier' | 'dort'; path: string }[]): Promise<number>;
+  /**
+   * Bote Datei: eine zweite Fassung im Cloud-Ordner. `take` = „Einarbeiten“ (erst ein Lauf, dann
+   * wird die Fassung die Datei und ein Lauf mit ihr als „dort“ – derselbe Plan, dieselben
+   * Widersprüche; die bisherige Datei liegt danach unter „Verworfene Kopien“), sonst
+   * „Verwerfen“. Gelöscht wird nie. Ergebnis: eingearbeitet oder nur beiseitegelegt.
+   */
+  settleCopy(copy: string, take: boolean): Promise<'merged' | 'aside'>;
 }
 
 /** Wartezeiten (ms). */
@@ -244,6 +259,7 @@ export function createSyncEngine(
   /** Bote Datei: Größe und Änderungszeit, wie sie nach dem letzten gelungenen Lauf waren. */
   let lastPeek: PackagePeek | null = null;
   let lastMirror = -Infinity;
+  let lastCopyLook = -Infinity;
 
   /** Die Verbindung, wie der letzte Lauf sie gelesen hat. */
   const fileOf = (): string | null => {
@@ -882,6 +898,7 @@ export function createSyncEngine(
         // Im Hintergrund; ein Bild, das fehlt, stört nie.
         void port.mirrorMedia(root, file).catch(() => undefined);
       }
+      void lookForCopies(file);
     }
     const st = await port.state(root, dataVersion);
     const down = countChanges(plan.steps, base).down;
@@ -1261,10 +1278,78 @@ export function createSyncEngine(
       const now = await port.peek(file).catch(() => undefined);
       if (now !== undefined && !peekChanged(lastPeek, now)) {
         lastLook = timers.now();
+        if (timers.now() - lastCopyLook >= FILE_TIMING.media) void lookForCopies(file);
         return;
       }
     }
     auto('full');
+  }
+
+  /** Was im Cloud-Ordner neben der Datei liegt (gelesen, nie ausgepackt). */
+  async function cloudEntries(file: string): Promise<PackageEntry[]> {
+    const raw = await port.cloudList(packageDirOf(file));
+    return raw.map((e) => ({ ...e, head: readPackageHead(e.head) }));
+  }
+
+  /** Bote Datei: zweite Fassungen des Cloud-Dienstes melden – nie lesen, nie von selbst handeln. */
+  async function lookForCopies(file: string): Promise<void> {
+    lastCopyLook = timers.now();
+    try {
+      const entries = await cloudEntries(file);
+      const copies = copiesOf(entries, file);
+      const first = copies[0];
+      const fileId = view.get().link?.fileId;
+      if (!first || !fileId) {
+        if (view.get().copy) view.set({ copy: null });
+        return;
+      }
+      const own = entries.find((e) => e.name.toLowerCase() === packageFileName(file).toLowerCase());
+      view.set({
+        copy: {
+          file: besidePackage(file, first.name),
+          name: first.name,
+          head: first.head,
+          action: copyAction(own?.head ?? null, first.head, { fileId, dataVersion }),
+          count: copies.length,
+        },
+      });
+    } catch {
+      // Ein Blick in den Ordner, der nicht gelingt, stört nie.
+    }
+  }
+
+  async function settleCopy(copy: string, take: boolean): Promise<'merged' | 'aside'> {
+    const file = fileOf();
+    if (!file) throw new SyncFailure('input', 'Der Abgleich läuft nicht über einen Cloud-Ordner.');
+    const aside = async () => {
+      await exclusive(() => port.discardCopy(copy));
+      view.set({ copy: null });
+      await lookForCopies(file);
+      return 'aside' as const;
+    };
+    if (!take) return aside();
+    // Erst den heutigen Stand der Datei hier haben (und Eigenes hochladen).
+    await run('full');
+    const after = view.get();
+    if (after.phase !== 'synced')
+      throw new SyncFailure(
+        'input',
+        'Erst muss der gewöhnliche Abgleich durchlaufen – sieh oben, was er braucht.',
+      );
+    const entries = await cloudEntries(file);
+    const own = entries.find((e) => e.name.toLowerCase() === packageFileName(file).toLowerCase());
+    const there = entries.find((e) => e.name.toLowerCase() === packageFileName(copy).toLowerCase());
+    if (!there) throw new SyncFailure('input', 'Diese Fassung liegt nicht mehr im Cloud-Ordner.');
+    const fileId = after.link?.fileId ?? '';
+    const action = copyAction(own?.head ?? null, there.head, { fileId, dataVersion });
+    if (action === 'nothing') return aside();
+    if (action !== 'merge') throw new SyncFailure('input', copyActionText(action));
+    await exclusive(() => port.adoptCopy(file, copy));
+    lastPeek = null;
+    view.set({ copy: null });
+    await run('full');
+    await lookForCopies(file);
+    return 'merged';
   }
 
   function stop() {
@@ -1334,6 +1419,7 @@ export function createSyncEngine(
     compareFirst,
     disconnect,
     restoreAside,
+    settleCopy,
   };
 }
 

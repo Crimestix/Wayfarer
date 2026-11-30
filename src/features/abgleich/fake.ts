@@ -15,6 +15,7 @@ import {
   type AsideReason,
   type AsideRun,
   type FetchItem,
+  type CloudEntry,
   type FetchedFile,
   type MarkInput,
   type Marker,
@@ -29,11 +30,16 @@ import {
   type SyncStateInfo,
 } from '../../data/platform';
 import type { MemoryStore } from '../../data/store';
+import { DISCARD_FOLDER } from '../../domain/conflictCopy';
 import {
+  PACKAGE_EXT,
   PACKAGE_FORMAT,
   PACKAGE_VERSION,
   chainVerdict,
+  descendsFrom,
   lineageAfter,
+  packageDirOf,
+  packageFileName,
   standText,
   type PackageHead,
   type PackagePeek,
@@ -318,6 +324,46 @@ export class FakeCloud {
   text(file: string, path: string): string | null {
     return this.files.get(file)?.texts.get(path) ?? null;
   }
+
+  /** Was `cloud_list` sagt: die Dateien direkt im Ordner. */
+  list(dir: string): CloudEntry[] {
+    this.request('list');
+    return [...this.files]
+      .filter(([file]) => packageDirOf(file) === dir)
+      .map(([file, pkg]) => ({
+        name: packageFileName(file),
+        head: pkg.head,
+        size: pkg.head.bytes,
+        modified: `t${this.stamps.get(file)}`,
+      }))
+      .sort((a, b) => (a.name < b.name ? -1 : 1));
+  }
+
+  /** Wie `cloudfile::discard`: nach „Verworfene Kopien/“, nie überschreiben. */
+  discard(file: string): string {
+    this.request('discard');
+    const pkg = this.files.get(file);
+    if (!pkg) throw new SyncFailure('input', 'Diese Fassung liegt nicht mehr im Cloud-Ordner.');
+    const dir = `${packageDirOf(file)}/${DISCARD_FOLDER}`;
+    const name = packageFileName(file);
+    let to = `${dir}/${name}`;
+    for (let round = 2; this.files.has(to); round++)
+      to = `${dir}/${name.slice(0, -PACKAGE_EXT.length)} ${round}${PACKAGE_EXT}`;
+    this.files.delete(file);
+    this.put(to, pkg);
+    return to;
+  }
+
+  /** Wie `cloudfile::adopt_copy`. */
+  adopt(file: string, copy: string) {
+    this.request('adopt');
+    const pkg = this.files.get(copy);
+    if (!pkg || packageDirOf(file) !== packageDirOf(copy) || file === copy)
+      throw new SyncFailure('input', 'Die zweite Fassung liegt nicht neben der Datei.');
+    if (this.files.has(file)) this.discard(file);
+    this.files.delete(copy);
+    this.put(file, pkg);
+  }
 }
 
 export const markerText = (m: Marker) =>
@@ -380,11 +426,7 @@ interface Note {
 }
 
 export type CrashPoint =
-  | 'applyBegin'
-  | 'recover:half'
-  | 'push:beforeSwitch'
-  | 'push:afterSwitch'
-  | 'pushFile:afterWrite';
+  'applyBegin' | 'recover:half' | 'push:beforeSwitch' | 'push:afterSwitch' | 'pushFile:afterWrite';
 
 /** Die eigene Kette des Boten Datei: Anfang (mit Texten) und eigene Stände danach. */
 export interface FakeChain {
@@ -687,8 +729,7 @@ export class MemoryPort implements SyncPort {
       const prev = stand?.seen?.commit ?? null;
       remoteScan = this.scanFile(fileTarget, stand);
       const pkg = this.cloud?.files.get(fileTarget.file);
-      if (stand && pkg && pkg.head.fileId === fileTarget.fileId)
-        this.followChain(prev, pkg.head);
+      if (stand && pkg && pkg.head.fileId === fileTarget.fileId) this.followChain(prev, pkg.head);
       stand = this.readStand();
     } else if (remote) {
       this.needKey();
@@ -840,13 +881,24 @@ export class MemoryPort implements SyncPort {
   /** Bote Datei: nach einem Blick (wie `follow_chain`). */
   private followChain(prev: string | null, head: PackageHead) {
     const chain = this.chain;
-    if (!chain) return;
+    // Ohne eigene Kette (wie `forget_unrelated`): Baut der Stand dort nicht auf dem Gesehenen
+    // auf, ist der gemeinsame Stand unbekannt.
+    const forgetUnrelated = () => {
+      if (descendsFrom(prev, head)) return;
+      const stand = this.load();
+      if (stand.files) this.writeStand({ ...stand, files: null });
+    };
+    if (!chain) return forgetUnrelated();
     const verdict = chainVerdict(
       { anchor: chain.anchor, stands: chain.links.map((l) => l.stand) },
       prev,
       head,
     );
-    if (verdict.kind === 'none') return;
+    if (verdict.kind === 'none') return forgetUnrelated();
+    if (verdict.kind !== 'diverged') {
+      this.chain = null;
+      return forgetUnrelated();
+    }
     if (verdict.kind === 'diverged') {
       const texts = verdict.ancestor ? this.chainTextsAt(verdict.ancestor) : null;
       const stand = this.load();
@@ -894,6 +946,21 @@ export class MemoryPort implements SyncPort {
     return { up: 0, down: 0 };
   }
 
+  async cloudList(dir: string): Promise<CloudEntry[]> {
+    this.calls.push('cloudList');
+    return this.needCloud().list(dir);
+  }
+
+  async discardCopy(copy: string): Promise<void> {
+    this.calls.push('discardCopy');
+    this.needCloud().discard(copy);
+  }
+
+  async adoptCopy(file: string, copy: string): Promise<void> {
+    this.calls.push('adoptCopy');
+    this.needCloud().adopt(file, copy);
+  }
+
   async fetch(_root: string, items: FetchItem[], link?: SyncLink): Promise<FetchedFile[]> {
     this.calls.push('fetch');
     const out: FetchedFile[] = [];
@@ -913,8 +980,7 @@ export class MemoryPort implements SyncPort {
             ? [...pkg.texts.values()].find((t) => gitSha(t) === item.sha)
             : undefined;
         const here = [...this.localFiles().values()].find((t) => gitSha(t) === item.sha);
-        const text =
-          inCloud ?? this.basis.get(item.sha) ?? this.chainBySha().get(item.sha) ?? here;
+        const text = inCloud ?? this.basis.get(item.sha) ?? this.chainBySha().get(item.sha) ?? here;
         // Was nirgends liegt, kommt leer zurück: Der Lauf hält nur diesen Eintrag an.
         if (text === undefined) {
           out.push({ sha: item.sha, content: null });

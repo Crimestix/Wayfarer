@@ -7,10 +7,19 @@ import {
   leaveFolder,
   lookAtFolder,
   machineIdentity,
+  marksOfFolder,
   renameMachine,
   useFolderNews,
 } from '../../data/cloudFolder';
-import { FolderStore, getConfig, isDesktopApp, pickFolder, setConfig } from '../../data/platform';
+import {
+  FolderStore,
+  getConfig,
+  isDesktopApp,
+  pickFolder,
+  setConfig,
+  syncState,
+} from '../../data/platform';
+import { DATA_VERSION } from '../../domain/schema';
 import {
   MACHINE_NAME_MAX,
   lastSaveText,
@@ -115,7 +124,10 @@ function FolderSwitch() {
     // Wie beim Öffnen: Hat dort ein anderer Rechner mit einer neueren Version gearbeitet, bleibt
     // dieser Ordner offen und gemerkt – sonst stünde der Startbildschirm danach ohne Weg zurück.
     const news = await lookAtFolder(
-      new FolderStore(folder),
+      marksOfFolder(
+        new FolderStore(folder),
+        syncState(folder, DATA_VERSION).then((st) => st.link),
+      ),
       machineIdentity({ get: getConfig, set: setConfig }),
     );
     const refused = switchVerdict(news);

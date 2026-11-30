@@ -1,8 +1,12 @@
 # Wayfarer auf PC und MacBook – mit Google Drive
 
-So liegt deine Kampagne in Google Drive, und du wechselst einfach zwischen PC und MacBook hin und
-her. Google Drive bringt die Dateien von einem Rechner zum anderen, Wayfarer passt auf, dass dabei
-nichts verloren geht.
+Deine Kampagne liegt auf jedem Rechner auf der Festplatte – dort ist Wayfarer schnell. In Google
+Drive liegt sie zusätzlich als **eine einzige Datei** (etwa „Elaris.wayfarer“ im Ordner
+„Wayfarer-Cloud“). Eine Datei überträgt Google Drive in Sekunden; Wayfarer schreibt sie nach
+Änderungen und beim Schließen und holt, was der andere Rechner dort abgelegt hat.
+
+(Bis zum 30. 11. lag der ganze Kampagnenordner in Google Drive. Das war mit über 2000 kleinen
+Dateien zu langsam – deshalb der Umzug unten.)
 
 ## Einmal vorbereiten
 
@@ -11,83 +15,82 @@ nichts verloren geht.
 - Auf dem PC und auf dem MacBook „Google Drive für Desktop“ installieren (falls noch nicht da) und
   mit demselben Google-Konto anmelden.
 - Es muss laufen: Am PC sitzt das Zeichen unten rechts neben der Uhr, am Mac oben in der Leiste.
-  Läuft es nicht, einmal aus dem Startmenü bzw. aus „Programme“ starten.
 
-**2. Der Ordner „Wayfarer-Cloud“ muss ganz auf dem Rechner liegen**
+**2. „Wayfarer-Cloud“ offline verfügbar machen (empfohlen)**
 
-Google Drive legt Dateien sonst nur „in der Cloud“ ab und holt sie erst, wenn man sie öffnet. Für
-Wayfarer sollen sie immer vollständig auf dem Rechner sein. Eine der beiden Möglichkeiten genügt:
+Rechtsklick auf den Ordner „Wayfarer-Cloud“ (in „Meine Ablage“) → „Offlinezugriff“ → „Offline
+verfügbar“, auf beiden Rechnern. Darin liegen nur die eine Datei, die Zeichen der Rechner und die
+Bilder – das ist wenig. Der Rest von Google Drive braucht das nicht mehr.
 
-- **Offline verfügbar:** Rechtsklick auf den Ordner „Wayfarer-Cloud“ (in „Meine Ablage“) →
-  „Offlinezugriff“ → „Offline verfügbar“. Das auf beiden Rechnern einstellen. Am PC steht der
-  Eintrag unter Windows 11 eventuell erst unter „Weitere Optionen anzeigen“; je nach Fassung von
-  Google Drive kann er auch etwas anders heißen – gemeint ist immer „offline verfügbar machen“.
-- **Oder Dateien spiegeln:** In den Einstellungen von Google Drive bei „Meine Ablage“ „Dateien
-  spiegeln“ wählen. Dann liegt alles aus Google Drive auf dem Rechner.
+## Umzug: vom Ordner in Google Drive zurück auf die Festplatte
 
-**3. Einmal umziehen (am Rechner mit dem aktuellen Stand)**
+Nur einmal, am Rechner mit dem neuesten Stand (am anderen Rechner Wayfarer geschlossen lassen):
 
-1. Wayfarer öffnen, auf dem anderen Rechner Wayfarer geschlossen lassen.
-2. Einstellungen → Kampagne → „Kampagne in einen anderen Ordner umziehen“ → „Umziehen …“.
-3. Den Ordner „Wayfarer-Cloud“ wählen.
-4. Wayfarer legt darin einen Ordner mit dem Namen deiner Kampagne an, kopiert alles samt Bildern
-   hinein, prüft die Kopie und arbeitet danach dort weiter.
+1. Wayfarer öffnen. In der Leiste steht „Liegt in Google Drive“ – ein Klick führt zu
+   Einstellungen → Sichern und Abgleich.
+2. „Umziehen …“ → einen Ordner auf der Festplatte wählen, etwa „Dokumente/Wayfarer“. Wayfarer
+   kopiert alles samt Bildern hinein, prüft die Kopie, „Dort weiterarbeiten“.
+3. Einstellungen → Sichern und Abgleich → „Abgleich einrichten“ → **„Über einen Cloud-Ordner
+   (Google Drive)“**. Vorgeschlagen ist „Meine Ablage/Wayfarer-Cloud“. „Weiter“, dann „Kampagne
+   in den Cloud-Ordner legen“. Fertig – in „Wayfarer-Cloud“ liegt jetzt „Elaris.wayfarer“.
 
-Der bisherige Ordner bleibt unverändert liegen – als Rückfall, falls einmal etwas schiefgeht.
-Was du ab jetzt schreibst, steht nur noch im neuen Ordner.
+Der alte Ordner in Google Drive („Wayfarer-Cloud/Elaris“) bleibt unverändert liegen. Wenn auf
+beiden Rechnern alles läuft, kannst du ihn löschen – Wayfarer löscht ihn nie.
 
-Den Abgleich über GitHub brauchst du danach nicht mehr: Liegt die Kampagne in Google Drive, ruht
-er von selbst.
+## Am anderen Rechner
 
-**4. Am anderen Rechner öffnen**
+1. Warten, bis Google Drive dort die Datei „Elaris.wayfarer“ hat (wenige Sekunden).
+2. Den alten Ordner in Google Drive **nicht** mehr öffnen. Stattdessen: Startbildschirm →
+   **„Kampagne aus Cloud-Ordner holen“**. Ist dort noch eine Kampagne offen: Einstellungen →
+   Kampagne → „Anderen Kampagnenordner öffnen“ und einen neuen, leeren Ordner wählen – Wayfarer
+   bietet dann dasselbe an.
+3. Die Kampagne in der Liste wählen, „In einen neuen Ordner holen …“ und einen neuen, leeren
+   Ordner auf der Festplatte wählen (etwa „Dokumente/Wayfarer/Elaris“).
 
-1. Warten, bis Google Drive dort den neuen Ordner ganz abgelegt hat (das Zeichen von Google Drive
-   zeigt, wenn nichts mehr ansteht).
-2. Wayfarer öffnen → Einstellungen → Kampagne → „Anderen Kampagnenordner öffnen“. Ist dort noch
-   keine Kampagne offen, geht es beim Start über „Kampagnenordner wählen“.
-3. Den Ordner **mit dem Namen deiner Kampagne** in „Wayfarer-Cloud“ wählen – nicht
-   „Wayfarer-Cloud“ selbst.
-
-Das war's. Ab jetzt öffnet Wayfarer auf beiden Rechnern diesen Ordner.
+Wayfarer packt die Kampagne dort aus und gleicht ab jetzt von selbst ab. Die Bilder kommen im
+Hintergrund nach.
 
 ## Jeden Tag
 
-- **Immer nur auf einem Rechner zugleich.** Arbeitest du auf beiden gleichzeitig, überschreibt ihr
-  euch gegenseitig.
-- **Vor dem Wechsel:** Wayfarer auf dem einen Rechner schließen und Google Drive kurz fertig
-  hochladen lassen (meist nur ein paar Sekunden). Erst dann Wayfarer am anderen Rechner öffnen.
-- **Ist der neueste Stand schon da?** Unter Einstellungen → Kampagne steht etwa „Zuletzt
-  gespeichert auf dem PC, heute 23:14“ (im Startbildschirm nur, wenn Wayfarer vor dem Öffnen
-  nachfragt). Passt die Zeit, ist alles angekommen. Wenn nicht: Wayfarer schließen, warten, bis
-  das Zeichen von Google Drive nichts mehr anzeigt, und Wayfarer wieder öffnen.
-- **Testmodus:** Google Drive bringt auch die Testwelt zum anderen Rechner – dort läuft der
-  Testmodus dann ebenfalls. Probier deshalb nur auf einem Rechner und schalte den Testmodus dort
-  wieder aus, bevor du wechselst.
+- Einfach arbeiten. Wayfarer schreibt etwa 25 Sekunden nach einer Änderung und beim Schließen in
+  die Datei und sieht alle 45 Sekunden und beim Zurückkehren ins Fenster nach, ob der andere
+  Rechner etwas Neues abgelegt hat.
+- **Vor dem Wechsel:** Wayfarer schließen (es schreibt dann noch einmal), Google Drive ein paar
+  Sekunden lassen, am anderen Rechner öffnen.
+- **Ohne Netz am Tisch:** geht. Was du dort änderst, bleibt sicher auf dem Rechner und wird
+  abgeglichen, sobald Google Drive wieder überträgt. Hat der andere Rechner inzwischen auch etwas
+  geändert, führt Wayfarer beides zusammen.
+- **Testmodus:** Solange er läuft, gleicht Wayfarer nichts ab – nichts davon erreicht den anderen
+  Rechner.
 
 ## Was Wayfarer dir sagt
 
-Wie dieser Rechner dabei heißt („PC“, „MacBook“), stellst du unter Einstellungen → Kampagne →
-„Name dieses Rechners“ ein – wichtig, wenn beide Rechner Windows haben.
+Das Zeichen unter „Gespeichert“ sagt den Stand: „Abgeglichen“, „Gleicht ab …“, „Kein Netz“ oder
+„Abgleich braucht dich“. Nie rot, und am Tisch öffnet sich nie etwas von selbst.
 
-- **„Auf dem MacBook ist Wayfarer noch geöffnet“** – du hast es dort nicht geschlossen. Am besten
-  dort schließen und hier noch einmal öffnen. „Trotzdem öffnen“ geht auch, dann aber dort nichts
-  mehr ändern.
-- **Zeichen in der Leiste links: anderer Rechner offen** – während du arbeitest, hat jemand die
-  Kampagne auch auf dem anderen Rechner geöffnet. Einen der beiden schließen.
-- **„Auf dem PC wurde mit einer neueren Wayfarer-Version gespeichert – bitte erst Wayfarer
-  aktualisieren.“** – auf diesem Rechner ist Wayfarer älter. Erst die neue Version installieren,
-  dann öffnen. So gehen keine neuen Angaben verloren.
-- **Zeichen „Konfliktkopie“ in der Leiste** – Google Drive hat von einer Datei zwei Fassungen
-  angelegt, weil beide Rechner sie zugleich geändert haben. Wayfarer lädt die Kopie nicht. Ein
-  Klick führt zu Einstellungen → „Welche Fassung gilt?“: dort siehst du, was verschieden ist, und
-  wählst „Diese Fassung nehmen“ oder „Kopie verwerfen“. Gelöscht wird dabei nichts; Verworfenes
-  liegt im Ordner „Verworfene Kopien“.
+- **„Kein Netz“** – der Cloud-Ordner ist gerade nicht erreichbar (Google Drive läuft nicht oder ist
+  nicht angemeldet). Alles ist hier gespeichert; Wayfarer versucht es von selbst wieder.
+- **„Ein Eintrag wartet auf deine Entscheidung“** – beide Rechner haben dieselbe Angabe verschieden
+  geändert. Nur dieser Eintrag wartet, alles andere wird weiter abgeglichen. „Ansehen und
+  entscheiden“ (nach dem Abend).
+- **„Wayfarer ist auf diesem Rechner älter“** – der andere Rechner hat mit einer neueren Version
+  gespeichert. Hier wird dann nichts geholt und nichts geschrieben, bis du Wayfarer aktualisiert
+  hast.
+- **„Zweite Fassung im Cloud-Ordner“** – Google Drive hat die Datei doppelt abgelegt („Elaris
+  (1).wayfarer“). Unter Einstellungen → Sichern und Abgleich: **„Einarbeiten“** gleicht sie ab wie
+  einen Stand vom anderen Rechner, **„Verwerfen“** legt sie beiseite. Gelöscht wird nie; sie liegt
+  danach im Cloud-Ordner unter „Verworfene Kopien“.
+- **„Auf dem MacBook ist Wayfarer noch geöffnet“** – beim Öffnen, wenn es dort nicht geschlossen
+  wurde. Am besten dort schließen. „Trotzdem öffnen“ geht auch.
+
+Wie dieser Rechner heißt („PC“, „MacBook“), stellst du unter Einstellungen → Kampagne → „Name
+dieses Rechners“ ein.
 
 ## Wenn etwas nicht stimmt
 
-- **Die Kampagne wirkt leer oder alt:** Google Drive ist noch nicht fertig. Warten, bis das
-  Zeichen von Google Drive nichts mehr anzeigt, dann Wayfarer schließen und wieder öffnen.
-- **Google Drive läuft nicht:** Wayfarer arbeitet trotzdem – nur kommt nichts beim anderen Rechner
-  an, bis Google Drive wieder läuft.
-- **Ganz schiefgegangen:** Der alte Ordner von vor dem Umzug liegt noch unverändert da, und unter
-  Einstellungen → Sicherung kannst du jederzeit eine Sicherung anlegen oder einspielen.
+- **Am anderen Rechner fehlt etwas:** Einstellungen → Sichern und Abgleich → „Jetzt abgleichen“ –
+  auf beiden Rechnern.
+- **Etwas wurde ersetzt, das du behalten wolltest:** Einstellungen → Sichern und Abgleich →
+  „Beiseitegelegte Fassungen“. Dort liegt jede Fassung, die der Abgleich ersetzt hat.
+- **Ganz schiefgegangen:** Unter Einstellungen → Sicherung kannst du jederzeit eine Sicherung
+  anlegen oder einspielen; der alte Ordner von vor dem Umzug liegt auch noch da.

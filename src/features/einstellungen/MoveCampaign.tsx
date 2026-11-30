@@ -175,7 +175,11 @@ export function MoveCampaign() {
       await setConfig({ campaignDir: folder });
     } catch (e) {
       setSwitching(false);
-      toast({ title: 'Der neue Ordner ließ sich nicht öffnen', body: errorText(e), tone: 'danger' });
+      toast({
+        title: 'Der neue Ordner ließ sich nicht öffnen',
+        body: errorText(e),
+        tone: 'danger',
+      });
       return;
     }
     // Ab hier ist der neue Ordner gemerkt – das Neuladen öffnet ihn, auch wenn das Zeichen des
@@ -254,8 +258,8 @@ export function MoveCampaign() {
         title="Kampagne in einen anderen Ordner umziehen"
         action={<Button onClick={show}>Umziehen …</Button>}
       >
-        Etwa in Google Drive, damit beide Rechner denselben Ordner haben. Kopiert alles samt Bildern
-        und arbeitet danach dort weiter; der bisherige Ordner bleibt unverändert.
+        Etwa aus Google Drive zurück auf die Festplatte. Kopiert alles samt Bildern und arbeitet
+        danach dort weiter; der bisherige Ordner bleibt unverändert.
       </ActionRow>
       <Dialog
         open={open}
@@ -270,7 +274,7 @@ export function MoveCampaign() {
               {movedCountText(step.files, step.media)} – geprüft und vollständig in{' '}
               <span className="wf-gold wf-einstellungen-path">{step.folder}</span>
             </p>
-            {movedLines(step.folder, { linked }).map((line) => (
+            {movedLines(step.folder, { linked, from: db.store.location }).map((line) => (
               <p key={line} className="wf-soft">
                 {line}
               </p>
@@ -286,7 +290,7 @@ export function MoveCampaign() {
                 {MOVE_TEST_MODE}
               </Notice>
             )}
-            {moveIntroLines({ linked }).map((line) => (
+            {moveIntroLines({ linked, from: db.store.location }).map((line) => (
               <p key={line} className="wf-soft">
                 {line}
               </p>

@@ -3,8 +3,20 @@ import {
   FILE_TIMING,
   LINEAGE_MAX,
   PACKAGE_FORMAT,
+  besidePackage,
   chainVerdict,
+  cloudHomeText,
+  copiesOf,
+  copyAction,
+  copyActionText,
+  descendsFrom,
+  joinPath,
   lineageAfter,
+  packageChoices,
+  packageDirOf,
+  packageFileName,
+  packageLine,
+  suggestedCloudDir,
   copyText,
   isFileId,
   isTempName,
@@ -122,7 +134,12 @@ describe('Namen', () => {
   });
 
   it('trennt Kampagnen, Kopien und Zwischendateien', () => {
-    const entry = (name: string, h: PackageHead | null) => ({ name, head: h, size: 1, modified: null });
+    const entry = (name: string, h: PackageHead | null) => ({
+      name,
+      head: h,
+      size: 1,
+      modified: null,
+    });
     const sorted = sortPackages([
       entry('Nebelmark.wayfarer', head()),
       entry('Nebelmark (1).wayfarer', head({ machine: { id: 'pc1234567890', name: 'PC' } })),
@@ -266,5 +283,98 @@ describe('Auseinandergelaufen über die Verzögerung des Cloud-Dienstes', () => 
       kind: 'diverged',
       ancestor: null,
     });
+  });
+});
+
+describe('Schritt A2: Einrichten und zweite Fassungen', () => {
+  const S = (n: number) => n.toString(16).padStart(40, '0');
+
+  it('baut auf dem Gesehenen auf – oder nicht (wie descends_from in Rust)', () => {
+    const h = head({ stand: S(5), basedOn: S(4), lineage: [S(1), S(4)] });
+    expect(descendsFrom(null, h)).toBe(true);
+    expect(descendsFrom(S(5), h)).toBe(true);
+    expect(descendsFrom(S(4), h)).toBe(true);
+    expect(descendsFrom(S(1), h)).toBe(true);
+    expect(descendsFrom(S(9), h)).toBe(false);
+  });
+
+  it('Pfade unter Windows und macOS', () => {
+    const win = 'G:\\Meine Ablage\\Wayfarer-Cloud\\Elaris.wayfarer';
+    expect(packageDirOf(win)).toBe('G:\\Meine Ablage\\Wayfarer-Cloud');
+    expect(packageFileName(win)).toBe('Elaris.wayfarer');
+    expect(besidePackage(win, 'Elaris (1).wayfarer')).toBe(
+      'G:\\Meine Ablage\\Wayfarer-Cloud\\Elaris (1).wayfarer',
+    );
+    const mac =
+      '/Users/x/Library/CloudStorage/GoogleDrive-a/My Drive/Wayfarer-Cloud/Elaris.wayfarer';
+    expect(packageDirOf(mac)).toBe(
+      '/Users/x/Library/CloudStorage/GoogleDrive-a/My Drive/Wayfarer-Cloud',
+    );
+    expect(joinPath('G:\\Meine Ablage\\Wayfarer-Cloud\\', 'Elaris.wayfarer')).toBe(
+      'G:\\Meine Ablage\\Wayfarer-Cloud\\Elaris.wayfarer',
+    );
+    expect(joinPath('/Cloud', 'Elaris.wayfarer')).toBe('/Cloud/Elaris.wayfarer');
+  });
+
+  it('findet nur die Kopien der eigenen Datei', () => {
+    const entries = [
+      { name: 'Elaris.wayfarer', head: head(), size: 1, modified: null },
+      { name: 'Elaris (1).wayfarer', head: head({ stand: S(7) }), size: 1, modified: null },
+      { name: 'Nebel (1).wayfarer', head: head(), size: 1, modified: null },
+      { name: 'Nebel.wayfarer', head: head(), size: 1, modified: null },
+      { name: 'Elaris (2).wayfarer', head: head({ fileId: OTHER_ID }), size: 1, modified: null },
+    ];
+    expect(copiesOf(entries, '/C/Elaris.wayfarer').map((c) => c.name)).toEqual([
+      'Elaris (1).wayfarer',
+    ]);
+  });
+
+  it('was „Einarbeiten“ tut', () => {
+    const here = { fileId: FILE_ID, dataVersion: 10 };
+    const original = head({ stand: S(5), lineage: [S(3), S(4)], dataVersion: 10 });
+    expect(copyAction(original, null, here)).toBe('unreadable');
+    expect(copyAction(original, head({ fileId: OTHER_ID }), here)).toBe('foreign');
+    expect(copyAction(original, head({ stand: S(6), dataVersion: 11 }), here)).toBe('newer');
+    expect(copyAction(original, head({ stand: S(5), dataVersion: 10 }), here)).toBe('nothing');
+    expect(copyAction(original, head({ stand: S(4), dataVersion: 10 }), here)).toBe('nothing');
+    expect(copyAction(original, head({ stand: S(8), dataVersion: 10 }), here)).toBe('merge');
+    expect(copyAction(null, head({ stand: S(8), dataVersion: 10 }), here)).toBe('merge');
+    for (const a of ['nothing', 'merge', 'foreign', 'newer', 'unreadable'] as const)
+      expect(copyActionText(a)).not.toMatch(/Repository|Token|Commit/);
+  });
+
+  it('schlägt einen vorhandenen Cloud-Ordner zuerst vor', () => {
+    expect(suggestedCloudDir([])).toBeNull();
+    expect(
+      suggestedCloudDir([
+        { path: 'G:/Meine Ablage/Wayfarer-Cloud', exists: false },
+        { path: 'H:/My Drive/Wayfarer-Cloud', exists: true },
+      ]),
+    ).toBe('H:/My Drive/Wayfarer-Cloud');
+    expect(suggestedCloudDir([{ path: 'G:/Meine Ablage/Wayfarer-Cloud', exists: false }])).toBe(
+      'G:/Meine Ablage/Wayfarer-Cloud',
+    );
+  });
+
+  it('zur Wahl: lesbare Kampagnen ohne Kopien, die eigene zuerst', () => {
+    const entries = [
+      { name: 'Andere.wayfarer', head: head({ campaign: 'Andere' }), size: 1, modified: null },
+      { name: 'Nebelmark.wayfarer', head: head(), size: 1, modified: null },
+      { name: 'Nebelmark (1).wayfarer', head: head(), size: 1, modified: null },
+      { name: 'Halb.wayfarer', head: null, size: 1, modified: null },
+    ];
+    expect(packageChoices(entries, 'Nebelmark').map((e) => e.name)).toEqual([
+      'Nebelmark.wayfarer',
+      'Andere.wayfarer',
+    ]);
+    const now = new Date('2026-11-30T21:00:00');
+    expect(packageLine(packageChoices(entries)[0]!, now)).toMatch(
+      /^Andere – zuletzt gespeichert vom MacBook, /,
+    );
+  });
+
+  it('Hinweis, wenn die Kampagne in der Cloud liegt', () => {
+    expect(cloudHomeText('Google Drive').label).toBe('Liegt in Google Drive');
+    expect(cloudHomeText('Google Drive').text).toContain('Festplatte');
   });
 });

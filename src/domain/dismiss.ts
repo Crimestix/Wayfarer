@@ -42,6 +42,8 @@ export const SUGGESTION = {
    */
   drift: (entityId: string, key: string, stated: string) =>
     `drift:${entityId}:${key}:${stated.trim().toLocaleLowerCase('de')}`,
+  /** Die Kampagne liegt direkt in einem Cloud-Ordner – auf die Festplatte holen? */
+  cloudHome: 'cloudhome',
 } as const;
 
 export function isDismissed(data: Pick<CampaignData, 'state'>, key: string): boolean {
@@ -76,6 +78,7 @@ export const SUGGESTION_SORTS: Record<string, string> = {
   ownkind: 'Wörter und Vorlagen, die eine Unterkategorie werden könnten',
   samename: 'Einträge, die gleich heißen',
   collection: 'Einträge, die wie eine Sammelseite heißen',
+  cloudhome: 'Hinweis: Die Kampagne liegt in einem Cloud-Ordner',
 };
 
 /** Wie viele weggeklickte Vorschläge es je Sorte gibt. */

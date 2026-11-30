@@ -5,7 +5,7 @@
  * das Öffnen an (neuere Version, noch offen – `domain/cloudFolder.ts`), sagt er es hier.
  */
 import { useRef, useState } from 'react';
-import { Download, FolderOpen, RotateCw, Scroll, Sparkles } from 'lucide-react';
+import { Download, FolderOpen, FolderSync, RotateCw, Scroll, Sparkles } from 'lucide-react';
 import { CampaignDb, CampaignMissingError } from '../data/db';
 import {
   SyncInterruptedError,
@@ -21,6 +21,8 @@ import type { CampaignData } from '../domain/schema';
 import { DATA_VERSION } from '../domain/schema';
 import { hasCampaignFiles } from '../domain/sync';
 import { FetchPanel } from '../features/abgleich/FetchPanel';
+import { FileFetchPanel } from '../features/abgleich/FileFetchPanel';
+import { FILE_FETCHED, localTargetProblem } from '../domain/cloudFile';
 import { syncEnv, type SyncEnv } from '../features/abgleich';
 import {
   FETCH_NOT_EMPTY,
@@ -56,6 +58,8 @@ type Mode =
   | { kind: 'start' }
   | { kind: 'empty'; parts: boolean }
   | { kind: 'fetch'; resume: { path: string; sha: string }[] | null }
+  /** Kampagne aus einer Datei im Cloud-Ordner holen. */
+  | { kind: 'fetchFile'; target: string | null }
   /** `fetching`: Es war ein Holen in diesen Ordner (dann „Holen fortsetzen“). */
   | { kind: 'interrupted'; fetching: boolean }
   /** Ein anderer Rechner hält das Öffnen an. */
@@ -176,6 +180,15 @@ export function Welcome({
       setMode({ kind: 'fetch', resume: null });
     });
 
+  /** Holen aus dem Cloud-Ordner: Taugt der Ordner auf diesem Rechner? Sonst ein Satz. */
+  const checkTarget = async (target: string): Promise<string | null> => {
+    const local = localTargetProblem(target);
+    if (local) return local;
+    const seen = await lookInto(target);
+    if (seen.pending || seen.parts) return FETCH_NOT_EMPTY;
+    return null;
+  };
+
   /** „Fortsetzen“: den Merkzettel zu Ende bringen; fehlt etwas, wird es (mit Netz) nachgeholt. */
   const resume = () =>
     run(async () => {
@@ -247,6 +260,25 @@ export function Welcome({
     </button>
   );
 
+  const fileFetchCard = (
+    <button
+      type="button"
+      className="wf-choice"
+      onClick={() => setMode({ kind: 'fetchFile', target: mode.kind === 'empty' ? dir : null })}
+      disabled={busy}
+    >
+      <FolderSync />
+      <span>
+        <span className="wf-choice__title">Kampagne aus Cloud-Ordner holen</span>
+        <br />
+        <span className="wf-mute">
+          Am anderen Rechner liegt die Kampagne als Datei in Google Drive? Wayfarer packt sie in
+          einen neuen Ordner auf diesem Rechner aus.
+        </span>
+      </span>
+    </button>
+  );
+
   /** Ein leerer Ordner in einer Cloud: vielleicht nur noch nicht angekommen – nie „Holen“. */
   const emptyCloud = mode.kind === 'empty' ? cloudEmptyText(dir) : null;
 
@@ -255,13 +287,15 @@ export function Welcome({
       ? 'Dieser Ordner ist noch leer'
       : mode.kind === 'fetch'
         ? 'Spielstand holen'
-        : mode.kind === 'interrupted'
-          ? 'Ein Abgleich wurde unterbrochen'
-          : mode.kind === 'held'
-            ? mode.held.reason === 'newer'
-              ? 'Erst Wayfarer aktualisieren'
-              : 'Noch auf einem anderen Rechner geöffnet'
-            : 'Kampagne öffnen';
+        : mode.kind === 'fetchFile'
+          ? 'Kampagne aus Cloud-Ordner holen'
+          : mode.kind === 'interrupted'
+            ? 'Ein Abgleich wurde unterbrochen'
+            : mode.kind === 'held'
+              ? mode.held.reason === 'newer'
+                ? 'Erst Wayfarer aktualisieren'
+                : 'Noch auf einem anderen Rechner geöffnet'
+              : 'Kampagne öffnen';
 
   return (
     <div className="wf-welcome">
@@ -290,6 +324,7 @@ export function Welcome({
                     </span>
                   </span>
                 </button>
+                {sync && fileFetchCard}
                 {sync && fetchCard}
               </>
             )}
@@ -299,7 +334,16 @@ export function Welcome({
                   In <span className="wf-gold">{dir}</span> liegt noch keine Kampagne. Womit soll
                   sie beginnen?
                 </p>
-                {emptyCloud ? <p className="wf-soft">{emptyCloud}</p> : sync && fetchCard}
+                {emptyCloud ? (
+                  <p className="wf-soft">{emptyCloud}</p>
+                ) : (
+                  sync && (
+                    <>
+                      {fileFetchCard}
+                      {fetchCard}
+                    </>
+                  )
+                )}
                 {mode.parts && <p className="wf-soft">{PARTS_IN_FOLDER}</p>}
                 <button
                   type="button"
@@ -359,6 +403,20 @@ export function Welcome({
                 open={env.open}
                 onOpened={(db) => {
                   void opened(dir, db).then(announceFetched);
+                }}
+                onBack={() => setMode({ kind: 'start' })}
+              />
+            )}
+            {mode.kind === 'fetchFile' && sync && (
+              <FileFetchPanel
+                env={sync}
+                target={mode.target}
+                pickFolder={env.pickFolder}
+                checkTarget={checkTarget}
+                open={env.open}
+                onOpened={(target, db) => {
+                  setDir(target);
+                  void opened(target, db).then(() => toast({ ...FILE_FETCHED, duration: 12000 }));
                 }}
                 onBack={() => setMode({ kind: 'start' })}
               />

@@ -7,6 +7,7 @@ import { useData, useDb, useSaveStatus } from '../data/hooks';
 import { useTestMode } from '../data/testMode';
 import { MachineSign } from './MachineSign';
 import { CopySign } from './CopySign';
+import { CloudHomeSign } from './CloudHomeSign';
 import { TestModeSign } from './TestModeSign';
 import { isTablePage, setRailMode, useRailMode } from './railView';
 import { AppBar } from './AppBar';
@@ -249,6 +250,7 @@ function NavRail({ narrow }: { narrow: boolean }) {
         <SyncSign compact={narrow} />
         <MachineSign compact={narrow} />
         <CopySign compact={narrow} />
+        <CloudHomeSign compact={narrow} />
         <TestModeSign compact={narrow} />
       </div>
     </nav>

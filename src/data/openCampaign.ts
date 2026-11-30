@@ -18,9 +18,17 @@ import {
   type FolderNews,
   type MachineMark,
 } from '../domain/cloudFolder';
-import { lookAtFolder, machineIdentity } from './cloudFolder';
+import { lookAtFolder, machineIdentity, marksOfFolder } from './cloudFolder';
 import { CampaignDb, CampaignMissingError } from './db';
-import { FolderStore, getConfig, setConfig, syncRecover, toSyncFailure } from './platform';
+import {
+  FolderStore,
+  getConfig,
+  setConfig,
+  syncRecover,
+  syncState,
+  toSyncFailure,
+} from './platform';
+import { DATA_VERSION } from '../domain/schema';
 
 /** Auf einem anderen Rechner wurde mit einer neueren Wayfarer-Version gearbeitet. */
 export class NewerElsewhereError extends Error {
@@ -89,8 +97,15 @@ export interface OpenDeps {
 }
 
 const desktop: OpenDeps = {
+  // Beim Abgleich über eine Datei liegen die Zeichen neben ihr im Cloud-Ordner.
   look: (root) =>
-    lookAtFolder(new FolderStore(root), machineIdentity({ get: getConfig, set: setConfig })),
+    lookAtFolder(
+      marksOfFolder(
+        new FolderStore(root),
+        syncState(root, DATA_VERSION).then((st) => st.link),
+      ),
+      machineIdentity({ get: getConfig, set: setConfig }),
+    ),
   recover: syncRecover,
   open: (root) => CampaignDb.open(new FolderStore(root)),
 };
@@ -126,9 +141,7 @@ export async function openCampaign(
  * Fehler: Dort steht kein „ließ sich nicht öffnen“, sondern der passende Weg weiter.
  */
 export type NotOpened =
-  | { kind: 'interrupted' }
-  | { kind: 'held'; held: HeldOpen }
-  | { kind: 'failed'; text: string };
+  { kind: 'interrupted' } | { kind: 'held'; held: HeldOpen } | { kind: 'failed'; text: string };
 
 export function whyNotOpened(dir: string, error: unknown, now: Date = new Date()): NotOpened {
   if (error instanceof SyncInterruptedError) return { kind: 'interrupted' };
@@ -149,9 +162,7 @@ export function whyNotOpened(dir: string, error: unknown, now: Date = new Date()
  * andere Fehler kommen als Fehler an.
  */
 export type DespiteResult =
-  | { kind: 'opened'; db: CampaignDb }
-  | { kind: 'held'; held: HeldOpen }
-  | { kind: 'interrupted' };
+  { kind: 'opened'; db: CampaignDb } | { kind: 'held'; held: HeldOpen } | { kind: 'interrupted' };
 
 export async function openDespite(
   held: HeldOpen,

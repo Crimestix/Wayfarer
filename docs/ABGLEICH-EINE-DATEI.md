@@ -307,7 +307,59 @@ Stand nach dem Bau (Abweichungen vom Plan und Entscheidungen):
   Wartezeiten wie bisher, Neuere-Version-Regel, Lauf beim Schließen. `MachineMarker` mit Ordner der
   Zeichen. Attrappe `fake.ts` um den Boten Datei.
 
-### A2 – Oberfläche, Anleitung, CLAUDE.md
+### A2 – Oberfläche, Anleitung, CLAUDE.md – **gebaut (30. 11.)**
+
+Stand nach dem Bau (Abweichungen vom Plan und Entscheidungen):
+
+- **Einrichten** (`features/abgleich/FileSetup.tsx`): „Abgleich einrichten“ fragt erst den Weg –
+  „Über einen Cloud-Ordner (Google Drive)“ (empfohlen, zuerst) oder „Über eine Ablage bei GitHub“
+  (der bisherige `Setup`). Ordner aus `cloud_guess` (`suggestedCloudDir`), anlegen nur unter einem
+  vorhandenen Ordner (neuer Befehl `cloud_folder`). Gewählt wird „Neu anlegen: Elaris.wayfarer“
+  oder eine Datei, die schon dort liegt (`packageChoices`, die eigene Kampagne vorgewählt) – so
+  verbindet sich auch ein zweiter Rechner mit vorhandener Kampagne. Danach derselbe erste Abgleich
+  wie bei GitHub (`compareFirst`, `firstSync`, `FirstSyncDialog`). Name und Kennung des Rechners
+  aus `machineIdentity`.
+- **Startbildschirm** (`FileFetchPanel`): „Kampagne aus Cloud-Ordner holen“ – am Anfang und bei
+  einem leeren Ordner (dann gilt dieser als Ziel). Ziel nie in einer Cloud
+  (`localTargetProblem`), nie ein Ordner mit Inhalt. **Kein Vorschlag `Dokumente/Wayfarer/…`:**
+  Wayfarer kennt den Ordner „Dokumente“ nicht ohne neuen Befehl; der Dialog des Systems genügt.
+- **Einstellungen, verbunden über die Datei:** Zustand („über den Cloud-Ordner (Elaris.wayfarer)“),
+  eigene Worte für „braucht dich“ (`fileNeedsInfo`: fremde Kampagne, Datei fehlt, Ordner fehlt,
+  ältere Version, Kopie des Ordners, erster Abgleich), „Jetzt abgleichen“, „Beiseitegelegte
+  Fassungen“, Bilder als eine Zeile (`FILE_PICTURES`), „Abgleich trennen“ ohne Schlüssel. Kein
+  „Zugangsschlüssel ersetzen“.
+- **Zweite Fassung:** Der Ablauf sieht nach jedem Lauf (und höchstens alle 5 Minuten beim
+  Nachsehen) in den Ordner (`cloudList` am Boten, `copiesOf`) und meldet sie in `view.copy` –
+  leise Zeile am Zeichen („Zweite Fassung im Cloud-Ordner“, Klick → Einstellungen), dort
+  `CopyNotice` mit „Einarbeiten“/„Verwerfen“ (`engine.settleCopy`). Einarbeiten: erst ein Lauf,
+  dann wird die Kopie die Datei (neuer Befehl `cloud_adopt_copy`; die bisherige liegt unter
+  „Verworfene Kopien“) und ein Lauf mit ihr als „dort“. Enthält sie nichts Neues (`copyAction`:
+  derselbe oder ein älterer Stand der Reihe), wird sie nur beiseitegelegt (`cloud_discard_copy`).
+- **Schutz dazu (Rust und Attrappe):** Ohne eigene Kette und wenn der Stand dort nicht vom
+  zuletzt gesehenen abstammt (`descends_from` / `descendsFrom`), gibt es keinen gemeinsamen Stand
+  mehr – erster Abgleich statt stillem Zurückdrehen. Das gilt für jede Datei, nicht nur beim
+  Einarbeiten.
+- **Zeichen der Rechner:** bei einer Verbindung über die Datei neben ihr (`marksOfFolder`:
+  `App.tsx`, `openCampaign`, Ordnerwechsel in den Einstellungen).
+- **Umzug:** Zeichen „Liegt in Google Drive“ in der Leiste (`shell/CloudHomeSign`), in den
+  Einstellungen der Hinweis mit „Umziehen …“ (`CloudHome`, wegklickbar `SUGGESTION.cloudHome`).
+  „Umziehen“ spricht aus einer Cloud heraus von der Festplatte und sagt danach
+  `AFTER_MOVE_SETUP` und `OLD_FOLDER_STAYS`. **Abweichung:** Das Angebot zum Einrichten steht im
+  Dialog nach dem Umzug als Satz; nach dem Neuladen schlägt `FileSetup` denselben Ordner vor
+  (`cloud_guess` findet „Wayfarer-Cloud“) – kein eigener Merker in der Konfiguration.
+- Anleitung `docs/ANLEITUNG-GOOGLE-DRIVE.md` neu, `CLAUDE.md` Abschnitt „Abgleich über eine Datei
+  im Cloud-Ordner“.
+
+**Offen (nicht blockierend):**
+- Einarbeiten ohne bekannten gemeinsamen Stand (dieser Rechner hat seit dem letzten fremden Stand
+  nichts geschrieben) endet in „Zwei Spielstände – welcher gilt?“ (ganzer Stand, das andere liegt
+  beiseite) statt in einem Zusammenführen je Eintrag. Besser wäre ein gemeinsamer Vorgänger aus
+  beiden `lineage` mit seinen Inhalten – die liegen aber nirgends.
+- Die Probe der Vorschau (`?abgleich`) spielt weiter nur GitHub; der Bote Datei ist nur in Tests
+  und in der installierten App zu sehen.
+- Sichtprobe mit zwei Prüffassungen (Abschnitt „Prüfen ohne echte Cloud“) steht aus.
+
+Ursprünglicher Plan:
 
 - Einstellungen → Sichern und Abgleich: „Abgleich über einen Cloud-Ordner“ (Einrichten, Stand,
   Lösen, zweite Fassung). Worte nur aus `features/abgleich/model.ts` bzw. `domain/cloudFile.ts`.

@@ -664,3 +664,68 @@ describe('Ordner in einer Cloud', () => {
     expect(model.cloudEmptyText('D:/Kampagnen/Neu')).toBeNull();
   });
 });
+
+describe('Bote Datei: Worte (A2)', () => {
+  const fileLink = {
+    owner: '',
+    repo: '',
+    branch: '',
+    device: 'PC',
+    root: '/PC',
+    kind: 'datei' as const,
+    file: '/Cloud/Wayfarer-Cloud/Nebelmark.wayfarer',
+    fileId: '0123456789abcdef0123456789abcdef',
+    machine: 'pc0000000001',
+  };
+  const now = new Date('2026-11-30T21:00:00');
+  const banned = /Repository|Token|Commit|Ablage bei GitHub|\/Cloud\//;
+
+  it('Status und Zeichen nennen den Cloud-Ordner, nie GitHub', () => {
+    const v = view({ phase: 'synced', link: fileLink, syncedAt: '2026-11-30T20:00:00Z' });
+    expect(model.statusLine(v, now).rest).toContain('über den Cloud-Ordner (Nebelmark.wayfarer)');
+    expect(model.signOf(view({ phase: 'running', link: fileLink }), now)!.title).toContain(
+      'Cloud-Ordner',
+    );
+    const off = view({ phase: 'offline', link: fileLink, offline: { why: 'net' } });
+    expect(model.offlineText(off)).toContain('Cloud-Ordner');
+    expect(model.offlineText(off)).not.toContain('GitHub');
+  });
+
+  it('eigene Worte für „braucht dich“', () => {
+    for (const why of ['foreign', 'emptied', 'missing', 'version', 'moved', 'firstSync'] as const) {
+      const info = model.needsInfo(
+        view({ phase: 'needsYou', link: fileLink, needs: { why } }),
+        now,
+      )!;
+      expect(info.title.length).toBeGreaterThan(0);
+      expect(`${info.title} ${info.text}`).not.toMatch(banned);
+    }
+    const conflicts = model.needsInfo(
+      view({ phase: 'needsYou', link: fileLink, needs: { why: 'conflicts' }, conflicts: [] }),
+      now,
+    )!;
+    expect(conflicts.text).toContain('Cloud-Ordner');
+  });
+
+  it('eine zweite Fassung: leise im Zeichen, mit Einarbeiten nur, wo es geht', () => {
+    const copy = {
+      file: '/Cloud/Wayfarer-Cloud/Nebelmark (1).wayfarer',
+      name: 'Nebelmark (1).wayfarer',
+      head: null,
+      action: 'merge' as const,
+      count: 2,
+    };
+    const v = view({ phase: 'synced', link: fileLink, copy });
+    const sign = model.signOf(v, now)!;
+    expect(sign.note).toBe('Zweite Fassung im Cloud-Ordner');
+    expect(sign.click).toBe('settings');
+    expect(sign.dot).not.toBe('needs');
+    const notice = model.copyNotice(v, now)!;
+    expect(notice.canTake).toBe(true);
+    expect(notice.text).toContain('1 weitere');
+    expect(model.copyNotice(view({ copy: { ...copy, action: 'foreign' } }), now)!.canTake).toBe(
+      false,
+    );
+    expect(model.copyNotice(view({}), now)).toBeNull();
+  });
+});

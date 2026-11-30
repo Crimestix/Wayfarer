@@ -5,6 +5,9 @@
  * Attrappe im Speicher (`__tests__/fake.ts`).
  */
 import {
+  cloudAdoptCopy,
+  cloudDiscardCopy,
+  cloudList,
   cloudMediaMirror,
   cloudPeek,
   syncApplyAbort,
@@ -27,6 +30,7 @@ import {
   type ApplyBeginInput,
   type AsideReason,
   type AsideRun,
+  type CloudEntry,
   type FetchItem,
   type FetchedFile,
   type MarkInput,
@@ -60,6 +64,12 @@ export interface SyncPort {
   peek(file: string): Promise<PackagePeek | null>;
   /** Bote Datei: Bilder in beide Richtungen, nur Fehlendes. */
   mirrorMedia(root: string, file: string): Promise<{ up: number; down: number }>;
+  /** Bote Datei: die Dateien „*.wayfarer“ im Cloud-Ordner, mit Kopf (roh). */
+  cloudList(dir: string): Promise<CloudEntry[]>;
+  /** Bote Datei: eine zweite Fassung nach „Verworfene Kopien/“ (nie löschen). */
+  discardCopy(copy: string): Promise<void>;
+  /** Bote Datei: die zweite Fassung wird die Datei, die bisherige liegt beiseite. */
+  adoptCopy(file: string, copy: string): Promise<void>;
 }
 
 /** Die installierte App: die Befehle der Rust-Seite. */
@@ -83,4 +93,7 @@ export const desktopPort: SyncPort = {
   asideDrop: syncAsideDrop,
   peek: cloudPeek,
   mirrorMedia: cloudMediaMirror,
+  cloudList,
+  discardCopy: cloudDiscardCopy,
+  adoptCopy: cloudAdoptCopy,
 };

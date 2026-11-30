@@ -8,6 +8,12 @@
  * Gezählt wird in Einträgen.
  */
 import { CLOUD_NAMES, cloudOf, type CloudService } from '../../domain/cloudFolder';
+import {
+  FILE_OFFLINE_TEXT,
+  copyActionText,
+  copyText,
+  packageFileName,
+} from '../../domain/cloudFile';
 import { KIND_LABEL } from '../../domain/derive';
 import {
   COLLECTION_NAMES,
@@ -28,6 +34,7 @@ import type {
   SyncLink,
   SyncProbeResult,
 } from '../../data/platform';
+import { isFileLink } from '../../data/platform';
 import { COLLECTION_LABEL } from '../einstellungen/backup';
 import type { Choice } from './engine';
 import type { ConflictKind, FirstSyncInfo, NeedsWhy, RawConflict, SyncView } from './state';
@@ -207,7 +214,9 @@ export function signOf(view: SyncView, now: Date): SignView | null {
         label: 'Gleicht ab …',
         note: null,
         dot: 'run',
-        title: 'Wayfarer gleicht mit deiner Ablage bei GitHub ab.',
+        title: isFileLink(view.link)
+          ? 'Wayfarer gleicht mit der Datei im Cloud-Ordner ab.'
+          : 'Wayfarer gleicht mit deiner Ablage bei GitHub ab.',
         click: 'none',
       };
     case 'offline':
@@ -231,9 +240,12 @@ export function signOf(view: SyncView, now: Date): SignView | null {
     case 'synced': {
       const synced = whenText(view.syncedAt, now);
       const base = `${synced ? `Zuletzt abgeglichen: ${synced}.` : ''}${otherStand(view, now)} Klick: jetzt abgleichen.`;
-      const note = view.otherNeedsUpdate
-        ? `${view.otherNeedsUpdate} braucht die neue Version`
-        : null;
+      // Bote Datei: Eine zweite Fassung liegt daneben – nur leise, ein Klick führt hin.
+      const note = view.copy
+        ? 'Zweite Fassung im Cloud-Ordner'
+        : view.otherNeedsUpdate
+          ? `${view.otherNeedsUpdate} braucht die neue Version`
+          : null;
       return {
         label: 'Abgeglichen',
         note,
@@ -241,9 +253,9 @@ export function signOf(view: SyncView, now: Date): SignView | null {
         title: (
           (view.due ? 'Hier gibt es Änderungen, die gleich hochgeladen werden. ' : '') +
           (note ? `${note}. ` : '') +
-          base
+          (view.copy ? 'Klick: zu Einstellungen → Abgleich.' : base)
         ).trim(),
-        click: 'sync',
+        click: view.copy ? 'settings' : 'sync',
       };
     }
   }
@@ -251,7 +263,8 @@ export function signOf(view: SyncView, now: Date): SignView | null {
 
 // ── Störungen und was der Spielleiter tun kann ───────────────────────────────
 
-export function offlineText(view: Pick<SyncView, 'offline'>): string {
+export function offlineText(view: Pick<SyncView, 'offline'> & { link?: SyncLink | null }): string {
+  if (isFileLink(view.link)) return FILE_OFFLINE_TEXT;
   switch (view.offline?.why) {
     case 'limit': {
       const at = clockText(view.offline.until);
@@ -292,18 +305,23 @@ const repoName = (link: SyncLink | null) => (link ? `${link.owner}/${link.repo}`
 export function needsInfo(view: SyncView, now: Date): NeedsInfo | null {
   const why: NeedsWhy | undefined = view.needs?.why;
   if (!why) return null;
+  if (isFileLink(view.link)) {
+    const own = fileNeedsInfo(view, why);
+    if (own) return own;
+  }
   switch (why) {
     case 'conflicts': {
       const n = view.conflicts.length;
       const since = whenText(view.heldSince, now);
+      const where = isFileLink(view.link) ? 'in den Cloud-Ordner' : 'in die Ablage';
       return {
         title:
           n === 1
             ? 'Ein Eintrag wartet auf deine Entscheidung'
             : `${n} Einträge warten auf deine Entscheidung`,
         text: since
-          ? `Seit ${since} ${n === 1 ? 'kommt dieser Eintrag' : 'kommen diese Einträge'} nicht in die Ablage. Alles andere wird weiter abgeglichen.`
-          : `${n === 1 ? 'Dieser Eintrag kommt' : 'Diese Einträge kommen'} nicht in die Ablage, bis du entschieden hast. Alles andere wird weiter abgeglichen.`,
+          ? `Seit ${since} ${n === 1 ? 'kommt dieser Eintrag' : 'kommen diese Einträge'} nicht ${where}. Alles andere wird weiter abgeglichen.`
+          : `${n === 1 ? 'Dieser Eintrag kommt' : 'Diese Einträge kommen'} nicht ${where}, bis du entschieden hast. Alles andere wird weiter abgeglichen.`,
         action: 'decide',
         button: 'Ansehen und entscheiden',
       };
@@ -407,6 +425,74 @@ export function needsInfo(view: SyncView, now: Date): NeedsInfo | null {
   }
 }
 
+/** Bote Datei: eigene Worte, wo die von GitHub nicht passen (null = wie bei GitHub). */
+function fileNeedsInfo(view: SyncView, why: NeedsWhy): NeedsInfo | null {
+  const name = view.link?.file ? packageFileName(view.link.file) : 'die Datei';
+  switch (why) {
+    case 'foreign':
+      return {
+        title: 'Die Datei gehört zu einer anderen Kampagne',
+        text: `Im Cloud-Ordner liegt unter „${name}“ jetzt eine andere Kampagne. Wayfarer liest und überschreibt sie nicht.`,
+        action: 'resetup',
+        button: 'Abgleich neu einrichten',
+      };
+    case 'emptied':
+      return {
+        title: 'Die Datei im Cloud-Ordner fehlt',
+        text: `„${name}“ liegt nicht mehr im Cloud-Ordner, obwohl hier schon abgeglichen wurde. Wurde sie verschoben oder gelöscht?`,
+        action: 'resetup',
+        button: 'Abgleich neu einrichten',
+      };
+    case 'missing':
+      return {
+        title: 'Der Cloud-Ordner ist nicht zu finden',
+        text: 'Wayfarer findet den Cloud-Ordner nicht mehr. Ist Google Drive auf diesem Rechner angemeldet?',
+        action: 'retry',
+        button: 'Noch einmal versuchen',
+      };
+    case 'version':
+      return {
+        title: 'Wayfarer ist auf diesem Rechner älter',
+        text: `${deviceSubject(otherDevice(view))} hat mit einer neueren Version gespeichert. Bis du Wayfarer hier aktualisiert hast, holt und schreibt dieser Rechner nichts; was du hier änderst, bleibt sicher hier und wird danach abgeglichen. Die neue Version liegt bei GitHub unter „Releases“.`,
+        action: 'releases',
+        button: 'Seite öffnen',
+      };
+    case 'moved':
+      return {
+        title: 'Dieser Ordner ist eine Kopie oder wurde verschoben',
+        text: 'Bis du sagst, ob dieser Ordner abgleichen soll, schreibt Wayfarer nichts in den Cloud-Ordner.',
+        action: 'move',
+        button: '',
+      };
+    case 'firstSync':
+      return {
+        title: view.firstSync?.restored
+          ? 'Du hast hier einen ganzen Stand eingespielt'
+          : 'Zwei Spielstände – welcher gilt?',
+        text: 'Hier und in der Datei im Cloud-Ordner stehen Stände, die nicht aufeinander aufbauen. Wayfarer mischt nie von selbst. Sag, welcher gilt – bis dahin wird nicht abgeglichen.',
+        action: 'firstSync',
+        button: 'Ansehen und entscheiden',
+      };
+    default:
+      return null;
+  }
+}
+
+/** Bote Datei: die zweite Fassung im Cloud-Ordner in Worten (null = keine). */
+export function copyNotice(
+  view: Pick<SyncView, 'copy'>,
+  now: Date,
+): { title: string; text: string; canTake: boolean } | null {
+  const copy = view.copy;
+  if (!copy) return null;
+  const more = copy.count > 1 ? ` Dazu ${copy.count - 1} weitere.` : '';
+  return {
+    title: 'Eine zweite Fassung liegt im Cloud-Ordner',
+    text: `${copyText(copy.head, now)} ${copyActionText(copy.action)}${more}`,
+    canTake: copy.action === 'nothing' || copy.action === 'merge',
+  };
+}
+
 /** Der Grund in einem Satz – für das Zeichen beim Daraufzeigen. */
 export function needsSentence(view: SyncView, now: Date): string {
   const info = needsInfo(view, now);
@@ -450,7 +536,11 @@ export function statusLine(view: SyncView, now: Date): { head: string; rest: str
   const sign = signOf(view, now);
   const parts: string[] = [];
   if (view.link) {
-    parts.push(`verbunden mit ${view.link.owner}/${view.link.repo}`);
+    parts.push(
+      isFileLink(view.link)
+        ? `über den Cloud-Ordner (${view.link.file ? packageFileName(view.link.file) : 'Datei'})`
+        : `verbunden mit ${view.link.owner}/${view.link.repo}`,
+    );
     parts.push(`dieser Rechner: ${view.link.device}`);
   }
   const synced = whenText(view.syncedAt, now);
@@ -1357,6 +1447,17 @@ export function fetchBlockedText(dir: string | null | undefined): string | null 
   if (!service) return null;
   return `Dieser Ordner liegt in ${CLOUD_NAMES[service]}. Dorthin bringt ${CLOUD_NAMES[service]} den Spielstand vom anderen Rechner, nicht der Abgleich mit GitHub – wähle ihn über „Kampagnenordner wählen“, sobald er angekommen ist.`;
 }
+/** Einrichten: die beiden Wege (der über den Cloud-Ordner zuerst – empfohlen). */
+export const SETUP_FILE_TITLE = 'Über einen Cloud-Ordner (Google Drive)';
+export const SETUP_FILE_TEXT =
+  'Empfohlen. Die Kampagne bleibt auf jedem Rechner; im Cloud-Ordner liegt sie als eine Datei. Kein Konto außer Google Drive, kein Schlüssel.';
+export const SETUP_GITHUB_TITLE = 'Über eine Ablage bei GitHub';
+export const SETUP_GITHUB_TEXT =
+  'Mit eigenem Konto und Zugangsschlüssel – etwa zehn Minuten zum Einrichten.';
+export const FILE_NOT_SET_UP =
+  'Derselbe Spielstand auf deinem PC und deinem MacBook – über eine einzige Datei in Google Drive.';
+export const FILE_DISCONNECT_TITLE = 'Abgleich über den Cloud-Ordner trennen?';
+
 export const NOT_SET_UP =
   'Einmal einrichten dauert etwa zehn Minuten. Du brauchst ein kostenloses Konto bei GitHub. Danach gleicht Wayfarer von selbst ab: beim Öffnen, nach Änderungen und beim Schließen.';
 

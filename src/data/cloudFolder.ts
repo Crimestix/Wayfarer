@@ -49,6 +49,35 @@ export type MarkStore = Pick<CampaignStore, 'read' | 'write' | 'readMarks'>;
  */
 export const cloudMarkStore = (file: string): MarkStore => new FolderStore(machinesDirOf(file));
 
+/**
+ * Wo die Zeichen für diesen Kampagnenordner liegen – erst bekannt, wenn die Verbindung gelesen
+ * ist (`where`): beim Abgleich über eine Datei neben ihr, sonst im Ordner selbst. Bis dahin
+ * wartet jeder Zugriff; lässt sich nichts lesen, gilt der Ordner.
+ */
+export function laterMarkStore(where: Promise<MarkStore>): MarkStore {
+  return {
+    read: async (path) => (await where).read(path),
+    write: async (path, content) => (await where).write(path, content),
+    readMarks: async () => {
+      const store = await where;
+      return store.readMarks ? store.readMarks() : [];
+    },
+  };
+}
+
+/** Die Zeichen des Ordners `root` – nach seiner Verbindung (`link.file` beim Boten Datei). */
+export function marksOfFolder(
+  root: MarkStore,
+  link: Promise<{ kind?: string; file?: string } | null>,
+): MarkStore {
+  return laterMarkStore(
+    link.then(
+      (l) => (l?.kind === 'datei' && l.file ? cloudMarkStore(l.file) : root),
+      () => root,
+    ),
+  );
+}
+
 export type { ConfigPort };
 
 /** Woran man das System erkennt („Macintosh“ → „MacBook“). */
@@ -344,11 +373,7 @@ export function markMachine(
   let offStatus: () => void = () => undefined;
   const ready = identity
     .then((who) =>
-      MachineMarker.start(
-        marks,
-        { id: who.id, name: who.name, dataVersion: DATA_VERSION },
-        clock,
-      ),
+      MachineMarker.start(marks, { id: who.id, name: who.name, dataVersion: DATA_VERSION }, clock),
     )
     .then((started) => {
       marker = started;

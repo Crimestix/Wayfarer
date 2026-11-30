@@ -927,13 +927,13 @@ pub fn chain_verdict(chain: Option<&Chain>, seen: Option<&str>, head: &Head) -> 
 /// `seen` ist, was vor diesem Blick zuletzt gesehen oder geschrieben wurde.
 pub fn follow_chain(root: &Path, link: &SyncLink, seen: Option<&str>, head: &Head) -> Result<(), SyncError> {
     let Some(chain) = read_chain(root) else {
-        return Ok(());
+        return forget_unrelated(root, seen, head);
     };
     match chain_verdict(Some(&chain), seen, head) {
-        ChainVerdict::None => Ok(()),
+        ChainVerdict::None => forget_unrelated(root, seen, head),
         ChainVerdict::Stale | ChainVerdict::Confirmed => {
             drop_chain(root);
-            Ok(())
+            forget_unrelated(root, seen, head)
         }
         ChainVerdict::Diverged(ancestor) => {
             let mut stand = local::read_stand(root).unwrap_or_default();
@@ -955,6 +955,33 @@ pub fn follow_chain(root: &Path, link: &SyncLink, seen: Option<&str>, head: &Hea
             Ok(())
         }
     }
+}
+
+/// Baut der Stand dort auf dem zuletzt gesehenen auf (`descendsFrom`)? Ohne Gesehenes immer.
+pub fn descends_from(seen: Option<&str>, head: &Head) -> bool {
+    let Some(seen) = seen else {
+        return true;
+    };
+    head.stand == seen
+        || head.based_on.as_deref() == Some(seen)
+        || head.lineage.iter().any(|s| s == seen)
+}
+
+/// Ohne eigene Kette: Steht dort ein Stand, der nicht auf dem zuletzt gesehenen aufbaut (etwa
+/// eine zweite Fassung, die eingearbeitet wird), ist der gemeinsame Stand unbekannt – wie ein
+/// erster Abgleich, nie still zurückgedreht.
+fn forget_unrelated(root: &Path, seen: Option<&str>, head: &Head) -> Result<(), SyncError> {
+    if descends_from(seen, head) {
+        return Ok(());
+    }
+    let Some(mut stand) = local::read_stand(root) else {
+        return Ok(());
+    };
+    if stand.files.is_none() {
+        return Ok(());
+    }
+    stand.files = None;
+    local::write_stand(root, &stand)
 }
 
 /// Die Vorgänger eines neuen Stands auf `previous` (`lineageAfter`).
@@ -1035,6 +1062,82 @@ pub fn list(dir: &Path) -> Result<Vec<Entry>, SyncError> {
     }
     out.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(out)
+}
+
+// ── Cloud-Ordner anlegen, zweite Fassungen ───────────────────────────────────
+
+/// Hierhin legt Wayfarer verworfene Fassungen (`DISCARD_FOLDER`) – gelöscht wird nie.
+pub const DISCARD_DIR: &str = "Verworfene Kopien";
+
+/// Legt den Cloud-Ordner an – nur, wenn der Ordner darüber da ist (ein nicht verbundenes
+/// Laufwerk bekommt nie einen neuen Ordner).
+pub fn make_folder(dir: &Path) -> Result<(), SyncError> {
+    if dir.is_dir() {
+        return Ok(());
+    }
+    match dir.parent() {
+        Some(parent) if parent.is_dir() => fs::create_dir(dir).map_err(|_| not_reachable()),
+        _ => Err(not_reachable()),
+    }
+}
+
+fn file_name_of(file: &Path) -> Result<&str, SyncError> {
+    file.file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| SyncError::new("input", "Ungültige Datei im Cloud-Ordner."))
+}
+
+/// Ein freier Name in „Verworfene Kopien/“: „Elaris (1).wayfarer“, sonst „Elaris (1) 2.wayfarer“.
+fn discard_target(dir: &Path, name: &str) -> PathBuf {
+    let aside = dir.join(DISCARD_DIR);
+    let stem = &name[..name.len() - EXT.len()];
+    for round in 1..1000 {
+        let candidate = if round == 1 {
+            name.to_string()
+        } else {
+            format!("{stem} {round}{EXT}")
+        };
+        let path = aside.join(candidate);
+        if !path.exists() {
+            return path;
+        }
+    }
+    aside.join(format!("{stem} {}{EXT}", std::process::id()))
+}
+
+/// Legt eine Fassung nach „Verworfene Kopien/“ neben ihr – nie gelöscht, nie überschrieben.
+pub fn discard(file: &Path) -> Result<PathBuf, SyncError> {
+    folder_there(file)?;
+    let name = file_name_of(file)?;
+    if !file.is_file() {
+        return Err(SyncError::new("input", "Diese Fassung liegt nicht mehr im Cloud-Ordner."));
+    }
+    let dir = file.parent().ok_or_else(not_reachable)?;
+    fs::create_dir_all(dir.join(DISCARD_DIR)).map_err(|_| not_reachable())?;
+    let to = discard_target(dir, name);
+    fs::rename(file, &to)
+        .map_err(|_| SyncError::new("local", "Die Fassung ließ sich nicht beiseitelegen."))?;
+    Ok(to)
+}
+
+/// „Einarbeiten“: Die zweite Fassung wird die Datei, die bisherige liegt danach in „Verworfene
+/// Kopien/“. Gelingt das Umbenennen nicht, kommt die bisherige zurück.
+pub fn adopt_copy(file: &Path, copy: &Path) -> Result<(), SyncError> {
+    if file.parent() != copy.parent() || file == copy {
+        return Err(SyncError::new("input", "Die zweite Fassung liegt nicht neben der Datei."));
+    }
+    folder_there(copy)?;
+    if !copy.is_file() {
+        return Err(SyncError::new("input", "Diese Fassung liegt nicht mehr im Cloud-Ordner."));
+    }
+    let aside = if file.exists() { Some(discard(file)?) } else { None };
+    if fs::rename(copy, file).is_err() {
+        if let Some(aside) = aside {
+            let _ = fs::rename(&aside, file);
+        }
+        return Err(SyncError::new("local", "Die zweite Fassung ließ sich nicht übernehmen."));
+    }
+    Ok(())
 }
 
 /// Wo ein Google-Drive-Ordner liegen könnte: unter Windows Laufwerke mit „Meine Ablage“ oder
@@ -1448,6 +1551,75 @@ mod tests {
     fn s(n: u32) -> String {
         format!("{n:040x}")
     }
+
+    #[test]
+    fn baut_auf_dem_gesehenen_auf() {
+        let mut h = at(&s(5), &[s(1), s(2)]);
+        assert!(descends_from(None, &h));
+        assert!(descends_from(Some(&s(5)), &h));
+        assert!(descends_from(Some(&s(1)), &h));
+        assert!(!descends_from(Some(&s(9)), &h));
+        h.based_on = Some(s(9));
+        assert!(descends_from(Some(&s(9)), &h));
+    }
+
+    #[test]
+    fn ohne_kette_vergisst_ein_fremder_stand_den_gemeinsamen() {
+        let camp = tempfile::tempdir().unwrap();
+        let root = camp.path();
+        fs::create_dir_all(local::dir(root)).unwrap();
+        let file = camp.path().join("x.wayfarer");
+        let link = link_for(&file);
+        let mut stand = local::read_stand(root).unwrap_or_default();
+        stand.files = Some(BTreeMap::from([("state.json".to_string(), s(7))]));
+        local::write_stand(root, &stand).unwrap();
+        // Baut auf dem Gesehenen auf: bleibt.
+        follow_chain(root, &link, Some(&s(1)), &at(&s(2), &[s(1)])).unwrap();
+        assert!(local::read_stand(root).unwrap().files.is_some());
+        // Baut nicht darauf auf: kein gemeinsamer Stand mehr.
+        follow_chain(root, &link, Some(&s(1)), &at(&s(3), &[s(8)])).unwrap();
+        assert!(local::read_stand(root).unwrap().files.is_none());
+    }
+
+    #[test]
+    fn cloud_ordner_nur_unter_vorhandenem_anlegen() {
+        let dir = tempfile::tempdir().unwrap();
+        let ok = dir.path().join("Wayfarer-Cloud");
+        make_folder(&ok).unwrap();
+        assert!(ok.is_dir());
+        make_folder(&ok).unwrap();
+        let missing = dir.path().join("weg").join("Wayfarer-Cloud");
+        assert_eq!(make_folder(&missing).unwrap_err().kind, "offline");
+        assert!(!missing.exists());
+    }
+
+    #[test]
+    fn zweite_fassung_verwerfen_und_einarbeiten_ohne_zu_loeschen() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("Elaris.wayfarer");
+        let copy = dir.path().join("Elaris (1).wayfarer");
+        fs::write(&file, "original").unwrap();
+        fs::write(&copy, "kopie").unwrap();
+        let aside = discard(&copy).unwrap();
+        assert_eq!(aside, dir.path().join(DISCARD_DIR).join("Elaris (1).wayfarer"));
+        assert!(!copy.exists());
+        // Gleicher Name noch einmal: nie überschreiben.
+        fs::write(&copy, "kopie 2").unwrap();
+        let again = discard(&copy).unwrap();
+        assert_eq!(again, dir.path().join(DISCARD_DIR).join("Elaris (1) 2.wayfarer"));
+        assert_eq!(fs::read_to_string(&aside).unwrap(), "kopie");
+        // Einarbeiten: die Kopie wird die Datei, die bisherige liegt beiseite.
+        fs::write(&copy, "kopie 3").unwrap();
+        adopt_copy(&file, &copy).unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), "kopie 3");
+        assert!(!copy.exists());
+        assert_eq!(
+            fs::read_to_string(dir.path().join(DISCARD_DIR).join("Elaris.wayfarer")).unwrap(),
+            "original"
+        );
+        assert_eq!(adopt_copy(&file, &file).unwrap_err().kind, "input");
+    }
+
 
     fn at(stand: &str, lineage: &[String]) -> Head {
         let mut h = head_for(&BTreeMap::new());

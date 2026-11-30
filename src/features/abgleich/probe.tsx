@@ -156,6 +156,11 @@ class Machine implements SyncPort {
   async mirrorMedia() {
     return { up: 0, down: 0 };
   }
+  async cloudList() {
+    return [];
+  }
+  async discardCopy() {}
+  async adoptCopy() {}
 }
 
 const linkOf = (device: string, root: string): SyncLink => ({

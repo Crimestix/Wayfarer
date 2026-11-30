@@ -54,6 +54,9 @@
  *   cloud_guess() -> { path, exists }[]                          Google Drive, darin „Wayfarer-Cloud“
  *   cloud_list({ dir }) -> { name, head, size, modified }[]      Dateien „*.wayfarer“ mit Kopf
  *   cloud_media_mirror({ root, file }) -> { up, down }           Bilder: nur Fehlendes
+ *   cloud_folder({ dir })                                        Cloud-Ordner anlegen (Ordner darüber muss da sein)
+ *   cloud_discard_copy({ copy })                                 zweite Fassung nach „Verworfene Kopien/“
+ *   cloud_adopt_copy({ file, copy })                             zweite Fassung wird die Datei, die bisherige beiseite
  *
  * Die Rust-Seite meldet Fehler als deutschen Satz. Hier wird daraus ein gewöhnlicher Error,
  * damit `error.message` überall den Satz liefert.
@@ -626,6 +629,10 @@ export const cloudGuess = () => invokeSync<CloudGuess[]>('cloud_guess');
 export const cloudList = (dir: string) => invokeSync<CloudEntry[]>('cloud_list', { dir });
 export const cloudMediaMirror = (root: string, file: string) =>
   invokeSync<{ up: number; down: number }>('cloud_media_mirror', { root, file });
+export const cloudFolder = (dir: string) => invokeSync<void>('cloud_folder', { dir });
+export const cloudDiscardCopy = (copy: string) => invokeSync<void>('cloud_discard_copy', { copy });
+export const cloudAdoptCopy = (file: string, copy: string) =>
+  invokeSync<void>('cloud_adopt_copy', { file, copy });
 
 /** Fortschritt eines Abgleichs (Lesen, Holen, Hochladen, Ablegen). */
 export interface SyncProgress {

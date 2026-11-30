@@ -12,7 +12,7 @@
  * (`src-tauri/src/sync/cloudfile.rs`); hier steht nur die Rechnung.
  */
 import { z } from 'zod';
-import { whenWords } from './cloudFolder';
+import { CLOUD_NAMES, cloudOf, whenWords } from './cloudFolder';
 import { copiedName } from './conflictCopy';
 import { blobSha, isSyncedPath, type Sha } from './sync';
 
@@ -57,7 +57,8 @@ export const isFileId = (id: string): boolean => FILE_ID.test(id);
 export function newFileId(bytes: ArrayLike<number>): string {
   if (bytes.length < 16) throw new Error('Zu wenige Zufallsbytes für die Kennung der Datei.');
   let id = '';
-  for (let index = 0; index < 16; index++) id += (bytes[index]! & 0xff).toString(16).padStart(2, '0');
+  for (let index = 0; index < 16; index++)
+    id += (bytes[index]! & 0xff).toString(16).padStart(2, '0');
   return id;
 }
 
@@ -179,8 +180,7 @@ export function sortPackages(entries: readonly PackageEntry[]): {
     const original = packageCopyOf(entry.name, names);
     const originalHead = original ? entries.find((e) => e.name === original)?.head : undefined;
     // Eine Kopie gehört zu ihrem Original, wenn beide dieselbe Kampagne sind (oder es offen ist).
-    const sameCampaign =
-      !entry.head || !originalHead || entry.head.fileId === originalHead.fileId;
+    const sameCampaign = !entry.head || !originalHead || entry.head.fileId === originalHead.fileId;
     if (original && sameCampaign) copies.push({ ...entry, original });
     else packages.push(entry);
   }
@@ -204,7 +204,9 @@ export function standText(dir: Readonly<Record<string, Sha>> | ReadonlyMap<strin
  * Die Kennung eines Stands: die Git-Kennung über die sortierten Zeilen „pfad kennung“ (wie ein
  * Baum bei Git) – gleicher Inhalt, gleiche Kennung. Dasselbe rechnet `stand_of` in Rust.
  */
-export function standOf(dir: Readonly<Record<string, Sha>> | ReadonlyMap<string, Sha>): Promise<Sha> {
+export function standOf(
+  dir: Readonly<Record<string, Sha>> | ReadonlyMap<string, Sha>,
+): Promise<Sha> {
   return blobSha(standText(dir));
 }
 
@@ -333,3 +335,181 @@ export function copyText(head: Pick<PackageHead, 'machine' | 'savedAt'> | null, 
 export function lastWrittenText(head: Pick<PackageHead, 'machine' | 'savedAt'>, now: Date): string {
   return `Zuletzt geschrieben vom ${head.machine.name}, ${whenWords(head.savedAt, now)}`;
 }
+
+// ── Schritt A2: Einrichten, zweite Fassungen, Umzug ──────────────────────────
+
+/**
+ * Baut der Stand dort auf dem zuletzt gesehenen auf? Ohne Gesehenes immer. Dasselbe rechnet
+ * `descends_from` in Rust: Sonst gilt (ohne eigene Kette) kein gemeinsamer Stand mehr – wie ein
+ * erster Abgleich, nie still zurückgedreht.
+ */
+export function descendsFrom(
+  seen: Sha | null,
+  head: Pick<PackageHead, 'stand' | 'basedOn' | 'lineage'>,
+): boolean {
+  if (seen === null) return true;
+  return head.stand === seen || head.basedOn === seen || head.lineage.includes(seen);
+}
+
+const lastSep = (path: string) => Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
+
+/** Der Ordner, in dem die Datei liegt (Windows und macOS). */
+export function packageDirOf(file: string): string {
+  const cut = lastSep(file);
+  return cut > 0 ? file.slice(0, cut) : file;
+}
+
+/** Der Name der Datei ohne Ordner („Elaris.wayfarer“). */
+export function packageFileName(file: string): string {
+  return file.slice(lastSep(file) + 1);
+}
+
+/** Ein Pfad im selben Ordner wie die Datei. */
+export function besidePackage(file: string, name: string): string {
+  const cut = lastSep(file);
+  return cut < 0 ? name : `${file.slice(0, cut + 1)}${name}`;
+}
+
+/** Ein Ordner und ein Name darin, mit dem Trenner, den der Ordner schon hat. */
+export function joinPath(dir: string, name: string): string {
+  const sep = dir.includes('\\') && !dir.includes('/') ? '\\' : '/';
+  return `${dir.replace(/[\\/]+$/, '')}${sep}${name}`;
+}
+
+/** Die zweiten Fassungen der eigenen Datei im Cloud-Ordner (über `sortPackages`). */
+export function copiesOf(
+  entries: readonly PackageEntry[],
+  file: string,
+): (PackageEntry & { original: string })[] {
+  const name = packageFileName(file).toLowerCase();
+  return sortPackages(entries).copies.filter((c) => c.original.toLowerCase() === name);
+}
+
+/**
+ * Was „Einarbeiten“ mit einer zweiten Fassung tut:
+ * - `nothing`: nichts, was die Datei nicht schon hat (derselbe oder ein älterer Stand derselben
+ *   Reihe) – sie wird nur beiseitegelegt.
+ * - `merge`: ein Lauf mit ihr als „dort“ (derselbe Plan, dieselben Widersprüche).
+ * - `foreign`: eine andere Kampagne – nie einarbeiten.
+ * - `newer`: mit einer neueren Wayfarer-Version gespeichert – erst aktualisieren.
+ * - `unreadable`: (noch) nicht lesbar.
+ */
+export type CopyAction = 'nothing' | 'merge' | 'foreign' | 'newer' | 'unreadable';
+
+export function copyAction(
+  original: PackageHead | null,
+  copy: PackageHead | null,
+  here: { fileId: string; dataVersion: number },
+): CopyAction {
+  if (!copy) return 'unreadable';
+  if (copy.fileId !== here.fileId) return 'foreign';
+  if (copy.dataVersion > here.dataVersion) return 'newer';
+  if (original && (copy.stand === original.stand || original.lineage.includes(copy.stand)))
+    return 'nothing';
+  return 'merge';
+}
+
+/** Der Vorschlag für den Cloud-Ordner aus `cloud_guess`: ein vorhandener zuerst. */
+export function suggestedCloudDir(
+  guesses: readonly { path: string; exists: boolean }[],
+): string | null {
+  return (guesses.find((g) => g.exists) ?? guesses[0])?.path ?? null;
+}
+
+/**
+ * Was im Cloud-Ordner zum Holen oder Verbinden zur Wahl steht: lesbare Dateien, keine Kopien;
+ * die mit dem Namen dieser Kampagne zuerst.
+ */
+export function packageChoices(
+  entries: readonly PackageEntry[],
+  campaign = '',
+): (PackageEntry & { head: PackageHead })[] {
+  const own = (e: PackageEntry & { head: PackageHead }) =>
+    !!campaign && e.head.campaign.toLowerCase() === campaign.toLowerCase();
+  return sortPackages(entries)
+    .packages.filter((e): e is PackageEntry & { head: PackageHead } => e.head !== null)
+    .sort((a, b) => Number(own(b)) - Number(own(a)) || a.name.localeCompare(b.name, 'de'));
+}
+
+/** „Elaris – zuletzt gespeichert vom PC, heute 20:14“. */
+export function packageLine(entry: { name: string; head: PackageHead }, now: Date): string {
+  const name = entry.head.campaign || packageFileName(entry.name);
+  return `${name} – zuletzt gespeichert vom ${entry.head.machine.name}, ${whenWords(entry.head.savedAt, now)}`;
+}
+
+/** Einstellungen und Startbildschirm: Worte des Boten Datei. */
+export const FILE_SETUP_LEAD =
+  'Deine Kampagne bleibt auf diesem Rechner. In einem Ordner von Google Drive liegt sie zusätzlich als eine einzige Datei – die überträgt Google Drive in Sekunden zum anderen Rechner.';
+export const FILE_NO_GUESS =
+  'Google Drive wurde auf diesem Rechner nicht gefunden. Wähle den Ordner selbst – etwa „Meine Ablage/Wayfarer-Cloud“.';
+export const FILE_SETUP_DONE = {
+  title: 'Abgleich eingerichtet',
+  body: 'Wayfarer schreibt nach Änderungen und beim Schließen in die Datei im Cloud-Ordner und holt, was der andere Rechner dort ablegt. Am anderen Rechner: Startbildschirm → „Kampagne aus Cloud-Ordner holen“.',
+};
+export const FILE_DISCONNECT_TEXT =
+  'Wayfarer gleicht diesen Kampagnenordner dann nicht mehr ab. Die Kampagne bleibt hier, die Datei im Cloud-Ordner bleibt liegen; nichts wird gelöscht.';
+export const FILE_PICTURES =
+  'Bilder reisen mit: Sie liegen einzeln neben der Datei im Cloud-Ordner; kopiert wird nur, was fehlt.';
+export const GITHUB_REPLACED =
+  'Für diesen Ordner besteht noch ein Abgleich über GitHub. Er wird gelöst – danach gilt nur noch die Datei im Cloud-Ordner.';
+export const FILE_FETCH_LEAD =
+  'Wähle die Datei deiner Kampagne im Cloud-Ordner und dann einen neuen, leeren Ordner auf diesem Rechner. Wayfarer packt sie dort aus und gleicht danach von selbst ab.';
+export const FILE_NONE_THERE =
+  'In diesem Ordner liegt noch keine Kampagne. Richte den Abgleich zuerst am anderen Rechner ein (Einstellungen → Sichern und Abgleich).';
+
+/**
+ * Holen: Der Ordner für die Kampagne gehört auf die Festplatte – im Cloud-Ordner liegt nur die
+ * eine Datei. Null, wenn er passt.
+ */
+export function localTargetProblem(dir: string): string | null {
+  const service = cloudOf(dir);
+  if (!service) return null;
+  return `Dieser Ordner liegt in ${CLOUD_NAMES[service]}. Wähle einen Ordner auf der Festplatte, etwa „Dokumente/Wayfarer“ – im Cloud-Ordner liegt nur die eine Datei.`;
+}
+
+/** Nach dem Holen aus dem Cloud-Ordner. */
+export const FILE_FETCHED = {
+  title: 'Kampagne geholt.',
+  body: 'Ab jetzt gleicht Wayfarer über die Datei im Cloud-Ordner ab. Bilder kommen im Hintergrund nach.',
+};
+
+/** Der Cloud-Ordner ist nicht erreichbar (Laufwerk nicht verbunden, kein Netz). */
+export const FILE_OFFLINE_TEXT =
+  'Der Cloud-Ordner ist gerade nicht erreichbar. Alles ist auf diesem Rechner gespeichert; Wayfarer versucht es von selbst wieder.';
+
+/** Eine zweite Fassung: was „Einarbeiten“ tun wird. */
+export function copyActionText(action: CopyAction): string {
+  switch (action) {
+    case 'nothing':
+      return 'Sie enthält nichts Neues – „Einarbeiten“ legt sie nur beiseite.';
+    case 'merge':
+      return '„Einarbeiten“ gleicht sie ab wie einen Stand vom anderen Rechner; was sich widerspricht, legt Wayfarer dir vor.';
+    case 'foreign':
+      return 'Sie gehört zu einer anderen Kampagne und wird nicht eingearbeitet.';
+    case 'newer':
+      return 'Sie wurde mit einer neueren Wayfarer-Version gespeichert – erst Wayfarer aktualisieren.';
+    case 'unreadable':
+      return 'Sie ist noch nicht ganz da. Wayfarer sieht gleich wieder nach.';
+  }
+}
+
+/** Nach „Einarbeiten“ oder „Verwerfen“. */
+export const COPY_ASIDE_TEXT =
+  'Sie liegt jetzt im Cloud-Ordner unter „Verworfene Kopien“. Gelöscht wird sie nie.';
+
+/**
+ * Die Kampagne liegt direkt in einem Cloud-Ordner – das ist langsam. Hinweis in Leiste und
+ * Einstellungen (wegklickbar), nie ein Dialog.
+ */
+export function cloudHomeText(service: string): { label: string; text: string } {
+  return {
+    label: `Liegt in ${service}`,
+    text: `Die Kampagne liegt in ${service} – das ist langsam. Auf die Festplatte holen? Abgeglichen wird danach über eine einzige Datei im Cloud-Ordner.`,
+  };
+}
+
+/** Nach dem Umzug aus einem Cloud-Ordner. */
+export const OLD_FOLDER_STAYS =
+  'Der alte Ordner in Google Drive bleibt liegen. Wenn auf beiden Rechnern alles läuft, kannst du ihn löschen.';
+export const AFTER_MOVE_SETUP =
+  'Danach: Einstellungen → Sichern und Abgleich → „Abgleich über einen Cloud-Ordner“. Am anderen Rechner holst du die Kampagne über den Startbildschirm („Kampagne aus Cloud-Ordner holen“).';

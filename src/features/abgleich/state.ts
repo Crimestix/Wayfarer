@@ -6,6 +6,7 @@
 import { useSyncExternalStore } from 'react';
 import type { SettleSummary } from '../../data/actions';
 import type { SyncLink } from '../../data/platform';
+import type { CopyAction, PackageHead } from '../../domain/cloudFile';
 import type { ChangeCounts, MassGroup } from '../../domain/sync';
 import type { FieldClash, Json } from '../../domain/syncMerge';
 
@@ -83,6 +84,17 @@ export interface SyncView {
   peer: string | null;
   reopened: SettleSummary | null;
   firstSync: FirstSyncInfo | null;
+  /**
+   * Bote Datei: Neben der Datei liegt eine zweite Fassung des Cloud-Dienstes („Elaris (1).wayfarer“)
+   * – nie von selbst gelesen, nur gemeldet (die erste, dazu wie viele es sind).
+   */
+  copy: null | {
+    file: string;
+    name: string;
+    head: PackageHead | null;
+    action: CopyAction;
+    count: number;
+  };
 }
 
 export const INITIAL_VIEW: SyncView = {
@@ -105,6 +117,7 @@ export const INITIAL_VIEW: SyncView = {
   peer: null,
   reopened: null,
   firstSync: null,
+  copy: null,
 };
 
 export interface ViewStore {

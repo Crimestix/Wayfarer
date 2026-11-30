@@ -11,8 +11,10 @@ import {
   leaveFolder,
   machineIdentity,
   markMachine,
+  marksOfFolder,
 } from './data/cloudFolder';
 import { syncRests } from './features/abgleich/model';
+import { DATA_VERSION } from './domain/schema';
 import { openCampaign, whyNotOpened, type HeldOpen } from './data/openCampaign';
 import {
   getConfig,
@@ -20,6 +22,7 @@ import {
   onAppClosing,
   onAppClosingAfterSave,
   setConfig,
+  syncState,
 } from './data/platform';
 import { offerResume, routeMemory, setRouteMemory } from './shell/resume';
 import { loadRailMode, railMemory, railModeOfConfig } from './shell/railView';
@@ -137,7 +140,16 @@ export function App() {
     // Teil des Spielstands (`domain/cloudFolder.ts`).
     const unmark =
       isDesktopApp() && !probe
-        ? markMachine(db, machineIdentity({ get: getConfig, set: setConfig }))
+        ? markMachine(
+            db,
+            machineIdentity({ get: getConfig, set: setConfig }),
+            undefined,
+            // Beim Abgleich über eine Datei liegen die Zeichen neben ihr im Cloud-Ordner.
+            marksOfFolder(
+              db.store,
+              syncState(db.store.location, DATA_VERSION).then((st) => st.link),
+            ),
+          )
         : async () => undefined;
     // Erst geben offene Editoren ab, was noch nicht geschrieben ist – dann wird gespeichert.
     // Sonst ginge beim Schließen oder Neuladen kurz nach dem Tippen der letzte Satz verloren (K08).

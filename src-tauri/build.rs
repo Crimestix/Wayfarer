@@ -44,6 +44,9 @@ const COMMANDS: &[&str] = &[
     "cloud_guess",
     "cloud_list",
     "cloud_media_mirror",
+    "cloud_folder",
+    "cloud_discard_copy",
+    "cloud_adopt_copy",
 ];
 
 fn main() {

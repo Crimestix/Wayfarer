@@ -4,6 +4,7 @@
  * unverändert als Rückfall. Reine Rechnung ohne React – die Worte des Dialogs und die Prüfung der
  * Kopie.
  */
+import { AFTER_MOVE_SETUP, OLD_FOLDER_STAYS } from '../../domain/cloudFile';
 import { CLOUD_NAMES, cloudOf } from '../../domain/cloudFolder';
 import { COLLECTION_NAMES, type CampaignData } from '../../domain/schema';
 import type { SyncView } from '../abgleich/state';
@@ -30,7 +31,14 @@ export function moveTargetProblem(current: string, target: string): string | nul
 const SECOND_OPEN = 'Einstellungen → Kampagne → „Anderen Kampagnenordner öffnen“';
 
 /** Die Hinweise im Dialog, bevor der Zielordner gewählt ist. */
-export function moveIntroLines({ linked }: { linked: boolean }): string[] {
+export function moveIntroLines({ linked, from }: { linked: boolean; from?: string }): string[] {
+  // Aus einer Cloud auf die Festplatte (der empfohlene Weg seit dem 30. 11.).
+  if (from && cloudOf(from))
+    return [
+      `Die Kampagne liegt in ${CLOUD_NAMES[cloudOf(from)!]} – mit ihren vielen kleinen Dateien ist das langsam. Wähle einen Ordner auf der Festplatte, etwa „Dokumente/Wayfarer“.`,
+      'Wayfarer kopiert die ganze Kampagne samt Bildern dorthin, prüft die Kopie und arbeitet danach dort weiter. Der bisherige Ordner bleibt unverändert liegen.',
+      'Danach richtest du den Abgleich über eine einzige Datei im Cloud-Ordner ein – schnell, auch für Google Drive.',
+    ];
   const lines = [
     'Wayfarer kopiert die ganze Kampagne samt Bildern in einen neuen Ordner im gewählten Ordner, prüft die Kopie und arbeitet danach dort weiter.',
     'Der bisherige Ordner bleibt unverändert als Rückfall liegen. Was du danach schreibst, steht nur noch im neuen Ordner.',
@@ -51,17 +59,27 @@ export function folderParts(folder: string): { name: string; parent: string | nu
 }
 
 /** Was nach dem Umzug gilt – im Dialog, bevor es dort weitergeht. */
-export function movedLines(folder: string, { linked }: { linked: boolean }): string[] {
+export function movedLines(
+  folder: string,
+  { linked, from }: { linked: boolean; from?: string },
+): string[] {
   const service = cloudOf(folder);
   const lines: string[] = [];
+  // Aus einer Cloud auf die Festplatte: Der andere Rechner holt die Kampagne aus der Datei.
+  if (from && cloudOf(from) && !service) return [AFTER_MOVE_SETUP, OLD_FOLDER_STAYS];
   if (service) {
     const name = CLOUD_NAMES[service];
     lines.push(
       `Der neue Ordner liegt in ${name}. ${name} hält ihn auf deinen Rechnern gleich – arbeite immer nur auf einem Rechner zugleich und lass ${name} vor dem Wechsel kurz fertig hochladen.`,
     );
-    if (linked) lines.push('Der Abgleich über GitHub ruht dort; die Verbindung im bisherigen Ordner bleibt, wie sie ist.');
+    if (linked)
+      lines.push(
+        'Der Abgleich über GitHub ruht dort; die Verbindung im bisherigen Ordner bleibt, wie sie ist.',
+      );
   } else if (linked) {
-    lines.push('Der Abgleich über GitHub zog nicht mit. Brauchst du ihn weiter, richte ihn im neuen Ordner unter „Abgleich“ neu ein.');
+    lines.push(
+      'Der Abgleich über GitHub zog nicht mit. Brauchst du ihn weiter, richte ihn im neuen Ordner unter „Abgleich“ neu ein.',
+    );
   }
   const { name, parent } = folderParts(folder);
   const which = parent
@@ -142,7 +160,11 @@ export function moveCheck(input: MoveCheckInput): string | null {
       if (!(id in has) || stableJson(doc) !== stableJson(has[id])) differ++;
   }
   if (differ)
-    gaps.push(differ === 1 ? 'ein Dokument weicht im Inhalt ab' : `${differ} Dokumente weichen im Inhalt ab`);
+    gaps.push(
+      differ === 1
+        ? 'ein Dokument weicht im Inhalt ab'
+        : `${differ} Dokumente weichen im Inhalt ab`,
+    );
   if (input.problemsAfter > input.problemsBefore) {
     const n = input.problemsAfter - input.problemsBefore;
     gaps.push(n === 1 ? 'eine Datei ist unlesbar' : `${n} Dateien sind unlesbar`);
@@ -159,14 +181,20 @@ export function moveCheck(input: MoveCheckInput): string | null {
  * Was nach einer Kopie gilt, die nicht taugt: Sie ist wieder gelöscht – oder liegt noch da und darf
  * nicht geöffnet werden (in einer Cloud käme sie sonst auf dem anderen Rechner an).
  */
-export function moveFailedText(issue: string, copy: { folder: string; discarded: boolean }): string {
+export function moveFailedText(
+  issue: string,
+  copy: { folder: string; discarded: boolean },
+): string {
   if (copy.discarded)
     return `${issue} Wayfarer hat die Kopie wieder gelöscht; du arbeitest weiter im bisherigen Ordner.`;
   return `${issue} Du arbeitest weiter im bisherigen Ordner. ${discardFailedText(copy.folder)}`;
 }
 
 /** Die Kopie ließ sich nicht wieder löschen: nicht öffnen, selbst löschen. */
-export function discardFailedText(folder: string, { paused = false }: { paused?: boolean } = {}): string {
+export function discardFailedText(
+  folder: string,
+  { paused = false }: { paused?: boolean } = {},
+): string {
   const text = `Die Kopie ließ sich nicht löschen und liegt noch in ${folder}. Öffne sie nicht, sondern lösche sie selbst – liegt sie in einer Cloud, ist sie sonst bald auch auf dem anderen Rechner.`;
   return paused ? `${text} Der Abgleich über GitHub läuft nach dem nächsten Start wieder.` : text;
 }

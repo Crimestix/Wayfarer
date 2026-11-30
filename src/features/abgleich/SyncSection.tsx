@@ -6,7 +6,11 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Archive,
+  CloudAlert,
   CloudOff,
+  Copy,
+  FolderSync,
+  Server,
   ImageDown,
   KeyRound,
   RefreshCw,
@@ -17,7 +21,18 @@ import {
 import { useData, useDb } from '../../data/hooks';
 import { cloudOf } from '../../domain/cloudFolder';
 import { useLocalMediaCount } from '../../data/media';
-import { toSyncFailure, type SyncStateInfo } from '../../data/platform';
+import { isFileLink, toSyncFailure, type SyncStateInfo } from '../../data/platform';
+import {
+  COPY_ASIDE_TEXT,
+  FILE_DISCONNECT_TEXT,
+  FILE_PICTURES,
+  cloudHomeText,
+} from '../../domain/cloudFile';
+import { CLOUD_NAMES } from '../../domain/cloudFolder';
+import { SUGGESTION } from '../../domain/dismiss';
+import { CLOUD_HOME_ID } from '../../shell/CloudHomeSign';
+import { DismissButton } from '../../ui/dismiss';
+import { MoveCampaign } from '../einstellungen/MoveCampaign';
 import { DATA_VERSION } from '../../domain/schema';
 import { Button, Checkbox, Dialog, IconButton, toast } from '../../ui';
 import { ActionRow, Notice } from '../einstellungen/parts';
@@ -25,6 +40,7 @@ import { MediaSection } from '../einstellungen/MediaSection';
 import { AsideList } from './AsideList';
 import { FirstSyncDialog, type FirstChoice } from './FirstSyncDialog';
 import { KeyForm, KeyGuide, OutLink } from './KeyParts';
+import { FileSetup } from './FileSetup';
 import { Setup } from './Setup';
 import { activeSync, syncEnv, useSync, type SyncEnv } from './index';
 import {
@@ -34,7 +50,14 @@ import {
   NOT_SET_UP,
   PREVIEW_ONLY,
   CLOUD_STILL_LINKED,
+  FILE_DISCONNECT_TITLE,
+  FILE_NOT_SET_UP,
+  SETUP_FILE_TEXT,
+  SETUP_FILE_TITLE,
+  SETUP_GITHUB_TEXT,
+  SETUP_GITHUB_TITLE,
   cloudRestText,
+  copyNotice,
   RELEASES_URL,
   keyErrorText,
   lastLine,
@@ -129,7 +152,14 @@ function KeyReplace({ onDone, primary }: { onDone: () => void; primary: boolean 
 }
 
 /** „Abgleich trennen“ – über den laufenden Ablauf oder, wenn er ruht (Cloud), direkt. */
-function Disconnect({ disconnect }: { disconnect: (removeKey: boolean) => Promise<void> }) {
+function Disconnect({
+  disconnect,
+  file = false,
+}: {
+  disconnect: (removeKey: boolean) => Promise<void>;
+  /** Bote Datei: kein Schlüssel, eigene Worte. */
+  file?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [removeKey, setRemoveKey] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -138,7 +168,11 @@ function Disconnect({ disconnect }: { disconnect: (removeKey: boolean) => Promis
     try {
       await disconnect(removeKey);
       setOpen(false);
-      toast({ title: 'Abgleich getrennt', body: DISCONNECT_AFTER, duration: 12000 });
+      toast(
+        file
+          ? { title: 'Abgleich getrennt', body: FILE_DISCONNECT_TEXT, duration: 12000 }
+          : { title: 'Abgleich getrennt', body: DISCONNECT_AFTER, duration: 12000 },
+      );
     } catch (e) {
       toast({ title: 'Nicht getrennt', body: keyErrorText(toSyncFailure(e)), tone: 'danger' });
     } finally {
@@ -155,7 +189,7 @@ function Disconnect({ disconnect }: { disconnect: (removeKey: boolean) => Promis
       <Dialog
         open={open}
         onClose={() => setOpen(false)}
-        title={DISCONNECT_TITLE}
+        title={file ? FILE_DISCONNECT_TITLE : DISCONNECT_TITLE}
         width={520}
         guard={false}
         footer={
@@ -167,13 +201,17 @@ function Disconnect({ disconnect }: { disconnect: (removeKey: boolean) => Promis
           </>
         }
       >
-        <div className="wf-col">
-          <p className="wf-soft">{DISCONNECT_TEXT}</p>
-          <Checkbox checked={removeKey} onChange={setRemoveKey}>
-            Auch den Zugangsschlüssel von diesem Rechner entfernen
-          </Checkbox>
-          <p className="wf-mute">{DISCONNECT_AFTER}</p>
-        </div>
+        {file ? (
+          <p className="wf-soft">{FILE_DISCONNECT_TEXT}</p>
+        ) : (
+          <div className="wf-col">
+            <p className="wf-soft">{DISCONNECT_TEXT}</p>
+            <Checkbox checked={removeKey} onChange={setRemoveKey}>
+              Auch den Zugangsschlüssel von diesem Rechner entfernen
+            </Checkbox>
+            <p className="wf-mute">{DISCONNECT_AFTER}</p>
+          </div>
+        )}
       </Dialog>
     </>
   );
@@ -203,6 +241,7 @@ function CloudRest({ env, root, text }: { env: SyncEnv; root: string; text: stri
   };
   return (
     <div className="wf-col">
+      <CloudHome />
       <p className="wf-soft">{text}</p>
       {info?.link && (
         <>
@@ -211,6 +250,75 @@ function CloudRest({ env, root, text }: { env: SyncEnv; root: string; text: stri
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * Die Kampagne liegt direkt in einem Cloud-Ordner: langsam. Der Hinweis mit „Umziehen …“ (auf
+ * die Festplatte, danach der Abgleich über eine Datei); wegklickbar.
+ */
+function CloudHome() {
+  const data = useData();
+  const root = useDb().store.location;
+  const service = cloudOf(root);
+  if (!service || data.state.dismissed.includes(SUGGESTION.cloudHome)) return null;
+  const home = cloudHomeText(CLOUD_NAMES[service]);
+  return (
+    <div id={CLOUD_HOME_ID} className="wf-col">
+      <Notice
+        tone="warn"
+        icon={<CloudAlert />}
+        title={home.label}
+        action={<DismissButton suggestionKey={SUGGESTION.cloudHome} what="Hinweis" />}
+      >
+        {home.text}
+      </Notice>
+      <MoveCampaign />
+    </div>
+  );
+}
+
+/** Bote Datei: eine zweite Fassung im Cloud-Ordner – „Einarbeiten“ oder „Verwerfen“. */
+function CopyNotice() {
+  const sync = activeSync();
+  const view = useSync();
+  const [busy, setBusy] = useState(false);
+  const notice = copyNotice(view, new Date());
+  if (!sync || !notice || !view.copy) return null;
+  const copy = view.copy;
+  const settle = async (take: boolean) => {
+    setBusy(true);
+    try {
+      const done = await sync.engine.settleCopy(copy.file, take);
+      toast({
+        title: done === 'merged' ? 'Eingearbeitet' : 'Beiseitegelegt',
+        body: COPY_ASIDE_TEXT,
+      });
+    } catch (e) {
+      toast({ title: 'Nichts geändert', body: keyErrorText(toSyncFailure(e)), tone: 'danger' });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Notice
+      icon={<Copy />}
+      title={notice.title}
+      action={
+        <div className="wf-row-wrap">
+          {notice.canTake && (
+            <Button variant="primary" disabled={busy} onClick={() => void settle(true)}>
+              Einarbeiten
+            </Button>
+          )}
+          <Button disabled={busy} onClick={() => void settle(false)}>
+            Verwerfen
+          </Button>
+        </div>
+      }
+    >
+      {notice.text}
+    </Notice>
   );
 }
 
@@ -257,7 +365,7 @@ export function SyncSection() {
   const root = useDb().store.location;
   const cloud = cloudOf(root);
   const localImages = useLocalMediaCount();
-  const [setup, setSetup] = useState(false);
+  const [setup, setSetup] = useState<null | 'choose' | 'file' | 'github'>(null);
   const [info, setInfo] = useState<SyncStateInfo | null>(null);
   /** Rückmeldung nach „Jetzt abgleichen“ – gilt nur für den Stand, zu dem sie gehört. */
   const [result, setResult] = useState<{ text: string; at: string | null; phase: string } | null>(
@@ -306,23 +414,56 @@ export function SyncSection() {
   if (!linked)
     return (
       <div ref={top} className="wf-col wf-einstellungen-stack">
-        {setup ? (
-          <Setup onClose={() => setSetup(false)} />
+        {setup === 'github' ? (
+          <Setup onClose={() => setSetup(null)} />
+        ) : setup === 'file' ? (
+          <FileSetup onClose={() => setSetup(null)} />
+        ) : setup === 'choose' ? (
+          <div className="wf-abgleich-setup">
+            <div className="wf-abgleich-setup__choices">
+              <button
+                type="button"
+                className="wf-einstellungen-choice"
+                onClick={() => setSetup('file')}
+              >
+                <span className="wf-einstellungen-choice__title">
+                  <FolderSync /> {SETUP_FILE_TITLE}
+                </span>
+                <span className="wf-mute">{SETUP_FILE_TEXT}</span>
+              </button>
+              <button
+                type="button"
+                className="wf-einstellungen-choice"
+                onClick={() => setSetup('github')}
+              >
+                <span className="wf-einstellungen-choice__title">
+                  <Server /> {SETUP_GITHUB_TITLE}
+                </span>
+                <span className="wf-mute">{SETUP_GITHUB_TEXT}</span>
+              </button>
+            </div>
+            <div>
+              <Button variant="ghost" onClick={() => setSetup(null)}>
+                Abbrechen
+              </Button>
+            </div>
+          </div>
         ) : (
           <Notice
             icon={<CloudOff />}
             title="Noch nicht eingerichtet"
             action={
-              <Button variant="primary" onClick={() => setSetup(true)}>
+              <Button variant="primary" onClick={() => setSetup('choose')}>
                 Abgleich einrichten
               </Button>
             }
           >
-            {NOT_SET_UP}
+            {FILE_NOT_SET_UP} {NOT_SET_UP}
           </Notice>
         )}
       </div>
     );
+  const viaFile = isFileLink(view.link);
 
   const needs = needsInfo(view, now);
   const status = statusLine(view, now);
@@ -361,7 +502,7 @@ export function SyncSection() {
       case 'retryKeychain':
         return void sync.engine.retryKeychain();
       case 'resetup':
-        return void sync.engine.disconnect(false).then(() => setSetup(true));
+        return void sync.engine.disconnect(false).then(() => setSetup(viaFile ? 'file' : 'choose'));
       default:
         return undefined;
     }
@@ -427,6 +568,7 @@ export function SyncSection() {
         </div>
       )}
       {skipped && <p className="wf-abgleich-line wf-mute">{skipped}</p>}
+      {viaFile && <CopyNotice />}
 
       <div className="wf-einstellungen-actions">
         <ActionRow
@@ -467,20 +609,22 @@ export function SyncSection() {
             />
           </div>
         )}
-        <div ref={key}>
-          <ActionRow
-            icon={<KeyRound />}
-            title="Zugangsschlüssel ersetzen"
-            action={
-              <Button aria-expanded={showKey} onClick={() => setShowKey((s) => !s)}>
-                {showKey ? 'Zuklappen' : 'Ersetzen'}
-              </Button>
-            }
-          >
-            Wenn GitHub den Schlüssel nicht mehr annimmt oder du ihn bei GitHub neu erzeugt hast.
-          </ActionRow>
-        </div>
-        {showKey && (
+        {!viaFile && (
+          <div ref={key}>
+            <ActionRow
+              icon={<KeyRound />}
+              title="Zugangsschlüssel ersetzen"
+              action={
+                <Button aria-expanded={showKey} onClick={() => setShowKey((s) => !s)}>
+                  {showKey ? 'Zuklappen' : 'Ersetzen'}
+                </Button>
+              }
+            >
+              Wenn GitHub den Schlüssel nicht mehr annimmt oder du ihn bei GitHub neu erzeugt hast.
+            </ActionRow>
+          </div>
+        )}
+        {!viaFile && showKey && (
           <div className="wf-abgleich-inset">
             <KeyReplace primary={keyPrimary} onDone={() => setShowKey(false)} />
           </div>
@@ -488,13 +632,20 @@ export function SyncSection() {
       </div>
 
       <div ref={images} className="wf-col wf-einstellungen-stack">
-        <Notice icon={<ImageDown />} title="Bilder reisen nicht mit">
-          {picturesNotice(localImages)}
-        </Notice>
+        {viaFile ? (
+          <p className="wf-abgleich-line wf-mute">{FILE_PICTURES}</p>
+        ) : (
+          <Notice icon={<ImageDown />} title="Bilder reisen nicht mit">
+            {picturesNotice(localImages)}
+          </Notice>
+        )}
         <MediaSection primary={!needs} />
       </div>
 
-      <Disconnect disconnect={(removeKey) => sync.engine.disconnect(removeKey)} />
+      <Disconnect
+        file={viaFile}
+        disconnect={(removeKey) => sync.engine.disconnect(removeKey && !viaFile)}
+      />
       <FirstSyncQuestion open={question} onClose={() => setQuestion(false)} />
     </div>
   );
