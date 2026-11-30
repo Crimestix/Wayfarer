@@ -217,7 +217,53 @@ Seine Kampagne liegt jetzt in `G:\Meine Ablage\Wayfarer-Cloud\Elaris` (rund 2200
 
 ## Bauschritte
 
-### A1 – Rechnung und Ablauf (rein, getestet; Rust)
+### A1 – Rechnung und Ablauf (rein, getestet; Rust) – **gebaut (30. 11.)**
+
+Stand nach dem Bau (Abweichungen vom Plan und Entscheidungen):
+
+- `domain/cloudFile.ts` (Tests `domain/__tests__/cloudFile.test.ts`): Kopf (`readPackageHead`),
+  Namen (`packageStem`, `packageName`, `machinesDirOf`, `mediaDirOf`, `tempNameOf`,
+  `isTempName`), Kopien (`packageCopyOf` über `copiedName` in `conflictCopy.ts`, `sortPackages`),
+  Kennung (`standText`, `standOf` – gleicher Prüfwert in Rust), `packageVerdict` (none,
+  unreadable, foreign, newerVersion, same, changed), `peekChanged`, `FILE_TIMING`, `newFileId`,
+  Worte (`takenText`, `newerVersionText`, `copyText`, `lastWrittenText`, `FOREIGN_TEXT`,
+  `UNREADABLE_TEXT`).
+- **Name bei Doppel: „Elaris-2.wayfarer“**, nicht „Elaris (2)“ – so benennen Cloud-Dienste ihre
+  Kopien (Google Drive „(1)“, iCloud „ 2“), und die Datei sähe aus wie eine Konfliktkopie.
+- Rust `sync/cloudfile.rs`: Packen/Auspacken (jede Kennung geprüft, Kennung des Stands im Kopf
+  geprüft), Lesen mit Zeitgrenze (20 s, Liste und Nachsehen 5 s), Schreiben über
+  `<datei>.<rechner>.tmp` + `sync_all` + Umbenennen, `push` mit doppelter Prüfung des Stands
+  (vor dem Packen und unmittelbar vor dem Schreiben → `moved`), fremde Kampagne und neuere
+  Version nie überschrieben, Basis (`refresh_basis`: aus eben Geschriebenem, alter Basis,
+  Eingang, Dateien hier, zuletzt der Datei; in `sync_mark` vor dem Leeren des Eingangs und nach
+  jedem `push`). **Fehlt der Cloud-Ordner selbst (Laufwerk nicht verbunden), ist das „offline“ –
+  nie „die Datei ist weg“** (sonst hielte der Ablauf die Ablage für geleert).
+- `SyncLink` um `kind`, `file`, `fileId`, `machine` (Kennung des Rechners für die
+  Zwischendatei); `verbindung.json` Version 2, Version 1 gilt als GitHub. Beim Boten Datei meldet
+  `sync_state` den Schlüssel als vorhanden – der Schlüsselbund wird nie gefragt. `unlink` räumt
+  `basis.wayfarer` mit weg.
+- Neue Befehle (mit Berechtigungen): `cloud_peek`, `cloud_guess`, `cloud_list`,
+  `cloud_media_mirror`. **`cloud_unpack` entfällt:** Der zweite Rechner holt über das
+  vorhandene `fetchIntoEmptyFolder` mit einer Verbindung `kind: 'datei'` (geprüft in Rust und
+  Vitest) – kein zweiter Weg.
+- Ablauf (`engine.ts`): Wartezeiten des Boten (`FILE_TIMING`; der Takt folgt dem Boten, sobald
+  die Verbindung gelesen ist), Takt und Fokus erst `port.peek` (unverändert und nichts offen →
+  kein Lauf), neuere Datenversion dort → `needs: version`, weder holen noch schreiben; nach einem
+  Lauf Bilder spiegeln (höchstens alle 5 Minuten, im Hintergrund). **Lauf beim Schließen:** der
+  vorhandene Weg (`beforeClose`, nur hochladen, Frist `CLOSE_SYNC_MS` = 12 s) – kein eigener
+  Weg in `lib.rs`.
+- Zeichen der Rechner: `MarkStore` (`read`, `write`, `readMarks`), `markMachine(…, marks)` und
+  `cloudMarkStore(file)` (über `FolderStore` auf `<Kampagne>.rechner/`). **Offen für A2:** in
+  `App.tsx` bei einer Verbindung `kind: 'datei'` diesen Ort übergeben (auch an `lookAtFolder`).
+- Attrappe: `FakeCloud` und der Bote Datei in `MemoryPort` (`peek`, `mirrorMedia`, Basis);
+  Abläufe in `features/abgleich/__tests__/engineFile.test.ts` (holen, zusammenführen über die
+  Basis, Widerspruch hält nur seinen Eintrag, Wettlauf, neuere Version, fremde Kampagne, Cloud
+  nicht erreichbar, Takt 25 s / 45 s mit Nachsehen). Vorlagen `link_file.input.json`,
+  `cloud_list.output.json`. Die Probe der Vorschau (`?abgleich`) spielt weiter nur GitHub.
+- **Offen für A2:** Worte für `foreign`/`version`/`emptied` beim Boten Datei in `model.ts`
+  (heute „Ablage“); „Einarbeiten“ einer Konfliktkopie braucht einen Lauf mit der Kopie als
+  „dort“ (etwa `link.file` der Kopie für einen Lauf) und danach das Verlegen nach
+  `Verworfene Kopien/`; Einrichten, Startbildschirm, Umzug.
 
 - `src/domain/cloudFile.ts`: Kopf lesen/prüfen (`readPackageHead`), Dateiname (`packageName`),
   Kennung des Stands (`standOf`), Urteil über den Kopf (`packageVerdict`: gleich, dort neuer, fremde

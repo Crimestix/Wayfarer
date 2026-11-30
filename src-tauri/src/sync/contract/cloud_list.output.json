@@ -1,0 +1,21 @@
+[
+  {
+    "name": "Hohenfurt.wayfarer",
+    "head": {
+      "format": "wayfarer-ablage",
+      "version": 1,
+      "fileId": "0123456789abcdef0123456789abcdef",
+      "campaign": "Hohenfurt",
+      "machine": { "id": "pc0000000001", "name": "PC" },
+      "dataVersion": 1,
+      "dataShape": "abc",
+      "savedAt": "2026-11-30T19:14:03Z",
+      "stand": "a8546474e61f5c5e5d9afea90e6b1bf9bb706d0d",
+      "basedOn": null,
+      "files": 7,
+      "bytes": 512
+    },
+    "size": 431,
+    "modified": "2026-11-30T19:14:03.120Z"
+  }
+]

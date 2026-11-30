@@ -8,8 +8,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
+import { readPackageHead } from '../../../domain/cloudFile';
 import type {
   ApplyBeginInput,
+  CloudEntry,
   AsideRun,
   MarkInput,
   PushInput,
@@ -30,6 +32,11 @@ const link = z.strictObject({
   branch: z.string(),
   device: z.string(),
   root: z.string(),
+  // Bote Datei (`docs/ABGLEICH-EINE-DATEI.md`); beim GitHub-Boten fehlen sie.
+  kind: z.literal('datei').optional(),
+  file: z.string().optional(),
+  fileId: z.string().optional(),
+  machine: z.string().optional(),
 });
 const decision = z.strictObject({
   choice: z.enum(['local', 'remote', 'ok', 'back']),
@@ -169,6 +176,18 @@ describe('Vorlagen der Befehle', () => {
       ['aside.output.json', aside],
       ['error.json', error],
       ['link.input.json', z.strictObject({ root: z.string(), link })],
+      ['link_file.input.json', z.strictObject({ root: z.string(), link })],
+      [
+        'cloud_list.output.json',
+        z.array(
+          z.strictObject({
+            name: z.string(),
+            head: z.unknown().refine((h) => readPackageHead(h) !== null),
+            size: z.number(),
+            modified: z.string().nullable(),
+          }),
+        ) satisfies z.ZodType<CloudEntry[]>,
+      ],
       ['apply_begin.output.json', z.strictObject({ run: z.number(), busy: z.array(z.string()) })],
       [
         'apply_end.output.json',

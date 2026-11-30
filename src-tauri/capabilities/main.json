@@ -44,6 +44,10 @@
     "allow-sync-aside-read",
     "allow-sync-aside-put",
     "allow-sync-aside-drop",
+    "allow-cloud-peek",
+    "allow-cloud-guess",
+    "allow-cloud-list",
+    "allow-cloud-media-mirror",
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     "dialog:allow-open"

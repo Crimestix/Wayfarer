@@ -207,6 +207,23 @@ describe('Das Zeichen im Ordner', () => {
     const mark = readMachineMark(store.files.get(machinePath(ID)));
     expect(mark).toMatchObject({ openSince: null, dataVersion: DATA_VERSION });
   });
+
+  it('liegt beim Abgleich über eine Datei im eigenen Ordner der Zeichen, nie im Kampagnenordner', async () => {
+    const { store, db } = await setup();
+    const marks = new MemoryStore();
+    const { clock } = handClock();
+    const unmark = markMachine(
+      db,
+      Promise.resolve({ id: ID, name: 'PC', ownName: null }),
+      clock,
+      marks,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(readMachineMark(marks.files.get(machinePath(ID)))).toMatchObject({ name: 'PC' });
+    expect(store.files.has(machinePath(ID))).toBe(false);
+    await unmark();
+    expect(readMachineMark(marks.files.get(machinePath(ID)))?.openSince).toBeNull();
+  });
 });
 
 describe('Schließen', () => {

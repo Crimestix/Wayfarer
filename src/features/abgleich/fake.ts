@@ -4,6 +4,8 @@
  * - `FakeRepo`: eine Ablage „bei GitHub“ im Speicher (Commits, Bäume, Kennungen wie bei Git).
  * - `MemoryPort`: dieselben Befehle wie die Rust-Seite (`port.ts`), auf einer `MemoryStore`
  *   mit dem Ordner `.abgleich` in Feldern.
+ * - `FakeCloud`: ein Cloud-Ordner im Speicher für den Boten Datei (`link.kind === 'datei'`) –
+ *   Dateien `<Kampagne>.wayfarer` mit Kopf, Verzeichnis und Texten wie in `cloudfile.rs`.
  * In der App selbst wird sie nie benutzt.
  */
 import {
@@ -27,6 +29,13 @@ import {
   type SyncStateInfo,
 } from '../../data/platform';
 import type { MemoryStore } from '../../data/store';
+import {
+  PACKAGE_FORMAT,
+  PACKAGE_VERSION,
+  standText,
+  type PackageHead,
+  type PackagePeek,
+} from '../../domain/cloudFile';
 import { isSyncedPath } from '../../domain/sync';
 import type { SyncPort } from './port';
 
@@ -210,6 +219,104 @@ ${listing}`);
   }
 }
 
+// ── Der Cloud-Ordner (Bote Datei) ───────────────────────────────────────────
+
+/** Eine Datei `<Kampagne>.wayfarer`: Kopf, Verzeichnis, Texte je Pfad. */
+export interface FakePackage {
+  head: PackageHead;
+  dir: Record<string, string>;
+  texts: Map<string, string>;
+}
+
+/** Die Kennung eines Stands, sofort gerechnet (wie `standOf`). */
+export const fakeStandOf = (dir: Record<string, string>) => gitSha(standText(dir));
+
+export class FakeCloud {
+  /** Dateien nach vollem Pfad. */
+  readonly files = new Map<string, FakePackage>();
+  /** Protokoll aller Zugriffe (Art). */
+  readonly log: string[] = [];
+  /** false = Cloud-Laufwerk nicht verbunden (jeder Zugriff: „offline“). */
+  reachable = true;
+  /** Wird unmittelbar vor dem Schreiben aufgerufen (ein anderer Rechner schreibt dazwischen). */
+  beforeWrite: (() => void) | null = null;
+  private counter = 0;
+  private stamps = new Map<string, number>();
+
+  request(what: string) {
+    this.log.push(what);
+    if (!this.reachable)
+      throw new SyncFailure('offline', 'Der Cloud-Ordner ist gerade nicht erreichbar.');
+  }
+
+  /** Legt eine Datei ab (wie Umbenennen der Zwischendatei: ganz oder gar nicht). */
+  put(file: string, pkg: FakePackage) {
+    this.files.set(file, pkg);
+    this.stamps.set(file, ++this.counter);
+  }
+
+  /** Packt Texte mit einem Kopf (wie `cloudfile::push`). */
+  pack(
+    texts: Map<string, string>,
+    head: Omit<PackageHead, 'format' | 'version' | 'stand' | 'files' | 'bytes' | 'savedAt'> & {
+      savedAt?: string;
+    },
+  ): FakePackage {
+    const dir = Object.fromEntries([...texts].map(([p, t]) => [p, gitSha(t)]));
+    return {
+      head: {
+        format: PACKAGE_FORMAT,
+        version: PACKAGE_VERSION,
+        ...head,
+        savedAt:
+          head.savedAt ?? new Date(Date.UTC(2026, 10, 30, 20, 0, this.counter)).toISOString(),
+        stand: fakeStandOf(dir),
+        files: texts.size,
+        bytes: [...texts.values()].reduce((n, t) => n + byteLength(t), 0),
+      },
+      dir,
+      texts: new Map(texts),
+    };
+  }
+
+  /** Ein anderer Rechner schreibt (ohne Ablauf), etwa ein neueres Programm. */
+  writeAs(
+    file: string,
+    machine: { id: string; name: string },
+    change: Record<string, string | null>,
+    over: Partial<Pick<PackageHead, 'dataVersion' | 'dataShape' | 'fileId'>> = {},
+  ): string {
+    const old = this.files.get(file);
+    const texts = new Map(old?.texts ?? []);
+    for (const [path, text] of Object.entries(change)) {
+      if (text === null) texts.delete(path);
+      else texts.set(path, text);
+    }
+    const pkg = this.pack(texts, {
+      fileId: over.fileId ?? old?.head.fileId ?? '0'.repeat(32),
+      campaign: old?.head.campaign ?? '',
+      machine,
+      dataVersion: over.dataVersion ?? old?.head.dataVersion ?? 1,
+      dataShape: over.dataShape ?? old?.head.dataShape ?? '',
+      basedOn: old?.head.stand ?? null,
+    });
+    this.put(file, pkg);
+    return pkg.head.stand;
+  }
+
+  /** Was `cloud_peek` sagt. */
+  peek(file: string): PackagePeek | null {
+    this.request('peek');
+    const pkg = this.files.get(file);
+    return pkg ? { size: pkg.head.bytes, modified: `t${this.stamps.get(file)}` } : null;
+  }
+
+  /** Inhalt einer Datei. */
+  text(file: string, path: string): string | null {
+    return this.files.get(file)?.texts.get(path) ?? null;
+  }
+}
+
 export const markerText = (m: Marker) =>
   JSON.stringify({ format: 'wayfarer-abgleich', ...m }) + '\n';
 
@@ -301,6 +408,12 @@ export class MemoryPort implements SyncPort {
   readonly calls: string[] = [];
   /** Ein Blick in die Ablage, der dauert: `scan` wartet darauf, bevor er etwas tut. */
   scanGate: (() => Promise<void>) | null = null;
+  /** Bote Datei: der Cloud-Ordner (gemeinsam für alle Rechner eines Tests). */
+  cloud: FakeCloud | null = null;
+  /** Bote Datei: `.abgleich/basis.wayfarer` – Texte des gemeinsamen Stands nach Kennung. */
+  readonly basis = new Map<string, string>();
+  /** Bote Datei: wie oft Bilder gespiegelt wurden. */
+  mirrored = 0;
 
   constructor(
     readonly repo: FakeRepo,
@@ -354,7 +467,16 @@ export class MemoryPort implements SyncPort {
     return text === undefined ? null : gitSha(text);
   }
 
+  private needCloud(): FakeCloud {
+    if (!this.cloud) throw new SyncFailure('input', 'Kein Cloud-Ordner in diesem Test.');
+    return this.cloud;
+  }
+  private isFile(link: SyncLink | null | undefined): link is SyncLink & { file: string } {
+    return link?.kind === 'datei' && typeof link.file === 'string';
+  }
+
   private needKey() {
+    if (this.verbindung?.kind === 'datei') return;
     if (this.key === 'no') throw new SyncFailure('nokey', 'Kein Zugangsschlüssel hinterlegt.');
     if (this.key === 'denied') throw new SyncFailure('keychain', 'Schlüsselbund verweigert.');
   }
@@ -366,7 +488,7 @@ export class MemoryPort implements SyncPort {
       this.writeStand({ ...stand, olderEdits: true });
     const s = this.readStand();
     return {
-      key: this.key,
+      key: this.verbindung?.kind === 'datei' ? 'yes' : this.key,
       link: this.verbindung,
       moved: !!this.verbindung && this.verbindung.root !== this.location,
       hasBase: !!s?.files,
@@ -423,6 +545,7 @@ export class MemoryPort implements SyncPort {
       this.standText = this.standVorherText = null;
       this.note = null;
       this.eingang.clear();
+      this.basis.clear();
       return;
     }
     this.verbindung = moveTo ? { ...link, root: this.location } : { ...link };
@@ -541,7 +664,11 @@ export class MemoryPort implements SyncPort {
     const frozen = [...this.frozen].map(([path, reason]) => ({ path, reason }));
     let stand = this.readStand();
     let remoteScan: SyncScan['remote'] = null;
-    if (remote) {
+    const fileTarget = link ?? this.verbindung;
+    if (remote && this.isFile(fileTarget)) {
+      remoteScan = this.scanFile(fileTarget, stand);
+      stand = this.readStand();
+    } else if (remote) {
       this.needKey();
       const target = link ?? this.verbindung;
       if (!target) throw new SyncFailure('input', 'Der Abgleich ist nicht eingerichtet.');
@@ -607,13 +734,115 @@ export class MemoryPort implements SyncPort {
     };
   }
 
-  async fetch(_root: string, items: FetchItem[]): Promise<FetchedFile[]> {
+  /** Bote Datei: was in der Datei liegt, in der Gestalt des GitHub-Boten (wie `scan_file`). */
+  private scanFile(target: SyncLink & { file: string }, stand: Stand | null): SyncScan['remote'] {
+    const cloud = this.needCloud();
+    cloud.request('look');
+    const pkg = cloud.files.get(target.file);
+    const none = (kind: RemoteKind): SyncScan['remote'] => ({
+      live: true,
+      kind,
+      isPrivate: true,
+      behind: false,
+      head: null,
+      tree: null,
+      files: [],
+      marker: null,
+      device: null,
+      pushedAt: null,
+    });
+    if (!pkg) return none('empty');
+    if (pkg.head.fileId !== target.fileId) return none('foreign');
+    const { head } = pkg;
+    const marker: Marker = {
+      datenstand: head.dataVersion,
+      gestalt: head.dataShape,
+      geraete: { [head.machine.name]: head.dataVersion },
+    };
+    if (stand)
+      this.writeStand({
+        ...stand,
+        maxVersion: Math.max(stand.maxVersion, head.dataVersion),
+        seen: {
+          commit: head.stand,
+          tree: head.stand,
+          files: { ...pkg.dir },
+          marker,
+          device: head.machine.name,
+          pushedAt: head.savedAt,
+        },
+      });
+    return {
+      live: true,
+      kind: 'wayfarer',
+      isPrivate: true,
+      behind: false,
+      head: head.stand,
+      tree: head.stand,
+      files: Object.entries(pkg.dir).map(([path, sha]) => ({
+        path,
+        sha,
+        size: byteLength(pkg.texts.get(path)!),
+      })),
+      marker,
+      device: head.machine.name,
+      pushedAt: head.savedAt,
+    };
+  }
+
+  /** Bote Datei: die Basis dem gemeinsamen Stand nachziehen (wie `refresh_basis`). */
+  private refreshBasis(target: SyncLink & { file: string }) {
+    const base = this.load().files;
+    const next = new Map<string, string>();
+    const pkg = this.cloud?.files.get(target.file);
+    const cloudBySha = new Map(pkg ? [...pkg.texts.values()].map((t) => [gitSha(t), t]) : []);
+    for (const [path, sha] of Object.entries(base ?? {})) {
+      const here = this.store.files.get(path);
+      const text =
+        this.basis.get(sha) ??
+        this.eingang.get(sha) ??
+        (here !== undefined && gitSha(here) === sha ? here : undefined) ??
+        cloudBySha.get(sha);
+      if (text !== undefined) next.set(sha, text);
+    }
+    this.basis.clear();
+    for (const [sha, text] of next) this.basis.set(sha, text);
+  }
+
+  async peek(file: string): Promise<PackagePeek | null> {
+    this.calls.push('peek');
+    return this.needCloud().peek(file);
+  }
+
+  async mirrorMedia(_root: string, _file: string) {
+    this.calls.push('mirrorMedia');
+    this.mirrored++;
+    return { up: 0, down: 0 };
+  }
+
+  async fetch(_root: string, items: FetchItem[], link?: SyncLink): Promise<FetchedFile[]> {
     this.calls.push('fetch');
     const out: FetchedFile[] = [];
+    const fileTarget = link ?? this.verbindung;
     for (const item of items) {
       const have = this.eingang.get(item.sha);
       if (have !== undefined && gitSha(have) === item.sha) {
         out.push({ sha: item.sha, content: have });
+        continue;
+      }
+      if (this.isFile(fileTarget)) {
+        const cloud = this.needCloud();
+        cloud.request('read');
+        const pkg = cloud.files.get(fileTarget.file);
+        const inCloud =
+          pkg && pkg.head.fileId === fileTarget.fileId
+            ? [...pkg.texts.values()].find((t) => gitSha(t) === item.sha)
+            : undefined;
+        const text = inCloud ?? this.basis.get(item.sha);
+        if (text === undefined)
+          throw new SyncFailure('server', 'Eine Fassung fehlt im Cloud-Ordner.');
+        this.eingang.set(item.sha, text);
+        out.push({ sha: item.sha, content: text });
         continue;
       }
       this.needKey();
@@ -701,6 +930,8 @@ export class MemoryPort implements SyncPort {
 
   async push(input: PushInput) {
     this.calls.push('push');
+    const fileTarget = input.link ?? this.verbindung;
+    if (this.isFile(fileTarget)) return this.pushFile(input, fileTarget);
     this.needKey();
     const target = input.link ?? this.verbindung;
     if (!target) throw new SyncFailure('input', 'Der Abgleich ist nicht eingerichtet.');
@@ -770,6 +1001,82 @@ export class MemoryPort implements SyncPort {
     return { head: commit.sha, tree: commit.tree };
   }
 
+  /** Bote Datei: der neue Stand als eine Datei (wie `cloudfile::push`). */
+  private pushFile(input: PushInput, target: SyncLink & { file: string }) {
+    const cloud = this.needCloud();
+    const hadBase = !!this.load().files;
+    const texts = new Map<string, string>();
+    for (const c of input.changes) {
+      if (c.sha === null) continue;
+      const text = this.store.files.get(c.path);
+      if (text === undefined || gitSha(text) !== c.sha)
+        throw new SyncFailure('busy', 'Eine Datei hat sich inzwischen geändert.');
+      texts.set(c.path, text);
+    }
+    cloud.request('read');
+    const current = cloud.files.get(target.file) ?? null;
+    if (current && current.head.fileId !== target.fileId)
+      throw new SyncFailure(
+        'input',
+        'Diese Datei im Cloud-Ordner gehört zu einer anderen Kampagne.',
+      );
+    if ((current?.head.stand ?? null) !== input.head)
+      throw new SyncFailure('moved', 'Der andere Rechner war schneller.');
+    if (current && current.head.dataVersion > input.dataVersion)
+      throw new SyncFailure('input', 'Die Datei stammt von einer neueren Wayfarer-Version.');
+    const all = new Map(current?.texts ?? []);
+    for (const c of input.changes) {
+      if (c.sha === null) all.delete(c.path);
+      else all.set(c.path, texts.get(c.path)!);
+    }
+    let campaign = '';
+    try {
+      const name = (JSON.parse(all.get('campaign.json') ?? '{}') as { name?: unknown }).name;
+      campaign = typeof name === 'string' ? name : '';
+    } catch {
+      campaign = '';
+    }
+    const pkg = cloud.pack(all, {
+      fileId: target.fileId!,
+      campaign,
+      machine: { id: target.machine ?? 'unbekannt', name: target.device },
+      dataVersion: input.dataVersion,
+      dataShape: input.dataShape,
+      basedOn: input.head,
+    });
+    cloud.beforeWrite?.();
+    cloud.request('write');
+    if ((cloud.files.get(target.file)?.head.stand ?? null) !== input.head)
+      throw new SyncFailure('moved', 'Der andere Rechner war schneller.');
+    cloud.put(target.file, pkg);
+    const stand = this.load();
+    const base = { ...(stand.files ?? {}) };
+    for (const c of input.changes) {
+      if (c.sha === null) delete base[c.path];
+      else base[c.path] = c.sha;
+    }
+    const { head } = pkg;
+    this.writeStand({
+      ...stand,
+      files: stand.files || !hadBase ? base : null,
+      maxVersion: Math.max(stand.maxVersion, head.dataVersion),
+      seen: {
+        commit: head.stand,
+        tree: head.stand,
+        files: { ...pkg.dir },
+        marker: {
+          datenstand: head.dataVersion,
+          gestalt: head.dataShape,
+          geraete: { [head.machine.name]: head.dataVersion },
+        },
+        device: head.machine.name,
+        pushedAt: head.savedAt,
+      },
+    });
+    this.refreshBasis(target);
+    return { head: head.stand, tree: head.stand };
+  }
+
   async mark(input: MarkInput) {
     this.calls.push(input.dropBase ? 'mark:dropBase' : 'mark');
     const stand = this.load();
@@ -791,6 +1098,11 @@ export class MemoryPort implements SyncPort {
     if (input.dropBase) {
       next.files = null;
       next.restored = true;
+    }
+    if (input.synced && this.isFile(this.verbindung)) {
+      // Wie die Rust-Seite: erst die Basis nachziehen, solange der Eingang noch da ist.
+      this.writeStand(next);
+      this.refreshBasis(this.verbindung);
     }
     if (input.synced) {
       // Wie die Rust-Seite: Mit gemeinsamem Stand ist der eingespielte Stand erledigt.

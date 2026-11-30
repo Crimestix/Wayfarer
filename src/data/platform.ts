@@ -49,6 +49,11 @@
  *   sync_mark({ root, base?, decided?, synced?, dropBase?, olderEdits? })
  *   sync_aside_list({ root }) / sync_aside_read / sync_aside_put / sync_aside_drop
  *   Ereignis „sync-progress“ { phase, done, total }
+ *   Bote Datei (`link.kind === 'datei'`, dieselben Befehle; dazu):
+ *   cloud_peek({ file }) -> { size, modified } | null           nur Größe und Änderungszeit
+ *   cloud_guess() -> { path, exists }[]                          Google Drive, darin „Wayfarer-Cloud“
+ *   cloud_list({ dir }) -> { name, head, size, modified }[]      Dateien „*.wayfarer“ mit Kopf
+ *   cloud_media_mirror({ root, file }) -> { up, down }           Bilder: nur Fehlendes
  *
  * Die Rust-Seite meldet Fehler als deutschen Satz. Hier wird daraus ein gewöhnlicher Error,
  * damit `error.message` überall den Satz liefert.
@@ -325,6 +330,7 @@ export async function settleAfterSave(
 // ── Abgleich (nur in der installierten App) ──────────────────────────────────
 
 export interface SyncLink {
+  /** Beim Boten Datei leer. */
   owner: string;
   repo: string;
   branch: string;
@@ -332,7 +338,18 @@ export interface SyncLink {
   device: string;
   /** Der Kampagnenordner, für den der Abgleich eingerichtet wurde. */
   root: string;
+  /** Der Bote: fehlt = Ablage bei GitHub, „datei“ = eine Datei im Cloud-Ordner. */
+  kind?: 'datei';
+  /** Bote Datei: der volle Pfad von `<Kampagne>.wayfarer`. */
+  file?: string;
+  /** Bote Datei: die Kennung der Kampagne im Kopf der Datei. */
+  fileId?: string;
+  /** Bote Datei: die Kennung dieses Rechners. */
+  machine?: string;
 }
+
+/** Ist der Bote eine Datei im Cloud-Ordner? */
+export const isFileLink = (link: SyncLink | null | undefined): boolean => link?.kind === 'datei';
 export interface SyncFile {
   path: string;
   sha: string;
@@ -588,6 +605,27 @@ export const syncAsidePut = (root: string, paths: string[], reason: AsideReason)
   invokeSync<{ run: number }>('sync_aside_put', { root, paths, reason });
 export const syncAsideDrop = (root: string, run: number) =>
   invokeSync<void>('sync_aside_drop', { root, run });
+
+// ── Bote Datei (Abgleich über eine Datei im Cloud-Ordner, `domain/cloudFile.ts`) ──
+
+/** Eine Datei „*.wayfarer“ im Cloud-Ordner; der Kopf roh (geprüft über `readPackageHead`). */
+export interface CloudEntry {
+  name: string;
+  head: unknown;
+  size: number;
+  modified: string | null;
+}
+export interface CloudGuess {
+  path: string;
+  exists: boolean;
+}
+/** Größe und Änderungszeit der Datei (null = keine Datei). */
+export const cloudPeek = (file: string) =>
+  invokeSync<{ size: number; modified: string | null } | null>('cloud_peek', { file });
+export const cloudGuess = () => invokeSync<CloudGuess[]>('cloud_guess');
+export const cloudList = (dir: string) => invokeSync<CloudEntry[]>('cloud_list', { dir });
+export const cloudMediaMirror = (root: string, file: string) =>
+  invokeSync<{ up: number; down: number }>('cloud_media_mirror', { root, file });
 
 /** Fortschritt eines Abgleichs (Lesen, Holen, Hochladen, Ablegen). */
 export interface SyncProgress {

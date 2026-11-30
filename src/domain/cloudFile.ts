@@ -1,0 +1,277 @@
+/**
+ * Abgleich über eine Datei im Cloud-Ordner (Plan `docs/ABGLEICH-EINE-DATEI.md`, Schritt A1): Die
+ * Kampagne liegt lokal; im Cloud-Ordner (etwa „G:\Meine Ablage\Wayfarer-Cloud“) liegt sie als
+ * **eine** gepackte Datei `<Kampagne>.wayfarer`, daneben `<Kampagne>.rechner/` (die Zeichen der
+ * Rechner) und `<Kampagne>.bilder/` (Bilder aus `media/`). Das Netz macht der Cloud-Dienst.
+ *
+ * Die Datei ist ein zweiter Bote hinter denselben Befehlen wie der GitHub-Abgleich
+ * (`SyncLink.kind === 'datei'`); Plan, Zusammenführen und Ablauf bleiben dieselben.
+ *
+ * Format (Gzip, Zeilen JSON): 1. Kopf (`PackageHead`), 2. Verzeichnis `{ pfad: kennung }`,
+ * 3. je Datei `{ "p": pfad, "t": text wörtlich }`. Gepackt und gelesen wird in Rust
+ * (`src-tauri/src/sync/cloudfile.rs`); hier steht nur die Rechnung.
+ */
+import { z } from 'zod';
+import { whenWords } from './cloudFolder';
+import { copiedName } from './conflictCopy';
+import { blobSha, isSyncedPath, type Sha } from './sync';
+
+export const PACKAGE_FORMAT = 'wayfarer-ablage';
+export const PACKAGE_VERSION = 1;
+export const PACKAGE_EXT = '.wayfarer';
+/** Ordner der Zeichen der Rechner neben der Datei. */
+export const MACHINES_EXT = '.rechner';
+/** Ordner der Bilder neben der Datei. */
+export const MEDIA_EXT = '.bilder';
+/** So heißt der vorgeschlagene Ordner im Cloud-Laufwerk. */
+export const CLOUD_FOLDER_NAME = 'Wayfarer-Cloud';
+/** Der gemeinsame Stand als Inhalte, in `.abgleich/` (nie im Cloud-Ordner). */
+export const BASIS_FILE = 'basis.wayfarer';
+
+/** Wartezeiten des Boten Datei (ms) – kürzer als bei GitHub: Lesen kostet nichts. */
+export const FILE_TIMING = {
+  /** Nach der letzten Änderung (jede neue schiebt). */
+  quiet: 25_000,
+  /** Bei Dauerarbeit spätestens so lange nach der ersten Änderung. */
+  cap: 5 * 60_000,
+  /** Regelmäßig nachsehen (erst nur Größe und Änderungszeit der Datei). */
+  every: 45_000,
+  /** Zurück ins Fenster: nachsehen, wenn der letzte Blick älter ist. */
+  look: 5_000,
+  /** Bilder spiegeln höchstens so oft. */
+  media: 5 * 60_000,
+};
+
+const FILE_ID = /^[0-9a-f]{32}$/;
+const SHA = /^[0-9a-f]{40}$/;
+
+/** Gilt die Kennung als Kennung einer Datei im Cloud-Ordner? */
+export const isFileId = (id: string): boolean => FILE_ID.test(id);
+
+/** Eine neue Kennung der Datei aus 16 Zufallsbytes (beim Einrichten, dann fest). */
+export function newFileId(bytes: ArrayLike<number>): string {
+  if (bytes.length < 16) throw new Error('Zu wenige Zufallsbytes für die Kennung der Datei.');
+  let id = '';
+  for (let index = 0; index < 16; index++) id += (bytes[index]! & 0xff).toString(16).padStart(2, '0');
+  return id;
+}
+
+const HeadSchema = z.object({
+  format: z.literal(PACKAGE_FORMAT),
+  version: z.number().int().min(1),
+  fileId: z.string().regex(FILE_ID),
+  campaign: z.string(),
+  machine: z.object({ id: z.string(), name: z.string() }),
+  dataVersion: z.number().int().min(0),
+  dataShape: z.string(),
+  savedAt: z.string(),
+  stand: z.string().regex(SHA),
+  basedOn: z.string().regex(SHA).nullable(),
+  files: z.number().int().min(0),
+  bytes: z.number().int().min(0),
+});
+
+/** Der Kopf der Datei (erste Zeile) – lesbar, ohne den Rest auszupacken. */
+export type PackageHead = z.infer<typeof HeadSchema>;
+
+/**
+ * Liest den Kopf (als Text der ersten Zeile oder schon geparst). null, wenn er fehlt, beschädigt
+ * ist oder eine Fassung des Formats hat, die dieses Programm nicht kennt.
+ */
+export function readPackageHead(raw: unknown): PackageHead | null {
+  let value = raw;
+  if (typeof raw === 'string') {
+    try {
+      value = JSON.parse(raw.split('\n', 1)[0]!);
+    } catch {
+      return null;
+    }
+  }
+  const parsed = HeadSchema.safeParse(value);
+  if (!parsed.success || parsed.data.version > PACKAGE_VERSION) return null;
+  return parsed.data;
+}
+
+// ── Namen ────────────────────────────────────────────────────────────────────
+
+/** Der Name der Kampagne, wie er als Dateiname taugt (auf allen Systemen). */
+export function packageStem(campaign: string): string {
+  const cleaned = campaign
+    // eslint-disable-next-line no-control-regex
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^[.\s]+|[.\s]+$/g, '');
+  const short = [...cleaned].slice(0, 60).join('').trim();
+  return short || 'Kampagne';
+}
+
+/**
+ * Der Dateiname für eine Kampagne im Cloud-Ordner: „Elaris.wayfarer“. Liegt dort schon eine
+ * Datei dieses Namens von einer anderen Kampagne (andere Kennung oder unlesbar), kommt „-2“,
+ * „-3“ … dazu – nie überschreiben. (Nicht „ (2)“: So benennen Cloud-Dienste ihre Kopien.)
+ */
+export function packageName(
+  campaign: string,
+  present: readonly { name: string; fileId: string | null }[],
+  fileId: string,
+): string {
+  const stem = packageStem(campaign);
+  const taken = new Map(present.map((p) => [p.name.toLowerCase(), p.fileId]));
+  for (let round = 1; round < 1000; round++) {
+    const name = `${stem}${round === 1 ? '' : `-${round}`}${PACKAGE_EXT}`;
+    const there = taken.get(name.toLowerCase());
+    if (there === undefined || there === fileId) return name;
+  }
+  return `${stem}-${fileId.slice(0, 8)}${PACKAGE_EXT}`;
+}
+
+const swapExt = (file: string, ext: string) =>
+  file.toLowerCase().endsWith(PACKAGE_EXT)
+    ? `${file.slice(0, file.length - PACKAGE_EXT.length)}${ext}`
+    : `${file}${ext}`;
+
+/** Der Ordner der Zeichen der Rechner neben der Datei („…/Elaris.rechner“). */
+export const machinesDirOf = (file: string): string => swapExt(file, MACHINES_EXT);
+/** Der Ordner der Bilder neben der Datei („…/Elaris.bilder“). */
+export const mediaDirOf = (file: string): string => swapExt(file, MEDIA_EXT);
+
+/** Die Zwischendatei eines Rechners beim Schreiben (wie `temp_path` in `cloudfile.rs`). */
+export const tempNameOf = (file: string, machineId: string): string => `${file}.${machineId}.tmp`;
+
+/** Eine liegengebliebene Zwischendatei – nie gelesen. */
+export const isTempName = (name: string): boolean => /\.wayfarer\.[a-z0-9]{6,32}\.tmp$/i.test(name);
+
+/** Ist die Datei eine Kopie des Cloud-Dienstes („Elaris (1).wayfarer“)? Dann der Name des Originals. */
+export function packageCopyOf(name: string, names: readonly string[]): string | null {
+  const original = copiedName(name, PACKAGE_EXT);
+  if (!original) return null;
+  const hit = names.find((n) => n.toLowerCase() === original.toLowerCase());
+  return hit ?? null;
+}
+
+/** Eine Datei im Cloud-Ordner, wie `cloud_list` sie meldet. */
+export interface PackageEntry {
+  name: string;
+  /** null = Kopf unlesbar oder noch nicht ganz da. */
+  head: PackageHead | null;
+  size: number;
+  modified: string | null;
+}
+
+/** Was im Cloud-Ordner liegt: Kampagnen und Kopien (mit dem Original, zu dem sie gehören). */
+export function sortPackages(entries: readonly PackageEntry[]): {
+  packages: PackageEntry[];
+  copies: (PackageEntry & { original: string })[];
+} {
+  const names = entries.map((e) => e.name);
+  const packages: PackageEntry[] = [];
+  const copies: (PackageEntry & { original: string })[] = [];
+  for (const entry of entries) {
+    if (isTempName(entry.name)) continue;
+    const original = packageCopyOf(entry.name, names);
+    const originalHead = original ? entries.find((e) => e.name === original)?.head : undefined;
+    // Eine Kopie gehört zu ihrem Original, wenn beide dieselbe Kampagne sind (oder es offen ist).
+    const sameCampaign =
+      !entry.head || !originalHead || entry.head.fileId === originalHead.fileId;
+    if (original && sameCampaign) copies.push({ ...entry, original });
+    else packages.push(entry);
+  }
+  const byName = (a: PackageEntry, b: PackageEntry) => a.name.localeCompare(b.name, 'de');
+  return { packages: packages.sort(byName), copies: copies.sort(byName) };
+}
+
+// ── Kennung des Stands ───────────────────────────────────────────────────────
+
+/** Die Zeilen „pfad kennung“, nach Pfad sortiert – Grundlage der Kennung des Stands. */
+export function standText(dir: Readonly<Record<string, Sha>> | ReadonlyMap<string, Sha>): string {
+  const entries = dir instanceof Map ? [...dir] : Object.entries(dir);
+  return entries
+    .filter(([path]) => isSyncedPath(path))
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([path, sha]) => `${path} ${sha}\n`)
+    .join('');
+}
+
+/**
+ * Die Kennung eines Stands: die Git-Kennung über die sortierten Zeilen „pfad kennung“ (wie ein
+ * Baum bei Git) – gleicher Inhalt, gleiche Kennung. Dasselbe rechnet `stand_of` in Rust.
+ */
+export function standOf(dir: Readonly<Record<string, Sha>> | ReadonlyMap<string, Sha>): Promise<Sha> {
+  return blobSha(standText(dir));
+}
+
+// ── Urteil über den Kopf ─────────────────────────────────────────────────────
+
+export type PackageVerdict =
+  /** Noch keine Datei im Cloud-Ordner. */
+  | { kind: 'none' }
+  /** Da, aber (noch) nicht lesbar – etwa noch nicht ganz heruntergeladen. */
+  | { kind: 'unreadable' }
+  /** Eine andere Kampagne gleichen Namens. */
+  | { kind: 'foreign'; head: PackageHead }
+  /** Mit einer neueren Wayfarer-Version gespeichert: nichts übernehmen, nichts schreiben. */
+  | { kind: 'newerVersion'; head: PackageHead }
+  /** Derselbe Stand wie zuletzt gesehen. */
+  | { kind: 'same'; head: PackageHead }
+  /** Dort steht ein anderer Stand: ein ganzer Lauf. */
+  | { kind: 'changed'; head: PackageHead };
+
+/**
+ * Was der Kopf der Datei für diesen Rechner heißt. `seen` ist die Kennung des Stands, die hier
+ * zuletzt gesehen oder geschrieben wurde (null = noch nie).
+ */
+export function packageVerdict(
+  head: PackageHead | null | 'missing',
+  here: { fileId: string; seen: Sha | null; dataVersion: number },
+): PackageVerdict {
+  if (head === 'missing') return { kind: 'none' };
+  if (!head) return { kind: 'unreadable' };
+  if (head.fileId !== here.fileId) return { kind: 'foreign', head };
+  if (head.dataVersion > here.dataVersion) return { kind: 'newerVersion', head };
+  if (here.seen !== null && head.stand === here.seen) return { kind: 'same', head };
+  return { kind: 'changed', head };
+}
+
+/** Größe und Änderungszeit der Datei (`cloud_peek`) – unverändert heißt: nichts Neues. */
+export interface PackagePeek {
+  size: number;
+  modified: string | null;
+}
+
+/** Hat sich die Datei seit dem letzten Blick verändert? Ohne früheren Blick: ja. */
+export function peekChanged(before: PackagePeek | null, now: PackagePeek | null): boolean {
+  if (!before) return true;
+  if (!now) return true;
+  return before.size !== now.size || before.modified !== now.modified;
+}
+
+// ── Worte ────────────────────────────────────────────────────────────────────
+
+/** Die ruhige Zeile nach dem Übernehmen: „Vom MacBook übernommen, heute 20:14“. */
+export function takenText(head: Pick<PackageHead, 'machine' | 'savedAt'>, now: Date): string {
+  return `Vom ${head.machine.name} übernommen, ${whenWords(head.savedAt, now)}`;
+}
+
+/** Neuere Datenversion dort: nichts wird übernommen oder geschrieben. */
+export function newerVersionText(head: Pick<PackageHead, 'machine'>): string {
+  return `Auf dem ${head.machine.name} wurde mit einer neueren Wayfarer-Version gespeichert – bitte erst Wayfarer aktualisieren.`;
+}
+
+/** Die Datei gehört zu einer anderen Kampagne. */
+export const FOREIGN_TEXT = 'Diese Datei im Cloud-Ordner gehört zu einer anderen Kampagne.';
+
+/** Die Datei ist (noch) nicht lesbar. */
+export const UNREADABLE_TEXT =
+  'Die Datei im Cloud-Ordner ist noch nicht ganz da. Wayfarer sieht gleich wieder nach.';
+
+/** Eine Kopie des Cloud-Dienstes liegt daneben. */
+export function copyText(head: Pick<PackageHead, 'machine' | 'savedAt'> | null, now: Date): string {
+  if (!head) return 'Eine zweite Fassung liegt im Cloud-Ordner.';
+  return `Eine zweite Fassung liegt im Cloud-Ordner (vom ${head.machine.name}, ${whenWords(head.savedAt, now)}).`;
+}
+
+/** „Zuletzt geschrieben vom PC, heute 20:14“. */
+export function lastWrittenText(head: Pick<PackageHead, 'machine' | 'savedAt'>, now: Date): string {
+  return `Zuletzt geschrieben vom ${head.machine.name}, ${whenWords(head.savedAt, now)}`;
+}

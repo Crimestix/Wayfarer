@@ -1,10 +1,13 @@
-//! Abgleich mit einer privaten Ablage bei GitHub (Entwurf `docs/abgleich/abgleich-entwurf-fertig.md`).
+//! Abgleich mit einer privaten Ablage bei GitHub (Entwurf `docs/abgleich/abgleich-entwurf-fertig.md`)
+//! oder über eine Datei im Cloud-Ordner (zweiter Bote, `cloudfile.rs`, Plan
+//! `docs/ABGLEICH-EINE-DATEI.md`): dieselben Befehle, der Bote folgt der Verbindung.
 //!
 //! **TypeScript entscheidet, Rust trägt.** Hier stehen Netz, Schlüsselbund, Dateien, Kennungen,
 //! Archiv, der Ordner `.abgleich/`, Hochladen und Wiederaufnahme – nichts vom Inhalt der Welt.
 //! Die Befehle sind der Vertrag mit `src/data/platform.ts`.
 
 pub mod archive;
+pub mod cloudfile;
 pub mod github;
 pub mod local;
 #[cfg(test)]
@@ -271,10 +274,15 @@ pub fn state(sync: &Sync, root: &str, data_version: u32) -> Result<StateInfo> {
             local::write_stand(&root, s)?;
         }
     }
-    let key = match sync.keys.get(false) {
-        KeyState::Present(_) => "yes",
-        KeyState::Missing => "no",
-        KeyState::Denied => "denied",
+    // Der Bote Datei braucht keinen Schlüssel – der Schlüsselbund wird dann nie gefragt.
+    let key = if link.as_ref().is_some_and(SyncLink::is_file) {
+        "yes"
+    } else {
+        match sync.keys.get(false) {
+            KeyState::Present(_) => "yes",
+            KeyState::Missing => "no",
+            KeyState::Denied => "denied",
+        }
     };
     let root_text = root.to_string_lossy().into_owned();
     Ok(StateInfo {
@@ -455,6 +463,46 @@ async fn scan_remote(sync: &Sync, api: &Api, stand: &mut Option<Stand>) -> Resul
     })
 }
 
+/// Bote Datei: was in der Datei im Cloud-Ordner liegt – in der Gestalt des GitHub-Boten
+/// (Kopf und Baum = Kennung des Stands, immer „privat“).
+fn scan_file(link: &SyncLink, stand: &mut Option<Stand>) -> Result<RemoteScan> {
+    let empty = |kind: &'static str| RemoteScan {
+        live: true,
+        kind,
+        is_private: true,
+        behind: false,
+        head: None,
+        tree: None,
+        files: Vec::new(),
+        marker: None,
+        device: None,
+        pushed_at: None,
+    };
+    Ok(match cloudfile::look(link, stand)? {
+        cloudfile::Look::Empty => empty("empty"),
+        cloudfile::Look::Foreign => empty("foreign"),
+        cloudfile::Look::Ours(head, dir) => RemoteScan {
+            live: true,
+            kind: "wayfarer",
+            is_private: true,
+            behind: false,
+            head: Some(head.stand.clone()),
+            tree: Some(head.stand.clone()),
+            files: dir
+                .iter()
+                .map(|(p, s)| SyncFile {
+                    path: p.clone(),
+                    sha: s.clone(),
+                    size: 0,
+                })
+                .collect(),
+            marker: Some(cloudfile::marker_of(&head)),
+            device: Some(head.machine.name.clone()),
+            pushed_at: Some(head.saved_at.clone()),
+        },
+    })
+}
+
 pub async fn scan(
     sync: &Sync,
     root: &str,
@@ -483,8 +531,18 @@ pub async fn scan(
         let link = link
             .clone()
             .ok_or_else(|| SyncError::new("input", "Der Abgleich ist nicht eingerichtet."))?;
-        let api = sync.api(sync.key(retry_key)?, &link)?;
-        let scanned = scan_remote(sync, &api, &mut stand).await?;
+        let scanned = if link.is_file() {
+            let (scanned, seen) = blocking(move || {
+                let scanned = scan_file(&link, &mut stand)?;
+                Ok((scanned, stand))
+            })
+            .await?;
+            stand = seen;
+            scanned
+        } else {
+            let api = sync.api(sync.key(retry_key)?, &link)?;
+            scan_remote(sync, &api, &mut stand).await?
+        };
         if let Some(s) = stand.as_ref() {
             // Nur das Gesehene nachtragen – auf dem jetzigen Stand der Datei.
             local::remember_seen(&root, s.seen.clone(), s.max_version)?;
@@ -542,10 +600,21 @@ pub async fn fetch<R: Runtime>(
         .map(|i| i.sha.clone())
         .collect();
     let total = missing.len();
-    if !missing.is_empty() {
-        let link = link
-            .or_else(|| local::read_link(&root))
-            .ok_or_else(|| SyncError::new("input", "Der Abgleich ist nicht eingerichtet."))?;
+    let link = if missing.is_empty() {
+        None
+    } else {
+        Some(
+            link.or_else(|| local::read_link(&root))
+                .ok_or_else(|| SyncError::new("input", "Der Abgleich ist nicht eingerichtet."))?,
+        )
+    };
+    if let Some(file_link) = link.clone().filter(SyncLink::is_file) {
+        progress(app, "holen", 0, total);
+        let (r, wanted) = (root.clone(), std::mem::take(&mut missing));
+        blocking(move || cloudfile::fetch_into_inbox(&r, &file_link, &wanted)).await?;
+        progress(app, "holen", total, total);
+    }
+    if let Some(link) = link.filter(|_| !missing.is_empty()) {
         let api = sync.api(sync.key(false)?, &link)?;
         if missing.len() >= ARCHIVE_FROM {
             let head = match local::read_stand(&root).and_then(|s| s.seen).map(|s| s.commit) {
@@ -679,6 +748,26 @@ pub async fn push<R: Runtime>(
                 }
             }
         }
+    }
+    if link.is_file() {
+        // Bote Datei: der neue Stand als eine Datei – nur, wenn dort noch der erwartete liegt.
+        let had_base = local::read_stand(&root).is_some_and(|s| s.files.is_some());
+        let head = input.head.clone();
+        let (version, shape) = (input.data_version, input.data_shape.clone());
+        let total = input.changes.len();
+        let pushed = blocking(move || {
+            let written = cloudfile::push(&link, head.as_deref(), &contents, &deletes, version, &shape)?;
+            cloudfile::after_push(&root, had_base, &contents, &deletes, &written)?;
+            // Die Basis gleich mit; misslingt es, holt der nächste Lauf sie nach.
+            let _ = cloudfile::refresh_basis(&root, &link, Some(&written.texts));
+            Ok(Pushed {
+                head: written.stand.clone(),
+                tree: written.stand,
+            })
+        })
+        .await?;
+        progress(app, "hochladen", total, total);
+        return Ok(pushed);
     }
     let api = sync.api(sync.key(false)?, &link)?;
     let stand = local::read_stand(&root);
@@ -928,6 +1017,7 @@ pub async fn probe(sync: &Sync, owner: Option<String>, repo: Option<String>) -> 
         branch: "main".into(),
         device: String::new(),
         root: String::new(),
+        ..Default::default()
     };
     let login = sync.api(key.clone(), &anchor)?.user().await?;
     let target = SyncLink {
@@ -960,6 +1050,7 @@ pub async fn probe(sync: &Sync, owner: Option<String>, repo: Option<String>) -> 
                 branch: info.branch.clone(),
                 device: String::new(),
                 root: String::new(),
+                ..Default::default()
             };
             let api = sync.api(key, &link)?;
             let mut nothing = None;
@@ -1039,9 +1130,17 @@ pub async fn sync_link(root: String, link: Option<SyncLink>, move_to: Option<boo
                 Ok(())
             }
             Some(mut link) => {
-                check_name(&link.owner)?;
-                check_name(&link.repo)?;
-                check_name(&link.branch)?;
+                if link.is_file() {
+                    cloudfile::check_file(link.file.as_deref().unwrap_or(""))?;
+                    if !link.file_id.as_deref().is_some_and(cloudfile::is_file_id) {
+                        return Err(SyncError::new("input", "Ungültige Kennung der Datei."));
+                    }
+                } else {
+                    link.kind = None;
+                    check_name(&link.owner)?;
+                    check_name(&link.repo)?;
+                    check_name(&link.branch)?;
+                }
                 if move_to == Some(true) || link.root.is_empty() {
                     link.root = root_text(&root);
                 }
@@ -1161,14 +1260,38 @@ pub async fn sync_mark(
     older_edits: Option<bool>,
 ) -> Result<()> {
     blocking(move || {
+        let root = check_root(&root)?;
+        let file_link = local::read_link(&root).filter(SyncLink::is_file);
+        let Some(link) = file_link.filter(|_| synced == Some(true)) else {
+            return local::mark(
+                &root,
+                local::MarkInput {
+                    base,
+                    decided,
+                    synced,
+                    drop_base,
+                    older_edits,
+                },
+            );
+        };
+        // Bote Datei: erst alles merken, dann die Basis nachziehen (solange der Eingang noch
+        // da ist), dann „abgeglichen“ – das leert den Eingang.
         local::mark(
-            &check_root(&root)?,
+            &root,
             local::MarkInput {
                 base,
                 decided,
-                synced,
+                synced: None,
                 drop_base,
                 older_edits,
+            },
+        )?;
+        let _ = cloudfile::refresh_basis(&root, &link, None);
+        local::mark(
+            &root,
+            local::MarkInput {
+                synced: Some(true),
+                ..Default::default()
             },
         )
     })
@@ -1211,6 +1334,50 @@ pub async fn sync_aside_drop(root: String, run: u64) -> Result<()> {
     blocking(move || {
         local::aside_drop(&check_root(&root)?, run);
         Ok(())
+    })
+    .await
+}
+
+// ── Bote Datei: Nachsehen, Vorschlagen, Auflisten, Bilder ────────────────────
+
+/// Größe und Änderungszeit der Datei im Cloud-Ordner – kostet nichts; `None` = keine Datei.
+#[tauri::command]
+pub async fn cloud_peek(file: String) -> Result<Option<cloudfile::Peek>> {
+    blocking(move || {
+        let file = cloudfile::check_file(&file)?;
+        let peeked = cloudfile::with_limit(Duration::from_secs(5), move || cloudfile::peek(&file))?;
+        Ok(peeked)
+    })
+    .await
+}
+
+/// Vorschläge für den Cloud-Ordner (Google Drive, darin „Wayfarer-Cloud“).
+#[tauri::command]
+pub async fn cloud_guess<R: Runtime>(app: AppHandle<R>) -> Result<Vec<cloudfile::Guess>> {
+    let home = app.path().home_dir().ok();
+    blocking(move || Ok(cloudfile::guess(home, &cloudfile::drives()))).await
+}
+
+/// Die Dateien „*.wayfarer“ in einem Ordner, mit Kopf.
+#[tauri::command]
+pub async fn cloud_list(dir: String) -> Result<Vec<cloudfile::Entry>> {
+    blocking(move || {
+        let path = PathBuf::from(&dir);
+        if !path.is_absolute() {
+            return Err(SyncError::new("input", "Der Ordner muss als vollständiger Pfad angegeben sein."));
+        }
+        cloudfile::list(&path)
+    })
+    .await
+}
+
+/// Bilder zwischen `media/` und `<Kampagne>.bilder/`: nur Fehlendes, nie überschreiben.
+#[tauri::command]
+pub async fn cloud_media_mirror(root: String, file: String) -> Result<cloudfile::Mirrored> {
+    blocking(move || {
+        let root = check_root(&root)?;
+        let file = cloudfile::check_file(&file)?;
+        cloudfile::mirror_media(&root, &file)
     })
     .await
 }

@@ -149,6 +149,13 @@ class Machine implements SyncPort {
   asideDrop(root: string, run: number) {
     return this.port(root).asideDrop(root, run);
   }
+  // Die Probe spielt nur den GitHub-Boten; der Bote Datei hat hier keinen Cloud-Ordner.
+  async peek() {
+    return null;
+  }
+  async mirrorMedia() {
+    return { up: 0, down: 0 };
+  }
 }
 
 const linkOf = (device: string, root: string): SyncLink => ({

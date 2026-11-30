@@ -409,6 +409,10 @@ fn wayfarer<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
             sync::sync_aside_read,
             sync::sync_aside_put,
             sync::sync_aside_drop,
+            sync::cloud_peek,
+            sync::cloud_guess,
+            sync::cloud_list,
+            sync::cloud_media_mirror,
         ])
 }
 

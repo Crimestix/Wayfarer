@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-cloud-media-mirror"
+description = "Enables the cloud_media_mirror command without any pre-configured scope."
+commands.allow = ["cloud_media_mirror"]
+
+[[permission]]
+identifier = "deny-cloud-media-mirror"
+description = "Denies the cloud_media_mirror command without any pre-configured scope."
+commands.deny = ["cloud_media_mirror"]

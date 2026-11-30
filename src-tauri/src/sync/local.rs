@@ -69,25 +69,61 @@ pub fn clean_text(bytes: &[u8]) -> Option<&str> {
 
 // ── Gestalten ────────────────────────────────────────────────────────────────
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Die Verbindung eines Kampagnenordners. Der Bote ist eine Ablage bei GitHub (`kind` leer)
+/// oder eine Datei im Cloud-Ordner (`kind == "datei"`, Plan `docs/ABGLEICH-EINE-DATEI.md`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncLink {
+    #[serde(default)]
     pub owner: String,
+    #[serde(default)]
     pub repo: String,
+    #[serde(default)]
     pub branch: String,
     pub device: String,
     pub root: String,
+    /// `"datei"` = Bote Datei; leer = GitHub.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// Bote Datei: der volle Pfad der Datei `<Kampagne>.wayfarer` im Cloud-Ordner.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+    /// Bote Datei: die Kennung der Kampagne in ihrem Kopf (gegen fremde Dateien gleichen Namens).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_id: Option<String>,
+    /// Bote Datei: die Kennung dieses Rechners (Zwischendatei, Kopf).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
 }
 
+impl SyncLink {
+    /// Ist der Bote eine Datei im Cloud-Ordner?
+    pub fn is_file(&self) -> bool {
+        self.kind.as_deref() == Some("datei")
+    }
+}
+
+/// `verbindung.json`. Version 1 kannte nur GitHub; Version 2 nennt den Boten.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct LinkFile {
     version: u32,
+    #[serde(default)]
     owner: String,
+    #[serde(default)]
     repo: String,
+    #[serde(default)]
     branch: String,
     device: String,
     root: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    file: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    file_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    machine: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -398,12 +434,18 @@ pub fn scan_local(root: &Path) -> Result<(Vec<SyncFile>, Vec<Frozen>), SyncError
 
 pub fn read_link(root: &Path) -> Option<SyncLink> {
     let file: LinkFile = read_json(&dir(root).join(LINK_FILE))?;
+    // Version 1 kannte nur GitHub.
+    let kind = if file.version >= 2 { file.kind } else { None };
     Some(SyncLink {
         owner: file.owner,
         repo: file.repo,
         branch: file.branch,
         device: file.device,
         root: file.root,
+        kind,
+        file: file.file,
+        file_id: file.file_id,
+        machine: file.machine,
     })
 }
 
@@ -412,20 +454,25 @@ pub fn write_link(root: &Path, link: &SyncLink) -> Result<(), SyncError> {
     write_json(
         &dir.join(LINK_FILE),
         &LinkFile {
-            version: 1,
+            version: 2,
             owner: link.owner.clone(),
             repo: link.repo.clone(),
             branch: link.branch.clone(),
             device: link.device.clone(),
             root: link.root.clone(),
+            kind: link.kind.clone(),
+            file: link.file.clone(),
+            file_id: link.file_id.clone(),
+            machine: link.machine.clone(),
         },
     )
 }
 
-/// Trennt: Verbindung, gemeinsamer Stand, Merkzettel und Eingang weg; Beiseitegelegtes bleibt.
+/// Trennt: Verbindung, gemeinsamer Stand (auch als Inhalte, `basis.wayfarer`), Merkzettel und
+/// Eingang weg; Beiseitegelegtes bleibt.
 pub fn unlink(root: &Path) {
     let dir = dir(root);
-    for name in [LINK_FILE, STAND_FILE, STAND_BEFORE, NOTE_FILE, INBOX] {
+    for name in [LINK_FILE, STAND_FILE, STAND_BEFORE, NOTE_FILE, INBOX, super::cloudfile::BASIS_FILE] {
         remove_quietly(&dir.join(name));
     }
 }
@@ -544,7 +591,7 @@ fn new_aside_run(root: &Path, after: u64) -> Result<(u64, PathBuf), SyncError> {
     }
 }
 
-fn now_iso() -> String {
+pub fn now_iso() -> String {
     // Ohne Zeitzonen-Bibliothek: Sekunden seit 1970 in UTC als ISO-Datum.
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -1274,6 +1321,7 @@ mod tests {
                 branch: "main".into(),
                 device: "Windows-PC".into(),
                 root: root.to_string_lossy().into(),
+                ..Default::default()
             },
         )
         .unwrap();
@@ -1422,6 +1470,7 @@ mod tests {
             branch: "main".into(),
             device: "MacBook".into(),
             root: root.to_string_lossy().into(),
+            ..Default::default()
         };
         let other = "{\"id\":\"state\"}";
         let other_sha = blob_sha(other.as_bytes());

@@ -74,6 +74,16 @@ export function conflictOriginal(path: string): string | null {
   return stem ? `${dir}${stem}.json` : null;
 }
 
+/**
+ * Der Name ohne den Zusatz einer Kopie, für einen Dateinamen mit beliebiger Endung
+ * („Elaris (1).wayfarer“ → „Elaris.wayfarer“, Abgleich über eine Datei); null ohne Zusatz.
+ */
+export function copiedName(name: string, extension: string): string | null {
+  if (!name.toLowerCase().endsWith(extension.toLowerCase())) return null;
+  const stem = strippedStem(name.slice(0, name.length - extension.length));
+  return stem ? `${stem}${extension}` : null;
+}
+
 /** Eine Kopie von „campaign.json“ oder „state.json“ oben im Ordner? Dann deren Pfad. */
 export function coreCopyOf(path: string): typeof CAMPAIGN_FILE | typeof STATE_FILE | null {
   if (path.includes('/')) return null;

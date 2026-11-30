@@ -40,6 +40,10 @@ const COMMANDS: &[&str] = &[
     "sync_aside_read",
     "sync_aside_put",
     "sync_aside_drop",
+    "cloud_peek",
+    "cloud_guess",
+    "cloud_list",
+    "cloud_media_mirror",
 ];
 
 fn main() {

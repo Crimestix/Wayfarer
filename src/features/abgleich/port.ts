@@ -1,9 +1,12 @@
 /**
- * Der Bote des Abgleichs: genau die Befehle der Rust-Seite (Vertrag in `data/platform.ts`).
+ * Der Bote des Abgleichs: genau die Befehle der Rust-Seite (Vertrag in `data/platform.ts`) – für
+ * beide Boten (GitHub und Datei im Cloud-Ordner); welcher gilt, sagt die Verbindung.
  * Der Ablauf (`engine.ts`) kennt nur diese Schnittstelle – in Tests steht an ihrer Stelle eine
  * Attrappe im Speicher (`__tests__/fake.ts`).
  */
 import {
+  cloudMediaMirror,
+  cloudPeek,
   syncApplyAbort,
   syncApplyBegin,
   syncApplyEnd,
@@ -33,6 +36,7 @@ import {
   type SyncScan,
   type SyncStateInfo,
 } from '../../data/platform';
+import type { PackagePeek } from '../../domain/cloudFile';
 
 export interface SyncPort {
   state(root: string, dataVersion: number): Promise<SyncStateInfo>;
@@ -52,6 +56,10 @@ export interface SyncPort {
   asideRead(root: string, run: number, side: 'hier' | 'dort', path: string): Promise<string>;
   asidePut(root: string, paths: string[], reason: AsideReason): Promise<{ run: number }>;
   asideDrop(root: string, run: number): Promise<void>;
+  /** Bote Datei: Größe und Änderungszeit der Datei (null = keine). */
+  peek(file: string): Promise<PackagePeek | null>;
+  /** Bote Datei: Bilder in beide Richtungen, nur Fehlendes. */
+  mirrorMedia(root: string, file: string): Promise<{ up: number; down: number }>;
 }
 
 /** Die installierte App: die Befehle der Rust-Seite. */
@@ -73,4 +81,6 @@ export const desktopPort: SyncPort = {
   asideRead: syncAsideRead,
   asidePut: syncAsidePut,
   asideDrop: syncAsideDrop,
+  peek: cloudPeek,
+  mirrorMedia: cloudMediaMirror,
 };

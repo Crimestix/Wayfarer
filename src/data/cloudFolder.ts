@@ -31,9 +31,23 @@ import {
   type MachineMark,
   type MachineSelf,
 } from '../domain/cloudFolder';
+import { machinesDirOf } from '../domain/cloudFile';
 import { DATA_VERSION } from '../domain/schema';
-import { inConfigStep, type ConfigPort } from './platform';
+import { FolderStore, inConfigStep, type ConfigPort } from './platform';
 import type { CampaignStore } from './store';
+
+/**
+ * Wo die Zeichen der Rechner liegen: oben im Kampagnenordner oder – beim Abgleich über eine
+ * Datei im Cloud-Ordner – in `<Kampagne>.rechner/` neben der Datei (`cloudMarkStore`).
+ */
+export type MarkStore = Pick<CampaignStore, 'read' | 'write' | 'readMarks'>;
+
+/**
+ * Abgleich über eine Datei (`docs/ABGLEICH-EINE-DATEI.md`): Die Zeichen wandern aus dem
+ * Kampagnenordner in den Ordner `<Kampagne>.rechner/` neben der Datei. Den Ordner legt das erste
+ * Schreiben der Datei an; bis dahin lässt sich kein Zeichen schreiben (es stört nie).
+ */
+export const cloudMarkStore = (file: string): MarkStore => new FolderStore(machinesDirOf(file));
 
 export type { ConfigPort };
 
@@ -126,7 +140,7 @@ export class MachineMarker {
   onNews: ((news: FolderNews) => void) | null = null;
 
   private constructor(
-    private readonly store: CampaignStore,
+    private readonly store: MarkStore,
     private readonly path: string,
     mark: MachineMark,
     private readonly clock: MarkerClock,
@@ -137,7 +151,7 @@ export class MachineMarker {
 
   /** Beim Öffnen: liest das bisherige Zeichen dieses Rechners und schreibt „offen seit jetzt“. */
   static async start(
-    store: CampaignStore,
+    store: MarkStore,
     self: MachineSelf,
     clock: MarkerClock = realClock,
   ): Promise<MachineMarker> {
@@ -284,7 +298,7 @@ export function useFolderNews(): FolderNews {
 }
 
 /** Die Zeichen aller Rechner im Ordner; ohne Zeichen oder wenn es sich nicht lesen lässt: keine. */
-export async function readMachineMarks(store: CampaignStore): Promise<MachineMark[]> {
+export async function readMachineMarks(store: MarkStore): Promise<MachineMark[]> {
   if (!store.readMarks) return [];
   try {
     return marksOf(await store.readMarks());
@@ -298,7 +312,7 @@ export async function readMachineMarks(store: CampaignStore): Promise<MachineMar
  * lesen, ist nichts zu sagen – ein Zeichen hält nie vom Arbeiten ab.
  */
 export async function lookAtFolder(
-  store: CampaignStore,
+  store: MarkStore,
   identity: Promise<MachineIdentity>,
   now: number = Date.now(),
 ): Promise<FolderNews> {
@@ -322,6 +336,8 @@ export function markMachine(
   db: SavingDb,
   identity: Promise<MachineIdentity>,
   clock: MarkerClock = realClock,
+  /** Wo die Zeichen liegen; ohne Angabe oben im Kampagnenordner. */
+  marks: MarkStore = db.store,
 ): () => Promise<void> {
   let marker: MachineMarker | null = null;
   let ended = false;
@@ -329,7 +345,7 @@ export function markMachine(
   const ready = identity
     .then((who) =>
       MachineMarker.start(
-        db.store,
+        marks,
         { id: who.id, name: who.name, dataVersion: DATA_VERSION },
         clock,
       ),

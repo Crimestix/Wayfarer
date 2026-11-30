@@ -10,11 +10,17 @@
  * - Ohne gemeinsamen Stand wird nie still gelöscht oder gemischt (erster Abgleich, `firstSync`).
  * - Ein älteres Programm holt, lädt aber nicht hoch.
  * - Am Tisch nie ein Dialog: Der Ablauf meldet nur über seinen Stand (`state.ts`).
+ *
+ * Derselbe Ablauf gilt für beide Boten (GitHub und eine Datei im Cloud-Ordner,
+ * `docs/ABGLEICH-EINE-DATEI.md`). Beim Boten Datei: kürzere Wartezeiten (`FILE_TIMING`), vor
+ * einem Blick von selbst erst nur Größe und Änderungszeit der Datei (`port.peek`), bei einer
+ * neueren Datenversion dort gar nichts (weder holen noch schreiben), danach Bilder spiegeln.
  */
 import { settleTime, type SettleSummary } from '../../data/actions';
 import type { CampaignDb, RemoteFile } from '../../data/db';
 import {
   SyncFailure,
+  isFileLink,
   toSyncFailure,
   type ApplyWrite,
   type FetchItem,
@@ -23,6 +29,7 @@ import {
   type SyncLink,
   type SyncScan,
 } from '../../data/platform';
+import { FILE_TIMING, peekChanged, type PackagePeek } from '../../domain/cloudFile';
 import { frontOf } from '../../domain/party';
 import { DATA_SHAPE, DATA_VERSION, PlayStateSchema } from '../../domain/schema';
 import {
@@ -215,10 +222,31 @@ export function createSyncEngine(
   let firstChange: number | null = null;
   let timer: unknown = null;
   let every: unknown = null;
+  /** Der Abstand, mit dem der Takt gerade läuft (er folgt dem Boten). */
+  let everyMs = 0;
+  /** Der regelmäßige Blick, im Abstand des geltenden Boten. */
+  const tick = () => {
+    everyMs = timing().every;
+    every = timers.set(() => {
+      void look();
+      tick();
+    }, everyMs);
+  };
   let offs: (() => void)[] = [];
   /** Offene Rückfragen dieses Laufs (je id), mit dem, was eine Entscheidung braucht. */
   let pendings = new Map<string, Pending>();
   let lastLocal = new Map<string, Sha>();
+  /** Bote Datei: Größe und Änderungszeit, wie sie nach dem letzten gelungenen Lauf waren. */
+  let lastPeek: PackagePeek | null = null;
+  let lastMirror = -Infinity;
+
+  /** Die Verbindung, wie der letzte Lauf sie gelesen hat. */
+  const fileOf = (): string | null => {
+    const link = view.get().link;
+    return isFileLink(link) && link?.file ? link.file : null;
+  };
+  /** Wartezeiten des geltenden Boten. */
+  const timing = () => (fileOf() ? { ...TIMING, ...FILE_TIMING } : TIMING);
 
   /**
    * Braucht es den Spielleiter wegen einer Antwort von GitHub (Schlüssel, Recht, Ablage weg),
@@ -314,6 +342,11 @@ export function createSyncEngine(
         syncedAt: st.syncedAt,
         other: { device: st.device, pushedAt: st.pushedAt },
       });
+      // Der Bote steht erst jetzt fest: Der Takt folgt ihm.
+      if (started && every !== null && timing().every !== everyMs) {
+        timers.clear(every);
+        tick();
+      }
       if (!st.link) {
         view.set({ phase: st.key === 'yes' ? 'unlinked' : 'off', needs: null });
         return;
@@ -396,7 +429,10 @@ export function createSyncEngine(
     // 2. Marke und Abbild.
     const mark = db.changeMark();
     const disk = db.diskSnapshot();
-    // 3. Lesen (hier und dort).
+    // 3. Lesen (hier und dort). Beim Boten Datei erst Größe und Änderungszeit – was danach
+    // geschrieben wird, sieht der nächste Blick.
+    const file = fileOf();
+    const peekBefore = file ? await port.peek(file).catch(() => null) : null;
     const scan = await port.scan(root, true, retryKey || undefined);
     lastLook = timers.now();
     // 4. Hat sich inzwischen etwas geändert?
@@ -421,6 +457,11 @@ export function createSyncEngine(
       ? (Object.keys(marker.geraete).find((device) => device !== scan.link?.device) ?? null)
       : null;
     view.set({ older, otherNeedsUpdate: otherOld ? otherOld[0] : null, peer });
+    // Bote Datei: Mit einer neueren Version gespeichert – nichts holen, nichts schreiben.
+    if (older && isFileLink(scan.link)) {
+      view.set({ phase: 'needsYou', needs: { why: 'version' }, progress: null, incoming: null });
+      return 'stop';
+    }
     if (!scan.base) {
       const local = toMap(scan.local);
       const cmp = compareWithoutBase(local, toMap(remote.files));
@@ -774,6 +815,7 @@ export function createSyncEngine(
 
     // 11. Hochladen.
     let up = { changed: 0, added: 0, removed: 0 };
+    let pushed = false;
     if (!older) {
       await db.flush();
       const mark2 = db.changeMark();
@@ -812,6 +854,7 @@ export function createSyncEngine(
             dataShape,
             counts: up,
           });
+          pushed = true;
         } catch (error) {
           const failure = toSyncFailure(error);
           if (failure.kind === 'moved') return 'again';
@@ -822,6 +865,14 @@ export function createSyncEngine(
 
     // 12. Fertig.
     await port.mark({ root, synced: true });
+    if (file) {
+      lastPeek = pushed ? await port.peek(file).catch(() => null) : peekBefore;
+      if (timers.now() - lastMirror >= FILE_TIMING.media) {
+        lastMirror = timers.now();
+        // Im Hintergrund; ein Bild, das fehlt, stört nie.
+        void port.mirrorMedia(root, file).catch(() => undefined);
+      }
+    }
     const st = await port.state(root, dataVersion);
     const down = countChanges(plan.steps, base).down;
     view.set({
@@ -1165,7 +1216,8 @@ export function createSyncEngine(
     const now = timers.now();
     firstChange ??= now;
     view.set({ due: true });
-    schedule(Math.max(0, Math.min(TIMING.quiet, firstChange + TIMING.cap - now)));
+    const t = timing();
+    schedule(Math.max(0, Math.min(t.quiet, firstChange + t.cap - now)));
   }
 
   function start() {
@@ -1184,14 +1236,25 @@ export function createSyncEngine(
         if (ended && !applying) auto('full');
       }),
     );
-    const tick = () => {
-      every = timers.set(() => {
-        auto('full');
-        tick();
-      }, TIMING.every);
-    };
     tick();
     void run('full');
+  }
+
+  /**
+   * Ein Blick von selbst (Takt, Fokus). Beim Boten Datei erst nur Größe und Änderungszeit: Ist
+   * hier nichts offen und die Datei unverändert, gibt es nichts zu tun.
+   */
+  async function look(): Promise<void> {
+    const file = fileOf();
+    const quiet = view.get().phase === 'synced' && !view.get().due;
+    if (file && quiet && lastPeek && !running) {
+      const now = await port.peek(file).catch(() => undefined);
+      if (now !== undefined && !peekChanged(lastPeek, now)) {
+        lastLook = timers.now();
+        return;
+      }
+    }
+    auto('full');
   }
 
   function stop() {
@@ -1248,9 +1311,9 @@ export function createSyncEngine(
       else if (timers.now() >= notBefore) schedule(wait, 'push');
     },
     wake() {
-      if (timers.now() - lastLook > TIMING.look) {
+      if (timers.now() - lastLook > timing().look) {
         if (view.get().needs?.why === 'keychain') return;
-        auto('full');
+        void look();
       }
     },
     hold: exclusive,

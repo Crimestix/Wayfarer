@@ -908,3 +908,164 @@ fn probe_against_a_throwaway_repository() {
 fn changes_sha(dir: &TempDir, path: &str) -> String {
     blob_sha(&std::fs::read(dir.path().join(path)).unwrap())
 }
+
+// ── Bote Datei: eine Datei im Cloud-Ordner (Plan `docs/ABGLEICH-EINE-DATEI.md`) ─────────────
+
+const FILE_ID: &str = "0123456789abcdef0123456789abcdef";
+
+fn file_link(root: &str, device: &str, machine: &str, file: &Path) -> Value {
+    json!({ "owner": "", "repo": "", "branch": "", "device": device, "root": root,
+            "kind": "datei", "file": file.to_string_lossy(), "fileId": FILE_ID, "machine": machine })
+}
+
+#[test]
+fn a_file_in_the_cloud_folder_carries_the_campaign_between_two_folders() {
+    // Ohne Schlüssel und ohne Netz: Der Bote Datei braucht beides nicht.
+    let app = app();
+    let main = window(&app, "main");
+    let cloud = TempDir::new().unwrap();
+    let file = dunce::canonicalize(cloud.path()).unwrap().join("Hohenfurt.wayfarer");
+    let pc = TempDir::new().unwrap();
+    let pc_root = canonical(&pc);
+    let pc_link = file_link(&pc_root, "PC", "pc0000000001", &file);
+    let changes = fill(&pc, 5);
+
+    // Die Vorlage der Verbindung (auch von Vitest gelesen) – mit eingesetzter Datei.
+    let mut linked = template("link_file.input.json", &pc_root);
+    linked["link"]["file"] = json!(file.to_string_lossy());
+    assert_eq!(linked["link"], pc_link);
+    assert_eq!(invoke(&main, "sync_link", linked), Ok(Value::Null));
+    let state = invoke(&main, "sync_state", json!({ "root": pc_root, "dataVersion": 1 })).unwrap();
+    assert_eq!(state["key"], json!("yes"));
+    assert_eq!(state["link"]["kind"], json!("datei"));
+    let scan = invoke(&main, "sync_scan", json!({ "root": pc_root, "remote": true })).unwrap();
+    assert_eq!(scan["remote"]["kind"], json!("empty"));
+    assert_eq!(scan["remote"]["isPrivate"], json!(true));
+    let pushed = invoke(
+        &main,
+        "sync_push",
+        json!({ "root": pc_root, "head": null, "tree": null, "changes": changes, "dataVersion": 1,
+                "dataShape": "abc", "counts": { "changed": 0, "added": 7, "removed": 0 } }),
+    )
+    .unwrap();
+    assert!(file.exists());
+    assert_eq!(pushed["head"], pushed["tree"]);
+    invoke(&main, "sync_mark", json!({ "root": pc_root, "synced": true })).unwrap();
+    assert!(pc.path().join(".abgleich").join("basis.wayfarer").exists());
+    let peek = invoke(&main, "cloud_peek", json!({ "file": file.to_string_lossy() })).unwrap();
+    assert!(peek["size"].as_u64().unwrap() > 0);
+    let listed = invoke(&main, "cloud_list", json!({ "dir": cloud.path().to_string_lossy() })).unwrap();
+    assert!(
+        same_shape(&listed, &template("cloud_list.output.json", &pc_root)),
+        "{listed}"
+    );
+    assert_eq!(listed[0]["name"], json!("Hohenfurt.wayfarer"));
+    assert_eq!(listed[0]["head"]["campaign"], json!("Hohenfurt"));
+    assert_eq!(listed[0]["head"]["machine"]["name"], json!("PC"));
+
+    // Der zweite Rechner holt in einen leeren Ordner.
+    let mac = TempDir::new().unwrap();
+    let mac_root = canonical(&mac);
+    let mac_link = file_link(&mac_root, "MacBook", "mac000000001", &file);
+    let scan = invoke(
+        &main,
+        "sync_scan",
+        json!({ "root": mac_root, "remote": true, "link": mac_link }),
+    )
+    .unwrap();
+    assert_eq!(scan["remote"]["kind"], json!("wayfarer"));
+    assert_eq!(scan["remote"]["head"], pushed["head"]);
+    assert_eq!(scan["remote"]["device"], json!("PC"));
+    assert_eq!(scan["remote"]["marker"]["datenstand"], json!(1));
+    let remote: Vec<Value> = scan["remote"]["files"].as_array().unwrap().clone();
+    assert_eq!(remote.len(), 7);
+    let items: Vec<Value> = remote.iter().map(|f| json!({ "sha": f["sha"] })).collect();
+    let fetched = invoke(
+        &main,
+        "sync_fetch",
+        json!({ "root": mac_root, "items": items, "link": mac_link }),
+    )
+    .unwrap();
+    assert!(fetched.as_array().unwrap().iter().all(|f| f["content"].is_string()));
+    let writes: Vec<Value> = remote
+        .iter()
+        .map(|f| json!({ "path": f["path"], "sha": f["sha"], "expect": null, "base": f["sha"] }))
+        .collect();
+    let base_all: serde_json::Map<String, Value> = remote
+        .iter()
+        .map(|f| (f["path"].as_str().unwrap().to_string(), f["sha"].clone()))
+        .collect();
+    invoke(
+        &main,
+        "sync_apply_begin",
+        json!({ "root": mac_root, "kind": "adopt", "head": scan["remote"]["head"], "reason": "abgleich",
+                "writes": writes, "deletes": [], "keep": [], "link": mac_link, "baseAll": base_all }),
+    )
+    .unwrap();
+    invoke(&main, "sync_recover", json!({ "root": mac_root })).unwrap();
+    assert_eq!(files_of(mac.path()), files_of(pc.path()));
+    let state = invoke(&main, "sync_state", json!({ "root": mac_root, "dataVersion": 1 })).unwrap();
+    assert_eq!(state["link"]["machine"], json!("mac000000001"));
+
+    // Der Mac ändert eine Datei und schreibt; der PC, der noch auf dem alten Stand schreiben
+    // will, schreibt nichts („von vorn“).
+    let changed = "{\"id\":\"e1\",\"name\":\"Tannhaus\"}\n";
+    std::fs::write(mac.path().join("entities/e1.json"), changed).unwrap();
+    let mac_pushed = invoke(
+        &main,
+        "sync_push",
+        json!({ "root": mac_root, "head": pushed["head"], "tree": pushed["tree"],
+                "changes": [{ "path": "entities/e1.json", "sha": blob_sha(changed.as_bytes()) }],
+                "dataVersion": 1, "dataShape": "abc" }),
+    )
+    .unwrap();
+    std::fs::write(pc.path().join("entities/e2.json"), "{\"id\":\"e2\"}\n").unwrap();
+    let err = invoke(
+        &main,
+        "sync_push",
+        json!({ "root": pc_root, "head": pushed["head"], "tree": pushed["tree"],
+                "changes": [{ "path": "entities/e2.json", "sha": changes_sha(&pc, "entities/e2.json") }],
+                "dataVersion": 1, "dataShape": "abc" }),
+    )
+    .unwrap_err();
+    assert_eq!(err["kind"], json!("moved"));
+    // Der PC sieht den neuen Stand und holt die Fassung des Macs.
+    let scan = invoke(&main, "sync_scan", json!({ "root": pc_root, "remote": true })).unwrap();
+    assert_eq!(scan["remote"]["head"], mac_pushed["head"]);
+    assert_eq!(scan["remote"]["device"], json!("MacBook"));
+    let fetched = invoke(
+        &main,
+        "sync_fetch",
+        json!({ "root": pc_root, "items": [{ "sha": blob_sha(changed.as_bytes()) }] }),
+    )
+    .unwrap();
+    assert_eq!(fetched[0]["content"], json!(changed));
+
+    // Eine fremde Kampagne gleichen Namens: nie gelesen, nie geschrieben.
+    let mut foreign = file_link(&pc_root, "PC", "pc0000000001", &file);
+    foreign["fileId"] = json!("f".repeat(32));
+    let scan = invoke(
+        &main,
+        "sync_scan",
+        json!({ "root": pc_root, "remote": true, "link": foreign }),
+    )
+    .unwrap();
+    assert_eq!(scan["remote"]["kind"], json!("foreign"));
+    // Eine Verbindung ohne gültige Datei wird nie geschrieben.
+    let mut bad = file_link(&pc_root, "PC", "pc0000000001", &file);
+    bad["file"] = json!("relativ.wayfarer");
+    assert_eq!(
+        invoke(&main, "sync_link", json!({ "root": pc_root, "link": bad })).unwrap_err()["kind"],
+        json!("input")
+    );
+    // Bilder: nur Fehlendes.
+    std::fs::create_dir_all(pc.path().join("media")).unwrap();
+    std::fs::write(pc.path().join("media/karte.png"), "PNG").unwrap();
+    let mirrored = invoke(
+        &main,
+        "cloud_media_mirror",
+        json!({ "root": pc_root, "file": file.to_string_lossy() }),
+    )
+    .unwrap();
+    assert_eq!(mirrored, json!({ "up": 1, "down": 0 }));
+}

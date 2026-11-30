@@ -1,0 +1,14 @@
+{
+  "root": "<root>",
+  "link": {
+    "owner": "",
+    "repo": "",
+    "branch": "",
+    "device": "PC",
+    "root": "<root>",
+    "kind": "datei",
+    "file": "<file>",
+    "fileId": "0123456789abcdef0123456789abcdef",
+    "machine": "pc0000000001"
+  }
+}
