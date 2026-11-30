@@ -1018,7 +1018,7 @@
   text-transform: uppercase;
   color: var(--ink-mute);
 }
-/* Die Mitte: was passt, steht da – zuerst geht der Mond, dann das Nächste, dann die Session. */
+/* Die Mitte: was passt, steht da – zuerst gibt das Nächste nach, dann die Session. */
 .wf-appbar__mid {
   flex: 1 1 0;
   min-width: 0;
@@ -1032,8 +1032,8 @@
   gap: var(--s-3);
   min-width: 0;
 }
-/* Der Ort geht vor: Wird es eng, gibt erst sein Wetter nach, und Mond, Nächstes und Session treten
-   der Reihe nach ganz zurück (unten, `@container`). */
+/* Der Ort geht vor: Wird es eng, gibt erst das Nächste nach, dann tritt es ganz zurück, das Wetter
+   spricht nur noch durch sein Zeichen, zuletzt geht die Session (unten, `@container`). */
 .wf-appbar__where {
   flex: 0 1 auto;
   display: flex;
@@ -1041,7 +1041,6 @@
   gap: var(--s-1);
   min-width: 0;
 }
-/* Im Ort selbst gibt zuerst das Wetter nach, dann erst der Name. */
 .wf-appbar__where > .wf-bar__place-wrap {
   flex: 0 1 auto;
   min-width: 7rem;
@@ -1057,8 +1056,8 @@
   display: none;
 }
 .wf-appbar .wf-wetter-chip {
-  flex: 0 1000 auto;
-  min-width: 40px;
+  /* Nie mitten im Wort gekürzt: Wird es eng, spricht es nur noch durch sein Zeichen (unten). */
+  flex: none;
   padding: 0 8px;
 }
 /* Ein Stück der Mitte: ruhig, eine Zeile, mit einer gravierten Fuge davor. */
@@ -1125,18 +1124,22 @@
   color: var(--ink-mute);
 }
 .wf-appbar__next {
-  /* Gibt zuerst nach – bis auf seine kleinste Breite, dann tritt es ganz zurück. */
-  flex: 0 1000 auto;
-  min-width: 9rem;
+  /* Nimmt nur, was übrig ist (Grundbreite 0) – so kürzt es sich, bevor Ort, Wetter oder Session
+     auch nur einen Bruchteil abgeben; unter seiner kleinsten Breite tritt es ganz zurück. */
+  flex: 1 1 0;
+  min-width: 5.5rem;
   max-width: 20rem;
 }
-.wf-appbar__moons {
-  flex: none;
+/* Die Monde klein hinter Wochentag und Zeitrechnung – dort fallen sie nie weg. */
+.wf-appbar__sub .wf-timemenu__moons {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: var(--s-2);
+  vertical-align: -2px;
 }
-@container wf-appbar (max-width: 700px) {
-  .wf-appbar__moons {
-    display: none;
-  }
+.wf-appbar__sub .wf-timemenu__moons svg {
+  width: 13px;
+  height: 13px;
 }
 @container wf-appbar (max-width: 600px) {
   .wf-appbar__next {
@@ -1167,8 +1170,9 @@
 .wf-appbar__work {
   flex: none;
 }
-/* Bis zur Breite eines MacBook Air 13" wird die Uhr etwas kleiner. */
-@media (max-width: 1365px) {
+/* Bis zur Breite eines MacBook Air 13" (1440) wird die Uhr etwas kleiner – so behält der Ort am
+   Tisch seinen ganzen Namen. */
+@media (max-width: 1500px) {
   .wf-appbar__when {
     gap: var(--s-2);
     padding: 0 var(--s-3);

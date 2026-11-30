@@ -6,8 +6,9 @@
  *   darunter klein Wochentag · zweite Zeitrechnung. Ein Klick öffnet das Menü „Zeit“ (vorstellen,
  *   Rast, zurücknehmen).
  * - in der Mitte ruhig, was am Tisch und beim Vorbereiten nützt – in dieser Reihenfolge, so viel
- *   passt: der Ort der Gruppe mit Wetter oder Licht, die Session, das Nächste, was ansteht, die
- *   Monde. Jedes Stück führt dorthin, wo man es ändert. Was dasteht, rechnet `barModel.ts`; was
+ *   passt: der Ort der Gruppe mit Wetter oder Licht, die Session, das Nächste, was ansteht. Die
+ *   Monde stehen klein unter dem Datum – dort fallen sie nie weg. Jedes Stück führt dorthin, wo
+ *   man es ändert. Was dasteht, rechnet `barModel.ts`; was
  *   zurücktritt, wenn es eng wird, entscheidet die Breite der Mitte (`@container` in `shell.css`).
  * - rechts der Umschalter „Vorbereiten | Spielen“, die Suche und „Festhalten“ – Messing nur am
  *   Spieltisch.
@@ -88,7 +89,6 @@ export function AppBar({
   /** Am Spieltisch ist „Festhalten“ aus Messing. */ atTable: boolean;
 }) {
   const data = useData();
-  const [, navigate] = useLocation();
   const cal = data.campaign.calendar;
   const now = data.state.now;
   const aside = dateAside(cal, now);
@@ -107,7 +107,10 @@ export function AppBar({
             <span className="wf-appbar__clock">{formatClock(now)}</span>
             <span className="wf-appbar__day">
               <span className="wf-appbar__date">{formatDate(cal, now)}</span>
-              <span className="wf-appbar__sub">{aside}</span>
+              <span className="wf-appbar__sub">
+                {aside}
+                {moons}
+              </span>
             </span>
           </>
         }
@@ -127,16 +130,6 @@ export function AppBar({
           </div>
           <SessionMenu />
           <NextUp />
-          {moons && (
-            <button
-              type="button"
-              className="wf-appbar__piece wf-appbar__moons"
-              onClick={() => navigate('/kalender')}
-              title="Die Monde – Klick: Kalender"
-            >
-              {moons}
-            </button>
-          )}
         </div>
       </div>
       <div className="wf-appbar__end">

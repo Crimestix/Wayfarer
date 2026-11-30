@@ -123,6 +123,13 @@
     letter-spacing: 0.04em;
   }
 }
+/* Noch enger (1280 mit breiter Leiste): Nur der gewählte Reiter behält seinen Namen, die anderen
+   sprechen durch ihr Zeichen (Name im Titel) – so reicht die Reihe nie unter die Mitschrift. */
+@container tisch-stage (max-width: 720px) {
+  .wf-tisch-stage__tab:not([aria-pressed='true']) .wf-tisch-stage__label {
+    display: none;
+  }
+}
 .wf-tisch-stage__surface {
   position: relative;
   display: flex;
@@ -2304,6 +2311,16 @@ button.wf-tisch-story__title:enabled:hover b {
   /* „ruht:“ fällt weg, der Knopf mit dem Namen bleibt (sein Titel sagt, was er tut). */
   .wf-tisch-mate__bodylabel {
     display: none;
+  }
+}
+/* Ganz eng (sechs Gefährten neben breiter Leiste bei 1280): Das Bild fällt weg, damit der Name
+   lesbar bleibt; der Charakterbogen bleibt als kleines Zeichen. */
+@container (max-width: 110px) {
+  .wf-tisch-mate .wf-tisch-mate__face {
+    display: none;
+  }
+  .wf-tisch-mate .wf-tisch-mate__sheet > svg {
+    position: static;
   }
 }
 

@@ -43,7 +43,7 @@ export const HANDGRIPS: readonly Handgrip[] = [
   {
     key: 'log',
     label: 'Festhalten',
-    home: 'Weltleiste oben rechts',
+    home: 'Kopf oben rechts',
     words: ['Eintrag', 'Chronik', 'aufschreiben', 'notieren'],
     run: { type: 'log' },
   },
@@ -113,28 +113,28 @@ export const HANDGRIPS: readonly Handgrip[] = [
   {
     key: 'time',
     label: 'Zeit vergehen lassen',
-    home: 'Weltleiste · Zeit',
+    home: 'Kopf · Uhr links',
     words: ['Zeit', 'vorstellen', 'warten', 'Datum'],
     run: { type: 'time' },
   },
   {
     key: 'shortRest',
     label: 'Kurze Rast',
-    home: 'Weltleiste · Zeit',
+    home: 'Kopf · Uhr links',
     words: ['Rast', 'ausruhen', 'Pause', 'Trefferwürfel'],
     run: { type: 'rest', kind: 'short' },
   },
   {
     key: 'campRest',
     label: 'Lager über Nacht',
-    home: 'Weltleiste · Zeit',
+    home: 'Kopf · Uhr links',
     words: ['Rast', 'Nachtlager', 'Lager', 'Feuer', 'Wildnis', 'schlafen'],
     run: { type: 'rest', kind: 'camp' },
   },
   {
     key: 'longRest',
     label: 'Lange Rast',
-    home: 'Weltleiste · Zeit',
+    home: 'Kopf · Uhr links',
     words: ['Rast', 'schlafen', 'Gasthaus', 'übernachten'],
     run: { type: 'rest', kind: 'long' },
   },
@@ -291,7 +291,7 @@ export function findHandgrips(data: CampaignData, query: string, limit = 6): Han
     out.push({
       key: `pass:${minutes}`,
       label: `${durationWords(minutes)} vergehen lassen`,
-      home: 'Weltleiste · Zeit',
+      home: 'Kopf · Uhr links',
       words: [],
       run: { type: 'pass', minutes },
     });

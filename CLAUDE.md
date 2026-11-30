@@ -1660,18 +1660,19 @@ nicht übernommen.
   **Rahmen fürs MacBook** (Bauplan `docs/SPIELTISCH-MACBOOK.md`, S1–S3 gebaut; Kopf und Leiste
   nach der Rückmeldung vom 30. 11. 2026 für alle Seiten): Die Leiste links ist **überall schmal**
   (`shell/railView.ts`: `railModeFor`, Vorgabe schmal) mit den Reitern des Bereichs als
-  Unterzeichen darunter; „Leiste breit“ (Knopf im Fuß der Leiste, `aria-pressed`, auch am
-  Spieltisch) zeigt alle Namen und Hinweise, dann steht die Reiterzeile von `AreaTabs` über der
+  Unterzeichen darunter; „Leiste breit“ (Knopf im Fuß der Leiste, feste Beschriftung,
+  `aria-pressed` = breit, auch am Spieltisch) zeigt alle Namen und Hinweise, dann steht die Reiterzeile von `AreaTabs` über der
   Seite. Die Wahl ist eine Einstellung dieses Rechners (`railWide` in der Konfiguration,
   `config.rs`/`platform.ts`, `railMemory`, geladen beim Start über `loadRailMode`) – nie im
   Spielstand. **Ein Kopf für alle Seiten** (`shell/AppBar.tsx`, `--bar-height` 62 px): links Zeit
   und Datum wie in der früheren Weltleiste (große Uhrzeit, daneben Datum, darunter klein
-  Wochentag · zweite Zeitrechnung, `dateAside`) – ein Klick öffnet das Menü „Zeit“ (`TimeMenu`:
+  Wochentag · zweite Zeitrechnung, `dateAside`, dahinter klein die Monde) – ein Klick öffnet das Menü „Zeit“ (`TimeMenu`:
   vorstellen, Rast, zurücknehmen; oben Monde); in der Mitte, so viel passt (`@container`): Ort der
   Gruppe mit Wetter/Licht (`PartyPlace`, `placeLine`, leise Ziel oder Ort darüber), Session
   (`sessionPiece`: „Session 13 · seit 19:00“ bzw. „Session beginnen“, Menü `SessionMenu`), das
   Nächste (`nextPiece` aus `recapAhead`: Termin ohne Alltag oder Schritt einer laufenden Uhr;
-  Klick: Tag im Kalender bzw. Blatt der Geschichte), die Monde (Klick: Kalender) – Rechnung in
+  Klick: Tag im Kalender bzw. Blatt der Geschichte; gibt als Erstes nach), das Wetter nie mitten
+  im Wort gekürzt – Rechnung in
   `barModel.ts`; rechts „Vorbereiten | Spielen“ (beschriftet, `aria-pressed`, auf allen Seiten),
   Suche, Festhalten (Messing nur am Spieltisch). **Die Gefährten stehen
   unten** (Rückmeldung 30. 11. 2026: „Die Leiste oben mit den Spielern gefällt mir … nicht so gut

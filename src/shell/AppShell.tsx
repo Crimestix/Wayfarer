@@ -202,23 +202,24 @@ function NavRail({ narrow }: { narrow: boolean }) {
       </div>
       <div className="wf-rail__foot">
         {/* Gut sichtbar, auf allen Seiten: die Leiste breit mit allen Namen – oder wieder schmal.
+            Ein Umschalter mit fester Beschriftung „Leiste breit“: gedrückt = breit.
             Gemerkt als Einstellung dieses Rechners (`railView.ts`). */}
         <button
           type="button"
           className="wf-nav__item wf-rail__width"
           aria-pressed={!narrow}
-          aria-label={narrow ? 'Leiste breit' : undefined}
+          aria-label="Leiste breit"
           title={
             narrow
               ? 'Leiste breit – alle Bereiche mit Namen und Hinweis'
-              : 'Leiste schmal – mehr Platz für die Seite'
+              : 'Leiste breit ist an – Klick: wieder schmal, mehr Platz für die Seite'
           }
           onClick={() => setRailMode(narrow ? 'wide' : 'narrow')}
         >
           {narrow ? <PanelLeftOpen /> : <PanelLeftClose />}
           {!narrow && (
             <span className="wf-nav__text">
-              <span className="wf-nav__label">Leiste schmal</span>
+              <span className="wf-nav__label">Leiste breit</span>
             </span>
           )}
         </button>

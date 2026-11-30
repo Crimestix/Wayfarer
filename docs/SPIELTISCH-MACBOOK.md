@@ -38,11 +38,17 @@ Der Grundgrad ist 16,5 px (`base.css`). Inhalt am Tisch nie unter **`--text-sm`*
 `--text-xs` (13,5 px) und `--text-2xs` (12,2 px) nur noch für Etiketten in Versalien (Cinzel) und
 Zahlen in Marken. `tisch.css` hat heute 28 Stellen mit `--text-xs`/`--text-2xs` – jede wird in dem
 Schritt geprüft, der ihren Baustein anfasst. Keine neuen Tokens für Schrift; neue Maße als Tokens in
-`tokens.css`: `--rail-narrow: 60px`, `--bar-slim: 56px`, `--tisch-side: clamp(380px, 29vw, 500px)`.
+`tokens.css`: `--rail-narrow: 60px`, `--bar-slim: 56px` (entfallen am 30. 11.: ein Kopf
+`--bar-height` für alle Seiten), `--tisch-side: clamp(380px, 29vw, 500px)`.
 
 ---
 
 ## S1 – Rahmen: schmale Leiste, Kopf in einer Zeile, Gefährten als Marken
+
+> **Überholt (30. 11. 2026):** `TableBar`, `--bar-slim`, die Marken im Kopf und „Vorbereiten/
+> Spielen im Fuß der Leiste“ gibt es nicht mehr. Es gilt der Abschnitt „Kopf und Leiste nach der
+> Rückmeldung vom 30. 11.“ weiter unten: ein Kopf für alle Seiten (`AppBar`), Gefährten unten,
+> „Vorbereiten | Spielen“ rechts im Kopf. Der Plan hier bleibt als Verlauf stehen.
 
 ### Was entsteht
 
@@ -82,7 +88,7 @@ Schritt geprüft, der ihren Baustein anfasst. Keine neuen Tokens für Schrift; n
 | Feder → Name in Mitschrift | Feder an jeder Marke, sichtbar |
 | Erschöpfung, passive Wahrnehmung, Körperwechsel | `MateCard` |
 | „Wer macht was …“, Zusammenführen, Teilgruppen | Ende der Markenreihe / Popover „Teilgruppen“ |
-| Vorbereiten/Spielen in der Weltleiste | Fuß der Leiste |
+| Vorbereiten/Spielen in der Weltleiste | Fuß der Leiste (überholt: rechts im Kopf) |
 | Reiter Spieltisch/Abend/Chronik/Offen/Handouts | Unterzeichen in der schmalen Leiste |
 
 ### Risiken
@@ -366,21 +372,31 @@ nutzen, aber man sollte den breiten Balken einblenden können, wo alle benannt s
   von 62 px (`--bar-height`; `--bar-slim` entfällt). Links Zeit und Datum wie früher in der
   Weltleiste: große Uhrzeit, daneben das Datum, darunter klein Wochentag · zweite Zeitrechnung. Die
   Uhr ist der Knopf für das Menü „Zeit“ (`TimeMenu face`): 1 Stunde, 10 Minuten, Rast, bis zum
-  Morgen …, andere Dauer, Zeitsprung zurück; oben Wochentag und Monde.
+  Morgen …, andere Dauer, Zeitsprung zurück; oben Wochentag und Monde. Die Monde stehen außerdem
+  klein hinter Wochentag · Zeitrechnung unter dem Datum – dort fallen sie nie weg (Nachbesserung:
+  in der Mitte waren sie bei 1440 und 1280 nie zu sehen). +10 Min. und +1 Std. stehen nur noch im
+  Menü (zwei Klicks) – neben der Uhr war kein Platz ohne die Mitte zu verdrängen.
 - **Die Mitte** zeigt in dieser Reihenfolge, so viel passt (Containerabfrage auf
-  `.wf-appbar__mid`: zuerst gehen die Monde, dann das Nächste, dann spricht das Wetter nur durch
-  sein Zeichen, zuletzt geht die Session – der Name des Ortes bleibt lesbar): Ort der
+  `.wf-appbar__mid`: zuerst gibt das Nächste nach und geht dann ganz, dann spricht das Wetter nur
+  durch sein Zeichen, zuletzt geht die Session – der Name des Ortes bleibt lesbar; das Wetter wird
+  nie mitten im Wort gekürzt): Ort der
   Gruppe mit Wetter oder Licht (`PartyPlace slim`, `WeatherChip`), Session (`sessionPiece`; Klick:
   beginnen/beenden), das Nächste (`nextPiece`, aus `recapAhead` – Termin ohne Alltag oder Schritt
   einer laufenden Uhr, eine Woche voraus; Klick: der Tag im Kalender bzw. das Blatt der
-  Geschichte), die Monde (Klick: Kalender). Session und Nächstes stehen zweizeilig wie das Datum.
+  Geschichte). Session und Nächstes stehen zweizeilig wie das Datum.
 - **Vorbereiten | Spielen** steht beschriftet rechts im Kopf auf allen Seiten (`wf-btn-group`,
   `aria-pressed`); der Fuß der Leiste trägt ihn nicht mehr. Daneben Suche (Zeichen) und
   Festhalten – Messing nur am Spieltisch.
 - **Die Leiste** ist überall schmal (Vorgabe), mit den Reitern des Bereichs als Unterzeichen.
-  „Leiste breit“ / „Leiste schmal“ steht als Eintrag im Fuß der Leiste (`aria-pressed`, auch am
-  Spieltisch); breit zeigt sie alle Namen und Hinweise, und über der Seite steht wieder die
+  „Leiste breit“ steht als Eintrag im Fuß der Leiste – ein Umschalter mit fester Beschriftung,
+  gedrückt = breit (`aria-pressed`, auch am Spieltisch); breit zeigt sie alle Namen und Hinweise, und über der Seite steht wieder die
   Reiterzeile (`AreaTabs`). Gemerkt wird die Wahl als Einstellung dieses Rechners: `railWide` in
   der Konfiguration (`config.rs` – fehlt das Feld bei `config_set`, bleibt der alte Wert –,
   `platform.ts`, `railMemory`/`loadRailMode` in `railView.ts`, geladen in `App.tsx`). Damit ist
   der Punkt „über einen Neustart hinaus merken“ von oben erledigt.
+- **Nachbesserung (30. 11.):** Mit breiter Leiste bei 1280 reichte die Reiterzeile der Bühne unter
+  die Mitschrift: Unter 720 px Bühne behält nur der gewählte Reiter seinen Namen, die anderen
+  sprechen durch ihr Zeichen (Name im Titel). In der Reihe der Gefährten fällt unter 110 px je
+  Gefährte das Bild weg, damit der Name lesbar bleibt (der Charakterbogen bleibt als Zeichen). Die
+  Suche zeigt als Zuhause der Handgriffe „Kopf oben rechts“ bzw. „Kopf · Uhr links“.
+  „Vorbereiten | Spielen“ wirkt sichtbar nur auf Hexkarten und Dungeons; das sagt sein Titel.
