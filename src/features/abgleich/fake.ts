@@ -32,6 +32,8 @@ import type { MemoryStore } from '../../data/store';
 import {
   PACKAGE_FORMAT,
   PACKAGE_VERSION,
+  chainVerdict,
+  lineageAfter,
   standText,
   type PackageHead,
   type PackagePeek,
@@ -299,6 +301,7 @@ export class FakeCloud {
       dataVersion: over.dataVersion ?? old?.head.dataVersion ?? 1,
       dataShape: over.dataShape ?? old?.head.dataShape ?? '',
       basedOn: old?.head.stand ?? null,
+      lineage: lineageAfter(old?.head ?? null),
     });
     this.put(file, pkg);
     return pkg.head.stand;
@@ -376,7 +379,19 @@ interface Note {
   baseAll: Record<string, string> | null;
 }
 
-export type CrashPoint = 'applyBegin' | 'recover:half' | 'push:beforeSwitch' | 'push:afterSwitch';
+export type CrashPoint =
+  | 'applyBegin'
+  | 'recover:half'
+  | 'push:beforeSwitch'
+  | 'push:afterSwitch'
+  | 'pushFile:afterWrite';
+
+/** Die eigene Kette des Boten Datei: Anfang (mit Texten) und eigene Stände danach. */
+export interface FakeChain {
+  anchor: string | null;
+  start: Map<string, string>;
+  links: { stand: string; files: Map<string, string | null> }[];
+}
 
 const emptyStand = (): Stand => ({
   files: null,
@@ -414,6 +429,8 @@ export class MemoryPort implements SyncPort {
   readonly basis = new Map<string, string>();
   /** Bote Datei: wie oft Bilder gespiegelt wurden. */
   mirrored = 0;
+  /** Bote Datei: die eigene Kette (`.abgleich/kette.json.gz`, wie in Rust). */
+  chain: FakeChain | null = null;
 
   constructor(
     readonly repo: FakeRepo,
@@ -546,6 +563,7 @@ export class MemoryPort implements SyncPort {
       this.note = null;
       this.eingang.clear();
       this.basis.clear();
+      this.chain = null;
       return;
     }
     this.verbindung = moveTo ? { ...link, root: this.location } : { ...link };
@@ -666,7 +684,11 @@ export class MemoryPort implements SyncPort {
     let remoteScan: SyncScan['remote'] = null;
     const fileTarget = link ?? this.verbindung;
     if (remote && this.isFile(fileTarget)) {
+      const prev = stand?.seen?.commit ?? null;
       remoteScan = this.scanFile(fileTarget, stand);
+      const pkg = this.cloud?.files.get(fileTarget.file);
+      if (stand && pkg && pkg.head.fileId === fileTarget.fileId)
+        this.followChain(prev, pkg.head);
       stand = this.readStand();
     } else if (remote) {
       this.needKey();
@@ -790,17 +812,69 @@ export class MemoryPort implements SyncPort {
     };
   }
 
+  /** Bote Datei: Texte eines Stands der eigenen Kette (wie `chain_texts_at`). */
+  private chainTextsAt(stand: string): Map<string, string> | null {
+    const chain = this.chain;
+    if (!chain) return null;
+    const texts = new Map(chain.start);
+    if (chain.anchor === stand) return texts;
+    for (const link of chain.links) {
+      for (const [path, text] of link.files) {
+        if (text === null) texts.delete(path);
+        else texts.set(path, text);
+      }
+      if (link.stand === stand) return texts;
+    }
+    return null;
+  }
+
+  private chainBySha(): Map<string, string> {
+    const out = new Map<string, string>();
+    if (!this.chain) return out;
+    for (const t of this.chain.start.values()) out.set(gitSha(t), t);
+    for (const link of this.chain.links)
+      for (const t of link.files.values()) if (t !== null) out.set(gitSha(t), t);
+    return out;
+  }
+
+  /** Bote Datei: nach einem Blick (wie `follow_chain`). */
+  private followChain(prev: string | null, head: PackageHead) {
+    const chain = this.chain;
+    if (!chain) return;
+    const verdict = chainVerdict(
+      { anchor: chain.anchor, stands: chain.links.map((l) => l.stand) },
+      prev,
+      head,
+    );
+    if (verdict.kind === 'none') return;
+    if (verdict.kind === 'diverged') {
+      const texts = verdict.ancestor ? this.chainTextsAt(verdict.ancestor) : null;
+      const stand = this.load();
+      if (texts) {
+        this.basis.clear();
+        for (const t of texts.values()) this.basis.set(gitSha(t), t);
+        this.writeStand({
+          ...stand,
+          files: Object.fromEntries([...texts].map(([p, t]) => [p, gitSha(t)])),
+        });
+      } else this.writeStand({ ...stand, files: null });
+    }
+    this.chain = null;
+  }
+
   /** Bote Datei: die Basis dem gemeinsamen Stand nachziehen (wie `refresh_basis`). */
   private refreshBasis(target: SyncLink & { file: string }) {
     const base = this.load().files;
     const next = new Map<string, string>();
     const pkg = this.cloud?.files.get(target.file);
     const cloudBySha = new Map(pkg ? [...pkg.texts.values()].map((t) => [gitSha(t), t]) : []);
+    const inChain = this.chainBySha();
     for (const [path, sha] of Object.entries(base ?? {})) {
       const here = this.store.files.get(path);
       const text =
         this.basis.get(sha) ??
         this.eingang.get(sha) ??
+        inChain.get(sha) ??
         (here !== undefined && gitSha(here) === sha ? here : undefined) ??
         cloudBySha.get(sha);
       if (text !== undefined) next.set(sha, text);
@@ -838,9 +912,14 @@ export class MemoryPort implements SyncPort {
           pkg && pkg.head.fileId === fileTarget.fileId
             ? [...pkg.texts.values()].find((t) => gitSha(t) === item.sha)
             : undefined;
-        const text = inCloud ?? this.basis.get(item.sha);
-        if (text === undefined)
-          throw new SyncFailure('server', 'Eine Fassung fehlt im Cloud-Ordner.');
+        const here = [...this.localFiles().values()].find((t) => gitSha(t) === item.sha);
+        const text =
+          inCloud ?? this.basis.get(item.sha) ?? this.chainBySha().get(item.sha) ?? here;
+        // Was nirgends liegt, kommt leer zurück: Der Lauf hält nur diesen Eintrag an.
+        if (text === undefined) {
+          out.push({ sha: item.sha, content: null });
+          continue;
+        }
         this.eingang.set(item.sha, text);
         out.push({ sha: item.sha, content: text });
         continue;
@@ -1029,6 +1108,7 @@ export class MemoryPort implements SyncPort {
       if (c.sha === null) all.delete(c.path);
       else all.set(c.path, texts.get(c.path)!);
     }
+    const previous = current ? new Map(current.texts) : new Map<string, string>();
     let campaign = '';
     try {
       const name = (JSON.parse(all.get('campaign.json') ?? '{}') as { name?: unknown }).name;
@@ -1043,12 +1123,14 @@ export class MemoryPort implements SyncPort {
       dataVersion: input.dataVersion,
       dataShape: input.dataShape,
       basedOn: input.head,
+      lineage: lineageAfter(current?.head ?? null),
     });
     cloud.beforeWrite?.();
     cloud.request('write');
     if ((cloud.files.get(target.file)?.head.stand ?? null) !== input.head)
       throw new SyncFailure('moved', 'Der andere Rechner war schneller.');
     cloud.put(target.file, pkg);
+    this.crashIf('pushFile:afterWrite');
     const stand = this.load();
     const base = { ...(stand.files ?? {}) };
     for (const c of input.changes) {
@@ -1074,6 +1156,13 @@ export class MemoryPort implements SyncPort {
       },
     });
     this.refreshBasis(target);
+    // Die eigene Kette (wie `record_own`).
+    const files = new Map<string, string | null>();
+    for (const c of input.changes) files.set(c.path, c.sha === null ? null : texts.get(c.path)!);
+    const tip = this.chain ? (this.chain.links.at(-1)?.stand ?? this.chain.anchor) : undefined;
+    if (!this.chain || tip !== input.head)
+      this.chain = { anchor: input.head, start: previous, links: [] };
+    this.chain.links.push({ stand: head.stand, files });
     return { head: head.stand, tree: head.stand };
   }
 

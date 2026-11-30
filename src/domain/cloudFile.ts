@@ -40,7 +40,12 @@ export const FILE_TIMING = {
   look: 5_000,
   /** Bilder spiegeln höchstens so oft. */
   media: 5 * 60_000,
+  /** Nicht erreichbar oder noch nicht ganz da: 15 s, 30 s, 1, dann alle 2 Minuten. */
+  backoff: [15_000, 30_000, 60_000, 120_000],
 };
+
+/** So viele Vorgänger nennt der Kopf (`lineage`) – genug für viele Abende ohne Netz. */
+export const LINEAGE_MAX = 1000;
 
 const FILE_ID = /^[0-9a-f]{32}$/;
 const SHA = /^[0-9a-f]{40}$/;
@@ -67,6 +72,8 @@ const HeadSchema = z.object({
   savedAt: z.string(),
   stand: z.string().regex(SHA),
   basedOn: z.string().regex(SHA).nullable(),
+  /** Die Stände davor, der älteste zuerst, der letzte ist `basedOn` (ältere Dateien: leer). */
+  lineage: z.array(z.string().regex(SHA)).default([]),
   files: z.number().int().min(0),
   bytes: z.number().int().min(0),
 });
@@ -231,6 +238,57 @@ export function packageVerdict(
   if (head.dataVersion > here.dataVersion) return { kind: 'newerVersion', head };
   if (here.seen !== null && head.stand === here.seen) return { kind: 'same', head };
   return { kind: 'changed', head };
+}
+
+// ── Auseinandergelaufen? ─────────────────────────────────────────────────────
+
+/** Die Vorgänger eines neuen Stands, der auf `previous` aufbaut (wie `lineage_after` in Rust). */
+export function lineageAfter(previous: Pick<PackageHead, 'stand' | 'lineage'> | null): Sha[] {
+  if (!previous) return [];
+  return [...previous.lineage, previous.stand].slice(-LINEAGE_MAX);
+}
+
+/**
+ * Was dieser Rechner seit dem letzten fremden Stand selbst geschrieben hat (`.abgleich/kette`):
+ * der Stand, auf dem er damit begann (`anchor`, null = leer), und seine eigenen Stände danach.
+ */
+export interface OwnChain {
+  anchor: Sha | null;
+  stands: readonly Sha[];
+}
+
+export type ChainVerdict =
+  /** Nichts zu tun (keine eigene Kette, oder dort steht der eigene letzte Stand). */
+  | { kind: 'none' }
+  /** Die Kette gilt nicht mehr (hier wurde inzwischen ein anderer Stand gesehen): weg damit. */
+  | { kind: 'stale' }
+  /** Der Stand dort baut auf dem eigenen letzten auf: Die Kette ist erledigt. */
+  | { kind: 'confirmed' }
+  /**
+   * Dort steht ein Stand, der nicht auf dem eigenen letzten aufbaut – etwa weil der andere
+   * Rechner ohne Netz auf einem älteren schrieb und der Cloud-Dienst seine Fassung behielt. Der
+   * gemeinsame Stand ist dann `ancestor` (null = unbekannt: wie ein erster Abgleich, nie still).
+   */
+  | { kind: 'diverged'; ancestor: Sha | null };
+
+/**
+ * Baut der Stand dort auf dem auf, was dieser Rechner zuletzt geschrieben hat? `seen` ist der
+ * Stand, der hier vor diesem Blick zuletzt gesehen oder geschrieben wurde. Dasselbe rechnet
+ * `chain_verdict` in Rust.
+ */
+export function chainVerdict(
+  chain: OwnChain | null,
+  seen: Sha | null,
+  head: Pick<PackageHead, 'stand' | 'lineage'>,
+): ChainVerdict {
+  const tip = chain ? (chain.stands.at(-1) ?? chain.anchor) : null;
+  if (!chain || tip === null) return { kind: 'none' };
+  if (seen !== tip) return { kind: 'stale' };
+  if (head.stand === tip) return { kind: 'none' };
+  if (head.lineage.includes(tip)) return { kind: 'confirmed' };
+  const known = new Set<Sha>([...chain.stands, ...(chain.anchor ? [chain.anchor] : [])]);
+  const ancestor = [...head.lineage].reverse().find((s) => known.has(s)) ?? null;
+  return { kind: 'diverged', ancestor };
 }
 
 /** Größe und Änderungszeit der Datei (`cloud_peek`) – unverändert heißt: nichts Neues. */

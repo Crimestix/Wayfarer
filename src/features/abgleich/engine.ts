@@ -29,7 +29,12 @@ import {
   type SyncLink,
   type SyncScan,
 } from '../../data/platform';
-import { FILE_TIMING, peekChanged, type PackagePeek } from '../../domain/cloudFile';
+import {
+  FILE_TIMING,
+  newerVersionText,
+  peekChanged,
+  type PackagePeek,
+} from '../../domain/cloudFile';
 import { frontOf } from '../../domain/party';
 import { DATA_SHAPE, DATA_VERSION, PlayStateSchema } from '../../domain/schema';
 import {
@@ -365,7 +370,7 @@ export function createSyncEngine(
       }
       // Immer wieder kam etwas dazwischen: später noch einmal.
       view.set({ phase: before.phase === 'running' ? 'synced' : before.phase });
-      schedule(TIMING.quiet);
+      schedule(timing().quiet);
     } catch (error) {
       fail(error);
     } finally {
@@ -379,7 +384,8 @@ export function createSyncEngine(
     switch (failure.kind) {
       case 'offline':
       case 'server': {
-        const delay = TIMING.backoff[Math.min(failures, TIMING.backoff.length - 1)]!;
+        const backoff = timing().backoff;
+        const delay = backoff[Math.min(failures, backoff.length - 1)]!;
         failures++;
         notBefore = timers.now() + delay;
         view.set({
@@ -404,7 +410,7 @@ export function createSyncEngine(
         view.set({ phase: 'synced', due: true });
         return;
       case 'moved':
-        schedule(TIMING.quiet * 2);
+        schedule(timing().quiet * 2);
         return;
       case 'key':
       case 'nokey':
@@ -422,7 +428,7 @@ export function createSyncEngine(
     opts.beforeScan?.();
     await db.flush();
     if (db.hasUnsavedChanges()) {
-      schedule(TIMING.quiet);
+      schedule(timing().quiet);
       view.set({ phase: 'synced', due: true });
       return 'stop';
     }
@@ -457,6 +463,9 @@ export function createSyncEngine(
       ? (Object.keys(marker.geraete).find((device) => device !== scan.link?.device) ?? null)
       : null;
     view.set({ older, otherNeedsUpdate: otherOld ? otherOld[0] : null, peer });
+    // Gemerkt auch beim Boten Datei: Nach dem Aktualisieren ergänzt `fillAfterUpdate`, was ein
+    // älteres Programm hier beim Speichern weggelassen hätte.
+    if (older && scan.base && !scan.olderEdits) await port.mark({ root, olderEdits: true });
     // Bote Datei: Mit einer neueren Version gespeichert – nichts holen, nichts schreiben.
     if (older && isFileLink(scan.link)) {
       view.set({ phase: 'needsYou', needs: { why: 'version' }, progress: null, incoming: null });
@@ -484,7 +493,6 @@ export function createSyncEngine(
       schedule(TIMING.backoff[1]!);
       return 'stop';
     }
-    if (older && !scan.olderEdits) await port.mark({ root, olderEdits: true });
     if (!older && scan.olderEdits) {
       const filled = await fillAfterUpdate(scan, disk);
       return filled === 'stop' ? 'stop' : 'again';
@@ -866,7 +874,9 @@ export function createSyncEngine(
     // 12. Fertig.
     await port.mark({ root, synced: true });
     if (file) {
-      lastPeek = pushed ? await port.peek(file).catch(() => null) : peekBefore;
+      // Nach dem eigenen Schreiben weiß der Ablauf nicht sicher, ob die Datei danach noch seine
+      // ist (der Cloud-Dienst kann gerade die des anderen bringen): Der nächste Blick liest.
+      lastPeek = pushed ? null : peekBefore;
       if (timers.now() - lastMirror >= FILE_TIMING.media) {
         lastMirror = timers.now();
         // Im Hintergrund; ein Bild, das fehlt, stört nie.
@@ -1336,6 +1346,7 @@ export async function fetchIntoEmptyFolder(
   port: SyncPort,
   root: string,
   link: SyncLink,
+  dataVersion: number = DATA_VERSION,
 ): Promise<{ files: number }> {
   const scan = await port.scan(root, true, undefined, link);
   if (scan.local.length || scan.frozen.length)
@@ -1347,6 +1358,13 @@ export async function fetchIntoEmptyFolder(
   if (!remote || remote.kind !== 'wayfarer' || !remote.files.length)
     throw new SyncFailure('input', 'In deiner Ablage liegt noch kein Spielstand.');
   if (!remote.isPrivate) throw new SyncFailure('input', 'Die Ablage ist öffentlich.');
+  // Bote Datei: Mit einer neueren Version gespeichert – nie holen (das ältere Programm streifte
+  // beim Speichern ab, was es nicht kennt).
+  if (isFileLink(link) && (remote.marker?.datenstand ?? 0) > dataVersion)
+    throw new SyncFailure(
+      'input',
+      newerVersionText({ machine: { id: '', name: remote.device ?? 'anderen Rechner' } }),
+    );
   const fetched = await port.fetch(
     root,
     remote.files.map((f) => ({ sha: f.sha, path: f.path })),

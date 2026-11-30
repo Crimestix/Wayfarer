@@ -219,3 +219,150 @@ describe('Bote Datei: Takt', () => {
     mac.engine.stop();
   });
 });
+
+describe('Bote Datei: Verzögerung des Cloud-Dienstes', () => {
+  /** Der Mac ist ohne Netz: Er sieht nur seine eigene Kopie des Cloud-Ordners. */
+  function offline(cloud: FakeCloud, m: Machine) {
+    const own = new FakeCloud();
+    own.put(FILE, cloud.files.get(FILE)!);
+    m.port.cloud = own;
+    return own;
+  }
+
+  it('beide schrieben auf denselben Stand, der Dienst behält den Mac: nichts geht verloren', async () => {
+    const { cloud, pc, mac } = await twoMachines();
+    const [a, b] = people(pc);
+    const macCloud = offline(cloud, mac);
+    pc.db.patch('entities', a!.id, { tagline: 'vom PC' });
+    await pc.engine.syncNow();
+    pc.db.patch('entities', b!.id, { tagline: 'auch vom PC' });
+    await pc.engine.syncNow();
+    mac.db.patch('entities', a!.id, { notes: 'Notiz vom Mac' });
+    await mac.engine.syncNow();
+    // Wieder Netz: Der Dienst behält die Fassung des Macs (sie baut auf dem alten Stand auf).
+    cloud.put(FILE, macCloud.files.get(FILE)!);
+    mac.port.cloud = cloud;
+    await pc.engine.syncNow();
+    await mac.engine.syncNow();
+    for (const m of [pc, mac]) {
+      expect(m.db.getSnapshot().entities[a!.id]).toMatchObject({
+        tagline: 'vom PC',
+        notes: 'Notiz vom Mac',
+      });
+      expect(m.db.getSnapshot().entities[b!.id]!.tagline).toBe('auch vom PC');
+      expect(m.engine.view.get().phase).toBe('synced');
+    }
+    expect(synced(pc)).toEqual(synced(mac));
+    expect(inCloud(cloud)).toEqual(synced(pc));
+  });
+
+  it('der Dienst behält den PC: Der Spielabend des Macs geht nicht verloren', async () => {
+    const { cloud, pc, mac } = await twoMachines();
+    const [a, b] = people(pc);
+    offline(cloud, mac);
+    pc.db.patch('entities', a!.id, { tagline: 'vom PC' });
+    await pc.engine.syncNow();
+    mac.db.patch('entities', b!.id, { tagline: 'am Tisch' });
+    await mac.engine.syncNow();
+    mac.port.cloud = cloud;
+    await mac.engine.syncNow();
+    await pc.engine.syncNow();
+    for (const m of [pc, mac]) {
+      expect(m.db.getSnapshot().entities[a!.id]!.tagline).toBe('vom PC');
+      expect(m.db.getSnapshot().entities[b!.id]!.tagline).toBe('am Tisch');
+    }
+    expect(synced(pc)).toEqual(synced(mac));
+  });
+
+  it('dieselbe Angabe auf beiden Seiten: nur dieser Eintrag wartet', async () => {
+    const { cloud, pc, mac } = await twoMachines();
+    const [a, b] = people(pc);
+    const macCloud = offline(cloud, mac);
+    pc.db.patch('entities', a!.id, { name: 'Brann vom PC' });
+    pc.db.patch('entities', b!.id, { tagline: 'vom PC' });
+    await pc.engine.syncNow();
+    mac.db.patch('entities', a!.id, { name: 'Brann vom Mac' });
+    await mac.engine.syncNow();
+    cloud.put(FILE, macCloud.files.get(FILE)!);
+    mac.port.cloud = cloud;
+    await pc.engine.syncNow();
+    const view = pc.engine.view.get();
+    expect(view.phase).toBe('needsYou');
+    expect(view.conflicts).toMatchObject([{ path: `entities/${a!.id}.json`, kind: 'fields' }]);
+    expect(pc.db.getSnapshot().entities[a!.id]!.name).toBe('Brann vom PC');
+    expect(pc.db.getSnapshot().entities[b!.id]!.tagline).toBe('vom PC');
+    // Auch nach einem weiteren Lauf bleibt der Widerspruch – nie still geholt.
+    await pc.engine.syncNow();
+    expect(pc.db.getSnapshot().entities[a!.id]!.name).toBe('Brann vom PC');
+    expect(pc.engine.view.get().conflicts).toHaveLength(1);
+  });
+
+  it('Absturz nach dem Schreiben der Datei: der nächste Lauf zieht nach, nichts geht verloren', async () => {
+    const { cloud, pc, mac } = await twoMachines();
+    const id = people(pc)[0]!.id;
+    pc.db.patch('entities', id, { tagline: 'vom PC' });
+    pc.port.crashAt('pushFile:afterWrite');
+    await pc.engine.syncNow();
+    expect(cloud.text(FILE, `entities/${id}.json`)).toContain('vom PC');
+    await pc.engine.syncNow();
+    expect(pc.engine.view.get().phase).toBe('synced');
+    expect(pc.db.getSnapshot().entities[id]!.tagline).toBe('vom PC');
+    await mac.engine.syncNow();
+    expect(mac.db.getSnapshot().entities[id]!.tagline).toBe('vom PC');
+    expect(inCloud(cloud)).toEqual(synced(pc));
+  });
+
+  it('fehlt die Basis, wartet nur der Eintrag, der sie bräuchte', async () => {
+    const { pc, mac } = await twoMachines();
+    const [a, b] = people(pc);
+    mac.db.patch('entities', a!.id, { notes: 'Notiz vom Mac' });
+    mac.db.patch('entities', b!.id, { tagline: 'vom Mac' });
+    await mac.engine.syncNow();
+    pc.db.patch('entities', a!.id, { tagline: 'vom PC' });
+    // Die Basis ging verloren (Schreibfehler, Absturz).
+    pc.port.basis.clear();
+    pc.port.chain = null;
+    await pc.engine.syncNow();
+    const view = pc.engine.view.get();
+    expect(view.phase).toBe('needsYou');
+    expect(view.conflicts).toMatchObject([{ path: `entities/${a!.id}.json`, kind: 'whole' }]);
+    expect(pc.db.getSnapshot().entities[b!.id]!.tagline).toBe('vom Mac');
+  });
+});
+
+describe('Bote Datei: Entwurf und Version', () => {
+  it('mit offenem Entwurf wird nichts übernommen, danach gleich', async () => {
+    const { pc, mac } = await twoMachines();
+    const id = people(pc)[0]!.id;
+    pc.db.patch('entities', id, { tagline: 'vom PC' });
+    await pc.engine.syncNow();
+    mac.drafts.set(1);
+    await mac.engine.syncNow();
+    expect(mac.db.getSnapshot().entities[id]!.tagline).not.toBe('vom PC');
+    expect(mac.engine.view.get().due).toBe(true);
+    mac.drafts.set(0);
+    await until(() => mac.db.getSnapshot().entities[id]?.tagline === 'vom PC');
+    expect(mac.db.getSnapshot().entities[id]!.tagline).toBe('vom PC');
+  });
+
+  it('Holen in einen leeren Ordner: nie von einer neueren Version', async () => {
+    const cloud = new FakeCloud();
+    const pc = await onMachine(cloud, 'PC', 'pc0000000001', true);
+    await pc.engine.firstSync('upload', pc.link);
+    cloud.writeAs(FILE, { id: 'pc0000000001', name: 'PC' }, {}, { dataVersion: DATA_VERSION + 1 });
+    const mac = await onMachine(cloud, 'MacBook', 'mac000000001', false);
+    await expect(fetchIntoEmptyFolder(mac.port, '/MacBook', mac.link)).rejects.toMatchObject({
+      kind: 'input',
+    });
+    expect([...mac.store.files.keys()].filter(isSyncedPath)).toEqual([]);
+    expect(mac.port.note).toBeNull();
+  });
+
+  it('ein älteres Programm merkt sich, dass es hier gespeichert hat', async () => {
+    const { cloud, pc } = await twoMachines();
+    cloud.writeAs(FILE, { id: 'mac000000001', name: 'MacBook' }, {}, { dataVersion: DATA_VERSION + 1 });
+    await pc.engine.syncNow();
+    expect(pc.engine.view.get().needs?.why).toBe('version');
+    expect(pc.port.stand?.olderEdits).toBe(true);
+  });
+});

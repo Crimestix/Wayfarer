@@ -54,7 +54,8 @@ Wayfarer-Cloud/
 ```
 
 Der Dateiname kommt aus dem Namen der Kampagne (bereinigt, `packageName` in `domain/cloudFile.ts`);
-gibt es ihn schon für eine andere Kampagne, kommt „ (2)“ dazu – nie überschreiben.
+gibt es ihn schon für eine andere Kampagne, kommt „-2“ dazu („Elaris-2.wayfarer“) – nie
+überschreiben.
 
 ### Format der Datei `<Kampagne>.wayfarer`
 
@@ -71,6 +72,7 @@ Gzip (in Rust über `flate2`, schon Abhängigkeit des Abgleichs), darin Zeilen:
      "savedAt": "2026-11-30T20:14:03Z",
      "stand": "<Kennung dieses Stands>",
      "basedOn": "<Kennung des Stands, auf dem er aufbaut>" | null,
+     "lineage": ["<ältere Stände>", …, "<basedOn>"],
      "files": 2214, "bytes": 1834221 }
    ```
 2. **Verzeichnis** (zweite Zeile): `{ "<pfad>": "<blobSha>" , … }` – genau das, was der Plan als
@@ -126,8 +128,9 @@ Testmodus-Stand oder Kopie – das gilt dort schon):
 - **Schutz gegen gleichzeitiges Schreiben:** `push` liest direkt davor den Kopf: Ist `stand` nicht
   mehr der erwartete (ein anderer Rechner hat geschrieben), wird nicht geschrieben – der Ablauf
   beginnt von vorn (wie bei GitHub nach einem Wettlauf). Der neue Kopf trägt `basedOn` = den
-  übernommenen Stand. Das Restfenster (beide schreiben in derselben Sekunde) fängt Google Drive mit
-  einer Konfliktkopie auf – siehe unten.
+  übernommenen Stand. Das reicht nicht: Der Schutz sieht nur die Kopie der Datei auf diesem
+  Rechner. Ist der andere ohne Netz (MacBook am Tisch) oder lädt der Dienst noch, schreiben beide
+  gültig auf denselben Stand – siehe „Auseinandergelaufen“.
 - **Nicht im Testmodus** (`App.tsx` startet den Abgleich dann nicht – gilt schon).
 
 ### Lesen (holen)
@@ -158,6 +161,30 @@ den Cloud-Ordner aus dem Kampagnenordner in `<Kampagne>.rechner/` (`MachineMarke
 Ordner der Zeichen als Angabe statt des Kampagnenordners). Herzschlag, `openingVerdict`,
 „Trotzdem öffnen“, `MachineSign` bleiben unverändert. Die Datenversion im Zeichen und im Kopf
 sagen dasselbe; `holdIfNewer` gilt weiter.
+
+### Auseinandergelaufen (Nachbesserung A1, 30. 11.)
+
+Das Fenster für gleichzeitiges Schreiben ist die ganze Laufzeit des Cloud-Dienstes (Minuten bis
+Tage), nicht eine Sekunde. Behält der Dienst danach die Fassung des anderen, sähe dieser Rechner
+„dort geändert, hier nicht“ und drehte das Eigene still zurück. Deshalb:
+
+- Der Kopf nennt seine Vorgänger (`lineage`, höchstens `LINEAGE_MAX` = 1000).
+- Jeder Rechner merkt sich, was er seit dem letzten fremden Stand selbst geschrieben hat: die
+  **eigene Kette** (`.abgleich/kette.json.gz`: je eigener Stand die geänderten Texte; der Anfang
+  als `kette-anfang.wayfarer`; höchstens 300 Stände, dann rückt der Anfang nach).
+- Beim Blick (`follow_chain` in Rust, `chainVerdict` in `domain/cloudFile.ts`): Steht dort ein
+  Stand, der den eigenen letzten nicht unter seinen Vorgängern hat, gilt der **letzte gemeinsame**
+  (der jüngste Vorgänger, den die Kette kennt) als gemeinsamer Stand – mit seinen Inhalten als
+  Basis. Der vorhandene Plan führt dann beide Seiten zusammen; Widersprüche halten nur ihren
+  Eintrag an. Ist kein gemeinsamer bekannt, gibt es keinen gemeinsamen Stand mehr: der erste
+  Abgleich, nie still gemischt. Baut der Stand dort auf dem eigenen auf, ist die Kette erledigt.
+- Fehlt eine Fassung der Basis trotzdem (Schreibfehler, Absturz), sucht `sync_fetch` auch in der
+  Kette und in den Dateien hier; was nirgends liegt, kommt leer zurück – nur dieser Eintrag wartet
+  als Widerspruch, nie der ganze Abgleich. Ist die Basis unvollständig, bleibt der Eingang.
+- Wechselt die Verbindung (GitHub ↔ Datei, andere Kennung der Datei), gilt der alte gemeinsame
+  Stand nicht mehr (`sync_link` löst ihn wie „Verbindung lösen“; `stand.repo` sagt, wozu ein Stand
+  gehört, `stand_fits`).
+- Holen in einen leeren Ordner verweigert eine Datei einer neueren Datenversion.
 
 ### Konfliktkopien der einen Datei
 

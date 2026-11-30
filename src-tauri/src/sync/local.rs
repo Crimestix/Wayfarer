@@ -101,6 +101,27 @@ impl SyncLink {
     pub fn is_file(&self) -> bool {
         self.kind.as_deref() == Some("datei")
     }
+
+    /// Wozu ein gemeinsamer Stand gehört (`stand.repo`): „owner/repo“ bei GitHub,
+    /// „datei:<Kennung>“ beim Boten Datei.
+    pub fn identity(&self) -> String {
+        if self.is_file() {
+            format!("datei:{}", self.file_id.as_deref().unwrap_or(""))
+        } else {
+            format!("{}/{}", self.owner, self.repo)
+        }
+    }
+}
+
+/// Gehört der gemeinsame Stand zu dieser Verbindung? Ein Stand ohne Angabe gilt; sonst nur
+/// derselbe Bote mit derselben Ablage bzw. Datei. (Zwischen zwei Ablagen bei GitHub bleibt es,
+/// wie es war.)
+pub fn stand_fits(stand: &Stand, link: &SyncLink) -> bool {
+    match stand.repo.as_deref() {
+        None => true,
+        Some(repo) if link.is_file() || repo.starts_with("datei:") => repo == link.identity(),
+        Some(_) => true,
+    }
 }
 
 /// `verbindung.json`. Version 1 kannte nur GitHub; Version 2 nennt den Boten.
@@ -472,7 +493,16 @@ pub fn write_link(root: &Path, link: &SyncLink) -> Result<(), SyncError> {
 /// Eingang weg; Beiseitegelegtes bleibt.
 pub fn unlink(root: &Path) {
     let dir = dir(root);
-    for name in [LINK_FILE, STAND_FILE, STAND_BEFORE, NOTE_FILE, INBOX, super::cloudfile::BASIS_FILE] {
+    for name in [
+        LINK_FILE,
+        STAND_FILE,
+        STAND_BEFORE,
+        NOTE_FILE,
+        INBOX,
+        super::cloudfile::BASIS_FILE,
+        super::cloudfile::CHAIN_FILE,
+        super::cloudfile::CHAIN_START_FILE,
+    ] {
         remove_quietly(&dir.join(name));
     }
 }
@@ -867,7 +897,7 @@ fn finish_note(root: &Path, note: &Note, done: &BTreeSet<String>) -> Result<(), 
         stand.files = Some(note.base_all.clone().unwrap_or_default());
         stand.restored = false;
         if let Some(link) = &note.link {
-            stand.repo = Some(format!("{}/{}", link.owner, link.repo));
+            stand.repo = Some(link.identity());
             stand.branch = Some(link.branch.clone());
         }
         stand.seen = note.head.as_ref().map(|head| Seen {
@@ -1044,6 +1074,9 @@ pub struct MarkInput {
     pub drop_base: Option<bool>,
     #[serde(default)]
     pub older_edits: Option<bool>,
+    /// Nur intern: Bei „abgeglichen“ den Eingang behalten (die Basis ist noch nicht vollständig).
+    #[serde(skip)]
+    pub keep_inbox: bool,
 }
 
 pub fn mark(root: &Path, input: MarkInput) -> Result<(), SyncError> {
@@ -1089,7 +1122,9 @@ pub fn mark(root: &Path, input: MarkInput) -> Result<(), SyncError> {
             stand.restored = false;
         }
         stand.synced_at = Some(now_iso());
-        inbox_clear(root)?;
+        if !input.keep_inbox {
+            inbox_clear(root)?;
+        }
         prune_aside(root)?;
     }
     write_stand(root, &stand)

@@ -14,7 +14,14 @@
 //! - Der gemeinsame Stand liegt zusätzlich als Inhalte in `.abgleich/basis.wayfarer` (eine Datei
 //!   in der Cloud kennt nur den neuesten Stand; zum Zusammenführen braucht es den gemeinsamen).
 //!
-//! Dieselbe Rechnung (Kopf, Kennung des Stands, Namen) steht in `src/domain/cloudFile.ts`.
+//! - Was dieser Rechner seit dem letzten fremden Stand selbst geschrieben hat, merkt er sich als
+//!   Kette (`.abgleich/kette.json.gz`, Anfang in `kette-anfang.wayfarer`). Der Kopf nennt seine
+//!   Vorgänger (`lineage`). Steht dort ein Stand, der nicht auf dem eigenen letzten aufbaut (der
+//!   andere schrieb ohne Netz auf einem älteren, der Cloud-Dienst behielt seine Fassung), gilt der
+//!   letzte gemeinsame als gemeinsamer Stand – nie wird einfach geholt (`follow_chain`).
+//!
+//! Dieselbe Rechnung (Kopf, Kennung des Stands, Namen, `chainVerdict`) steht in
+//! `src/domain/cloudFile.ts`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -39,6 +46,14 @@ pub const EXT: &str = ".wayfarer";
 pub const BASIS_FILE: &str = "basis.wayfarer";
 const MACHINES_EXT: &str = ".rechner";
 const MEDIA_EXT: &str = ".bilder";
+/// Die eigene Kette (gepackt) und ihr Anfang, in `.abgleich/`.
+pub const CHAIN_FILE: &str = "kette.json.gz";
+pub const CHAIN_START_FILE: &str = "kette-anfang.wayfarer";
+/// So viele Vorgänger nennt der Kopf (`LINEAGE_MAX`).
+pub const LINEAGE_MAX: usize = 1000;
+/// So viele eigene Stände behält die Kette; darüber rückt ihr Anfang nach.
+const CHAIN_MAX: usize = 300;
+const CHAIN_KEEP: usize = 200;
 /// So lange wird auf eine Datei im Cloud-Ordner gewartet (Kopf, Inhalt).
 const READ_LIMIT: Duration = Duration::from_secs(20);
 /// Ausgepackt höchstens so groß – schützt vor beschädigten Dateien.
@@ -68,6 +83,9 @@ pub struct Head {
     pub saved_at: String,
     pub stand: String,
     pub based_on: Option<String>,
+    /// Die Stände davor, der älteste zuerst, der letzte ist `based_on` (ältere Dateien: leer).
+    #[serde(default)]
+    pub lineage: Vec<String>,
     pub files: usize,
     pub bytes: u64,
 }
@@ -372,22 +390,24 @@ fn texts_by_sha(pkg: Option<&Package>) -> BTreeMap<String, &str> {
 }
 
 /// Schreibt die Basis neu, wenn der gemeinsame Stand (`stand.json`) sich geändert hat. Inhalte
-/// kommen aus `fresh` (eben geschrieben), der alten Basis, dem Eingang, den Dateien hier und
-/// zuletzt aus der Datei im Cloud-Ordner. Was nirgends liegt, fehlt still (dann holt sie der
-/// nächste Lauf erneut).
+/// kommen aus `fresh` (eben geschrieben), der alten Basis, dem Eingang, der eigenen Kette, den
+/// Dateien hier und zuletzt aus der Datei im Cloud-Ordner. Ergebnis: ob alles da war. Was
+/// nirgends liegt, fehlt in der Basis; ein Eintrag, der es zum Zusammenführen bräuchte, wartet
+/// dann als Widerspruch, statt den Abgleich anzuhalten.
 pub fn refresh_basis(
     root: &Path,
     link: &SyncLink,
     fresh: Option<&BTreeMap<String, String>>,
-) -> Result<(), SyncError> {
+) -> Result<bool, SyncError> {
     let Some(base) = local::read_stand(root).and_then(|s| s.files) else {
         let _ = fs::remove_file(basis_path(root));
-        return Ok(());
+        return Ok(true);
     };
     let old = read_basis(root);
     if old.as_ref().is_some_and(|p| p.dir == base) {
-        return Ok(());
+        return Ok(true);
     }
+    let in_chain = chain_by_sha(root);
     let old_by_sha = texts_by_sha(old.as_ref());
     let fresh_by_sha: BTreeMap<String, &str> = fresh
         .map(|f| f.values().map(|t| (blob_sha(t.as_bytes()), t.as_str())).collect())
@@ -402,6 +422,7 @@ pub fn refresh_basis(
             .or_else(|| {
                 local::inbox_read(root, sha).and_then(|b| String::from_utf8(b).ok())
             })
+            .or_else(|| in_chain.get(sha).cloned())
             .or_else(|| {
                 local::read_campaign_file(root, path)
                     .ok()
@@ -419,38 +440,20 @@ pub fn refresh_basis(
     if !missing.is_empty() {
         if let Ok(file) = file_of(link) {
             if let Ok(Some(cloud)) = read_package_limited(&file, true) {
-                for (path, sha) in missing {
-                    if cloud.dir.get(&path) == Some(&sha) {
-                        texts.insert(path.clone(), cloud.texts[&path].clone());
+                missing.retain(|(path, sha)| {
+                    if cloud.dir.get(path) == Some(sha) {
+                        texts.insert(path.clone(), cloud.texts[path].clone());
+                        false
+                    } else {
+                        true
                     }
-                }
+                });
             }
         }
     }
-    let dir: BTreeMap<String, String> = texts
-        .iter()
-        .map(|(p, t)| (p.clone(), blob_sha(t.as_bytes())))
-        .collect();
-    let head = Head {
-        format: FORMAT.into(),
-        version: VERSION,
-        file_id: link.file_id.clone().unwrap_or_default(),
-        campaign: String::new(),
-        machine: MachineRef {
-            id: machine_of(link),
-            name: link.device.clone(),
-        },
-        data_version: 0,
-        data_shape: String::new(),
-        saved_at: local::now_iso(),
-        stand: stand_of(&dir),
-        based_on: None,
-        files: dir.len(),
-        bytes: texts.values().map(|t| t.len() as u64).sum(),
-    };
-    let bytes = encode(&head, &texts)?;
-    crate::store::write_atomic(&basis_path(root), &bytes)
-        .map_err(|e| SyncError::new("local", format!("Der gemeinsame Stand ließ sich nicht sichern: {e}")))
+    let complete = missing.is_empty();
+    store_texts(&basis_path(root), &texts, link)?;
+    Ok(complete)
 }
 
 // ── Der Bote ─────────────────────────────────────────────────────────────────
@@ -501,8 +504,9 @@ fn seen_of(head: &Head, dir: &BTreeMap<String, String>) -> Seen {
     }
 }
 
-/// Holt Fassungen nach Kennung in den Eingang: erst aus der Datei im Cloud-Ordner, dann aus der
-/// Basis. Was nirgends liegt, ist ein Fehler.
+/// Holt Fassungen nach Kennung in den Eingang: aus der Datei im Cloud-Ordner, der Basis, der
+/// eigenen Kette, zuletzt aus den Dateien hier. Was nirgends liegt, fehlt danach im Eingang –
+/// der Lauf hält dann nur diesen Eintrag an (ohne Basis kein Zusammenführen), nie alles.
 pub fn fetch_into_inbox(root: &Path, link: &SyncLink, missing: &BTreeSet<String>) -> Result<(), SyncError> {
     let mut left = missing.clone();
     let file = file_of(link)?;
@@ -526,14 +530,29 @@ pub fn fetch_into_inbox(root: &Path, link: &SyncLink, missing: &BTreeSet<String>
             }
         }
     }
-    if left.is_empty() {
-        Ok(())
-    } else {
-        Err(SyncError::new(
-            "server",
-            "Eine Fassung fehlt im Cloud-Ordner. Wayfarer versucht es gleich noch einmal.",
-        ))
+    if !left.is_empty() {
+        for (sha, text) in chain_by_sha(root) {
+            if left.remove(&sha) {
+                local::inbox_write(root, &sha, text.as_bytes())?;
+            }
+        }
     }
+    if !left.is_empty() {
+        if let Ok((files, _)) = local::scan_local(root) {
+            for file in files {
+                if !left.contains(&file.sha) {
+                    continue;
+                }
+                if let Ok(Some(bytes)) = local::read_campaign_file(root, &file.path) {
+                    if blob_sha(&bytes) == file.sha {
+                        left.remove(&file.sha);
+                        local::inbox_write(root, &file.sha, &bytes)?;
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Was `push` geschrieben hat.
@@ -541,6 +560,8 @@ pub struct Written {
     pub stand: String,
     pub head: Head,
     pub texts: BTreeMap<String, String>,
+    /// Die Datei, auf der geschrieben wurde (für den Anfang der eigenen Kette).
+    pub previous: Option<Package>,
 }
 
 /// Schreibt den neuen Stand: die Datei, wie sie mit dem erwarteten Stand `expected` dort lag,
@@ -578,6 +599,8 @@ pub fn push(
             "Die Datei im Cloud-Ordner stammt von einer neueren Wayfarer-Version.",
         ));
     }
+    let lineage = lineage_after(current.as_ref().map(|p| &p.head));
+    let previous = current.clone();
     let mut texts = current.map(|p| p.texts).unwrap_or_default();
     for (path, text) in contents {
         texts.insert(path.clone(), text.clone());
@@ -609,6 +632,7 @@ pub fn push(
         saved_at: local::now_iso(),
         stand: stand.clone(),
         based_on: expected.map(str::to_string),
+        lineage,
         files: dir.len(),
         bytes: texts.values().map(|t| t.len() as u64).sum(),
     };
@@ -619,18 +643,28 @@ pub fn push(
         return Err(raced());
     }
     write_package(&file, &machine_of(link), &bytes)?;
-    Ok(Written { stand, head, texts })
+    Ok(Written {
+        stand,
+        head,
+        texts,
+        previous,
+    })
 }
 
 /// Nach dem Schreiben: der gemeinsame Stand und das Gesehene (wie bei GitHub nach dem Umschalten).
 pub fn after_push(
     root: &Path,
+    link: &SyncLink,
     had_base: bool,
     contents: &[(String, String)],
     deletes: &[String],
     written: &Written,
 ) -> Result<(), SyncError> {
-    let mut fresh = local::read_stand(root).unwrap_or_default();
+    // Ein Stand, der zu einer anderen Verbindung gehört, wird nie fortgeschrieben.
+    let mut fresh = local::read_stand(root)
+        .filter(|s| local::stand_fits(s, link))
+        .unwrap_or_default();
+    fresh.repo = Some(link.identity());
     if fresh.files.is_some() || !had_base {
         let base = fresh.files.get_or_insert_with(BTreeMap::new);
         for (path, text) in contents {
@@ -647,8 +681,294 @@ pub fn after_push(
         .collect();
     fresh.max_version = fresh.max_version.max(written.head.data_version);
     fresh.seen = Some(seen_of(&written.head, &dir));
-    local::write_stand(root, &fresh)
+    local::write_stand(root, &fresh)?;
+    // Die eigene Kette: misslingt sie, gilt sie beim nächsten Blick nicht mehr (nie falsch).
+    if record_own(root, link, contents, deletes, written).is_err() {
+        drop_chain(root);
+    }
+    Ok(())
 }
+
+// ── Die eigene Kette: was dieser Rechner seit dem letzten fremden Stand schrieb ─────────────
+
+/// Ein eigener Stand: was er gegenüber dem davor änderte (Text, `None` = gelöscht).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChainLink {
+    pub stand: String,
+    pub files: BTreeMap<String, Option<String>>,
+}
+
+/// Die Kette: ihr Anfang (der Stand, auf dem dieser Rechner zu schreiben begann; `None` = es
+/// gab noch keine Datei; Inhalte in `kette-anfang.wayfarer`) und die eigenen Stände danach.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Chain {
+    pub version: u32,
+    pub anchor: Option<String>,
+    pub links: Vec<ChainLink>,
+}
+
+impl Chain {
+    /// Der zuletzt selbst geschriebene Stand.
+    pub fn tip(&self) -> Option<&str> {
+        self.links
+            .last()
+            .map(|l| l.stand.as_str())
+            .or(self.anchor.as_deref())
+    }
+}
+
+fn chain_path(root: &Path) -> PathBuf {
+    local::dir(root).join(CHAIN_FILE)
+}
+
+fn chain_start_path(root: &Path) -> PathBuf {
+    local::dir(root).join(CHAIN_START_FILE)
+}
+
+/// Die Kette; fehlt oder unlesbar → keine.
+pub fn read_chain(root: &Path) -> Option<Chain> {
+    let f = fs::File::open(chain_path(root)).ok()?;
+    serde_json::from_reader(GzDecoder::new(f).take(MAX_UNPACKED)).ok()
+}
+
+fn write_chain(root: &Path, chain: &Chain) -> Result<(), SyncError> {
+    let fail = |e: String| SyncError::new("local", format!("Die eigene Kette ließ sich nicht sichern: {e}"));
+    let mut gz = GzEncoder::new(Vec::new(), Compression::fast());
+    serde_json::to_writer(&mut gz, chain).map_err(|e| fail(e.to_string()))?;
+    let bytes = gz.finish().map_err(|e| fail(e.to_string()))?;
+    crate::store::write_atomic(&chain_path(root), &bytes).map_err(|e| fail(e.to_string()))
+}
+
+/// Die Kette weg (erledigt, nicht mehr gültig, Verbindung gelöst).
+pub fn drop_chain(root: &Path) {
+    let _ = fs::remove_file(chain_path(root));
+    let _ = fs::remove_file(chain_start_path(root));
+}
+
+/// Legt Texte als Datei im Format der Ablage ab (Basis, Anfang der Kette).
+fn store_texts(path: &Path, texts: &BTreeMap<String, String>, link: &SyncLink) -> Result<(), SyncError> {
+    let dir: BTreeMap<String, String> = texts
+        .iter()
+        .map(|(p, t)| (p.clone(), blob_sha(t.as_bytes())))
+        .collect();
+    let head = Head {
+        format: FORMAT.into(),
+        version: VERSION,
+        file_id: link.file_id.clone().unwrap_or_default(),
+        campaign: String::new(),
+        machine: MachineRef {
+            id: machine_of(link),
+            name: link.device.clone(),
+        },
+        data_version: 0,
+        data_shape: String::new(),
+        saved_at: local::now_iso(),
+        stand: stand_of(&dir),
+        based_on: None,
+        lineage: Vec::new(),
+        files: dir.len(),
+        bytes: texts.values().map(|t| t.len() as u64).sum(),
+    };
+    let bytes = encode(&head, texts)?;
+    crate::store::write_atomic(path, &bytes)
+        .map_err(|e| SyncError::new("local", format!("Der gemeinsame Stand ließ sich nicht sichern: {e}")))
+}
+
+/// Die Texte am Anfang der Kette.
+fn chain_start(root: &Path, chain: &Chain) -> Option<BTreeMap<String, String>> {
+    match &chain.anchor {
+        None => Some(BTreeMap::new()),
+        Some(stand) => {
+            let pkg = decode(fs::File::open(chain_start_path(root)).ok()?, true).ok()?;
+            (pkg.head.stand == *stand).then_some(pkg.texts)
+        }
+    }
+}
+
+fn apply_link(texts: &mut BTreeMap<String, String>, link: &ChainLink) {
+    for (path, text) in &link.files {
+        match text {
+            Some(t) => {
+                texts.insert(path.clone(), t.clone());
+            }
+            None => {
+                texts.remove(path);
+            }
+        }
+    }
+}
+
+/// Die Texte eines Stands der Kette (`None` = nicht darin oder Anfang unlesbar).
+pub fn chain_texts_at(root: &Path, chain: &Chain, stand: &str) -> Option<BTreeMap<String, String>> {
+    let mut texts = chain_start(root, chain)?;
+    if chain.anchor.as_deref() == Some(stand) {
+        return Some(texts);
+    }
+    for link in &chain.links {
+        apply_link(&mut texts, link);
+        if link.stand == stand {
+            return Some(texts);
+        }
+    }
+    None
+}
+
+/// Alle Texte der Kette nach Kennung (zum Holen von Fassungen).
+fn chain_by_sha(root: &Path) -> BTreeMap<String, String> {
+    let Some(chain) = read_chain(root) else {
+        return BTreeMap::new();
+    };
+    let mut out: BTreeMap<String, String> = chain_start(root, &chain)
+        .unwrap_or_default()
+        .into_values()
+        .map(|t| (blob_sha(t.as_bytes()), t))
+        .collect();
+    for link in &chain.links {
+        for t in link.files.values().flatten() {
+            out.insert(blob_sha(t.as_bytes()), t.clone());
+        }
+    }
+    out
+}
+
+/// Merkt einen eben geschriebenen Stand. Baut er auf dem letzten eigenen auf, wächst die
+/// Kette; sonst beginnt sie neu – mit der Datei, auf der geschrieben wurde, als Anfang.
+pub fn record_own(
+    root: &Path,
+    link: &SyncLink,
+    contents: &[(String, String)],
+    deletes: &[String],
+    written: &Written,
+) -> Result<(), SyncError> {
+    let expected = written.head.based_on.clone();
+    let start_ok = |c: &Chain| c.anchor.is_none() || chain_start_path(root).is_file();
+    let mut chain = match read_chain(root).filter(|c| c.tip() == expected.as_deref() && start_ok(c)) {
+        Some(chain) => chain,
+        None => {
+            match (&expected, &written.previous) {
+                (Some(_), Some(prev)) => store_texts(&chain_start_path(root), &prev.texts, link)?,
+                _ => {
+                    let _ = fs::remove_file(chain_start_path(root));
+                }
+            }
+            Chain {
+                version: 1,
+                anchor: expected,
+                links: Vec::new(),
+            }
+        }
+    };
+    let mut files: BTreeMap<String, Option<String>> = contents
+        .iter()
+        .map(|(p, t)| (p.clone(), Some(t.clone())))
+        .collect();
+    for path in deletes {
+        files.insert(path.clone(), None);
+    }
+    chain.links.push(ChainLink {
+        stand: written.stand.clone(),
+        files,
+    });
+    if chain.links.len() > CHAIN_MAX {
+        // Der Anfang rückt nach: die ältesten eigenen Stände gehen in ihm auf.
+        let cut = chain.links.len() - CHAIN_KEEP;
+        let new_anchor = chain.links[cut - 1].stand.clone();
+        let texts = chain_texts_at(root, &chain, &new_anchor)
+            .ok_or_else(|| SyncError::new("local", "Der Anfang der eigenen Kette fehlt."))?;
+        store_texts(&chain_start_path(root), &texts, link)?;
+        chain.anchor = Some(new_anchor);
+        chain.links.drain(..cut);
+    }
+    write_chain(root, &chain)
+}
+
+/// Was der Stand dort für die eigene Kette heißt (wie `chainVerdict` in `domain/cloudFile.ts`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ChainVerdict {
+    None,
+    Stale,
+    Confirmed,
+    /// Auseinandergelaufen; der letzte gemeinsame Stand (`None` = unbekannt).
+    Diverged(Option<String>),
+}
+
+pub fn chain_verdict(chain: Option<&Chain>, seen: Option<&str>, head: &Head) -> ChainVerdict {
+    let Some((chain, tip)) = chain.and_then(|c| c.tip().map(|t| (c, t))) else {
+        return ChainVerdict::None;
+    };
+    if seen != Some(tip) {
+        return ChainVerdict::Stale;
+    }
+    if head.stand == tip {
+        return ChainVerdict::None;
+    }
+    if head.lineage.iter().any(|s| s == tip) {
+        return ChainVerdict::Confirmed;
+    }
+    let known: BTreeSet<&str> = chain
+        .links
+        .iter()
+        .map(|l| l.stand.as_str())
+        .chain(chain.anchor.as_deref())
+        .collect();
+    ChainVerdict::Diverged(
+        head.lineage
+            .iter()
+            .rev()
+            .find(|s| known.contains(s.as_str()))
+            .cloned(),
+    )
+}
+
+/// Nach einem Blick in die Datei: Baut der Stand dort nicht auf dem eigenen letzten auf, gilt der
+/// letzte gemeinsame als gemeinsamer Stand (mit seinen Inhalten als Basis) – so führt der Plan
+/// beide Seiten zusammen, statt das Eigene still zurückzudrehen. Ist kein gemeinsamer bekannt,
+/// gibt es keinen gemeinsamen Stand mehr: wie ein erster Abgleich, nie still gemischt.
+/// `seen` ist, was vor diesem Blick zuletzt gesehen oder geschrieben wurde.
+pub fn follow_chain(root: &Path, link: &SyncLink, seen: Option<&str>, head: &Head) -> Result<(), SyncError> {
+    let Some(chain) = read_chain(root) else {
+        return Ok(());
+    };
+    match chain_verdict(Some(&chain), seen, head) {
+        ChainVerdict::None => Ok(()),
+        ChainVerdict::Stale | ChainVerdict::Confirmed => {
+            drop_chain(root);
+            Ok(())
+        }
+        ChainVerdict::Diverged(ancestor) => {
+            let mut stand = local::read_stand(root).unwrap_or_default();
+            match ancestor.and_then(|a| chain_texts_at(root, &chain, &a)) {
+                Some(texts) => {
+                    store_texts(&basis_path(root), &texts, link)?;
+                    stand.files = Some(
+                        texts
+                            .iter()
+                            .filter(|(p, _)| is_synced_path(p))
+                            .map(|(p, t)| (p.clone(), blob_sha(t.as_bytes())))
+                            .collect(),
+                    );
+                }
+                None => stand.files = None,
+            }
+            local::write_stand(root, &stand)?;
+            drop_chain(root);
+            Ok(())
+        }
+    }
+}
+
+/// Die Vorgänger eines neuen Stands auf `previous` (`lineageAfter`).
+pub fn lineage_after(previous: Option<&Head>) -> Vec<String> {
+    let Some(prev) = previous else {
+        return Vec::new();
+    };
+    let mut out: Vec<String> = prev.lineage.clone();
+    out.push(prev.stand.clone());
+    let skip = out.len().saturating_sub(LINEAGE_MAX);
+    out.drain(..skip);
+    out
+}
+
 
 // ── Nachsehen, Vorschlagen, Auflisten ────────────────────────────────────────
 
@@ -814,13 +1134,37 @@ fn images_in(dir: &Path) -> BTreeMap<String, u64> {
     out
 }
 
-fn copy_into(from: &Path, to: &Path) -> io::Result<()> {
-    let bytes = fs::read(from)?;
-    crate::store::write_atomic(to, &bytes)
+/// Liest ein Bild mit Zeitgrenze (eine Datei auf Abruf hält nie fest) und nur, wenn es so groß
+/// ist wie gerade gesehen (nie ein halb angekommenes).
+fn read_image(from: &Path, size: u64) -> Option<Vec<u8>> {
+    let from = from.to_path_buf();
+    let bytes = with_limit(READ_LIMIT, move || {
+        fs::read(&from).map_err(|_| not_there_yet())
+    })
+    .ok()?;
+    (bytes.len() as u64 == size).then_some(bytes)
+}
+
+/// In den Cloud-Ordner: gleich unter dem endgültigen Namen, nur neu (`create_new`) – keine
+/// Zwischendatei, die der Cloud-Dienst mit hochlädt. Misslingt es, bleibt nichts liegen.
+fn put_new(to: &Path, bytes: &[u8]) -> io::Result<()> {
+    let written = (|| {
+        let mut f = fs::OpenOptions::new().write(true).create_new(true).open(to)?;
+        f.write_all(bytes)?;
+        f.sync_all()
+    })();
+    if let Err(e) = written {
+        if e.kind() != io::ErrorKind::AlreadyExists {
+            let _ = fs::remove_file(to);
+        }
+        return Err(e);
+    }
+    Ok(())
 }
 
 /// Bilder in beide Richtungen: nur, was auf der anderen Seite fehlt; nie löschen, nie
-/// überschreiben (gleicher Name = gleiches Bild).
+/// überschreiben (gleicher Name = gleiches Bild). Gelesen wird mit Zeitgrenze und nur, was so
+/// groß ist wie im Verzeichnis gesehen.
 pub fn mirror_media(root: &Path, file: &Path) -> Result<Mirrored, SyncError> {
     folder_there(file)?;
     let here_dir = root.join(crate::media::MEDIA_DIR);
@@ -828,13 +1172,22 @@ pub fn mirror_media(root: &Path, file: &Path) -> Result<Mirrored, SyncError> {
     let here = images_in(&here_dir);
     let there = images_in(&there_dir);
     let mut done = Mirrored::default();
-    for name in here.keys().filter(|n| !there.contains_key(*n)) {
-        if copy_into(&here_dir.join(name), &there_dir.join(name)).is_ok() {
+    if !here.is_empty() {
+        let _ = fs::create_dir_all(&there_dir);
+    }
+    for (name, size) in here.iter().filter(|(n, _)| !there.contains_key(*n)) {
+        let Some(bytes) = read_image(&here_dir.join(name), *size) else {
+            continue;
+        };
+        if put_new(&there_dir.join(name), &bytes).is_ok() {
             done.up += 1;
         }
     }
-    for name in there.keys().filter(|n| !here.contains_key(*n)) {
-        if copy_into(&there_dir.join(name), &here_dir.join(name)).is_ok() {
+    for (name, size) in there.iter().filter(|(n, _)| !here.contains_key(*n)) {
+        let Some(bytes) = read_image(&there_dir.join(name), *size) else {
+            continue;
+        };
+        if crate::store::write_atomic(&here_dir.join(name), &bytes).is_ok() {
             done.down += 1;
         }
     }
@@ -869,6 +1222,7 @@ mod tests {
             saved_at: "2026-11-30T19:14:03Z".into(),
             stand: stand_of(&dir),
             based_on: None,
+            lineage: Vec::new(),
             files: dir.len(),
             bytes: 0,
         }
@@ -1035,8 +1389,10 @@ mod tests {
         fetch_into_inbox(root, &link, &want).unwrap();
         assert_eq!(local::inbox_read(root, &blob_sha(b"neu")).unwrap(), b"neu");
         assert_eq!(local::inbox_read(root, &blob_sha(b"alt")).unwrap(), b"alt");
+        // Was nirgends liegt, fehlt danach im Eingang (der Lauf hält nur diesen Eintrag an).
         let gone = BTreeSet::from([blob_sha(b"nirgends")]);
-        assert_eq!(fetch_into_inbox(root, &link, &gone).unwrap_err().kind, "server");
+        fetch_into_inbox(root, &link, &gone).unwrap();
+        assert!(local::inbox_read(root, &blob_sha(b"nirgends")).is_none());
     }
 
     #[test]
@@ -1087,6 +1443,116 @@ mod tests {
         assert_eq!(fs::read(here.join("gleich.png")).unwrap(), b"hier");
         assert_eq!(fs::read(there.join("gleich.png")).unwrap(), b"dort!");
         assert!(!here.join("notiz.txt").exists());
+    }
+
+    fn s(n: u32) -> String {
+        format!("{n:040x}")
+    }
+
+    fn at(stand: &str, lineage: &[String]) -> Head {
+        let mut h = head_for(&BTreeMap::new());
+        h.stand = stand.to_string();
+        h.lineage = lineage.to_vec();
+        h
+    }
+
+    #[test]
+    fn urteil_ueber_die_eigene_kette_wie_auf_der_typescript_seite() {
+        let chain = Chain {
+            version: 1,
+            anchor: Some(s(1)),
+            links: vec![
+                ChainLink { stand: s(2), files: BTreeMap::new() },
+                ChainLink { stand: s(3), files: BTreeMap::new() },
+            ],
+        };
+        let tip = Some(s(3));
+        assert_eq!(chain_verdict(None, tip.as_deref(), &at(&s(9), &[])), ChainVerdict::None);
+        assert_eq!(chain_verdict(Some(&chain), tip.as_deref(), &at(&s(3), &[s(1)])), ChainVerdict::None);
+        assert_eq!(chain_verdict(Some(&chain), Some(&s(7)), &at(&s(8), &[s(7)])), ChainVerdict::Stale);
+        assert_eq!(
+            chain_verdict(Some(&chain), tip.as_deref(), &at(&s(9), &[s(1), s(2), s(3), s(8)])),
+            ChainVerdict::Confirmed
+        );
+        assert_eq!(
+            chain_verdict(Some(&chain), tip.as_deref(), &at(&s(9), &[s(1)])),
+            ChainVerdict::Diverged(Some(s(1)))
+        );
+        assert_eq!(
+            chain_verdict(Some(&chain), tip.as_deref(), &at(&s(9), &[s(1), s(2), s(8)])),
+            ChainVerdict::Diverged(Some(s(2)))
+        );
+        assert_eq!(
+            chain_verdict(Some(&chain), tip.as_deref(), &at(&s(9), &[s(7)])),
+            ChainVerdict::Diverged(None)
+        );
+    }
+
+    #[test]
+    fn der_kopf_nennt_hoechstens_lineage_max_vorgaenger() {
+        assert!(lineage_after(None).is_empty());
+        let long: Vec<String> = (1..=LINEAGE_MAX as u32).map(s).collect();
+        let next = lineage_after(Some(&at(&s(LINEAGE_MAX as u32 + 1), &long)));
+        assert_eq!(next.len(), LINEAGE_MAX);
+        assert_eq!(next.last(), Some(&s(LINEAGE_MAX as u32 + 1)));
+        assert_eq!(next[0], s(2));
+    }
+
+    #[test]
+    fn die_kette_waechst_und_ihr_anfang_rueckt_nach() {
+        let cloud = TempDir::new().unwrap();
+        let camp = TempDir::new().unwrap();
+        let root = camp.path();
+        fs::create_dir_all(local::dir(root)).unwrap();
+        let file = cloud.path().join("Nebelmark.wayfarer");
+        let link = link_for(&file);
+        let first = push(&link, None, &[("state.json".into(), "0".into())], &[], 10, "abc").unwrap();
+        let x = first.stand.clone();
+        // Ein anderer Rechner hat X geschrieben; dieser schreibt viele Male darauf.
+        let mut expected = x.clone();
+        let mut stands = Vec::new();
+        for i in 1..=(CHAIN_MAX + 5) {
+            let contents = vec![("state.json".to_string(), i.to_string())];
+            let written = push(&link, Some(&expected), &contents, &[], 10, "abc").unwrap();
+            record_own(root, &link, &contents, &[], &written).unwrap();
+            expected = written.stand.clone();
+            stands.push(written.stand);
+        }
+        let chain = read_chain(root).unwrap();
+        assert_eq!(chain.tip(), Some(expected.as_str()));
+        assert!(chain.links.len() <= CHAIN_MAX);
+        // Jeder Stand der Kette lässt sich wieder zusammensetzen.
+        let anchor = chain.anchor.clone().unwrap();
+        let k = stands.iter().position(|s| *s == anchor).unwrap();
+        assert_eq!(
+            chain_texts_at(root, &chain, &anchor).unwrap()["state.json"],
+            (k + 1).to_string()
+        );
+        assert_eq!(chain_texts_at(root, &chain, &expected).unwrap()["state.json"], (CHAIN_MAX + 5).to_string());
+        // Schreibt er auf einem fremden Stand, beginnt die Kette neu.
+        let contents = vec![("entities/a.json".to_string(), "A".to_string())];
+        let other = push(&link, Some(&expected), &contents, &[], 10, "abc").unwrap();
+        let mut written = other;
+        written.head.based_on = Some(s(42));
+        record_own(root, &link, &contents, &[], &written).unwrap();
+        let chain = read_chain(root).unwrap();
+        assert_eq!(chain.anchor, Some(s(42)));
+        assert_eq!(chain.links.len(), 1);
+    }
+
+    #[test]
+    fn bilder_halb_angekommen_werden_nicht_geholt() {
+        let camp = TempDir::new().unwrap();
+        let img = camp.path().join("a.png");
+        fs::write(&img, "AAAA").unwrap();
+        assert_eq!(read_image(&img, 4).as_deref(), Some(&b"AAAA"[..]));
+        assert!(read_image(&img, 9).is_none());
+        // In den Cloud-Ordner: nur neu, nie überschreiben, keine Zwischendatei.
+        let to = camp.path().join("b.png");
+        put_new(&to, b"BB").unwrap();
+        assert!(put_new(&to, b"CCC").is_err());
+        assert_eq!(fs::read(&to).unwrap(), b"BB");
+        assert_eq!(fs::read_dir(camp.path()).unwrap().count(), 2);
     }
 
     #[test]

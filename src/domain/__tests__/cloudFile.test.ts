@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   FILE_TIMING,
+  LINEAGE_MAX,
   PACKAGE_FORMAT,
+  chainVerdict,
+  lineageAfter,
   copyText,
   isFileId,
   isTempName,
@@ -40,6 +43,7 @@ const head = (over: Partial<PackageHead> = {}): PackageHead => ({
   savedAt: '2026-11-30T19:14:03.000Z',
   stand: STAND,
   basedOn: null,
+  lineage: [],
   files: 2,
   bytes: 100,
   ...over,
@@ -50,6 +54,9 @@ describe('Kopf der Datei', () => {
     const line = JSON.stringify(head());
     expect(readPackageHead(`${line}\n{"x":1}\n`)).toEqual(head());
     expect(readPackageHead(head())).toEqual(head());
+    // Ältere Dateien ohne Vorgänger: leer.
+    const { lineage: _lineage, ...old } = head();
+    expect(readPackageHead(old)?.lineage).toEqual([]);
   });
 
   it('lehnt Fremdes, Beschädigtes und neuere Fassungen des Formats ab', () => {
@@ -201,5 +208,63 @@ describe('Worte', () => {
     expect(newerVersionText(head())).toContain('neueren Wayfarer-Version');
     for (const text of [takenText(head(), now), newerVersionText(head())])
       expect(text).not.toMatch(/Repository|Token|Commit|\\|\//);
+  });
+});
+
+describe('Auseinandergelaufen über die Verzögerung des Cloud-Dienstes', () => {
+  const s = (n: number) => n.toString(16).padStart(40, '0');
+  const at = (stand: string, lineage: string[]) => ({ stand, lineage });
+
+  it('der Kopf nennt seine Vorgänger, höchstens LINEAGE_MAX', () => {
+    expect(lineageAfter(null)).toEqual([]);
+    expect(lineageAfter(at(s(2), [s(1)]))).toEqual([s(1), s(2)]);
+    const long = Array.from({ length: LINEAGE_MAX }, (_, i) => s(i + 1));
+    const next = lineageAfter(at(s(LINEAGE_MAX + 1), long));
+    expect(next).toHaveLength(LINEAGE_MAX);
+    expect(next.at(-1)).toBe(s(LINEAGE_MAX + 1));
+    expect(next[0]).toBe(s(2));
+  });
+
+  it('ohne eigene Kette oder auf dem eigenen Stand: nichts', () => {
+    expect(chainVerdict(null, s(1), at(s(2), [s(1)]))).toEqual({ kind: 'none' });
+    const chain = { anchor: s(1), stands: [s(2)] };
+    expect(chainVerdict(chain, s(2), at(s(2), [s(1)]))).toEqual({ kind: 'none' });
+  });
+
+  it('hier wurde inzwischen etwas anderes gesehen: Die Kette gilt nicht mehr', () => {
+    expect(chainVerdict({ anchor: s(1), stands: [s(2)] }, s(7), at(s(8), [s(7)]))).toEqual({
+      kind: 'stale',
+    });
+  });
+
+  it('der andere baut auf dem eigenen letzten Stand auf: erledigt', () => {
+    const chain = { anchor: s(1), stands: [s(2), s(3)] };
+    expect(chainVerdict(chain, s(3), at(s(9), [s(1), s(2), s(3), s(8)]))).toEqual({
+      kind: 'confirmed',
+    });
+  });
+
+  it('beide schrieben auf denselben Stand: der gemeinsame ist der Anfang der Kette', () => {
+    // PC: X → P1 → P2; der Mac ohne Netz: X → M. Google Drive behält M.
+    const chain = { anchor: s(1), stands: [s(2), s(3)] };
+    expect(chainVerdict(chain, s(3), at(s(9), [s(1)]))).toEqual({
+      kind: 'diverged',
+      ancestor: s(1),
+    });
+    // Der Mac sah noch P1, dann nichts mehr: gemeinsam ist P1.
+    expect(chainVerdict(chain, s(3), at(s(9), [s(1), s(2), s(8)]))).toEqual({
+      kind: 'diverged',
+      ancestor: s(2),
+    });
+    // Nichts Gemeinsames bekannt: wie ein erster Abgleich.
+    expect(chainVerdict(chain, s(3), at(s(9), [s(7)]))).toEqual({
+      kind: 'diverged',
+      ancestor: null,
+    });
+    // Beide legten die erste Datei an.
+    expect(chainVerdict({ anchor: null, stands: [s(2)] }, s(2), at(s(9), []))).toEqual({
+      kind: 'diverged',
+      ancestor: null,
+    });
   });
 });

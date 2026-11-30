@@ -465,7 +465,7 @@ async fn scan_remote(sync: &Sync, api: &Api, stand: &mut Option<Stand>) -> Resul
 
 /// Bote Datei: was in der Datei im Cloud-Ordner liegt – in der Gestalt des GitHub-Boten
 /// (Kopf und Baum = Kennung des Stands, immer „privat“).
-fn scan_file(link: &SyncLink, stand: &mut Option<Stand>) -> Result<RemoteScan> {
+fn scan_file(link: &SyncLink, stand: &mut Option<Stand>) -> Result<(RemoteScan, Option<cloudfile::Head>)> {
     let empty = |kind: &'static str| RemoteScan {
         live: true,
         kind,
@@ -479,9 +479,9 @@ fn scan_file(link: &SyncLink, stand: &mut Option<Stand>) -> Result<RemoteScan> {
         pushed_at: None,
     };
     Ok(match cloudfile::look(link, stand)? {
-        cloudfile::Look::Empty => empty("empty"),
-        cloudfile::Look::Foreign => empty("foreign"),
-        cloudfile::Look::Ours(head, dir) => RemoteScan {
+        cloudfile::Look::Empty => (empty("empty"), None),
+        cloudfile::Look::Foreign => (empty("foreign"), None),
+        cloudfile::Look::Ours(head, dir) => (RemoteScan {
             live: true,
             kind: "wayfarer",
             is_private: true,
@@ -499,7 +499,7 @@ fn scan_file(link: &SyncLink, stand: &mut Option<Stand>) -> Result<RemoteScan> {
             marker: Some(cloudfile::marker_of(&head)),
             device: Some(head.machine.name.clone()),
             pushed_at: Some(head.saved_at.clone()),
-        },
+        }, Some(head)),
     })
 }
 
@@ -527,17 +527,25 @@ pub async fn scan(
         .await?
     };
     let link = link.or(stored_link);
+    // Ein gemeinsamer Stand, der zu einer anderen Verbindung gehört (anderer Bote, andere
+    // Datei), gilt für diese nicht – nie mit einer fremden Basis planen.
+    let fits = |s: &Stand| link.as_ref().is_none_or(|l| local::stand_fits(s, l));
+    stand = stand.filter(fits);
     let remote = if remote {
         let link = link
             .clone()
             .ok_or_else(|| SyncError::new("input", "Der Abgleich ist nicht eingerichtet."))?;
+        let mut file_head: Option<(Option<String>, cloudfile::Head)> = None;
         let scanned = if link.is_file() {
-            let (scanned, seen) = blocking(move || {
-                let scanned = scan_file(&link, &mut stand)?;
-                Ok((scanned, stand))
+            let prev = stand.as_ref().and_then(|s| s.seen.as_ref()).map(|s| s.commit.clone());
+            let file_link = link.clone();
+            let (scanned, seen, head) = blocking(move || {
+                let (scanned, head) = scan_file(&file_link, &mut stand)?;
+                Ok((scanned, stand, head))
             })
             .await?;
             stand = seen;
+            file_head = head.map(|h| (prev, h));
             scanned
         } else {
             let api = sync.api(sync.key(retry_key)?, &link)?;
@@ -546,7 +554,13 @@ pub async fn scan(
         if let Some(s) = stand.as_ref() {
             // Nur das Gesehene nachtragen – auf dem jetzigen Stand der Datei.
             local::remember_seen(&root, s.seen.clone(), s.max_version)?;
-            stand = local::read_stand(&root);
+            // Bote Datei: Baut der Stand dort auf dem eigenen letzten auf? Sonst gilt der letzte
+            // gemeinsame als gemeinsamer Stand (`follow_chain`).
+            if let Some((prev, head)) = file_head {
+                let (r, l) = (root.clone(), link.clone());
+                blocking(move || cloudfile::follow_chain(&r, &l, prev.as_deref(), &head)).await?;
+            }
+            stand = local::read_stand(&root).filter(fits);
         }
         Some(scanned)
     } else {
@@ -608,6 +622,7 @@ pub async fn fetch<R: Runtime>(
                 .ok_or_else(|| SyncError::new("input", "Der Abgleich ist nicht eingerichtet."))?,
         )
     };
+    let file_bote = link.as_ref().is_some_and(SyncLink::is_file);
     if let Some(file_link) = link.clone().filter(SyncLink::is_file) {
         progress(app, "holen", 0, total);
         let (r, wanted) = (root.clone(), std::mem::take(&mut missing));
@@ -642,9 +657,20 @@ pub async fn fetch<R: Runtime>(
     items
         .into_iter()
         .map(|item| {
-            let bytes = local::inbox_read(&root, &item.sha).ok_or_else(|| {
-                SyncError::new("server", "Eine geholte Datei passt nicht zu ihrer Kennung.")
-            })?;
+            let Some(bytes) = local::inbox_read(&root, &item.sha) else {
+                // Bote Datei: Eine Fassung, die nirgends mehr liegt (etwa die Basis), hält nur
+                // ihren Eintrag an – nie den ganzen Abgleich.
+                if file_bote {
+                    return Ok(Fetched {
+                        sha: item.sha,
+                        content: None,
+                    });
+                }
+                return Err(SyncError::new(
+                    "server",
+                    "Eine geholte Datei passt nicht zu ihrer Kennung.",
+                ));
+            };
             let content = local::clean_text(&bytes).map(str::to_string);
             Ok(Fetched {
                 sha: item.sha,
@@ -751,13 +777,14 @@ pub async fn push<R: Runtime>(
     }
     if link.is_file() {
         // Bote Datei: der neue Stand als eine Datei – nur, wenn dort noch der erwartete liegt.
-        let had_base = local::read_stand(&root).is_some_and(|s| s.files.is_some());
+        let had_base = local::read_stand(&root)
+            .is_some_and(|s| s.files.is_some() && local::stand_fits(&s, &link));
         let head = input.head.clone();
         let (version, shape) = (input.data_version, input.data_shape.clone());
         let total = input.changes.len();
         let pushed = blocking(move || {
             let written = cloudfile::push(&link, head.as_deref(), &contents, &deletes, version, &shape)?;
-            cloudfile::after_push(&root, had_base, &contents, &deletes, &written)?;
+            cloudfile::after_push(&root, &link, had_base, &contents, &deletes, &written)?;
             // Die Basis gleich mit; misslingt es, holt der nächste Lauf sie nach.
             let _ = cloudfile::refresh_basis(&root, &link, Some(&written.texts));
             Ok(Pushed {
@@ -1144,6 +1171,17 @@ pub async fn sync_link(root: String, link: Option<SyncLink>, move_to: Option<boo
                 if move_to == Some(true) || link.root.is_empty() {
                     link.root = root_text(&root);
                 }
+                // Ein anderer Bote oder eine andere Datei: Der gemeinsame Stand der alten
+                // Verbindung (mit Basis und eigener Kette) gilt nicht mehr – wie „Lösen“;
+                // Beiseitegelegtes bleibt. Ein Stand, der schon zur neuen gehört, bleibt.
+                if let Some(old) = local::read_link(&root) {
+                    let changed = (old.is_file() || link.is_file()) && old.identity() != link.identity();
+                    let fits_new = local::read_stand(&root)
+                        .is_some_and(|s| s.repo.as_deref() == Some(link.identity().as_str()));
+                    if changed && !fits_new {
+                        local::unlink(&root);
+                    }
+                }
                 local::write_link(&root, &link)
             }
         }
@@ -1271,6 +1309,7 @@ pub async fn sync_mark(
                     synced,
                     drop_base,
                     older_edits,
+                    keep_inbox: false,
                 },
             );
         };
@@ -1284,13 +1323,16 @@ pub async fn sync_mark(
                 synced: None,
                 drop_base,
                 older_edits,
+                keep_inbox: false,
             },
         )?;
-        let _ = cloudfile::refresh_basis(&root, &link, None);
+        // Fehlt der Basis etwas, bleibt der Eingang (aus ihm holt der nächste Lauf es nach).
+        let complete = cloudfile::refresh_basis(&root, &link, None).unwrap_or(false);
         local::mark(
             &root,
             local::MarkInput {
                 synced: Some(true),
+                keep_inbox: !complete,
                 ..Default::default()
             },
         )
