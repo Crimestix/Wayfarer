@@ -1,17 +1,17 @@
-# Baut Probe-Pakete (Alpha) für macOS und Windows, OHNE etwas zu veröffentlichen: kein Tag, keine
+# Baut Probe-Pakete (Alpha) für macOS und Windows, OHNE etwas zu veröffentlichen: keine
 # Veröffentlichung auf GitHub. Die Pakete liegen danach nur als Anhang des Laufs (Actions → Lauf →
 # „Artifacts“) und werden nach 14 Tagen gelöscht.
 #
-# Auslöser: jeder Push auf einen Zweig „alpha-…“ (Version 0.2.0-alpha.<Laufnummer>) oder – sobald
-# die Datei auf dem Hauptzweig liegt – von Hand: Actions → „Alpha bauen“ → „Run workflow“.
+# Auslöser: nur auf Wunsch (Entscheidung des Spielleiters, 30. 11. 2026 – jeder Mac-Bau kostet zehnfach
+# Freiminuten): ein Tag „probe-<Version>“, z. B. `git tag probe-0.2.0-alpha.17 && git push origin
+# probe-0.2.0-alpha.17`, oder – sobald die Datei auf dem Hauptzweig liegt – von Hand: Actions →
+# „Alpha bauen“ → „Run workflow“. Ein gewöhnlicher Push baut nichts mehr.
 name: Alpha bauen
 
 on:
   push:
-    branches:
-      - 'alpha-*'
-    paths-ignore:
-      - 'docs/**'
+    tags:
+      - 'probe-*'
   workflow_dispatch:
     inputs:
       version:
@@ -52,8 +52,10 @@ jobs:
         env:
           EINGABE: ${{ inputs.version }}
           LAUF: ${{ github.run_number }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: |
           version="${EINGABE#v}"
+          [ -n "$version" ] || version="${TAG#probe-}"
           [ -n "$version" ] || version="0.2.0-alpha.$LAUF"
           if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-alpha\.[0-9]+)?$'; then
             echo "::error::Erwartet z. B. 0.2.0-alpha.1. Erhalten: '$version'"
