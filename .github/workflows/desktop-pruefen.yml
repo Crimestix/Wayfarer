@@ -1,5 +1,7 @@
 # Prüft die Rust-Seite der Desktop-App (Dateizugriff, Ordnerüberwachung, LegendKeeper-Abruf)
-# auf macOS, Windows und Linux. Läuft nur, wenn sich daran etwas geändert hat, oder von Hand.
+# auf Windows und Linux, wenn sich daran etwas geändert hat; macOS nur von Hand (Entscheidung des
+# Spielleiters, 30. 11. 2026 – ein Mac-Lauf kostet zehnfach Freiminuten; ein Probe-Paket über einen
+# Tag „probe-…“ baut die Rust-Seite auf dem Mac ohnehin).
 name: Desktop prüfen
 
 on:
@@ -27,13 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: macOS
-            os: macos-latest
-          - name: Windows
-            os: windows-latest
-          - name: Linux
-            os: ubuntu-latest
+        include: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[{"name":"macOS","os":"macos-latest"},{"name":"Windows","os":"windows-latest"},{"name":"Linux","os":"ubuntu-latest"}]' || '[{"name":"Windows","os":"windows-latest"},{"name":"Linux","os":"ubuntu-latest"}]') }}
     steps:
       - uses: actions/checkout@v7
 
