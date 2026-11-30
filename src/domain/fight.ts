@@ -1056,7 +1056,7 @@ export function planDamage(data: CampaignData, fight: Fight, input: DamageInput)
       target.override === undefined || target.override === null ? defenseWords(defense) : '',
       input.crit ? 'kritisch' : '',
     ].filter(Boolean);
-    parts.push(`${name} ${n}${typeWord(input.type)}${how.length ? ` (${how.join(', ')})` : ''}`);
+    parts.push(`${name}: ${n}${typeWord(input.type)}${how.length ? ` (${how.join(', ')})` : ''}`);
     const concentrating = n > 0 ? concentrationsOf(data, c) : [];
     if (head.hp === null || head.max === null) {
       notes.push({
@@ -1247,7 +1247,7 @@ export function planHeal(
     }
     hit.add(c.id, head.key);
     const n = Math.max(0, Math.floor(target.override ?? input.amount));
-    parts.push(`${name} +${n}`);
+    parts.push(`${name}: +${n}`);
     if (head.hp === null || head.max === null) {
       notes.push({
         kind: 'untracked',
@@ -1323,7 +1323,7 @@ export function planTemp(
     }
     const temp = { ...c.temp, [head.key]: n };
     if (!n) delete temp[head.key];
-    parts.push(`${name} ${n}`);
+    parts.push(`${name}: ${n}`);
     next = patchCombatant(next, c.id, { temp });
   }
   if (!parts.length) {
@@ -1341,22 +1341,39 @@ export function setOwnHp(
   head: string,
   value: { hp: number; max: number } | null,
 ): FightResult {
-  const c = combatantById(fight, id);
-  if (!c) return { problem: 'Diese Zeile gibt es nicht mehr.' };
-  const own = { ...c.own };
-  if (value && value.max > 0)
-    own[head] = {
-      max: Math.floor(value.max),
-      hp: Math.max(0, Math.min(Math.floor(value.max), Math.floor(value.hp))),
-    };
-  else delete own[head];
-  return change(
-    patchCombatant(fight, id, { own }),
-    'edit',
-    value
-      ? `${c.name}: Trefferpunkte ${own[head]!.hp} von ${own[head]!.max} hier geführt.`
-      : `${c.name}: Trefferpunkte nicht mehr geführt.`,
-  );
+  return setOwnHps(fight, [{ id, head, value }]);
+}
+
+/**
+ * Trefferpunkte hier führen (oder nicht mehr) – für mehrere Köpfe in **einem** Schritt, damit
+ * „Zurück“ alle zugleich zurücknimmt.
+ */
+export function setOwnHps(
+  fight: Fight,
+  items: readonly { id: string; head: string; value: { hp: number; max: number } | null }[],
+): FightResult {
+  let next = fight;
+  const parts: string[] = [];
+  for (const { id, head, value } of items) {
+    const c = combatantById(next, id);
+    if (!c) continue;
+    const own = { ...c.own };
+    if (value && value.max > 0)
+      own[head] = {
+        max: Math.floor(value.max),
+        hp: Math.max(0, Math.min(Math.floor(value.max), Math.floor(value.hp))),
+      };
+    else delete own[head];
+    next = patchCombatant(next, id, { own });
+    const name = headName(c, head);
+    parts.push(
+      value && own[head]
+        ? `${name}: Trefferpunkte ${own[head].hp} von ${own[head].max} hier geführt`
+        : `${name}: Trefferpunkte nicht mehr geführt`,
+    );
+  }
+  if (!parts.length) return { problem: 'Diese Zeile gibt es nicht mehr.' };
+  return change(next, 'edit', `${parts.join('; ')}.`);
 }
 
 // ── Todesrettungswürfe, Konzentration, legendäre Aktionen, Aufladen ────────

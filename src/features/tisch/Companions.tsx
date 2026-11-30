@@ -154,36 +154,43 @@ function Mate({ companion, ids }: { companion: Companion; ids: string[] }) {
             <Eye aria-hidden />
             {c.passivePerception ?? '–'}
           </span>
-          {(fate || apart || c.conditions.length > 0) && (
-            <span
-              className="wf-tisch-mate__notes"
-              title={[
-                fate && `Schicksal: ${fate}`,
-                apart && `Abseits der Gruppe: ${whereabouts}`,
-                c.conditions.length > 0 && `Zustände: ${c.conditions.join(', ')}`,
-              ]
-                .filter(Boolean)
-                .join('\n')}
-            >
-              {fate && <span className="wf-tisch-mate__fate">{fate}</span>}
-              {apart && (
-                <span className="wf-tisch-mate__apart">
-                  <MapPin aria-hidden />
-                  {whereabouts}
-                </span>
-              )}
-              {c.conditions.length > 0 && (
-                <span className="wf-tisch-mate__conditions">{c.conditions.join(', ')}</span>
-              )}
-            </span>
-          )}
-          {/* Zwei Gefährten, ein Körper: wer gerade ruht, steht leise dabei – ein Klick wechselt. */}
-          {resting && (
-            <span className="wf-tisch-mate__body">
-              ruht: <BodySwitch character={character} />
-            </span>
-          )}
         </div>
+        {/* Schicksal, abseits, Zustände und der ruhende Zweite stehen in eigener Zeile – in der
+            engen Reihe neben den Marken blieben ihnen kaum 30 Bildpunkte. */}
+        {(fate || apart || c.conditions.length > 0 || resting) && (
+          <div className="wf-tisch-mate__more">
+            {(fate || apart || c.conditions.length > 0) && (
+              <span
+                className="wf-tisch-mate__notes"
+                title={[
+                  fate && `Schicksal: ${fate}`,
+                  apart && `Abseits der Gruppe: ${whereabouts}`,
+                  c.conditions.length > 0 && `Zustände: ${c.conditions.join(', ')}`,
+                ]
+                  .filter(Boolean)
+                  .join('\n')}
+              >
+                {fate && <span className="wf-tisch-mate__fate">{fate}</span>}
+                {apart && (
+                  <span className="wf-tisch-mate__apart">
+                    <MapPin aria-hidden />
+                    {whereabouts}
+                  </span>
+                )}
+                {c.conditions.length > 0 && (
+                  <span className="wf-tisch-mate__conditions">{c.conditions.join(', ')}</span>
+                )}
+              </span>
+            )}
+            {/* Zwei Gefährten, ein Körper: wer gerade ruht, steht leise dabei – ein Klick wechselt. */}
+            {resting && (
+              <span className="wf-tisch-mate__body">
+                <span className="wf-tisch-mate__bodylabel">ruht:</span>
+                <BodySwitch character={character} />
+              </span>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -247,10 +254,7 @@ export function CompanionStrip() {
         </div>
       ) : (
         <>
-          <div
-            className="wf-tisch-party__list"
-            style={{ '--mates': list.length } as CSSProperties}
-          >
+          <div className="wf-tisch-party__list" style={{ '--mates': list.length } as CSSProperties}>
             {list.map((companion) => (
               <Mate key={companion.character.id} companion={companion} ids={ids} />
             ))}

@@ -1943,11 +1943,29 @@ button.wf-tisch-story__title:enabled:hover b {
 .wf-tisch-party__empty .wf-btn {
   font-style: normal;
 }
-.wf-tisch-mate__body {
-  flex: none;
+/* Dritte Zeile, nur wenn etwas dasteht: Schicksal, abseits, Zustände, der ruhende Zweite. */
+.wf-tisch-mate__more {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
   font-size: var(--text-sm);
+  line-height: 1.25;
+}
+/* Der Wechsel des Körpers ist ein Knopf: Er behält seinen Platz, die Notizen kürzen sich. */
+.wf-tisch-mate__body {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  overflow: hidden;
   color: var(--ink-mute);
   white-space: nowrap;
+}
+.wf-tisch-mate__body .wf-gruppe-body-switch {
+  min-width: 0;
+  padding: 0 2px;
 }
 .wf-tisch-groups {
   display: flex;
@@ -2169,8 +2187,6 @@ button.wf-tisch-story__title:enabled:hover b {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
-  font-size: var(--text-sm);
-  line-height: 1.3;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -2251,20 +2267,32 @@ button.wf-tisch-story__title:enabled:hover b {
   box-shadow: 0 0 7px color-mix(in srgb, var(--pip) 55%, transparent);
 }
 
-/* Enge Reihe (sechs Gefährten bei 1280 Breite): Bild, Marken und Abstände rücken zusammen,
-   der Name bleibt in Lesegröße. */
+/* Enge Reihe (sechs Gefährten bei 1280 Breite, mit und ohne Kampf): Bild, Abstände und Name
+   rücken zusammen – Bild, Name und Feder bleiben, der Name in Lesegröße. */
 @container (max-width: 150px) {
+  .wf-tisch-mate {
+    gap: 3px;
+    padding: 6px 3px;
+  }
   .wf-tisch-mate__face {
-    width: 28px;
-    height: 28px;
-    font-size: 1rem;
+    width: 24px;
+    height: 24px;
+    font-size: 0.95rem;
   }
+  .wf-tisch-mate__sheet > svg {
+    width: 13px;
+    height: 13px;
+    right: -4px;
+  }
+  .wf-tisch-mate__name {
+    font-size: 0.95rem;
+  }
+  .wf-tisch-mate__write {
+    width: 16px;
+  }
+  /* Die Marken bleiben gut zu treffen: 10 Bildpunkte breit, 24 hoch. */
   .wf-tisch-pip {
-    width: 8px;
-  }
-  .wf-tisch-pip i {
-    width: 6px;
-    height: 6px;
+    width: 10px;
   }
   .wf-tisch-mate__stats {
     gap: 4px;
@@ -2273,11 +2301,8 @@ button.wf-tisch-story__title:enabled:hover b {
   .wf-tisch-mate__sense svg {
     display: none;
   }
-}
-/* Noch enger (sechs Gefährten neben dem Kampf bei 1280): Der Name geht vor – das Bild fällt weg. */
-@container (max-width: 115px) {
-  .wf-tisch-mate > .wf-tisch-mate__face,
-  .wf-tisch-mate > .wf-tisch-mate__sheet {
+  /* „ruht:“ fällt weg, der Knopf mit dem Namen bleibt (sein Titel sagt, was er tut). */
+  .wf-tisch-mate__bodylabel {
     display: none;
   }
 }

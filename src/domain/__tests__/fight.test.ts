@@ -442,7 +442,7 @@ describe('Schaden, Heilung, Todesrettungswürfe', () => {
       }),
     );
     expect(done.world.foes).toEqual({ [a!]: 16, [b!]: 21 });
-    expect(done.text).toContain('Duergar-Truppe 1 10 Gift (resistent (½))');
+    expect(done.text).toContain('Duergar-Truppe 1: 10 Gift (resistent (½))');
     const radiant = ok(
       planDamage(t.data(), t.fight, {
         amount: 7,
@@ -553,7 +553,7 @@ describe('Schaden, Heilung, Todesrettungswürfe', () => {
     );
     expect(done.world).toEqual({ foes: {}, characters: {}, timers: {} });
     expect(done.notes[0]!.kind).toBe('untracked');
-    expect(done.text).toContain('Mira 6 Feuer');
+    expect(done.text).toContain('Mira: 6 Feuer');
   });
 
   it('Gegner besiegt → Truppe aus dem Kampf, Vorschlag „gewonnen“', async () => {

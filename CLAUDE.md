@@ -1662,14 +1662,15 @@ nicht übernommen.
   Zeichen darunter (dann ohne Reiterzeile in `AreaTabs`); Vorbereiten/Spielen steht unten in der
   schmalen Leiste, nur nicht am Spieltisch (dort wird immer gespielt). Der Kopf
   ist eine Zeile (`shell/TableBar`, `--bar-slim`): Uhr, `TimeMenu`, `PartyPlace` (Rechnung
-  `barModel.ts`; in derselben Zeile leise das Ziel der Reise oder der Ort darüber, `aside`; bei
-  1280 Breite das Datum ohne Jahr), `SessionMenu`, Suche, Festhalten. **Die Gefährten stehen
+  `barModel.ts`; in derselben Zeile leise das Ziel der Reise oder der Ort darüber, `aside`; das
+  Datum immer mit Jahr), `SessionMenu`, Suche, Festhalten. **Die Gefährten stehen
   unten** (Rückmeldung 30. 11. 2026: „Die Leiste oben mit den Spielern gefällt mir … nicht so gut
   wie die vorherige, wo sie unten waren“): `tisch/Companions` (`CompanionStrip`) ist eine flache
   Reihe (~64 px) unten über die Breite der Bühne – je Gefährte Bild (Charakterbogen), Name (Klick:
   Kurzblick, `openPeek` mit allen Gefährten zum Blättern; Titel aus `markOf`), Feder
-  (`nameIntoJournal`), Erschöpfung, passive Wahrnehmung, Schicksal/abseits/Zustände in einer
-  Zeile, Körperwechsel; am Ende „Wer macht was …“ bzw. „Teilgruppen“ (`GroupsButton`, Popover).
+  (`nameIntoJournal`), darunter Erschöpfung und passive Wahrnehmung, nur wenn etwas dasteht eine
+  dritte Zeile mit Schicksal/abseits/Zustände und Körperwechsel; in der engen Reihe (1280 Breite)
+  rücken Bild und Abstände zusammen, Bild, Name und Feder bleiben; am Ende „Wer macht was …“ bzw. „Teilgruppen“ (`GroupsButton`, Popover).
   Meldungen rücken über die Reihe (`useToastsAbove`, `--wf-toast-lift` in `ui.css`). Nie wieder
   Marken der Gefährten im Kopf.
 - Bastion (`bastions/`, `domain/bastion.ts`, Reiter „Bastion“ unter Gefährten; Regeln von 2024):

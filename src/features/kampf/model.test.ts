@@ -6,10 +6,23 @@ import { describe, expect, it } from 'vitest';
 import { CampaignDb } from '../../data/db';
 import { elarisCampaign } from '../../data/seed';
 import { MemoryStore } from '../../data/store';
-import { fightView, type Die, type FightNote, type TurnAttack } from '../../domain/fight';
+import {
+  fightView,
+  type Die,
+  type FightNote,
+  type Head,
+  type TurnAttack,
+} from '../../domain/fight';
 import { createCreature, createEncounter, createEntity, type Character } from '../../domain/schema';
 import { addFoes } from '../bestiarium/encounterActions';
-import { beginFight, nextFightTurn, setFightInit } from './actions';
+import {
+  applyDamageTo,
+  beginFight,
+  holdHpsHere,
+  nextFightTurn,
+  setFightInit,
+  undoFightStep,
+} from './actions';
 import {
   actorFacts,
   addChoices,
@@ -24,6 +37,10 @@ import {
   endsWords,
   fightKey,
   headChips,
+  headsStill,
+  lastStepId,
+  rowsByInitiative,
+  untrackedHeads,
   hpPercent,
   hpText,
   hpTone,
@@ -117,6 +134,97 @@ describe('Lebensbalken und Zeilen', () => {
     expect(hpText(troop)).toBe('2 stehen');
     expect(rowSub(troop)).toBe('2 Köpfe');
     expect(headChips(troop.heads).map((chip) => chip.label)).toEqual(['1 · 12', '2 · 12']);
+  });
+
+  it('die Nummer eines Kopfes bleibt seine Stelle, auch wenn einer davor fehlt', () => {
+    const head = (key: string, more: Partial<Head> = {}): Head => ({
+      key,
+      label: key,
+      hp: 10,
+      max: 10,
+      maxKnown: true,
+      temp: 0,
+      where: 'foe',
+      down: false,
+      gone: false,
+      ...more,
+    });
+    const chips = headChips([
+      head('a', { gone: true, hp: null, max: null }),
+      head('b', { hp: 0, down: true }),
+      head('c', { hp: 4 }),
+    ]);
+    expect(chips.map((chip) => [chip.number, chip.label])).toEqual([
+      [2, '2'],
+      [3, '3 · 4'],
+    ]);
+  });
+});
+
+describe('Reihenfolge im Fenster „Zustand“', () => {
+  it('„Wessen Zug“ folgt der Initiative wie die Reihe links', async () => {
+    const t = await setup();
+    const inits: Record<string, number> = { Brom: 5, Sef: 18, Krummzahn: 11 };
+    for (const c of t.now().combatants) setFightInit(t.db, t.fightId, c.id, inits[c.name] ?? 2);
+    const names = rowsByInitiative(t.now()).map((c) => c.name);
+    expect(names.slice(0, 3)).toEqual(['Sef', 'Krummzahn', 'Brom']);
+  });
+});
+
+describe('TP hier führen nach Schaden', () => {
+  async function shadows() {
+    const db = await CampaignDb.create(new MemoryStore(), elarisCampaign());
+    const shade = db.put('creatures', createCreature({ name: 'Schemen' }));
+    const encounter = db.put('encounters', createEncounter({ name: 'Im Stollen' }));
+    addFoes(db, encounter.id, shade.id, 2);
+    const fight = beginFight(db, encounter.id);
+    if ('problem' in fight) throw new Error(fight.problem);
+    const now = () => db.getSnapshot().fights[fight.id]!;
+    const troop = now().combatants.find((c) => c.ref.kind === 'foes')!;
+    return { db, fightId: fight.id, now, troop };
+  }
+
+  it('nennt jeden Kopf ohne TP mit Nummer und Schaden; Führen ist ein Schritt', async () => {
+    const t = await shadows();
+    const foeIds = t.troop.ref.kind === 'foes' ? t.troop.ref.foeIds : [];
+    const result = applyDamageTo(t.db, t.fightId, {
+      amount: 4,
+      type: null,
+      targets: foeIds.map((head) => ({ combatantId: t.troop.id, head })),
+    });
+    if (!('notes' in result)) throw new Error('kein Schaden');
+    expect(t.now().log.at(-1)!.text).toBe('Schaden: Schemen-Truppe 1: 4; Schemen-Truppe 2: 4.');
+    const heads = untrackedHeads(t.now(), result.notes);
+    expect(heads.map((h) => [h.name, h.amount])).toEqual([
+      ['Schemen-Truppe 1', 4],
+      ['Schemen-Truppe 2', 4],
+    ]);
+    const step = lastStepId(t.now());
+    expect(headsStill(heads, t.now(), step).map((h) => h.amount)).toEqual([4, 4]);
+    holdHpsHere(
+      t.db,
+      t.fightId,
+      heads.map((h) => ({ id: h.combatantId, head: h.head, value: { hp: 6, max: 10 } })),
+    );
+    expect(Object.values(t.now().combatants.find((c) => c.id === t.troop.id)!.own)).toHaveLength(2);
+    // Ein „Zurück“ nimmt beide Köpfe zurück.
+    undoFightStep(t.db, t.fightId);
+    expect(t.now().combatants.find((c) => c.id === t.troop.id)!.own).toEqual({});
+  });
+
+  it('ist der Schaden zurückgenommen, zieht das späte Angebot nichts mehr ab', async () => {
+    const t = await shadows();
+    const foeIds = t.troop.ref.kind === 'foes' ? t.troop.ref.foeIds : [];
+    const result = applyDamageTo(t.db, t.fightId, {
+      amount: 5,
+      type: null,
+      targets: [{ combatantId: t.troop.id, head: foeIds[0]! }],
+    });
+    if (!('notes' in result)) throw new Error('kein Schaden');
+    const heads = untrackedHeads(t.now(), result.notes);
+    const step = lastStepId(t.now());
+    undoFightStep(t.db, t.fightId);
+    expect(headsStill(heads, t.now(), step).map((h) => h.amount)).toEqual([0]);
   });
 });
 
@@ -308,11 +416,14 @@ describe('Meldungen und Tasten', () => {
     expect(noteToast([note('down'), note('massive')])?.danger).toBe(true);
     // Ohne geführte TP: eine Zeile für alle, mit dem Weg, sie hier zu führen.
     const untracked = noteToast([
-      { kind: 'untracked', text: 'Basilisk 1: Trefferpunkte werden nicht geführt – 7 Schaden …' },
-      { kind: 'untracked', text: 'Duergar 1: Trefferpunkte werden nicht geführt – 7 Schaden …' },
+      { kind: 'untracked', text: 'Basilisk: Trefferpunkte werden nicht geführt – 7 Schaden …' },
+      {
+        kind: 'untracked',
+        text: 'Duergar-Truppe 2: Trefferpunkte werden nicht geführt – 7 Schaden …',
+      },
     ] as FightNote[]);
     expect(untracked?.body).toHaveLength(1);
-    expect(untracked?.body[0]).toMatch(/^Basilisk 1, Duergar 1: .*TP hier führen/);
+    expect(untracked?.body[0]).toMatch(/^Basilisk, Duergar-Truppe 2: .*TP hier führen/);
     expect(heldAfter(12, 7)).toEqual({ max: 12, hp: 5 });
     expect(heldAfter(5, 9)).toEqual({ max: 5, hp: 0 });
   });

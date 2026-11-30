@@ -34,6 +34,7 @@ import {
   setLair,
   setLegendary,
   setOwnHp,
+  setOwnHps,
   setRecharge,
   splitTroop,
   startFight,
@@ -222,6 +223,13 @@ export const holdHpHere = (
   head: string,
   value: { hp: number; max: number } | null,
 ) => commit(db, fightId, (_, fight) => setOwnHp(fight, id, head, value));
+
+/** Mehrere Köpfe auf einmal – ein Schritt im Logbuch, ein „Zurück“. */
+export const holdHpsHere = (
+  db: CampaignDb,
+  fightId: string,
+  items: readonly { id: string; head: string; value: { hp: number; max: number } | null }[],
+) => commit(db, fightId, (_, fight) => setOwnHps(fight, items));
 
 export const setFightCondition = (
   db: CampaignDb,

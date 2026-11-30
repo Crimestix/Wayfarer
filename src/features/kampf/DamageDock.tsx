@@ -7,15 +7,10 @@ import { useState } from 'react';
 import { X } from 'lucide-react';
 import { useData, useDb } from '../../data/hooks';
 import type { DamageType } from '../../domain/damage';
-import {
-  CONDITION_SUGGESTIONS,
-  combatantById,
-  turnOrder,
-  type HpTarget,
-} from '../../domain/fight';
+import { CONDITION_SUGGESTIONS, combatantById, type HpTarget } from '../../domain/fight';
 import type { Fight } from '../../domain/schema';
 import { Button, Dialog, Field, Input, Select, useHoldDraft } from '../../ui';
-import { applyDamageTo, giveTempHp, healTo, holdHpHere, setFightConditions } from './actions';
+import { applyDamageTo, giveTempHp, healTo, holdHpsHere, setFightConditions } from './actions';
 import type { DockState } from './FightStage';
 import {
   cycleFactor,
@@ -27,6 +22,9 @@ import {
   setFactor,
   targetChips,
   untrackedHeads,
+  headsStill,
+  lastStepId,
+  rowsByInitiative,
   type DurationChoice,
   type UntrackedHead,
 } from './model';
@@ -56,8 +54,8 @@ export function DamageDock({
   const chips = targetChips(data, fight, targets, dock.type);
   const ready = amount !== null && targets.length > 0;
 
-  // Ohne geführte TP bietet die Meldung „TP hier führen“ an – Höchstwert tippen oder aus dem
-  // Werteblock, der Schaden eben ist gleich abgezogen.
+  // Ohne geführte TP bietet die Meldung „TP hier führen“ an – Höchstwert tippen, der Schaden
+  // eben ist gleich abgezogen (solange er nicht zurückgenommen ist).
   const damage = () => {
     if (!ready) return;
     const result = applyDamageTo(db, fight.id, {
@@ -66,13 +64,13 @@ export function DamageDock({
       crit: dock.crit,
       targets,
     });
-    const untracked = 'notes' in result ? untrackedHeads(data, fight, result.notes) : [];
-    if (
-      report(
-        result,
-        untracked.length ? { label: 'TP hier führen', run: () => setHold(untracked) } : null,
-      )
-    )
+    const untracked = 'notes' in result ? untrackedHeads(fight, result.notes) : [];
+    const stepId = lastStepId(db.getSnapshot().fights[fight.id]);
+    const offer = {
+      label: 'TP hier führen',
+      run: () => setHold(headsStill(untracked, db.getSnapshot().fights[fight.id], stepId)),
+    };
+    if (report(result, untracked.length ? offer : null))
       onDock((d) => ({ ...d, amount: '', crit: false }));
   };
   // Was Wayfarer nicht setzt (tot, höhere temporäre TP), bietet die Meldung „Trotzdem …“ an.
@@ -235,7 +233,7 @@ function ConditionDialog({
   const [count, setCount] = useState('1');
   useHoldDraft(label.trim() !== '', 'kampf-zustand');
   // „Wessen Zug“ in der Reihenfolge der Initiative – wie die Reihe links.
-  const rows = turnOrder(fight).flatMap((row) => (row.combatant ? [row.combatant] : []));
+  const rows = rowsByInitiative(fight);
   const save = () => {
     if (!label.trim()) return;
     const n = Math.max(1, parseAmount(count) ?? 1);
@@ -350,8 +348,8 @@ function ConditionDialog({
 }
 
 /**
- * „TP hier führen“ an der Meldung nach Schaden: je Kopf ohne geführte TP der Höchstwert (aus dem
- * Werteblock vorgeschlagen, wo einer steht); der Schaden eben ist gleich abgezogen.
+ * „TP hier führen“ an der Meldung nach Schaden: je Kopf ohne geführte TP der Höchstwert; der
+ * Schaden eben ist gleich abgezogen. Alle Köpfe zusammen sind ein Schritt („Zurück“ nimmt alle).
  */
 function HoldHpDialog({
   fightId,
@@ -363,19 +361,19 @@ function HoldHpDialog({
   onClose: () => void;
 }) {
   const db = useDb();
-  const [values, setValues] = useState<string[]>(() =>
-    heads.map((head) => (head.suggested !== null ? String(head.suggested) : '')),
-  );
+  const [values, setValues] = useState<string[]>(() => heads.map(() => ''));
   useHoldDraft(true, 'kampf-tp');
   const parsed = values.map((value) => parseAmount(value));
   const ok = parsed.some((n) => n !== null && n > 0);
   const save = () => {
     if (!ok) return;
-    heads.forEach((head, i) => {
+    const items = heads.flatMap((head, i) => {
       const n = parsed[i];
-      if (n && n > 0)
-        report(holdHpHere(db, fightId, head.combatantId, head.head, heldAfter(n, head.amount)));
+      return n && n > 0
+        ? [{ id: head.combatantId, head: head.head, value: heldAfter(n, head.amount) }]
+        : [];
     });
+    report(holdHpsHere(db, fightId, items));
     onClose();
   };
   return (
@@ -402,10 +400,10 @@ function HoldHpDialog({
               label={`${head.name}: Höchstwert`}
               hint={
                 n && n > 0
-                  ? `Nach dem Schaden eben (${head.amount}): ${heldAfter(n, head.amount).hp} von ${heldAfter(n, head.amount).max}.`
-                  : head.suggested === null
-                    ? 'Kein Werteblock mit Trefferpunkten – die Zahl tippen.'
-                    : undefined
+                  ? head.amount > 0
+                    ? `Nach dem Schaden eben (${head.amount}): ${heldAfter(n, head.amount).hp} von ${heldAfter(n, head.amount).max}.`
+                    : `Ohne Schaden abzuziehen: ${n} von ${n}.`
+                  : 'Kein Werteblock mit Trefferpunkten – die Zahl tippen.'
               }
             >
               <Input

@@ -20,8 +20,8 @@ import {
   endsAtNext,
   headName,
   headsOf,
-  resolvedOf,
   SELF,
+  turnOrder,
   type Die,
   type FightNote,
   type FightRow,
@@ -34,6 +34,7 @@ import {
 import type {
   CampaignData,
   Character,
+  Combatant,
   Fight,
   FightCondition,
   FightEnds,
@@ -452,32 +453,45 @@ export interface UntrackedHead {
   combatantId: string;
   head: string;
   name: string;
-  /** Der Schaden eben. */
+  /** Der Schaden eben (0, wenn er inzwischen zurückgenommen ist). */
   amount: number;
-  /** Höchstwert aus dem Werteblock, wo einer steht; sonst null (der Spielleiter tippt ihn). */
-  suggested: number | null;
 }
 
-export function untrackedHeads(
-  data: CampaignData,
-  fight: Fight,
-  notes: readonly FightNote[],
-): UntrackedHead[] {
+export function untrackedHeads(fight: Fight, notes: readonly FightNote[]): UntrackedHead[] {
   return notes.flatMap((note) => {
     if (note.kind !== 'untracked' || !note.combatantId || !note.head) return [];
     const c = combatantById(fight, note.combatantId);
     if (!c) return [];
-    const block = c.ref.kind === 'foes' ? resolvedOf(data, fight, c)?.block : undefined;
     return [
       {
         combatantId: c.id,
         head: note.head,
         name: headName(c, note.head),
         amount: note.amount ?? 0,
-        suggested: block?.hp ?? null,
       },
     ];
   });
+}
+
+/** Die Zeilen in der Reihenfolge der Initiative – wie die Reihe links (etwa „Wessen Zug“). */
+export const rowsByInitiative = (fight: Fight): Combatant[] =>
+  turnOrder(fight).flatMap((row) => (row.combatant ? [row.combatant] : []));
+
+/** Der jüngste Schritt im Logbuch, der noch gilt – an ihm hängt das Angebot einer Meldung. */
+export const lastStepId = (fight: Fight | undefined): string | null =>
+  fight?.log.findLast((step) => !step.undone)?.id ?? null;
+
+/**
+ * „TP hier führen“ kommt nach einer Meldung, die 12 s stehen bleibt: Ist der Schaden inzwischen
+ * zurückgenommen („Zurück“), wird nichts mehr abgezogen – nur der Höchstwert geführt.
+ */
+export function headsStill(
+  heads: readonly UntrackedHead[],
+  fight: Fight | undefined,
+  stepId: string | null,
+): UntrackedHead[] {
+  const stands = !!stepId && !!fight?.log.some((step) => step.id === stepId && !step.undone);
+  return stands ? [...heads] : heads.map((head) => ({ ...head, amount: 0 }));
 }
 
 /** Was nach „TP hier führen“ steht: Höchstwert, davon der Schaden eben ab (nie unter 0). */

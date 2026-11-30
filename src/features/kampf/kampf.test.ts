@@ -100,7 +100,7 @@ describe('Kampf – Befehle', () => {
     expect(t.data().encounters[t.encounter.id]!.foes.find((f) => f.id === first)!.hp).toBe(7);
     expect(t.data().creatures[t.tooth.id]!.hpNow).toBe(35);
     expect((t.data().entities[t.brom.id] as Character).character.hp).toBe(25);
-    expect(t.data().fights[t.fightId]!.log.at(-1)!.text).toContain('Sporenläufer-Truppe 1 5 Stich');
+    expect(t.data().fights[t.fightId]!.log.at(-1)!.text).toContain('Sporenläufer-Truppe 1: 5 Stich');
     // Die Begegnung sieht dieselben Trefferpunkte – nichts doppelt.
     expect(encounterView(t.data(), t.data().encounters[t.encounter.id]!).foes[0]!.hp).toBe(7);
   });
@@ -113,7 +113,7 @@ describe('Kampf – Befehle', () => {
       targets: [{ combatantId: t.row('Krummzahn').id }, { combatantId: t.row('Brom').id }],
     });
     expect(undoFightStep(t.db, t.fightId)).toMatchObject({
-      text: expect.stringContaining('Krummzahn 8'),
+      text: expect.stringContaining('Krummzahn: 8'),
     });
     expect(t.data().creatures[t.tooth.id]!.hpNow).toBeNull();
     expect((t.data().entities[t.brom.id] as Character).character.hp).toBe(30);

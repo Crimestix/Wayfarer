@@ -512,7 +512,7 @@ button.wf-kampf-act__hit:hover {
   flex: none;
 }
 .wf-kampf-dock .wf-kampf-dock__type {
-  width: 8.5em;
+  width: 8em;
 }
 .wf-kampf-dock .wf-kampf-dock__num {
   width: 72px;
@@ -524,7 +524,9 @@ button.wf-kampf-act__hit:hover {
 }
 .wf-kampf-dock > .wf-kampf-dock__targets {
   display: flex;
-  flex: 1 1 9em;
+  /* Klein angesetzt, damit die Leiste bei 1280 Breite in einer Zeile bleibt; sie wächst in den
+     freien Platz. */
+  flex: 1 1 5em;
   flex-wrap: wrap;
   gap: var(--s-1) var(--s-2);
   /* So breit wie das breiteste Ziel – nie über die Knöpfe hinweg. */
