@@ -27,6 +27,10 @@ pub struct AppConfig {
     /// Eigener Name dieses Rechners („PC“, „MacBook“ …); fehlt er, gilt die Vorgabe des Systems.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine_name: Option<String>,
+    /// Die Leiste links breit (mit allen Namen) statt schmal – eine Ansicht dieses Rechners,
+    /// nie im Spielstand (`src/shell/railView.ts`). Fehlt sie, gilt schmal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rail_wide: Option<bool>,
 }
 
 /// Höchstens so viele Zeichen hat der Name eines Rechners (`MACHINE_NAME_MAX`).
@@ -39,13 +43,15 @@ fn valid_machine_id(id: &str) -> bool {
 /// Die neuen Einstellungen aus den alten und dem, was `config_set` bringt. Ordner und Adresse
 /// ersetzen das Bisherige (fehlt die Adresse, gibt es keine); Kennung und Name des Rechners
 /// bleiben, wenn sie fehlen – so löscht das Merken eines Ordners nie den Namen. Ein leerer Name
-/// heißt „Vorgabe“; eine ungültige Kennung zählt nicht.
+/// heißt „Vorgabe“; eine ungültige Kennung zählt nicht. Die Breite der Leiste bleibt ebenso, wenn
+/// sie fehlt.
 pub fn merged(
     old: &AppConfig,
     campaign_dir: Option<String>,
     last_route: Option<String>,
     machine_id: Option<String>,
     machine_name: Option<String>,
+    rail_wide: Option<bool>,
 ) -> AppConfig {
     let campaign_dir = campaign_dir.filter(|dir| !dir.trim().is_empty());
     // Ohne Kampagnenordner gibt es auch keine Adresse, zu der man zurückkehrt.
@@ -74,6 +80,7 @@ pub fn merged(
         last_route,
         machine_id,
         machine_name,
+        rail_wide: rail_wide.or(old.rail_wide),
     }
 }
 
@@ -131,24 +138,28 @@ mod tests {
             last_route: Some("/tisch".into()),
             machine_id: Some("ab12cd34ef56".into()),
             machine_name: Some("Arbeitszimmer".into()),
+            rail_wide: Some(true),
         };
-        let next = merged(&old, Some("D:/Neu".into()), None, None, None);
+        let next = merged(&old, Some("D:/Neu".into()), None, None, None, None);
         assert_eq!(next.campaign_dir.as_deref(), Some("D:/Neu"));
         assert_eq!(next.last_route, None);
         assert_eq!(next.machine_id.as_deref(), Some("ab12cd34ef56"));
         assert_eq!(next.machine_name.as_deref(), Some("Arbeitszimmer"));
+        // Die Breite der Leiste bleibt beim Merken eines Ordners, ändert sich nur auf Wunsch.
+        assert_eq!(next.rail_wide, Some(true));
+        assert_eq!(merged(&old, None, None, None, None, Some(false)).rail_wide, Some(false));
         // Ein leerer Name heißt Vorgabe, Ränder und doppelte Leerzeichen fallen weg.
-        let named = merged(&old, None, Some("/x".into()), None, Some("  Mein   Mac \n".into()));
+        let named = merged(&old, None, Some("/x".into()), None, Some("  Mein   Mac \n".into()), None);
         assert_eq!(named.machine_name.as_deref(), Some("Mein Mac"));
         assert_eq!(named.last_route, None);
-        assert_eq!(merged(&old, None, None, None, Some("   ".into())).machine_name, None);
+        assert_eq!(merged(&old, None, None, None, Some("   ".into()), None).machine_name, None);
         // Eine ungültige Kennung zählt nicht.
         assert_eq!(
-            merged(&old, None, None, Some("../x".into()), None).machine_id.as_deref(),
+            merged(&old, None, None, Some("../x".into()), None, None).machine_id.as_deref(),
             Some("ab12cd34ef56")
         );
         assert_eq!(
-            merged(&AppConfig::default(), None, None, Some("zz99zz99zz99".into()), None)
+            merged(&AppConfig::default(), None, None, Some("zz99zz99zz99".into()), None, None)
                 .machine_id
                 .as_deref(),
             Some("zz99zz99zz99")

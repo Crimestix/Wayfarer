@@ -1,4 +1,4 @@
-/* Gerüst: Navigation links, Weltleiste oben, Arbeitsfläche. */
+/* Gerüst: Navigation links, Kopf oben, Arbeitsfläche. */
 
 .wf-app {
   display: grid;
@@ -259,7 +259,7 @@
   }
 }
 
-/* ── Weltleiste ─────────────────────────────────────────────────────────── */
+/* ── Kopf ───────────────────────────────────────────────────────────────── */
 .wf-bar {
   display: flex;
   align-items: stretch;
@@ -275,58 +275,6 @@
   position: relative;
   z-index: 2;
 }
-.wf-bar__cell {
-  display: flex;
-  align-items: center;
-  gap: var(--s-3);
-  padding: 0 var(--s-5);
-  /* Eine gravierte Fuge statt einer Linie: dunkel, daneben ein Hauch Licht. */
-  border-right: 1px solid rgba(0, 0, 0, 0.55);
-  box-shadow: 1px 0 0 rgba(239, 212, 151, 0.05);
-  /* Datum, Zeit, Wetter und die Knöpfe behalten ihre Breite – nur der Ort gibt nach. */
-  flex: 0 0 auto;
-  min-width: 0;
-}
-/* Der Ort der Gruppe nimmt, was übrig ist; ein langer Name wird gekürzt, statt „Festhalten“
-   aus dem Bild zu schieben. */
-.wf-bar__cell--grow {
-  flex: 1 1 0;
-  /* Ein Ortsname bleibt lesbar: Wird es eng, gibt zuerst das Wetter nach. */
-  min-width: 11rem;
-  overflow: hidden;
-}
-/* Das Wetterfeld: ohne Ort der Gruppe leer und dann ohne Platzbedarf. */
-.wf-bar__cell--weather {
-  flex: 0 1 auto;
-  overflow: hidden;
-  padding: 0 var(--s-2);
-}
-@media (max-width: 1400px) {
-  .wf-bar__cell--weather {
-    padding: 0 var(--s-1);
-  }
-}
-.wf-bar__cell--weather:empty {
-  display: none;
-}
-/* Beim Vorbereiten tritt das Datum zurück: nur zur Orientierung, nicht zum Leiten (F06). */
-.wf-bar__cell[data-compact] .wf-bar__date {
-  font-size: var(--text-lg);
-  color: var(--ink-mute);
-}
-.wf-bar__cell--end {
-  border-right: 0;
-  box-shadow: none;
-  padding-right: var(--s-4);
-  gap: var(--s-2);
-}
-.wf-bar__date {
-  font-family: var(--font-display);
-  font-size: 1.5rem;
-  font-weight: 600;
-  line-height: 1.05;
-  white-space: nowrap;
-}
 .wf-bar__sub {
   margin-top: 3px;
   font-family: var(--font-caps);
@@ -335,19 +283,6 @@
   text-transform: uppercase;
   color: var(--ink-mute);
   white-space: nowrap;
-}
-.wf-bar__clock {
-  font-family: var(--font-display);
-  font-size: 2.3rem;
-  font-weight: 500;
-  line-height: 1;
-  color: var(--gold-bright);
-  font-variant-numeric: lining-nums tabular-nums;
-  text-shadow: 0 0 22px rgba(201, 163, 91, 0.28);
-}
-.wf-bar__moons {
-  display: flex;
-  gap: 7px;
 }
 .wf-bar__place {
   display: flex;
@@ -668,67 +603,6 @@
   font-weight: 600;
 }
 
-/* Schmalere Fenster (Laptop am Tisch): Weltleiste verdichten, damit nichts überläuft. */
-@media (max-width: 1599px) {
-  .wf-bar__cell {
-    padding: 0 var(--s-3);
-  }
-  .wf-bar__cell--end {
-    padding-right: var(--s-3);
-  }
-  .wf-bar__wide {
-    display: none;
-  }
-  .wf-bar__date {
-    font-size: 1.32rem;
-  }
-  .wf-bar__clock {
-    font-size: 2rem;
-  }
-  .wf-bar .wf-btn {
-    padding: 0 10px;
-  }
-  .wf-bar .wf-btn--icon {
-    padding: 0;
-  }
-}
-/* Bis zur Breite eines MacBook Air 13" sprechen „Zeit“ und „Session“ durch ihr Zeichen – der Platz
-   gehört dem Ort der Gruppe und dem Wetter. */
-@media (max-width: 1500px) {
-  .wf-bar__mid,
-  .wf-bar__viewlabel {
-    display: none;
-  }
-}
-/* Unter 1300 Pixeln (etwa 125 % Anzeige auf dem MacBook) treten Monde und „+10 Min.“ zurück –
-   beides bleibt erreichbar: die Monde im Kalender, zehn Minuten im Zeitmenü. */
-@media (max-width: 1299px) {
-  .wf-bar .wf-bar__minor {
-    display: none;
-  }
-  .wf-bar__date {
-    font-size: 1.15rem;
-  }
-  .wf-bar__clock {
-    font-size: 1.7rem;
-  }
-}
-/* Unter 1400 Pixeln (auch bei vergrößerter Anzeige) gibt der Ort der Gruppe zuerst nach. */
-@media (max-width: 1399px) {
-  .wf-bar__cell--grow {
-    min-width: 8.5rem;
-  }
-}
-@media (max-width: 1365px) {
-  .wf-bar__sub {
-    letter-spacing: 0.1em;
-  }
-  .wf-bar__moons svg {
-    width: 18px;
-    height: 18px;
-  }
-}
-
 /* Auffangstelle, wenn ein Bereich nicht angezeigt werden kann */
 .wf-shell-fault {
   display: flex;
@@ -978,9 +852,6 @@
 .wf-app[data-rail='narrow'] {
   --rail-width: var(--rail-narrow);
 }
-.wf-app[data-bar='slim'] {
-  --bar-height: var(--bar-slim);
-}
 .wf-app[data-rail='narrow'] .wf-rail {
   overflow-x: hidden;
 }
@@ -1059,24 +930,6 @@
   margin: 2px 0;
   padding: 6px 0;
 }
-/* Vorbereiten / Spielen als Zeichenpaar unten in der schmalen Leiste. */
-.wf-rail__work {
-  flex-direction: column;
-  margin-top: var(--s-1);
-}
-.wf-rail__work > .wf-btn + .wf-btn {
-  margin-top: -1px;
-  margin-left: 0;
-}
-.wf-rail__width {
-  align-self: center;
-  color: var(--ink-faint);
-}
-.wf-app:not([data-rail='narrow']) .wf-rail__width {
-  display: flex;
-  margin: var(--s-2) var(--s-3) 0 auto;
-}
-
 /* Oben im Menü „Zeit“: Wochentag, zweite Zeitrechnung, Monde. */
 .wf-timemenu__head {
   display: flex;
@@ -1093,49 +946,244 @@
   gap: 6px;
 }
 
-/* Der Kopf am Spieltisch: eine Zeile. */
-.wf-tablebar {
-  align-items: center;
-  gap: var(--s-2);
-  padding: 0 var(--s-3);
+/* Der Knopf „Leiste breit / schmal“: ein Eintrag wie die anderen, damit man ihn findet. */
+.wf-rail__width {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  color: var(--ink-mute);
 }
-.wf-tablebar__when {
+.wf-rail__width[aria-pressed='true'] {
+  color: var(--ink-soft);
+}
+.wf-app:not([data-rail='narrow']) .wf-rail__width {
+  height: 44px;
+}
+
+/* ── Der Kopf der App (`AppBar.tsx`): eine Zeile für alle Seiten ─────────── */
+.wf-appbar {
+  align-items: center;
+  gap: var(--s-3);
+  padding: 0 var(--s-3) 0 0;
+}
+/* Links: die Uhr als Knopf für das Menü „Zeit“ – groß die Uhrzeit, daneben das Datum. */
+.wf-appbar__when {
   flex: none;
   display: flex;
-  align-items: baseline;
-  gap: var(--s-2);
+  align-items: center;
+  gap: var(--s-3);
+  align-self: stretch;
+  padding: 0 var(--s-4);
+  border: 0;
+  border-right: 1px solid rgba(0, 0, 0, 0.55);
+  box-shadow: 1px 0 0 rgba(239, 212, 151, 0.05);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
   white-space: nowrap;
-  cursor: default;
+  cursor: pointer;
 }
-.wf-tablebar__clock {
+.wf-appbar__when:hover,
+.wf-appbar__when[aria-expanded='true'] {
+  background: rgba(255, 255, 255, 0.025);
+}
+.wf-appbar__clock {
   font-family: var(--font-display);
-  font-size: 1.75rem;
+  font-size: 2.1rem;
   font-weight: 500;
   line-height: 1;
   color: var(--gold-bright);
   font-variant-numeric: lining-nums tabular-nums;
   text-shadow: 0 0 22px rgba(201, 163, 91, 0.28);
 }
-.wf-tablebar__date {
+.wf-appbar__day {
+  display: flex;
+  flex-direction: column;
+}
+.wf-appbar__date {
   font-family: var(--font-display);
-  font-size: var(--text-md);
+  font-size: 1.3rem;
   font-weight: 600;
-  color: var(--ink-soft);
+  line-height: 1.05;
 }
-.wf-tablebar > .wf-btn-group {
-  flex: none;
+.wf-appbar__sub {
+  margin-top: 3px;
+  font-family: var(--font-caps);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-mute);
 }
-.wf-tablebar__where {
+/* Die Mitte: was passt, steht da – zuerst geht der Mond, dann das Nächste, dann die Session. */
+.wf-appbar__mid {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  container-type: inline-size;
+  container-name: wf-appbar;
+}
+.wf-appbar__row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-width: 0;
+}
+/* Der Ort geht vor: Wird es eng, gibt erst sein Wetter nach, und Mond, Nächstes und Session treten
+   der Reihe nach ganz zurück (unten, `@container`). */
+.wf-appbar__where {
   flex: 0 1 auto;
   display: flex;
   align-items: center;
   gap: var(--s-1);
-  min-width: 7rem;
-  max-width: 45%;
+  min-width: 0;
 }
-.wf-tablebar__where > .wf-bar__place-wrap {
+/* Im Ort selbst gibt zuerst das Wetter nach, dann erst der Name. */
+.wf-appbar__where > .wf-bar__place-wrap {
   flex: 0 1 auto;
+  min-width: 7rem;
 }
+/* Ein Hauch Luft hinter gekürzten Namen: Sonst schneidet die Auslassung schon bei Bruchteilen eines
+   Pixels ab, obwohl der Name passt. */
+.wf-appbar__where .wf-bar__place-name,
+.wf-appbar .wf-wetter-chip__temp,
+.wf-appbar__label {
+  padding-right: 2px;
+}
+.wf-appbar .wf-wetter-chip__text {
+  display: none;
+}
+.wf-appbar .wf-wetter-chip {
+  flex: 0 1000 auto;
+  min-width: 40px;
+  padding: 0 8px;
+}
+/* Ein Stück der Mitte: ruhig, eine Zeile, mit einer gravierten Fuge davor. */
+.wf-appbar__piece {
+  position: relative;
+  flex: 0 1 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+  height: 40px;
+  padding: 0 var(--s-2);
+  border: 1px solid transparent;
+  background: none;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: var(--text-md);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.wf-appbar__piece::before {
+  content: '';
+  position: absolute;
+  left: calc(-1 * var(--s-2) - 1px);
+  top: 8px;
+  bottom: 8px;
+  border-left: 1px solid rgba(0, 0, 0, 0.55);
+  box-shadow: 1px 0 0 rgba(239, 212, 151, 0.05);
+}
+.wf-appbar__piece:hover,
+.wf-appbar__piece[aria-expanded='true'] {
+  border-color: var(--line);
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--ink);
+}
+.wf-appbar__piece > svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  color: var(--gold);
+  stroke-width: 1.5;
+}
+/* Session und das Nächste in zwei Zeilen wie das Datum: oben was, darunter leise wann. */
+.wf-appbar__stack {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
+  text-align: left;
+}
+.wf-appbar__label,
+.wf-appbar__aside {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wf-appbar__aside {
+  font-size: var(--text-sm);
+  color: var(--ink-mute);
+}
+.wf-appbar__session {
+  flex: none;
+}
+.wf-appbar__session[data-off] {
+  color: var(--ink-mute);
+}
+.wf-appbar__next {
+  /* Gibt zuerst nach – bis auf seine kleinste Breite, dann tritt es ganz zurück. */
+  flex: 0 1000 auto;
+  min-width: 9rem;
+  max-width: 20rem;
+}
+.wf-appbar__moons {
+  flex: none;
+}
+@container wf-appbar (max-width: 700px) {
+  .wf-appbar__moons {
+    display: none;
+  }
+}
+@container wf-appbar (max-width: 600px) {
+  .wf-appbar__next {
+    display: none;
+  }
+}
+/* Wird es noch enger, spricht das Wetter nur noch durch sein Zeichen (die Worte im Titel), und
+   zuletzt tritt die Session zurück – der Name des Ortes bleibt ganz lesbar. */
+@container wf-appbar (max-width: 470px) {
+  .wf-appbar .wf-wetter-chip__temp {
+    display: none;
+  }
+  .wf-appbar .wf-wetter-chip {
+    flex: none;
+  }
+}
+@container wf-appbar (max-width: 420px) {
+  .wf-appbar__session {
+    display: none;
+  }
+}
+.wf-appbar__end {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+.wf-appbar__work {
+  flex: none;
+}
+/* Bis zur Breite eines MacBook Air 13" wird die Uhr etwas kleiner. */
+@media (max-width: 1365px) {
+  .wf-appbar__when {
+    gap: var(--s-2);
+    padding: 0 var(--s-3);
+  }
+  .wf-appbar__clock {
+    font-size: 1.85rem;
+  }
+  .wf-appbar__date {
+    font-size: 1.15rem;
+  }
+  .wf-appbar__sub {
+    letter-spacing: 0.1em;
+  }
+}
+/* Der Ort im Kopf in einer Zeile: der Name in Messing, leise dahinter das Ziel oder der Ort darüber. */
 .wf-bar__place-wrap[data-slim] .wf-bar__place {
   padding: 4px 8px 4px 6px;
 }
@@ -1148,19 +1196,3 @@
   font-weight: 400;
   color: var(--ink-mute);
 }
-.wf-tablebar__end {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  margin-left: auto;
-}
-/* Das Wetter im Kopf als Zeichen und Wärme – was es sagt, steht im Titel und im Menü. */
-.wf-tablebar .wf-wetter-chip__text {
-  display: none;
-}
-.wf-tablebar .wf-wetter-chip {
-  flex: none;
-  padding: 0 8px;
-}
-

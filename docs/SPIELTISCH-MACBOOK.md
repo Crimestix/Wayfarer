@@ -351,3 +351,36 @@ Stück der Bühne in `Stage.tsx`) – Aufbau und Handgriffe wie vor S1, aber fla
 einer Zeile; „Wer macht was …“ bzw. „Teilgruppen“ (Popover `GroupsButton`) am Ende. Meldungen
 stehen über der Reihe (`--wf-toast-lift`). Der Kopf zeigt dafür das ganze Datum und die Wärme.
 Im Kampf stehen die Gefährten zusätzlich in der Initiative – das bleibt so.
+
+---
+
+## Nachtrag 30. 11. 2026 – ein Kopf und die schmale Leiste für alle Seiten
+
+Rückmeldung des Spielleiters: „Einige Sachen sind mittlerweile verloren gegangen. Bspw. gefällt
+mir nun die aktuelle Zeit/Datumsansicht nicht mehr wirklich. Auch sollten wir den Deadspace im
+Header irgendwie nutzen. Der Umschalter von Spielen und Vorbereiten ist auch weg. Der schmalere
+linke Balken, den wir beim Spieltisch haben, gefällt mir super gut. Den können wir für alles
+nutzen, aber man sollte den breiten Balken einblenden können, wo alle benannt sind.“
+
+- **Ein Kopf für alle Seiten** (`shell/AppBar.tsx` ersetzt Weltleiste und `TableBar`), eine Zeile
+  von 62 px (`--bar-height`; `--bar-slim` entfällt). Links Zeit und Datum wie früher in der
+  Weltleiste: große Uhrzeit, daneben das Datum, darunter klein Wochentag · zweite Zeitrechnung. Die
+  Uhr ist der Knopf für das Menü „Zeit“ (`TimeMenu face`): 1 Stunde, 10 Minuten, Rast, bis zum
+  Morgen …, andere Dauer, Zeitsprung zurück; oben Wochentag und Monde.
+- **Die Mitte** zeigt in dieser Reihenfolge, so viel passt (Containerabfrage auf
+  `.wf-appbar__mid`: zuerst gehen die Monde, dann das Nächste, dann spricht das Wetter nur durch
+  sein Zeichen, zuletzt geht die Session – der Name des Ortes bleibt lesbar): Ort der
+  Gruppe mit Wetter oder Licht (`PartyPlace slim`, `WeatherChip`), Session (`sessionPiece`; Klick:
+  beginnen/beenden), das Nächste (`nextPiece`, aus `recapAhead` – Termin ohne Alltag oder Schritt
+  einer laufenden Uhr, eine Woche voraus; Klick: der Tag im Kalender bzw. das Blatt der
+  Geschichte), die Monde (Klick: Kalender). Session und Nächstes stehen zweizeilig wie das Datum.
+- **Vorbereiten | Spielen** steht beschriftet rechts im Kopf auf allen Seiten (`wf-btn-group`,
+  `aria-pressed`); der Fuß der Leiste trägt ihn nicht mehr. Daneben Suche (Zeichen) und
+  Festhalten – Messing nur am Spieltisch.
+- **Die Leiste** ist überall schmal (Vorgabe), mit den Reitern des Bereichs als Unterzeichen.
+  „Leiste breit“ / „Leiste schmal“ steht als Eintrag im Fuß der Leiste (`aria-pressed`, auch am
+  Spieltisch); breit zeigt sie alle Namen und Hinweise, und über der Seite steht wieder die
+  Reiterzeile (`AreaTabs`). Gemerkt wird die Wahl als Einstellung dieses Rechners: `railWide` in
+  der Konfiguration (`config.rs` – fehlt das Feld bei `config_set`, bleibt der alte Wert –,
+  `platform.ts`, `railMemory`/`loadRailMode` in `railView.ts`, geladen in `App.tsx`). Damit ist
+  der Punkt „über einen Neustart hinaus merken“ von oben erledigt.

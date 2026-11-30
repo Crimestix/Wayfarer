@@ -1,30 +1,15 @@
-/** Gerüst der App: Navigation, Weltleiste und die Arbeitsfläche mit den Bereichen. */
-import { WORK_VIEW_LABEL, setWorkView, useWorkView } from './workView';
+/** Gerüst der App: Navigation, Kopf und die Arbeitsfläche mit den Bereichen. */
 import { areaKeyLabel, handleAreaKey, isMacAgent, shortcutOwner } from './shortcuts';
 import { Fragment, useEffect, type ComponentType } from 'react';
 import { Link, Route, Switch, useLocation } from 'wouter';
-import {
-  Dices,
-  Feather,
-  NotebookPen,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Search,
-  Settings,
-} from 'lucide-react';
+import { PanelLeftClose, PanelLeftOpen, Settings } from 'lucide-react';
 import { useData, useDb, useSaveStatus } from '../data/hooks';
 import { useTestMode } from '../data/testMode';
 import { MachineSign } from './MachineSign';
 import { CopySign } from './CopySign';
 import { TestModeSign } from './TestModeSign';
-import { currentSession } from '../domain/derive';
-import { formatClock, formatDate } from '../domain/time/calendar';
-import { dateAside } from './barModel';
-import { PartyPlace } from './PartyPlace';
 import { isTablePage, setRailMode, useRailMode } from './railView';
-import { SessionMenu } from './SessionMenu';
-import { TableBar } from './TableBar';
-import { TimeMenu } from './TimeMenu';
+import { AppBar } from './AppBar';
 import ChronikPage from '../features/chronik';
 import EinstellungenPage from '../features/einstellungen';
 import AtlasPage from '../features/atlas';
@@ -44,7 +29,6 @@ import KartenPage from '../features/karten';
 import DungeonsPage from '../features/dungeons';
 import ErkundungPage from '../features/erkundung';
 import WegenetzPage from '../features/wegenetz';
-import { WeatherChip } from '../features/wetter';
 import BeutePage from '../features/beute';
 import FortschrittPage from '../features/fortschritt';
 import BastionPage from '../features/bastion';
@@ -75,7 +59,7 @@ import WeltPage, { WikiRoute } from '../features/welt';
 import { SideSheet } from '../features/welt/SideSheet';
 import { NewDialogHost } from '../features/welt/NewDialog';
 import { ArticlePeekHost } from '../features/tisch/WikiPeek';
-import { Button, ConfirmHost, IconButton, MoonGlyph, Toaster } from '../ui';
+import { ConfirmHost, Toaster } from '../ui';
 import { openQuickLog, openSearch, shortcutMayOpen } from './commands';
 import { ErrorBoundary } from './ErrorBoundary';
 import { ShellDialogs } from './dialogs';
@@ -149,45 +133,12 @@ const KartenKarten = worldPage(KartenPage);
 const KartenHex = worldPage(ErkundungPage);
 const GeschichtenNetze = storyPage(WegenetzPage);
 
-/** Vorbereiten oder Spielen – reine Ansicht (F06); in der Weltleiste oder unten in der schmalen Leiste. */
-function WorkViewToggle({ icons = false }: { /** Nur die Zeichen. */ icons?: boolean }) {
-  const data = useData();
-  const work = useWorkView(currentSession(data) !== null);
-  return (
-    <div
-      className={icons ? 'wf-btn-group wf-rail__work' : 'wf-btn-group'}
-      role="group"
-      aria-label="Arbeitsansicht"
-    >
-      {(['prep', 'play'] as const).map((view) => (
-        <Button
-          key={view}
-          size={icons ? 'sm' : 'md'}
-          className={icons ? 'wf-btn--icon' : undefined}
-          aria-pressed={work === view}
-          aria-label={WORK_VIEW_LABEL[view]}
-          icon={view === 'prep' ? <NotebookPen /> : <Dices />}
-          onClick={() => setWorkView(view)}
-          title={
-            view === 'prep'
-              ? 'Vorbereiten: Schreiben, Brett und Karten vorn – Zeit, Ort und Session treten zurück. Ändert nichts an der Kampagne.'
-              : 'Spielen: Zeit, Ort, Wetter und Session direkt in der Leiste. Ändert nichts an der Kampagne.'
-          }
-        >
-          {/* Bis zur Breite eines MacBook Air spricht der Umschalter durch sein Zeichen. */}
-          {!icons && <span className="wf-bar__viewlabel">{WORK_VIEW_LABEL[view]}</span>}
-        </Button>
-      ))}
-    </div>
-  );
-}
-
 const SAVE_LABEL: Record<string, string> = {
   saved: 'Gespeichert',
   saving: 'Speichert …',
 };
 
-function NavRail({ narrow, atTable }: { narrow: boolean; atTable: boolean }) {
+function NavRail({ narrow }: { narrow: boolean }) {
   const data = useData();
   const [location] = useLocation();
   const { status, error } = useSaveStatus();
@@ -250,6 +201,27 @@ function NavRail({ narrow, atTable }: { narrow: boolean; atTable: boolean }) {
         })}
       </div>
       <div className="wf-rail__foot">
+        {/* Gut sichtbar, auf allen Seiten: die Leiste breit mit allen Namen – oder wieder schmal.
+            Gemerkt als Einstellung dieses Rechners (`railView.ts`). */}
+        <button
+          type="button"
+          className="wf-nav__item wf-rail__width"
+          aria-pressed={!narrow}
+          aria-label={narrow ? 'Leiste breit' : undefined}
+          title={
+            narrow
+              ? 'Leiste breit – alle Bereiche mit Namen und Hinweis'
+              : 'Leiste schmal – mehr Platz für die Seite'
+          }
+          onClick={() => setRailMode(narrow ? 'wide' : 'narrow')}
+        >
+          {narrow ? <PanelLeftOpen /> : <PanelLeftClose />}
+          {!narrow && (
+            <span className="wf-nav__text">
+              <span className="wf-nav__label">Leiste schmal</span>
+            </span>
+          )}
+        </button>
         <Link
           href="/einstellungen"
           className="wf-nav__item"
@@ -277,87 +249,8 @@ function NavRail({ narrow, atTable }: { narrow: boolean; atTable: boolean }) {
         <MachineSign compact={narrow} />
         <CopySign compact={narrow} />
         <TestModeSign compact={narrow} />
-        {/* Am Spieltisch ist immer gespielt – der Kopf dort zeigt Zeit, Ort und Session stets. */}
-        {narrow && !atTable && <WorkViewToggle icons />}
-        {!atTable && (
-          <IconButton
-            className="wf-rail__width"
-            size="sm"
-            variant="ghost"
-            aria-pressed={narrow}
-            label="Schmale Leiste – mehr Platz für die Seite"
-            onClick={() => setRailMode(narrow ? 'wide' : 'narrow')}
-          >
-            {narrow ? <PanelLeftOpen /> : <PanelLeftClose />}
-          </IconButton>
-        )}
       </div>
     </nav>
-  );
-}
-
-function WorldBar({ narrow }: { narrow: boolean }) {
-  const data = useData();
-  const [location] = useLocation();
-  /** Im Bereich Spieltisch ist „Festhalten“ die eine wichtige Handlung; anderswo hat jede Seite ihre eigene. */
-  const atTable =
-    !AREAS.some((area) => area.path !== '/' && inArea(location, area)) &&
-    !isActive(location, '/einstellungen');
-  const cal = data.campaign.calendar;
-  const now = data.state.now;
-  const session = currentSession(data);
-  /** Vorbereiten oder Spielen – reine Ansicht (F06). */
-  const work = useWorkView(session !== null);
-  const playing = work === 'play';
-
-  return (
-    <header className="wf-bar">
-      <div className="wf-bar__cell" data-compact={playing ? undefined : ''}>
-        <div>
-          <div className="wf-bar__date">{formatDate(cal, now)}</div>
-          <div className="wf-bar__sub">{dateAside(cal, now)}</div>
-        </div>
-        <div className="wf-bar__clock">{formatClock(now)}</div>
-        {playing && cal.moons.length > 0 && (
-          <div className="wf-bar__moons wf-bar__minor">
-            {cal.moons.map((moon) => (
-              <MoonGlyph key={moon.id} moon={moon} time={now} />
-            ))}
-          </div>
-        )}
-      </div>
-
-      {playing && (
-        <div className="wf-bar__cell">
-          <TimeMenu />
-        </div>
-      )}
-
-      <div className="wf-bar__cell wf-bar__cell--grow">{playing && <PartyPlace />}</div>
-
-      {playing && (
-        <div className="wf-bar__cell wf-bar__cell--weather">
-          <WeatherChip />
-        </div>
-      )}
-
-      <div className="wf-bar__cell wf-bar__cell--end">
-        {/* In der schmalen Leiste steht der Umschalter unten in ihr. */}
-        {!narrow && <WorkViewToggle />}
-        {playing && <SessionMenu />}
-        <Button icon={<Search />} onClick={openSearch} title="Suchen (Strg+K)" aria-label="Suchen">
-          <span className="wf-bar__wide">Suchen</span>
-        </Button>
-        <Button
-          variant={atTable && playing ? 'primary' : 'default'}
-          icon={<Feather />}
-          onClick={() => openQuickLog()}
-          title="Festhalten (Strg+E)"
-        >
-          Festhalten
-        </Button>
-      </div>
-    </header>
   );
 }
 
@@ -396,18 +289,17 @@ export function AppShell() {
   noteLocation(location);
   // Weiterarbeiten nach dem Neustart: die offene Adresse merken (nur in der installierten App).
   useEffect(() => noteResumeLocation(location), [location]);
-  // Am Spieltisch: schmale Leiste und ein Kopf in einer Zeile – der Platz gehört dem Spiel.
+  // Ein Kopf für alle Seiten; die Leiste ist schmal, bis man sie breit stellt (`railView.ts`).
   const atTable = isTablePage(location);
-  const narrow = useRailMode(atTable) === 'narrow';
+  const narrow = useRailMode() === 'narrow';
   return (
     <div
       className="wf-app"
       data-testmode={testing ? '' : undefined}
       data-rail={narrow ? 'narrow' : undefined}
-      data-bar={atTable ? 'slim' : undefined}
     >
-      <NavRail narrow={narrow} atTable={atTable} />
-      {atTable ? <TableBar /> : <WorldBar narrow={narrow} />}
+      <NavRail narrow={narrow} />
+      <AppBar atTable={atTable} />
       <main className="wf-main">
         <IncomingLine />
         <ErrorBoundary resetKey={location} homeKey="/" onLeave={() => navigate('/')}>

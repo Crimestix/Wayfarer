@@ -62,13 +62,14 @@ async fn config_set<R: Runtime>(
     last_route: Option<String>,
     machine_id: Option<String>,
     machine_name: Option<String>,
+    rail_wide: Option<bool>,
 ) -> Result<(), String> {
     let dir = config_dir(&app)?;
     // Kennung und Name des Rechners bleiben, wenn sie fehlen (`config::merged`). Lesen, mischen,
     // schreiben unter einer Sperre: Zwei Aufrufe zugleich verlören sonst, was der erste schrieb.
     blocking(move || {
         let _turn = CONFIG_TURN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let next = config::merged(&config::load(&dir), campaign_dir, last_route, machine_id, machine_name);
+        let next = config::merged(&config::load(&dir), campaign_dir, last_route, machine_id, machine_name, rail_wide);
         config::save(&dir, &next)
     })
     .await

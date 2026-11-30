@@ -3,9 +3,19 @@ import { CampaignDb } from '../data/db';
 import { elarisCampaign } from '../data/seed';
 import { MemoryStore } from '../data/store';
 import { planJourney } from '../domain/journey';
-import { AreaSchema, HexSchema, createEntity, createPath, newId } from '../domain/schema';
+import {
+  AreaSchema,
+  HexSchema,
+  createClock,
+  createEntity,
+  createEvent,
+  createPath,
+  newId,
+} from '../domain/schema';
+import { MINUTES_PER_DAY } from '../domain/time/calendar';
+import { endSession, startSession } from '../data/actions';
 import { endJourney, startJourney } from '../features/reise/actions';
-import { dateAside, placeLine } from './barModel';
+import { dateAside, nextPiece, placeLine, sessionPiece } from './barModel';
 
 async function setup() {
   const db = await CampaignDb.create(new MemoryStore(), elarisCampaign());
@@ -107,5 +117,55 @@ describe('Kopf: wo die Gruppe steht', () => {
     if (cal.eras[1]) expect(aside).toContain(' · ');
     else expect(aside).not.toContain(' · ');
     expect(dateAside({ ...cal, eras: cal.eras.slice(0, 1) }, data.state.now)).not.toContain(' · ');
+  });
+});
+
+describe('Kopf: Session und das Nächste', () => {
+  it('ohne Session lädt er ein, eine zu beginnen; sonst Nummer und seit wann', async () => {
+    const { db } = await setup();
+    if (db.getSnapshot().state.sessionId) endSession(db);
+    expect(sessionPiece(db.getSnapshot())).toEqual({
+      running: false,
+      label: 'Session beginnen',
+      since: null,
+    });
+    const started = db.getSnapshot().state.now;
+    const session = startSession(db);
+    const piece = sessionPiece(db.getSnapshot());
+    expect(piece.running).toBe(true);
+    expect(piece.label).toBe(`Session ${session.number}`);
+    expect(piece.since).toMatch(/^seit \d\d:\d\d$/);
+    db.setState({ now: started + 2 * MINUTES_PER_DAY });
+    expect(sessionPiece(db.getSnapshot()).since).toMatch(/^seit \d+\. /);
+  });
+
+  it('nennt den nächsten Termin ohne Alltag oder den nächsten Schritt einer Uhr', async () => {
+    const { db } = await setup();
+    const now = db.getSnapshot().state.now;
+    for (const id of Object.keys(db.getSnapshot().events)) db.remove('events', id);
+    expect(nextPiece(db.getSnapshot())).toBeNull();
+    db.put(
+      'events',
+      createEvent({ title: 'Brot backen', at: now + 60, repeat: { every: 1, unit: 'day' } }),
+    );
+    db.put('events', createEvent({ title: 'Markt in Hohenfurt', at: now + 2 * MINUTES_PER_DAY }));
+    expect(nextPiece(db.getSnapshot())).toMatchObject({
+      kind: 'event',
+      title: 'Markt in Hohenfurt',
+      when: 'in 2 Tagen',
+      storyId: null,
+    });
+    db.put(
+      'clocks',
+      createClock({
+        title: 'Die Schmuggler',
+        start: now,
+        steps: [{ id: newId(), text: 'Das Boot legt ab.', days: 1 } as never],
+      }),
+    );
+    const next = nextPiece(db.getSnapshot())!;
+    expect(next).toMatchObject({ kind: 'clock', title: 'Das Boot legt ab.' });
+    expect(next.detail).toContain('Die Schmuggler');
+    expect(next.day).toBe(Math.floor((now + MINUTES_PER_DAY) / MINUTES_PER_DAY));
   });
 });

@@ -198,10 +198,10 @@
   --focus: 0 0 0 1px var(--bg-0), 0 0 0 2px var(--gold);
 
   --rail-width: 212px;
-  --bar-height: 84px;
-  /* Am Spieltisch (MacBook Air 13"): schmale Leiste, Kopf in einer Zeile, Spalte rechts. */
+  /* Der Kopf der App: eine Zeile für alle Seiten (30. 11. 2026). */
+  --bar-height: 62px;
+  /* Die schmale Leiste (Vorgabe überall) und die Spalte rechts am Spieltisch. */
   --rail-narrow: 60px;
-  --bar-slim: 56px;
   --tisch-side: clamp(380px, 29vw, 500px);
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 }

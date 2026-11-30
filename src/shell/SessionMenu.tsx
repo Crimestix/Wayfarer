@@ -1,55 +1,43 @@
-/** Der Abend im Kopf: läuft eine Session, ihr Zeichen und ihre Nummer – das Menü beginnt und beendet. */
+/**
+ * Die Session im Kopf: „Session 13 · seit 19:00“ bzw. „Session beginnen“ (`sessionPiece`) – ein
+ * Klick öffnet das Menü, das beginnt und beendet.
+ */
 import { useRef, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
 import { endSession, startSession } from '../data/actions';
 import { useData, useDb } from '../data/hooks';
 import { currentSession } from '../domain/derive';
-import { Button, MenuItem, Popover } from '../ui';
+import { MenuItem, Popover } from '../ui';
+import { sessionPiece } from './barModel';
 
-export function SessionMenu({
-  compact = false,
-}: {
-  /** Nur Zeichen und Nummer; ohne Session ein leerer Ring (Worte im Titel). */ compact?: boolean;
-}) {
+export function SessionMenu() {
   const db = useDb();
   const data = useData();
   const session = currentSession(data);
+  const piece = sessionPiece(data);
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button
+      <button
         ref={anchor}
-        variant="ghost"
+        type="button"
+        className="wf-appbar__piece wf-appbar__session"
+        data-off={piece.running ? undefined : ''}
         onClick={() => setOpen((o) => !o)}
-        icon={
-          session ? (
-            <i className="wf-session-dot" />
-          ) : compact ? (
-            <i className="wf-session-dot wf-session-dot--off" />
-          ) : undefined
-        }
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={compact ? (session ? `Session ${session.number}` : 'Keine Session') : undefined}
         title={
-          session
-            ? `Session ${session.number} läuft`
-            : compact
-              ? 'Keine Session läuft – Klick: Session beginnen'
-              : 'Keine Session läuft'
+          piece.running
+            ? `${piece.label} läuft${piece.since ? ` ${piece.since}` : ''} – Klick: beenden oder neu beginnen`
+            : 'Keine Session läuft – Klick: Session beginnen'
         }
       >
-        {session ? (
-          <>
-            {!compact && <span className="wf-bar__mid">Session</span>}
-            {session.number}
-          </>
-        ) : compact ? null : (
-          'Keine Session'
-        )}
-        <ChevronDown />
-      </Button>
+        <i className={piece.running ? 'wf-session-dot' : 'wf-session-dot wf-session-dot--off'} />
+        <span className="wf-appbar__stack">
+          <span className="wf-appbar__label">{piece.label}</span>
+          {piece.since && <span className="wf-appbar__aside">{piece.since}</span>}
+        </span>
+      </button>
       <Popover open={open} onClose={() => setOpen(false)} anchor={anchor} align="right" width={260}>
         {session ? (
           <MenuItem

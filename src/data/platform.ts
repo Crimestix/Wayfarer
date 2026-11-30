@@ -3,10 +3,11 @@
  * dann arbeitet Wayfarer mit einer Ablage im Browser und ohne LegendKeeper.
  *
  * Die Rust-Seite (src-tauri) stellt genau diese Befehle bereit:
- *   config_get() -> { campaignDir: string | null, lastRoute?: string, machineId?, machineName? }
- *   config_set({ campaignDir: string | null, lastRoute?: string | null, machineId?, machineName? })
- *                                                           lastRoute fehlt = keine; machineId und
- *                                                           machineName fehlen = bleiben, Name "" = Vorgabe
+ *   config_get() -> { campaignDir: string | null, lastRoute?: string, machineId?, machineName?, railWide? }
+ *   config_set({ campaignDir: string | null, lastRoute?: string | null, machineId?, machineName?, railWide? })
+ *                                                           lastRoute fehlt = keine; machineId,
+ *                                                           machineName und railWide fehlen = bleiben,
+ *                                                           Name "" = Vorgabe
  *   store_read_all({ root }) -> { path, content }[]        nur *.json, rekursiv
  *   store_read_marks({ root }) -> { path, content, modifiedMs? }[]   nur rechner-<kennung>.json oben, keine Kopien
  *   store_read({ root, path }) -> string | null
@@ -77,6 +78,8 @@ export interface AppConfig {
   machineId?: string | null;
   /** Eigener Name dieses Rechners; fehlt = bleibt, leer = Vorgabe des Systems. */
   machineName?: string | null;
+  /** Die Leiste links breit statt schmal (`shell/railView.ts`); fehlt = bleibt, ohne Wahl schmal. */
+  railWide?: boolean | null;
 }
 
 export const getConfig = () => invoke<AppConfig>('config_get');
@@ -235,7 +238,8 @@ export interface CopyReport {
 export const campaignCopy = (root: string, target: string, name: string) =>
   invoke<CopyReport>('campaign_copy', { root, target, name });
 /** Löscht eine Kopie wieder, die `campaignCopy` seit dem Start angelegt hat – nur eine solche. */
-export const campaignCopyDiscard = (folder: string) => invoke<void>('campaign_copy_discard', { folder });
+export const campaignCopyDiscard = (folder: string) =>
+  invoke<void>('campaign_copy_discard', { folder });
 
 /** Namen der Bilder, die im Kampagnenordner unter „media“ liegen. */
 export const mediaList = (root: string) => invoke<string[]>('media_list', { root });

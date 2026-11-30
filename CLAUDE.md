@@ -87,7 +87,7 @@ nicht übernommen.
 - `src/ui/` – Designsystem: `tokens.css`, `base.css`, `ui.css`, Bausteine in `components.tsx`,
   `entity.tsx`, `chronicle.tsx`, `moon.tsx`, `sheet.tsx`, `create.tsx`, `mention.tsx`, `names.tsx`.
   Alles über `import { … } from '../../ui'`.
-- `src/shell/` – Gerüst: Navigation, Weltleiste, Dialoge. `commands.ts` enthält die Handgriffe, die
+- `src/shell/` – Gerüst: Navigation, Kopf (`AppBar`), Dialoge. `commands.ts` enthält die Handgriffe, die
   jede Seite auslösen kann (`openQuickLog`, `openAttitude`, `openMoveParty`, `openSearch`,
   `openTimeDialog`). Die Suche (`search.ts`, `searchWorld`) findet alles, was der Spielleiter
   angelegt hat – eine neue Sammlung, die man finden soll, dort eintragen. Soll ein Treffer auf
@@ -107,7 +107,7 @@ nicht übernommen.
   (`storySheetKey`, gelesen über `storyReading`), Artikel ohne Eintrag als Fenster
   (`openArticlePeek`, Gastgeber `ArticlePeekHost`); „Neu“ aus der Suche bleibt auf der Seite
   (`openNew({ stay })`, `NewDialogHost` hängt am Gerüst). Spieltisch, Kurzblick, Fadenbrett und
-  der Ortsname der Weltleiste öffnen `openSheet(id, { full })` statt die Seite zu wechseln.
+  der Ortsname im Kopf öffnen `openSheet(id, { full })` statt die Seite zu wechseln.
 - **Weiterarbeiten nach dem Neustart** (`shell/resume.ts`): Die zuletzt offene Adresse steht nur
   in der Konfiguration der App auf diesem Rechner (`lastRoute` neben `campaignDir`,
   `routeMemory`), nie im Spielstand; der Spieltisch bietet sie nach dem Start als ruhige Zeile an
@@ -1657,13 +1657,23 @@ nicht übernommen.
   (`castMatches`, `castSections`) – beides ordnet nur. „Seit eurem letzten Besuch“ steht
   eingeklappt als eine Zeile mit dem Neuesten (aufklappen gilt für den Aufenthalt), damit „Wer
   hier ist“ ohne Rollen zu sehen ist.
-  **Rahmen fürs MacBook** (Bauplan `docs/SPIELTISCH-MACBOOK.md`, S1–S3 gebaut): Am Spieltisch ist die Leiste links schmal (`shell/railView.ts`: `railModeFor`,
-  `isTablePage`; sonst eigene Wahl, Ansicht bis zum Neustart) mit den Reitern des Bereichs als
-  Zeichen darunter (dann ohne Reiterzeile in `AreaTabs`); Vorbereiten/Spielen steht unten in der
-  schmalen Leiste, nur nicht am Spieltisch (dort wird immer gespielt). Der Kopf
-  ist eine Zeile (`shell/TableBar`, `--bar-slim`): Uhr, `TimeMenu`, `PartyPlace` (Rechnung
-  `barModel.ts`; in derselben Zeile leise das Ziel der Reise oder der Ort darüber, `aside`; das
-  Datum immer mit Jahr), `SessionMenu`, Suche, Festhalten. **Die Gefährten stehen
+  **Rahmen fürs MacBook** (Bauplan `docs/SPIELTISCH-MACBOOK.md`, S1–S3 gebaut; Kopf und Leiste
+  nach der Rückmeldung vom 30. 11. 2026 für alle Seiten): Die Leiste links ist **überall schmal**
+  (`shell/railView.ts`: `railModeFor`, Vorgabe schmal) mit den Reitern des Bereichs als
+  Unterzeichen darunter; „Leiste breit“ (Knopf im Fuß der Leiste, `aria-pressed`, auch am
+  Spieltisch) zeigt alle Namen und Hinweise, dann steht die Reiterzeile von `AreaTabs` über der
+  Seite. Die Wahl ist eine Einstellung dieses Rechners (`railWide` in der Konfiguration,
+  `config.rs`/`platform.ts`, `railMemory`, geladen beim Start über `loadRailMode`) – nie im
+  Spielstand. **Ein Kopf für alle Seiten** (`shell/AppBar.tsx`, `--bar-height` 62 px): links Zeit
+  und Datum wie in der früheren Weltleiste (große Uhrzeit, daneben Datum, darunter klein
+  Wochentag · zweite Zeitrechnung, `dateAside`) – ein Klick öffnet das Menü „Zeit“ (`TimeMenu`:
+  vorstellen, Rast, zurücknehmen; oben Monde); in der Mitte, so viel passt (`@container`): Ort der
+  Gruppe mit Wetter/Licht (`PartyPlace`, `placeLine`, leise Ziel oder Ort darüber), Session
+  (`sessionPiece`: „Session 13 · seit 19:00“ bzw. „Session beginnen“, Menü `SessionMenu`), das
+  Nächste (`nextPiece` aus `recapAhead`: Termin ohne Alltag oder Schritt einer laufenden Uhr;
+  Klick: Tag im Kalender bzw. Blatt der Geschichte), die Monde (Klick: Kalender) – Rechnung in
+  `barModel.ts`; rechts „Vorbereiten | Spielen“ (beschriftet, `aria-pressed`, auf allen Seiten),
+  Suche, Festhalten (Messing nur am Spieltisch). **Die Gefährten stehen
   unten** (Rückmeldung 30. 11. 2026: „Die Leiste oben mit den Spielern gefällt mir … nicht so gut
   wie die vorherige, wo sie unten waren“): `tisch/Companions` (`CompanionStrip`) ist eine flache
   Reihe (~64 px) unten über die Breite der Bühne – je Gefährte Bild (Charakterbogen), Name (Klick:
@@ -2238,7 +2248,7 @@ nicht wie ein Admin-Dashboard.
 - Werkstoffe: Das Gerüst ist Holz (`tex-holz`), jede Fläche (`Panel`, Dialog) eine Unterlage aus
   dunklem Leder (`tex-leder`) mit Messingbeschlägen an den vier Ecken. Messing als Fläche trägt
   nur der Knopf für die eine wichtige Handlung einer Ansicht (`variant="primary"`) – höchstens
-  einer je Ansicht, sonst verliert er seinen Sinn. „Festhalten“ in der Weltleiste ist deshalb
+  einer je Ansicht, sonst verliert er seinen Sinn. „Festhalten“ im Kopf ist deshalb
   nur am Spieltisch aus Messing; Knöpfe in Leerzuständen, Listen und Reitern sind gewöhnliche,
   wenn die Seite schon einen hat. Ein Dialog ist eine eigene Ansicht.
 - Umschalter: Knöpfe in einer `wf-btn-group` mit `aria-pressed` – der gewählte sitzt gedrückt

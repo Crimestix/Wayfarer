@@ -22,6 +22,7 @@ import {
   setConfig,
 } from './data/platform';
 import { offerResume, routeMemory, setRouteMemory } from './shell/resume';
+import { loadRailMode, railMemory, railModeOfConfig } from './shell/railView';
 import { elarisCampaign } from './data/seed';
 import { BrowserStore } from './data/store';
 import { detectTestMode, useTestMode } from './data/testMode';
@@ -57,7 +58,9 @@ const bootOnce = () => (booting ??= boot());
 
 async function boot(): Promise<Phase> {
   if (isDesktopApp()) {
-    const { campaignDir, lastRoute } = await getConfig();
+    const { campaignDir, lastRoute, railWide } = await getConfig();
+    // Die Breite der Leiste links ist eine Ansicht dieses Rechners (Konfiguration, nie Spielstand).
+    loadRailMode(railModeOfConfig(railWide), railMemory({ get: getConfig, set: setConfig }));
     if (!campaignDir) return { kind: 'welcome' };
     try {
       const db = await openCampaign(campaignDir);
