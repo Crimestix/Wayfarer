@@ -689,6 +689,33 @@ describe('Bote Datei: Worte (A2)', () => {
     const off = view({ phase: 'offline', link: fileLink, offline: { why: 'net' } });
     expect(model.offlineText(off)).toContain('Cloud-Ordner');
     expect(model.offlineText(off)).not.toContain('GitHub');
+    const behind = view({ phase: 'offline', link: fileLink, offline: { why: 'behind' } });
+    expect(model.offlineText(behind)).toContain('älteren Stand');
+    expect(model.offlineText(behind)).not.toMatch(/Ablage|GitHub/);
+  });
+
+  it('„Zwei Spielstände“ nennt die Datei im Cloud-Ordner, nie „die Ablage“', () => {
+    const text = model.firstSyncText(
+      {
+        same: 3,
+        onlyLocal: ['events/a.json'],
+        onlyRemote: ['events/b.json'],
+        different: [],
+        remoteEmpty: false,
+        restored: false,
+      },
+      null,
+      { device: 'MacBook', pushedAt: '2026-11-30T20:00:00Z' },
+      false,
+      true,
+    );
+    const all = [text.lead, text.local.text, text.remote.title, text.remote.text].join(' ');
+    expect(all).toContain('Datei im Cloud-Ordner');
+    expect(text.remote.title).toBe('Der Stand aus der Datei gilt');
+    expect(all).not.toMatch(/Ablage|GitHub/);
+    for (const words of Object.values(model.thereWords(true)))
+      expect(words).not.toMatch(/Ablage|GitHub/);
+    expect(model.thereWords(false).same).toBe(model.SAME_STAND);
   });
 
   it('eigene Worte für „braucht dich“', () => {

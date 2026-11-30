@@ -9,6 +9,7 @@
  */
 import { CLOUD_NAMES, cloudOf, type CloudService } from '../../domain/cloudFolder';
 import {
+  FILE_BEHIND_TEXT,
   FILE_OFFLINE_TEXT,
   copyActionText,
   copyText,
@@ -264,7 +265,8 @@ export function signOf(view: SyncView, now: Date): SignView | null {
 // ── Störungen und was der Spielleiter tun kann ───────────────────────────────
 
 export function offlineText(view: Pick<SyncView, 'offline'> & { link?: SyncLink | null }): string {
-  if (isFileLink(view.link)) return FILE_OFFLINE_TEXT;
+  if (isFileLink(view.link))
+    return view.offline?.why === 'behind' ? FILE_BEHIND_TEXT : FILE_OFFLINE_TEXT;
   switch (view.offline?.why) {
     case 'limit': {
       const at = clockText(view.offline.until);
@@ -1136,12 +1138,51 @@ export interface FirstSyncText {
 
 const LIST_MAX = 30;
 
+/**
+ * Wie „dort“ heißt: die Ablage bei GitHub oder – beim Boten Datei – die Datei im Cloud-Ordner
+ * (nie „Ablage“: bei Google Drive verwechselt man das mit „Meine Ablage“).
+ */
+export function thereWords(viaFile: boolean) {
+  return viaFile
+    ? {
+        /** „In der Datei im Cloud-Ordner“ (Spalte, Satzanfang). */
+        in: 'In der Datei im Cloud-Ordner',
+        lead: 'Auf diesem Rechner und in der Datei im Cloud-Ordner liegt jeweils ein Spielstand.',
+        bring: 'Die Datei im Cloud-Ordner wird auf den Stand dieses Rechners gebracht.',
+        remoteTitle: 'Der Stand aus der Datei gilt',
+        remoteBring: 'Dieser Rechner wird auf den Stand der Datei gebracht.',
+        notAll: 'was in der Datei steht',
+        same: 'Dieser Rechner und die Datei im Cloud-Ordner haben denselben Stand. Ab jetzt wird abgeglichen.',
+        notRead: 'Die Datei im Cloud-Ordner wurde nicht gelesen.',
+        newer:
+          'Die Datei im Cloud-Ordner stammt von einer neueren Version. Hier gilt nur „Der Stand aus der Datei gilt“.',
+        empty: 'In der Datei im Cloud-Ordner liegt noch kein Spielstand.',
+        unreadable: 'Eine Fassung aus der Datei im Cloud-Ordner ist hier nicht lesbar.',
+      }
+    : {
+        in: 'In der Ablage',
+        lead: 'Auf diesem Rechner und in deiner Ablage bei GitHub liegt jeweils ein Spielstand.',
+        bring: 'Die Ablage wird auf den Stand dieses Rechners gebracht.',
+        remoteTitle: 'Der Stand aus der Ablage gilt',
+        remoteBring: 'Dieser Rechner wird auf den Stand der Ablage gebracht.',
+        notAll: 'was in der Ablage steht',
+        same: 'Dieser Rechner und die Ablage haben denselben Stand. Ab jetzt wird abgeglichen.',
+        notRead: 'Die Ablage wurde nicht gelesen.',
+        newer:
+          'Die Ablage stammt von einer neueren Version. Hier gilt nur „Der Stand aus der Ablage gilt“.',
+        empty: 'In der Ablage liegt noch kein Spielstand.',
+        unreadable: 'Eine Fassung aus der Ablage ist hier nicht lesbar.',
+      };
+}
+
 export function firstSyncText(
   info: FirstSyncInfo,
   data: CampaignData | null,
   otherSide: { device: string | null; pushedAt: string | null },
   older: boolean,
+  viaFile = false,
 ): FirstSyncText {
+  const words = thereWords(viaFile);
   const group = (label: string, paths: readonly string[], useData: boolean): FirstSyncGroup => ({
     label,
     items: paths.slice(0, LIST_MAX).map((p) => entryLabel(p, null, useData ? data : null)),
@@ -1156,7 +1197,7 @@ export function firstSyncText(
     title: info.restored
       ? 'Du hast hier einen ganzen Stand eingespielt'
       : 'Zwei Spielstände – welcher gilt?',
-    lead: `Auf diesem Rechner und in deiner Ablage bei GitHub liegt jeweils ein Spielstand. Wayfarer weiß nicht, was davon neuer ist.${thereStand ? ` In der Ablage: ${thereStand}.` : ''}`,
+    lead: `${words.lead} Wayfarer weiß nicht, was davon neuer ist.${thereStand ? ` ${words.in}: ${thereStand}.` : ''}`,
     counts: `Gleich: ${numberText(info.same)} · nur hier: ${numberText(info.onlyLocal.length)} · nur dort: ${numberText(info.onlyRemote.length)} · verschieden: ${numberText(info.different.length)}`,
     groups: [
       group('Nur hier', info.onlyLocal, true),
@@ -1165,11 +1206,11 @@ export function firstSyncText(
     ].filter((g) => g.items.length),
     local: {
       title: 'Der Stand dieses Rechners gilt',
-      text: `Die Ablage wird auf den Stand dieses Rechners gebracht.${dropThere ? ` Was es dort anders gibt (${entries(dropThere)}), legt Wayfarer vorher hier beiseite.` : ''}`,
+      text: `${words.bring}${dropThere ? ` Was es dort anders gibt (${entries(dropThere)}), legt Wayfarer vorher hier beiseite.` : ''}`,
     },
     remote: {
-      title: 'Der Stand aus der Ablage gilt',
-      text: `Dieser Rechner wird auf den Stand der Ablage gebracht.${dropHere ? ` Was es hier anders gibt (${entries(dropHere)}), legt Wayfarer vorher beiseite.` : ''} Wayfarer startet dafür einmal neu.`,
+      title: words.remoteTitle,
+      text: `${words.remoteBring}${dropHere ? ` Was es hier anders gibt (${entries(dropHere)}), legt Wayfarer vorher beiseite.` : ''} Wayfarer startet dafür einmal neu.`,
     },
     onlyRemote: older,
     same: !info.different.length && !info.onlyLocal.length && !info.onlyRemote.length,

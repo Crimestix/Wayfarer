@@ -331,10 +331,28 @@ Stand nach dem Bau (Abweichungen vom Plan und Entscheidungen):
 - **Zweite Fassung:** Der Ablauf sieht nach jedem Lauf (und höchstens alle 5 Minuten beim
   Nachsehen) in den Ordner (`cloudList` am Boten, `copiesOf`) und meldet sie in `view.copy` –
   leise Zeile am Zeichen („Zweite Fassung im Cloud-Ordner“, Klick → Einstellungen), dort
-  `CopyNotice` mit „Einarbeiten“/„Verwerfen“ (`engine.settleCopy`). Einarbeiten: erst ein Lauf,
-  dann wird die Kopie die Datei (neuer Befehl `cloud_adopt_copy`; die bisherige liegt unter
-  „Verworfene Kopien“) und ein Lauf mit ihr als „dort“. Enthält sie nichts Neues (`copyAction`:
-  derselbe oder ein älterer Stand der Reihe), wird sie nur beiseitegelegt (`cloud_discard_copy`).
+  `CopyNotice` mit „Einarbeiten“/„Verwerfen“ (`engine.settleCopy`). Einarbeiten (nach der
+  Nachbesserung zu A2): erst ein Lauf (nur, wenn danach nichts offen ist – kein Entwurf, nichts
+  fällig, kein Widerspruch), dann führt `mergeCopy` die Kopie **hier** herein – Plan mit ihr als
+  „dort“ und dem gemeinsamen Stand, den `cloud_copy_scan` findet (die Datei, die Basis oder die
+  eigene Kette, je der jüngste unter den Vorgängern der Kopie). Was sich widerspricht: hier gilt,
+  ihre Fassung liegt unter „Beiseitegelegte Fassungen“. Danach liegt die Kopie unter „Verworfene
+  Kopien“, und ein gewöhnlicher Lauf schreibt auf die Datei – sie wird **nie ersetzt** (kein
+  Wettlauf mit dem anderen Rechner, kein fremder Stand im Kopf). `cloud_note_merged` merkt die
+  Kopie und ihre Vorgänger (`.abgleich/eingearbeitet.json`); der nächste geschriebene Stand nennt
+  sie unter seinen Vorgängern (`lineage_after(…, merged)`). Kennt dieser Rechner keinen
+  gemeinsamen Stand, arbeitet er nichts ein (`COPY_NO_BASE_TEXT`) – nie die Frage nach dem
+  ganzen Stand. Enthält sie nichts Neues (`copyAction`: derselbe oder ein älterer Stand der
+  Reihe), wird sie nur beiseitegelegt (`cloud_discard_copy`).
+- **Auseinandergelaufen (`follow_chain`, Diverged):** Die eigenen Stände der Kette gehen in die
+  Liste „eingearbeitet“ – der zusammengeführte Stand nennt sie. So ist die Kopie, die der
+  Cloud-Dienst aus dem eigenen Stand von damals gemacht hat, danach `nothing`.
+- **Ein älterer Stand derselben Reihe** (Zwischenstand des Dienstes, Versionsverlauf): Der Blick
+  merkt die Reihe des Gesehenen (`.abgleich/reihe.json`); steht dort ein Vorgänger davon, wartet
+  der Ablauf (`Look::Behind`, `behind`, `FILE_BEHIND_TEXT`) statt den gemeinsamen Stand zu
+  vergessen.
+- **Öffnen mit Zeitgrenze:** `openCampaign` wartet höchstens `LOOK_LIMIT_MS` auf die Zeichen der
+  Rechner im Cloud-Ordner, dann öffnet es ohne sie.
 - **Schutz dazu (Rust und Attrappe):** Ohne eigene Kette und wenn der Stand dort nicht vom
   zuletzt gesehenen abstammt (`descends_from` / `descendsFrom`), gibt es keinen gemeinsamen Stand
   mehr – erster Abgleich statt stillem Zurückdrehen. Das gilt für jede Datei, nicht nur beim
@@ -351,10 +369,11 @@ Stand nach dem Bau (Abweichungen vom Plan und Entscheidungen):
   im Cloud-Ordner“.
 
 **Offen (nicht blockierend):**
-- Einarbeiten ohne bekannten gemeinsamen Stand (dieser Rechner hat seit dem letzten fremden Stand
-  nichts geschrieben) endet in „Zwei Spielstände – welcher gilt?“ (ganzer Stand, das andere liegt
-  beiseite) statt in einem Zusammenführen je Eintrag. Besser wäre ein gemeinsamer Vorgänger aus
-  beiden `lineage` mit seinen Inhalten – die liegen aber nirgends.
+- Einarbeiten ohne bekannten gemeinsamen Stand (der Vorgänger der Kopie liegt weder in der Datei
+  noch in der Basis noch in der eigenen Kette – etwa wenn der andere Rechner inzwischen darauf
+  geschrieben hat) arbeitet nichts ein und sagt es. Auf dem Rechner, der die Kopie geschrieben
+  hat, geht es meist (er kennt ihren Vorgänger); sonst bleibt „Verwerfen“. Abhilfe wäre, ältere
+  Stände der Reihe als Inhalte aufzubewahren.
 - Die Probe der Vorschau (`?abgleich`) spielt weiter nur GitHub; der Bote Datei ist nur in Tests
   und in der installierten App zu sehen.
 - Sichtprobe mit zwei Prüffassungen (Abschnitt „Prüfen ohne echte Cloud“) steht aus.

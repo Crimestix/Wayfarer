@@ -415,7 +415,8 @@ fn wayfarer<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
             sync::cloud_media_mirror,
             sync::cloud_folder,
             sync::cloud_discard_copy,
-            sync::cloud_adopt_copy,
+            sync::cloud_copy_scan,
+            sync::cloud_note_merged,
         ])
 }
 

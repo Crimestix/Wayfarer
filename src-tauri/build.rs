@@ -46,7 +46,8 @@ const COMMANDS: &[&str] = &[
     "cloud_media_mirror",
     "cloud_folder",
     "cloud_discard_copy",
-    "cloud_adopt_copy",
+    "cloud_copy_scan",
+    "cloud_note_merged",
 ];
 
 fn main() {

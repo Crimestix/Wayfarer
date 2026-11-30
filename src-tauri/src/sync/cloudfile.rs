@@ -329,6 +329,20 @@ pub fn read_head(file: &Path, limit: Duration) -> Result<Option<Head>, SyncError
     })
 }
 
+/// Umbenennen; unter Windows kann ein Cloud-Dienst eine Datei kurz festhalten – dann kurz warten.
+fn rename_patiently(from: &Path, to: &Path) -> io::Result<()> {
+    let mut attempt = 0;
+    loop {
+        match fs::rename(from, to) {
+            Err(e) if attempt < 8 && e.kind() == io::ErrorKind::PermissionDenied => {
+                attempt += 1;
+                std::thread::sleep(Duration::from_millis(50 * attempt));
+            }
+            result => return result,
+        }
+    }
+}
+
 /// Schreibt die Datei über eine Zwischendatei dieses Rechners: nie halb.
 pub fn write_package(file: &Path, machine: &str, bytes: &[u8]) -> Result<(), SyncError> {
     folder_there(file)?;
@@ -345,17 +359,7 @@ pub fn write_package(file: &Path, machine: &str, bytes: &[u8]) -> Result<(), Syn
         f.write_all(bytes)?;
         f.sync_all()?;
         drop(f);
-        // Unter Windows kann ein Cloud-Dienst die Datei kurz festhalten.
-        let mut attempt = 0;
-        loop {
-            match fs::rename(&temp, file) {
-                Err(e) if attempt < 8 && e.kind() == io::ErrorKind::PermissionDenied => {
-                    attempt += 1;
-                    std::thread::sleep(Duration::from_millis(50 * attempt));
-                }
-                result => return result,
-            }
-        }
+        rename_patiently(&temp, file)
     })();
     if written.is_err() {
         let _ = fs::remove_file(&temp);
@@ -466,10 +470,13 @@ pub enum Look {
     Foreign,
     /// Die Datei dieser Kampagne.
     Ours(Head, BTreeMap<String, String>),
+    /// Dort liegt gerade ein älterer Stand derselben Reihe als zuletzt gesehen (ein
+    /// Zwischenstand des Cloud-Dienstes): abwarten, nichts vergessen (wie `behind` bei GitHub).
+    Behind(Head, BTreeMap<String, String>),
 }
 
 /// Sieht in die Datei; merkt das Gesehene im gemeinsamen Stand (wie bei GitHub).
-pub fn look(link: &SyncLink, stand: &mut Option<Stand>) -> Result<Look, SyncError> {
+pub fn look(root: &Path, link: &SyncLink, stand: &mut Option<Stand>) -> Result<Look, SyncError> {
     let file = file_of(link)?;
     let Some(pkg) = read_package_limited(&file, false)? else {
         return Ok(Look::Empty);
@@ -478,10 +485,116 @@ pub fn look(link: &SyncLink, stand: &mut Option<Stand>) -> Result<Look, SyncErro
         return Ok(Look::Foreign);
     }
     if let Some(s) = stand.as_mut() {
+        let prev = s.seen.as_ref().map(|seen| seen.commit.clone());
+        if prev.as_deref().is_some_and(|prev| is_older(root, link, prev, &pkg.head.stand)) {
+            return Ok(Look::Behind(pkg.head, pkg.dir));
+        }
         s.max_version = s.max_version.max(pkg.head.data_version);
         s.seen = Some(seen_of(&pkg.head, &pkg.dir));
+        remember_row(root, link, &pkg.head);
     }
     Ok(Look::Ours(pkg.head, pkg.dir))
+}
+
+// ── Die Reihe des Gesehenen: woran ein älterer Stand zu erkennen ist ─────────
+
+/// Der zuletzt gesehene Stand mit seinen Vorgängern, in `.abgleich/`.
+pub const ROW_FILE: &str = "reihe.json";
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Row {
+    file_id: String,
+    stand: String,
+    lineage: Vec<String>,
+}
+
+fn row_path(root: &Path) -> PathBuf {
+    local::dir(root).join(ROW_FILE)
+}
+
+fn write_small_json<T: Serialize>(path: &Path, value: &T) -> Result<(), SyncError> {
+    let bytes = serde_json::to_vec(value).map_err(|e| SyncError::new("local", e.to_string()))?;
+    crate::store::write_atomic(path, &bytes).map_err(|e| SyncError::new("local", e.to_string()))
+}
+
+/// Merkt die Reihe des eben gesehenen oder geschriebenen Stands (misslingt es: nie falsch, nur
+/// wartet Wayfarer dann bei einem älteren Stand nicht).
+fn remember_row(root: &Path, link: &SyncLink, head: &Head) {
+    let row = Row {
+        file_id: link.file_id.clone().unwrap_or_default(),
+        stand: head.stand.clone(),
+        lineage: head.lineage.clone(),
+    };
+    if write_small_json(&row_path(root), &row).is_err() {
+        let _ = fs::remove_file(row_path(root));
+    }
+}
+
+/// Ist `stand` ein Vorgänger des zuletzt gesehenen `seen` (also älter, dieselbe Reihe)?
+pub fn is_older(root: &Path, link: &SyncLink, seen: &str, stand: &str) -> bool {
+    if seen == stand {
+        return false;
+    }
+    let Some(row) = fs::read(row_path(root))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Row>(&b).ok())
+    else {
+        return false;
+    };
+    link.file_id.as_deref() == Some(row.file_id.as_str())
+        && row.stand == seen
+        && row.lineage.iter().any(|s| s == stand)
+}
+
+// ── Eingearbeitet: fremde Stände, die schon in diesem Rechner stecken ────────
+
+/// Stände, die dieser Rechner zusammengeführt hat (eigene, die ein anderer Stand überholt hat;
+/// eine eingearbeitete zweite Fassung). Der nächste Stand, den er schreibt, nennt sie unter seinen
+/// Vorgängern – so gilt eine zweite Fassung davon als enthalten, und ein anderer Rechner, der sie
+/// geschrieben hat, sieht, dass sein Stand darin steckt. In `.abgleich/`.
+pub const MERGED_FILE: &str = "eingearbeitet.json";
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Merged {
+    file_id: String,
+    stands: Vec<String>,
+}
+
+fn merged_path(root: &Path) -> PathBuf {
+    local::dir(root).join(MERGED_FILE)
+}
+
+/// Die eingearbeiteten Stände für diese Verbindung (sonst keine).
+pub fn read_merged(root: &Path, link: &SyncLink) -> Vec<String> {
+    fs::read(merged_path(root))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Merged>(&b).ok())
+        .filter(|m| link.file_id.as_deref() == Some(m.file_id.as_str()))
+        .map(|m| m.stands)
+        .unwrap_or_default()
+}
+
+/// Merkt eingearbeitete Stände (bis zum nächsten Schreiben).
+pub fn note_merged(root: &Path, link: &SyncLink, stands: &[String]) -> Result<(), SyncError> {
+    let mut all = read_merged(root, link);
+    for s in stands {
+        if !all.contains(s) {
+            all.push(s.clone());
+        }
+    }
+    let skip = all.len().saturating_sub(LINEAGE_MAX);
+    all.drain(..skip);
+    let merged = Merged {
+        file_id: link.file_id.clone().unwrap_or_default(),
+        stands: all,
+    };
+    write_small_json(&merged_path(root), &merged)
+}
+
+pub fn drop_merged(root: &Path) {
+    let _ = fs::remove_file(merged_path(root));
 }
 
 /// Was die Datei sagt – in der Gestalt, die der Ablauf von GitHub kennt (Kopf = Stand).
@@ -573,6 +686,7 @@ pub fn push(
     deletes: &[String],
     data_version: u32,
     data_shape: &str,
+    merged: &[String],
 ) -> Result<Written, SyncError> {
     let file = file_of(link)?;
     let file_id = link
@@ -599,7 +713,7 @@ pub fn push(
             "Die Datei im Cloud-Ordner stammt von einer neueren Wayfarer-Version.",
         ));
     }
-    let lineage = lineage_after(current.as_ref().map(|p| &p.head));
+    let lineage = lineage_after(current.as_ref().map(|p| &p.head), merged);
     let previous = current.clone();
     let mut texts = current.map(|p| p.texts).unwrap_or_default();
     for (path, text) in contents {
@@ -682,6 +796,9 @@ pub fn after_push(
     fresh.max_version = fresh.max_version.max(written.head.data_version);
     fresh.seen = Some(seen_of(&written.head, &dir));
     local::write_stand(root, &fresh)?;
+    remember_row(root, link, &written.head);
+    // Was eingearbeitet war, steht jetzt unter den Vorgängern.
+    drop_merged(root);
     // Die eigene Kette: misslingt sie, gilt sie beim nächsten Blick nicht mehr (nie falsch).
     if record_own(root, link, contents, deletes, written).is_err() {
         drop_chain(root);
@@ -939,6 +1056,11 @@ pub fn follow_chain(root: &Path, link: &SyncLink, seen: Option<&str>, head: &Hea
             let mut stand = local::read_stand(root).unwrap_or_default();
             match ancestor.and_then(|a| chain_texts_at(root, &chain, &a)) {
                 Some(texts) => {
+                    // Die eigenen Stände gehen gleich im zusammengeführten auf: Der nächste
+                    // geschriebene Stand nennt sie (eine zweite Fassung von ihnen gilt dann als
+                    // enthalten, nie als fremd).
+                    let own: Vec<String> = chain.links.iter().map(|l| l.stand.clone()).collect();
+                    note_merged(root, link, &own)?;
                     store_texts(&basis_path(root), &texts, link)?;
                     stand.files = Some(
                         texts
@@ -984,16 +1106,107 @@ fn forget_unrelated(root: &Path, seen: Option<&str>, head: &Head) -> Result<(), 
     local::write_stand(root, &stand)
 }
 
-/// Die Vorgänger eines neuen Stands auf `previous` (`lineageAfter`).
-pub fn lineage_after(previous: Option<&Head>) -> Vec<String> {
-    let Some(prev) = previous else {
-        return Vec::new();
-    };
-    let mut out: Vec<String> = prev.lineage.clone();
-    out.push(prev.stand.clone());
+/// Die Vorgänger eines neuen Stands auf `previous` (`lineageAfter`), dazu eingearbeitete Stände
+/// (`merged`) – vor dem letzten, denn der letzte ist immer `based_on`.
+pub fn lineage_after(previous: Option<&Head>, merged: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = previous.map(|p| p.lineage.clone()).unwrap_or_default();
+    let prev_stand = previous.map(|p| p.stand.as_str());
+    for s in merged {
+        if Some(s.as_str()) != prev_stand && !out.contains(s) {
+            out.push(s.clone());
+        }
+    }
+    if let Some(prev) = prev_stand {
+        out.push(prev.to_string());
+    }
     let skip = out.len().saturating_sub(LINEAGE_MAX);
     out.drain(..skip);
     out
+}
+
+// ── Eine zweite Fassung einarbeiten ──────────────────────────────────────────
+
+/// Was „Einarbeiten“ zum Zusammenführen braucht (`cloud_copy_scan`): die Fassung als „dort“ und
+/// der letzte gemeinsame Stand mit ihr, dessen Inhalt hier bekannt ist (`base`, null = keiner).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CopyScan {
+    pub base: Option<BTreeMap<String, String>>,
+    pub files: Vec<local::SyncFile>,
+    pub head: String,
+    pub device: String,
+    /// Die Fassung und ihre Vorgänger – nach dem Einarbeiten Vorgänger des nächsten Stands.
+    pub stands: Vec<String>,
+}
+
+/// Liest eine zweite Fassung neben der Datei und sucht den gemeinsamen Stand: die Datei selbst,
+/// die Basis oder ein Stand der eigenen Kette, je der jüngste unter den Vorgängern der Fassung.
+/// Die Fassungen, die das Zusammenführen braucht, legt es in den Eingang. Ändert nichts im
+/// Cloud-Ordner und nichts am gemeinsamen Stand.
+pub fn copy_scan(root: &Path, link: &SyncLink, copy: &Path) -> Result<CopyScan, SyncError> {
+    let file = file_of(link)?;
+    if file.parent() != copy.parent() || file == copy {
+        return Err(SyncError::new("input", "Die zweite Fassung liegt nicht neben der Datei."));
+    }
+    let Some(pkg) = read_package_limited(copy, true)? else {
+        return Err(SyncError::new("input", "Diese Fassung liegt nicht mehr im Cloud-Ordner."));
+    };
+    if link.file_id.as_deref() != Some(pkg.head.file_id.as_str()) {
+        return Err(SyncError::new(
+            "input",
+            "Diese Fassung gehört zu einer anderen Kampagne.",
+        ));
+    }
+    let current = read_package_limited(&file, true)?;
+    let basis = read_basis(root);
+    let chain = read_chain(root);
+    let texts_of = |stand: &str| -> Option<BTreeMap<String, String>> {
+        if let Some(p) = current.as_ref().filter(|p| p.head.stand == stand) {
+            return Some(p.texts.clone());
+        }
+        if let Some(b) = basis.as_ref().filter(|b| b.head.stand == stand) {
+            return Some(b.texts.clone());
+        }
+        chain.as_ref().and_then(|c| chain_texts_at(root, c, stand))
+    };
+    let mut candidates: Vec<&String> = pkg.head.lineage.iter().rev().collect();
+    if let Some(b) = pkg.head.based_on.as_ref().filter(|b| !pkg.head.lineage.contains(b)) {
+        candidates.insert(0, b);
+    }
+    let ancestor = candidates.into_iter().find_map(|s| texts_of(s));
+    let (here, _) = local::scan_local(root)?;
+    let here: BTreeMap<&str, &str> = here.iter().map(|f| (f.path.as_str(), f.sha.as_str())).collect();
+    let put = |texts: &BTreeMap<String, String>| -> Result<BTreeMap<String, String>, SyncError> {
+        let mut dir = BTreeMap::new();
+        for (path, text) in texts.iter().filter(|(p, _)| is_synced_path(p)) {
+            let sha = blob_sha(text.as_bytes());
+            if here.get(path.as_str()) != Some(&sha.as_str()) {
+                local::inbox_write(root, &sha, text.as_bytes())?;
+            }
+            dir.insert(path.clone(), sha);
+        }
+        Ok(dir)
+    };
+    let base = match &ancestor {
+        Some(texts) => Some(put(texts)?),
+        None => None,
+    };
+    let dir = put(&pkg.texts)?;
+    let files = dir
+        .iter()
+        .map(|(path, sha)| local::SyncFile {
+            path: path.clone(),
+            sha: sha.clone(),
+            size: pkg.texts[path].len() as u64,
+        })
+        .collect();
+    Ok(CopyScan {
+        base,
+        files,
+        head: pkg.head.stand.clone(),
+        device: pkg.head.machine.name.clone(),
+        stands: lineage_after(Some(&pkg.head), &[]),
+    })
 }
 
 
@@ -1115,29 +1328,9 @@ pub fn discard(file: &Path) -> Result<PathBuf, SyncError> {
     let dir = file.parent().ok_or_else(not_reachable)?;
     fs::create_dir_all(dir.join(DISCARD_DIR)).map_err(|_| not_reachable())?;
     let to = discard_target(dir, name);
-    fs::rename(file, &to)
+    rename_patiently(file, &to)
         .map_err(|_| SyncError::new("local", "Die Fassung ließ sich nicht beiseitelegen."))?;
     Ok(to)
-}
-
-/// „Einarbeiten“: Die zweite Fassung wird die Datei, die bisherige liegt danach in „Verworfene
-/// Kopien/“. Gelingt das Umbenennen nicht, kommt die bisherige zurück.
-pub fn adopt_copy(file: &Path, copy: &Path) -> Result<(), SyncError> {
-    if file.parent() != copy.parent() || file == copy {
-        return Err(SyncError::new("input", "Die zweite Fassung liegt nicht neben der Datei."));
-    }
-    folder_there(copy)?;
-    if !copy.is_file() {
-        return Err(SyncError::new("input", "Diese Fassung liegt nicht mehr im Cloud-Ordner."));
-    }
-    let aside = if file.exists() { Some(discard(file)?) } else { None };
-    if fs::rename(copy, file).is_err() {
-        if let Some(aside) = aside {
-            let _ = fs::rename(&aside, file);
-        }
-        return Err(SyncError::new("local", "Die zweite Fassung ließ sich nicht übernehmen."));
-    }
-    Ok(())
 }
 
 /// Wo ein Google-Drive-Ordner liegen könnte: unter Windows Laufwerke mit „Meine Ablage“ oder
@@ -1435,17 +1628,18 @@ mod tests {
             &[],
             10,
             "abc",
+            &[],
         )
         .unwrap();
         assert_eq!(first.head.based_on, None);
         // Noch einmal „ohne Datei“: Es liegt aber eine da.
         assert_eq!(
-            push(&link, None, &[], &[], 10, "abc").err().unwrap().kind,
+            push(&link, None, &[], &[], 10, "abc", &[]).err().unwrap().kind,
             "moved"
         );
         // Auf dem falschen Stand.
         assert_eq!(
-            push(&link, Some(&"c".repeat(40)), &[], &[], 10, "abc").err().unwrap().kind,
+            push(&link, Some(&"c".repeat(40)), &[], &[], 10, "abc", &[]).err().unwrap().kind,
             "moved"
         );
         // Auf dem richtigen: unverändertes bleibt, Gelöschtes fehlt.
@@ -1456,6 +1650,7 @@ mod tests {
             &["entities/a.json".into()],
             10,
             "abc",
+            &[],
         )
         .unwrap();
         assert_eq!(second.head.based_on.as_deref(), Some(first.stand.as_str()));
@@ -1465,12 +1660,12 @@ mod tests {
         let mut other = link.clone();
         other.file_id = Some("f".repeat(32));
         assert_eq!(
-            push(&other, Some(&second.stand), &[], &[], 10, "abc").err().unwrap().kind,
+            push(&other, Some(&second.stand), &[], &[], 10, "abc", &[]).err().unwrap().kind,
             "input"
         );
         // Neuere Version dort: nichts.
         assert_eq!(
-            push(&link, Some(&second.stand), &[], &[], 9, "abc").err().unwrap().kind,
+            push(&link, Some(&second.stand), &[], &[], 9, "abc", &[]).err().unwrap().kind,
             "input"
         );
     }
@@ -1482,7 +1677,7 @@ mod tests {
         let root = camp.path();
         let file = cloud.path().join("Nebelmark.wayfarer");
         let link = link_for(&file);
-        push(&link, None, &[("state.json".into(), "neu".into())], &[], 10, "abc").unwrap();
+        push(&link, None, &[("state.json".into(), "neu".into())], &[], 10, "abc", &[]).unwrap();
         // Die Basis kennt eine ältere Fassung.
         let old = texts(&[("state.json", "alt")]);
         fs::create_dir_all(local::dir(root)).unwrap();
@@ -1507,7 +1702,7 @@ mod tests {
         let link = link_for(&file);
         // Hier liegt „hier“, in der Cloud „dort“; der gemeinsame Stand nennt beide Kennungen.
         fs::write(root.join("state.json"), "hier").unwrap();
-        push(&link, None, &[("campaign.json".into(), "dort".into())], &[], 10, "abc").unwrap();
+        push(&link, None, &[("campaign.json".into(), "dort".into())], &[], 10, "abc", &[]).unwrap();
         let stand = Stand {
             files: Some(BTreeMap::from([
                 ("state.json".into(), blob_sha(b"hier")),
@@ -1594,7 +1789,7 @@ mod tests {
     }
 
     #[test]
-    fn zweite_fassung_verwerfen_und_einarbeiten_ohne_zu_loeschen() {
+    fn zweite_fassung_verwerfen_ohne_zu_loeschen() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("Elaris.wayfarer");
         let copy = dir.path().join("Elaris (1).wayfarer");
@@ -1608,16 +1803,6 @@ mod tests {
         let again = discard(&copy).unwrap();
         assert_eq!(again, dir.path().join(DISCARD_DIR).join("Elaris (1) 2.wayfarer"));
         assert_eq!(fs::read_to_string(&aside).unwrap(), "kopie");
-        // Einarbeiten: die Kopie wird die Datei, die bisherige liegt beiseite.
-        fs::write(&copy, "kopie 3").unwrap();
-        adopt_copy(&file, &copy).unwrap();
-        assert_eq!(fs::read_to_string(&file).unwrap(), "kopie 3");
-        assert!(!copy.exists());
-        assert_eq!(
-            fs::read_to_string(dir.path().join(DISCARD_DIR).join("Elaris.wayfarer")).unwrap(),
-            "original"
-        );
-        assert_eq!(adopt_copy(&file, &file).unwrap_err().kind, "input");
     }
 
 
@@ -1662,9 +1847,9 @@ mod tests {
 
     #[test]
     fn der_kopf_nennt_hoechstens_lineage_max_vorgaenger() {
-        assert!(lineage_after(None).is_empty());
+        assert!(lineage_after(None, &[]).is_empty());
         let long: Vec<String> = (1..=LINEAGE_MAX as u32).map(s).collect();
-        let next = lineage_after(Some(&at(&s(LINEAGE_MAX as u32 + 1), &long)));
+        let next = lineage_after(Some(&at(&s(LINEAGE_MAX as u32 + 1), &long)), &[]);
         assert_eq!(next.len(), LINEAGE_MAX);
         assert_eq!(next.last(), Some(&s(LINEAGE_MAX as u32 + 1)));
         assert_eq!(next[0], s(2));
@@ -1678,14 +1863,14 @@ mod tests {
         fs::create_dir_all(local::dir(root)).unwrap();
         let file = cloud.path().join("Nebelmark.wayfarer");
         let link = link_for(&file);
-        let first = push(&link, None, &[("state.json".into(), "0".into())], &[], 10, "abc").unwrap();
+        let first = push(&link, None, &[("state.json".into(), "0".into())], &[], 10, "abc", &[]).unwrap();
         let x = first.stand.clone();
         // Ein anderer Rechner hat X geschrieben; dieser schreibt viele Male darauf.
         let mut expected = x.clone();
         let mut stands = Vec::new();
         for i in 1..=(CHAIN_MAX + 5) {
             let contents = vec![("state.json".to_string(), i.to_string())];
-            let written = push(&link, Some(&expected), &contents, &[], 10, "abc").unwrap();
+            let written = push(&link, Some(&expected), &contents, &[], 10, "abc", &[]).unwrap();
             record_own(root, &link, &contents, &[], &written).unwrap();
             expected = written.stand.clone();
             stands.push(written.stand);
@@ -1703,13 +1888,122 @@ mod tests {
         assert_eq!(chain_texts_at(root, &chain, &expected).unwrap()["state.json"], (CHAIN_MAX + 5).to_string());
         // Schreibt er auf einem fremden Stand, beginnt die Kette neu.
         let contents = vec![("entities/a.json".to_string(), "A".to_string())];
-        let other = push(&link, Some(&expected), &contents, &[], 10, "abc").unwrap();
+        let other = push(&link, Some(&expected), &contents, &[], 10, "abc", &[]).unwrap();
         let mut written = other;
         written.head.based_on = Some(s(42));
         record_own(root, &link, &contents, &[], &written).unwrap();
         let chain = read_chain(root).unwrap();
         assert_eq!(chain.anchor, Some(s(42)));
         assert_eq!(chain.links.len(), 1);
+    }
+
+    #[test]
+    fn eingearbeitete_staende_stehen_vor_dem_letzten_vorgaenger() {
+        let prev = at(&s(5), &[s(1), s(2)]);
+        let next = lineage_after(Some(&prev), &[s(2), s(7), s(5), s(8), s(7)]);
+        assert_eq!(next, vec![s(1), s(2), s(7), s(8), s(5)]);
+        assert_eq!(lineage_after(None, &[s(3)]), vec![s(3)]);
+    }
+
+    /// Ein Rechner schrieb ohne Netz auf einem alten Stand; der andere war schneller. Nach dem
+    /// Zusammenführen nennt der nächste Stand den eigenen von damals – eine zweite Fassung davon
+    /// gilt dann als enthalten.
+    #[test]
+    fn nach_dem_auseinanderlaufen_nennt_der_naechste_stand_den_eigenen() {
+        let cloud = TempDir::new().unwrap();
+        let camp = TempDir::new().unwrap();
+        let root = camp.path();
+        fs::create_dir_all(local::dir(root)).unwrap();
+        let file = cloud.path().join("Nebelmark.wayfarer");
+        let link = link_for(&file);
+        let o0 = push(&link, None, &[("state.json".into(), "0".into())], &[], 10, "abc", &[]).unwrap();
+        // Dieser Rechner schreibt C auf O0 (ohne Netz, die Datei hier ist seine eigene Sicht).
+        let contents = vec![("entities/c.json".to_string(), "C".to_string())];
+        let c = push(&link, Some(&o0.stand), &contents, &[], 10, "abc", &[]).unwrap();
+        record_own(root, &link, &contents, &[], &c).unwrap();
+        // Der Cloud-Dienst behält den Stand des anderen: P1 auf O0.
+        let mut p1_texts = texts(&[("state.json", "0"), ("entities/p.json", "P")]);
+        let p1_dir: BTreeMap<String, String> =
+            p1_texts.iter().map(|(p, t)| (p.clone(), blob_sha(t.as_bytes()))).collect();
+        let mut p1 = head_for(&p1_texts);
+        p1.stand = stand_of(&p1_dir);
+        p1.based_on = Some(o0.stand.clone());
+        p1.lineage = vec![o0.stand.clone()];
+        fs::write(&file, encode(&p1, &p1_texts).unwrap()).unwrap();
+        follow_chain(root, &link, Some(&c.stand), &p1).unwrap();
+        assert_eq!(read_merged(root, &link), vec![c.stand.clone()]);
+        // Der zusammengeführte Stand: nennt C vor P1.
+        p1_texts.insert("entities/c.json".into(), "C".into());
+        let merged = read_merged(root, &link);
+        let b2 = push(&link, Some(&p1.stand), &contents, &[], 10, "abc", &merged).unwrap();
+        assert_eq!(b2.head.lineage, vec![o0.stand.clone(), c.stand.clone(), p1.stand.clone()]);
+        // Eine andere Verbindung kennt die Liste nicht.
+        let mut other = link.clone();
+        other.file_id = Some("f".repeat(32));
+        assert!(read_merged(root, &other).is_empty());
+    }
+
+    #[test]
+    fn ein_aelterer_stand_derselben_reihe_wird_abgewartet() {
+        let cloud = TempDir::new().unwrap();
+        let camp = TempDir::new().unwrap();
+        let root = camp.path();
+        fs::create_dir_all(local::dir(root)).unwrap();
+        let file = cloud.path().join("Nebelmark.wayfarer");
+        let link = link_for(&file);
+        let s1 = push(&link, None, &[("state.json".into(), "1".into())], &[], 10, "abc", &[]).unwrap();
+        let old_bytes = fs::read(&file).unwrap();
+        push(&link, Some(&s1.stand), &[("state.json".into(), "2".into())], &[], 10, "abc", &[])
+            .unwrap();
+        let mut stand = Some(Stand {
+            files: Some(BTreeMap::new()),
+            ..Default::default()
+        });
+        assert!(matches!(look(root, &link, &mut stand).unwrap(), Look::Ours(..)));
+        let seen = stand.as_ref().unwrap().seen.clone().unwrap().commit;
+        // Der Cloud-Dienst zeigt kurz den älteren Stand: abwarten, das Gesehene bleibt.
+        fs::write(&file, &old_bytes).unwrap();
+        assert!(matches!(look(root, &link, &mut stand).unwrap(), Look::Behind(..)));
+        assert_eq!(stand.as_ref().unwrap().seen.as_ref().unwrap().commit, seen);
+        // Ein fremder Stand ist nie „älter“.
+        assert!(!is_older(root, &link, &seen, &s(9)));
+    }
+
+    #[test]
+    fn eine_zweite_fassung_findet_ihren_gemeinsamen_stand() {
+        let cloud = TempDir::new().unwrap();
+        let camp = TempDir::new().unwrap();
+        let root = camp.path();
+        fs::create_dir_all(local::dir(root)).unwrap();
+        let file = cloud.path().join("Nebelmark.wayfarer");
+        let copy = cloud.path().join("Nebelmark (1).wayfarer");
+        let link = link_for(&file);
+        let contents = vec![("state.json".to_string(), "0".to_string())];
+        let o0 = push(&link, None, &contents, &[], 10, "abc", &[]).unwrap();
+        record_own(root, &link, &contents, &[], &o0).unwrap();
+        fs::write(root.join("state.json"), "0").unwrap();
+        // Die Kopie baut auf O0 auf.
+        let copy_texts = texts(&[("state.json", "0"), ("entities/k.json", "K")]);
+        let mut head = head_for(&copy_texts);
+        head.based_on = Some(o0.stand.clone());
+        head.lineage = vec![o0.stand.clone()];
+        fs::write(&copy, encode(&head, &copy_texts).unwrap()).unwrap();
+        let scan = copy_scan(root, &link, &copy).unwrap();
+        assert_eq!(
+            scan.base,
+            Some(BTreeMap::from([("state.json".to_string(), blob_sha(b"0"))]))
+        );
+        assert_eq!(scan.stands, vec![o0.stand.clone(), head.stand.clone()]);
+        assert_eq!(scan.files.len(), 2);
+        // Was hier schon so liegt, braucht nicht in den Eingang; die neue Fassung schon.
+        assert_eq!(local::inbox_read(root, &blob_sha(b"K")).unwrap(), b"K");
+        // Ein Stand, den hier niemand kennt: kein gemeinsamer Stand.
+        head.lineage = vec![s(9)];
+        head.based_on = Some(s(9));
+        fs::write(&copy, encode(&head, &copy_texts).unwrap()).unwrap();
+        assert_eq!(copy_scan(root, &link, &copy).unwrap().base, None);
+        // Nie die Datei selbst, nie etwas aus einem anderen Ordner.
+        assert_eq!(copy_scan(root, &link, &file).unwrap_err().kind, "input");
     }
 
     #[test]

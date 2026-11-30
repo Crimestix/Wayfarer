@@ -94,6 +94,32 @@ export interface OpenDeps {
   open: (root: string) => Promise<CampaignDb>;
   /** Was die Zeichen der Rechner im Ordner sagen; fehlt (Probe, Tests) = nichts. */
   look?: (root: string) => Promise<FolderNews>;
+  /** So lange wird auf die Zeichen gewartet (ms); Vorgabe `LOOK_LIMIT_MS`. */
+  lookLimitMs?: number;
+}
+
+/**
+ * Höchstens so lange wartet das Öffnen auf die Zeichen der Rechner. Sie liegen bei einer
+ * Verbindung über die Datei im Cloud-Ordner – ist eine Datei dort noch nicht heruntergeladen
+ * oder fehlt das Netz, öffnet Wayfarer ohne sie, statt zu hängen.
+ */
+export const LOOK_LIMIT_MS = 8000;
+
+/** Die Zeichen mit Zeitgrenze; null = nichts zu sagen (zu langsam oder unlesbar). */
+function lookWithin(look: Promise<FolderNews>, ms: number): Promise<FolderNews | null> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), ms);
+    look.then(
+      (news) => {
+        clearTimeout(timer);
+        resolve(news);
+      },
+      () => {
+        clearTimeout(timer);
+        resolve(null);
+      },
+    );
+  });
 }
 
 const desktop: OpenDeps = {
@@ -116,7 +142,10 @@ export async function openCampaign(
   options: OpenOptions = {},
 ): Promise<CampaignDb> {
   if (deps.look) {
-    const news = await deps.look(dir).catch(() => null);
+    const news = await lookWithin(
+      Promise.resolve().then(() => deps.look!(dir)),
+      deps.lookLimitMs ?? LOOK_LIMIT_MS,
+    );
     const verdict = news ? openingVerdict(news) : { kind: 'open' as const };
     if (verdict.kind === 'newer') throw new NewerElsewhereError(verdict.by, news!);
     if (verdict.kind === 'busy' && !options.despiteOpen)

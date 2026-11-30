@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-cloud-note-merged"
+description = "Enables the cloud_note_merged command without any pre-configured scope."
+commands.allow = ["cloud_note_merged"]
+
+[[permission]]
+identifier = "deny-cloud-note-merged"
+description = "Denies the cloud_note_merged command without any pre-configured scope."
+commands.deny = ["cloud_note_merged"]

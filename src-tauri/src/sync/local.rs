@@ -502,6 +502,8 @@ pub fn unlink(root: &Path) {
         super::cloudfile::BASIS_FILE,
         super::cloudfile::CHAIN_FILE,
         super::cloudfile::CHAIN_START_FILE,
+        super::cloudfile::MERGED_FILE,
+        super::cloudfile::ROW_FILE,
     ] {
         remove_quietly(&dir.join(name));
     }

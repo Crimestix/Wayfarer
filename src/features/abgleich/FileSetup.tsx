@@ -37,7 +37,7 @@ import { Button, Field, Input, Select, toast } from '../../ui';
 import { FirstSyncDialog, type FirstChoice } from './FirstSyncDialog';
 import { ProgressLine } from './KeyParts';
 import { activeSync, useSync } from './index';
-import { DEVICE_MAX, SAME_STAND, cleanDeviceName, defaultDeviceName, keyErrorText } from './model';
+import { DEVICE_MAX, cleanDeviceName, defaultDeviceName, keyErrorText, thereWords } from './model';
 import type { FirstSyncInfo } from './state';
 import './abgleich.css';
 
@@ -261,7 +261,7 @@ export function FileSetup({ onClose, initialDir }: { onClose: () => void; initia
       )}
       {info && !info.remoteEmpty && !differs && (
         <>
-          <p className="wf-soft">{SAME_STAND}</p>
+          <p className="wf-soft">{thereWords(true).same}</p>
           <div>
             <Button variant="primary" disabled={busy} onClick={() => void run('localWins')}>
               Fertig
@@ -295,6 +295,7 @@ export function FileSetup({ onClose, initialDir }: { onClose: () => void; initia
         open={question}
         info={info}
         older={!!info?.older}
+        viaFile
         otherSide={{
           device: chosen?.head.machine.name ?? null,
           pushedAt: chosen?.head.savedAt ?? null,

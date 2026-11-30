@@ -244,10 +244,18 @@ export function packageVerdict(
 
 // ── Auseinandergelaufen? ─────────────────────────────────────────────────────
 
-/** Die Vorgänger eines neuen Stands, der auf `previous` aufbaut (wie `lineage_after` in Rust). */
-export function lineageAfter(previous: Pick<PackageHead, 'stand' | 'lineage'> | null): Sha[] {
-  if (!previous) return [];
-  return [...previous.lineage, previous.stand].slice(-LINEAGE_MAX);
+/**
+ * Die Vorgänger eines neuen Stands, der auf `previous` aufbaut, dazu eingearbeitete Stände
+ * (`merged`) vor dem letzten – der letzte ist immer `basedOn` (wie `lineage_after` in Rust).
+ */
+export function lineageAfter(
+  previous: Pick<PackageHead, 'stand' | 'lineage'> | null,
+  merged: readonly Sha[] = [],
+): Sha[] {
+  const out = [...(previous?.lineage ?? [])];
+  for (const s of merged) if (s !== previous?.stand && !out.includes(s)) out.push(s);
+  if (previous) out.push(previous.stand);
+  return out.slice(-LINEAGE_MAX);
 }
 
 /**
@@ -483,7 +491,7 @@ export function copyActionText(action: CopyAction): string {
     case 'nothing':
       return 'Sie enthält nichts Neues – „Einarbeiten“ legt sie nur beiseite.';
     case 'merge':
-      return '„Einarbeiten“ gleicht sie ab wie einen Stand vom anderen Rechner; was sich widerspricht, legt Wayfarer dir vor.';
+      return '„Einarbeiten“ übernimmt, was darin neu ist. Wo sie dem Stand hier widerspricht, gilt der Stand hier; ihre Fassung liegt dann unter „Beiseitegelegte Fassungen“.';
     case 'foreign':
       return 'Sie gehört zu einer anderen Kampagne und wird nicht eingearbeitet.';
     case 'newer':
@@ -496,6 +504,42 @@ export function copyActionText(action: CopyAction): string {
 /** Nach „Einarbeiten“ oder „Verwerfen“. */
 export const COPY_ASIDE_TEXT =
   'Sie liegt jetzt im Cloud-Ordner unter „Verworfene Kopien“. Gelöscht wird sie nie.';
+
+/** Erst muss der gewöhnliche Abgleich ruhig durchgelaufen sein (kein offenes Feld, nichts offen). */
+export const COPY_WAIT_TEXT =
+  'Erst muss der gewöhnliche Abgleich durchlaufen – ein offenes Feld schließen oder oben nachsehen, was er braucht. Dann noch einmal „Einarbeiten“.';
+
+/** Für die zweite Fassung kennt dieser Rechner keinen gemeinsamen Stand. */
+export const COPY_NO_BASE_TEXT =
+  'Für diese Fassung kennt dieser Rechner keinen gemeinsamen Stand mehr – Eintrag für Eintrag lässt sie sich hier nicht einarbeiten. Versuch es auf dem Rechner, der sie gespeichert hat, oder lege sie mit „Verwerfen“ beiseite.';
+
+/** Was „Einarbeiten“ oder „Verwerfen“ ergab (`engine.settleCopy`). */
+export interface CopySettled {
+  /** `needsYou`: eingearbeitet, aber der Abgleich danach braucht dich. */
+  done: 'merged' | 'aside' | 'needsYou';
+  /** So viele Einträge blieben, wie sie hier waren (ihre Fassung liegt beiseite). */
+  kept: number;
+}
+
+/** Die Meldung nach „Einarbeiten“ oder „Verwerfen“. */
+export function copySettledText(result: CopySettled): { title: string; body: string } {
+  if (result.done === 'aside') return { title: 'Beiseitegelegt', body: COPY_ASIDE_TEXT };
+  const kept =
+    result.kept === 0
+      ? ''
+      : result.kept === 1
+        ? ' Ein Eintrag widersprach dem Stand hier: Er blieb, wie er war; die Fassung der Kopie liegt unter „Beiseitegelegte Fassungen“.'
+        : ` ${result.kept} Einträge widersprachen dem Stand hier: Sie blieben, wie sie waren; die Fassungen der Kopie liegen unter „Beiseitegelegte Fassungen“.`;
+  const after =
+    result.done === 'needsYou'
+      ? ' Der Abgleich danach braucht dich – sieh unter „Abgleich“ nach.'
+      : '';
+  return { title: 'Eingearbeitet', body: `${COPY_ASIDE_TEXT}${kept}${after}` };
+}
+
+/** Die Datei zeigt gerade einen älteren Stand als zuletzt gesehen (der Cloud-Dienst holt nach). */
+export const FILE_BEHIND_TEXT =
+  'Die Datei im Cloud-Ordner zeigt gerade einen älteren Stand als zuletzt. Wayfarer wartet und versucht es wieder.';
 
 /**
  * Die Kampagne liegt direkt in einem Cloud-Ordner – das ist langsam. Hinweis in Leiste und

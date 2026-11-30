@@ -38,6 +38,7 @@ import {
   tempNameOf,
   type PackageHead,
 } from '../cloudFile';
+import { COPY_ASIDE_TEXT, copySettledText } from '../cloudFile';
 import { copiedName } from '../conflictCopy';
 
 const FILE_ID = '0123456789abcdef0123456789abcdef';
@@ -242,6 +243,17 @@ describe('Auseinandergelaufen über die Verzögerung des Cloud-Dienstes', () => 
     expect(next[0]).toBe(s(2));
   });
 
+  it('eingearbeitete Stände stehen vor dem letzten Vorgänger, keiner doppelt', () => {
+    expect(lineageAfter(at(s(5), [s(1), s(2)]), [s(2), s(7), s(5), s(8), s(7)])).toEqual([
+      s(1),
+      s(2),
+      s(7),
+      s(8),
+      s(5),
+    ]);
+    expect(lineageAfter(null, [s(3)])).toEqual([s(3)]);
+  });
+
   it('ohne eigene Kette oder auf dem eigenen Stand: nichts', () => {
     expect(chainVerdict(null, s(1), at(s(2), [s(1)]))).toEqual({ kind: 'none' });
     const chain = { anchor: s(1), stands: [s(2)] };
@@ -371,6 +383,19 @@ describe('Schritt A2: Einrichten und zweite Fassungen', () => {
     expect(packageLine(packageChoices(entries)[0]!, now)).toMatch(
       /^Andere – zuletzt gespeichert vom MacBook, /,
     );
+  });
+
+  it('die Meldung nach „Einarbeiten“ sagt, was beiseiteliegt', () => {
+    expect(copySettledText({ done: 'aside', kept: 0 })).toEqual({
+      title: 'Beiseitegelegt',
+      body: COPY_ASIDE_TEXT,
+    });
+    expect(copySettledText({ done: 'merged', kept: 0 }).body).toBe(COPY_ASIDE_TEXT);
+    expect(copySettledText({ done: 'merged', kept: 1 }).body).toContain('Ein Eintrag widersprach');
+    const two = copySettledText({ done: 'needsYou', kept: 2 });
+    expect(two.title).toBe('Eingearbeitet');
+    expect(two.body).toContain('2 Einträge widersprachen');
+    expect(two.body).toContain('braucht dich');
   });
 
   it('Hinweis, wenn die Kampagne in der Cloud liegt', () => {

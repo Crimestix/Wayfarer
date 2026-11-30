@@ -8,7 +8,7 @@ import { Button, Dialog } from '../../ui';
 import { summarize } from '../einstellungen/backup';
 import { SummaryLine } from '../einstellungen/ReplaceDialog';
 import { ProgressLine } from './KeyParts';
-import { SAME_STAND, entries, firstSyncText } from './model';
+import { entries, firstSyncText, thereWords } from './model';
 import type { FirstSyncInfo, SyncView } from './state';
 import './abgleich.css';
 
@@ -18,6 +18,7 @@ export function FirstSyncDialog({
   open,
   info,
   older,
+  viaFile = false,
   otherSide,
   busy,
   progress,
@@ -29,6 +30,8 @@ export function FirstSyncDialog({
   info: FirstSyncInfo | null;
   /** Dieses Programm ist älter: nur „Der Stand aus der Ablage gilt“. */
   older: boolean;
+  /** Bote Datei: „dort“ ist die Datei im Cloud-Ordner, nie „die Ablage“. */
+  viaFile?: boolean;
   otherSide: { device: string | null; pushedAt: string | null };
   busy: boolean;
   progress: SyncView['progress'];
@@ -38,7 +41,8 @@ export function FirstSyncDialog({
 }) {
   const data = useData();
   const here = useMemo(() => summarize(data), [data]);
-  const text = info ? firstSyncText(info, data, otherSide, older) : null;
+  const words = thereWords(viaFile);
+  const text = info ? firstSyncText(info, data, otherSide, older, viaFile) : null;
   const remoteCount = info ? info.same + info.onlyRemote.length + info.different.length : 0;
 
   return (
@@ -66,7 +70,7 @@ export function FirstSyncDialog({
       {text && info && (
         <div className="wf-abgleich-first">
           {text.same ? (
-            <p className="wf-soft">{SAME_STAND}</p>
+            <p className="wf-soft">{words.same}</p>
           ) : (
             <>
               <p className="wf-soft">{text.lead}</p>
@@ -76,7 +80,7 @@ export function FirstSyncDialog({
                   <SummaryLine summary={here} />
                 </div>
                 <div>
-                  <div className="wf-caps">In der Ablage</div>
+                  <div className="wf-caps">{words.in}</div>
                   <div className="wf-einstellungen-summary">
                     <div className="wf-einstellungen-summary__parts">{entries(remoteCount)}</div>
                   </div>
@@ -109,7 +113,7 @@ export function FirstSyncDialog({
                   <span className="wf-einstellungen-choice__title">{text.local.title}</span>
                   <span className="wf-mute">
                     {text.onlyRemote
-                      ? 'Geht erst, wenn Wayfarer hier aktualisiert ist – diese Version kennt nicht alles, was in der Ablage steht.'
+                      ? `Geht erst, wenn Wayfarer hier aktualisiert ist – diese Version kennt nicht alles, ${words.notAll}.`
                       : text.local.text}
                   </span>
                 </button>

@@ -33,8 +33,11 @@ import {
   FILE_TIMING,
   besidePackage,
   copiesOf,
+  COPY_NO_BASE_TEXT,
+  COPY_WAIT_TEXT,
   copyAction,
   copyActionText,
+  type CopySettled,
   newerVersionText,
   packageDirOf,
   packageFileName,
@@ -61,6 +64,7 @@ import {
   type Choose,
   type Json,
 } from '../../domain/syncMerge';
+import { thereWords } from './model';
 import type { SyncPort } from './port';
 import {
   INITIAL_VIEW,
@@ -143,12 +147,14 @@ export interface SyncEngine {
    */
   restoreAside(run: number, only?: { side: 'hier' | 'dort'; path: string }[]): Promise<number>;
   /**
-   * Bote Datei: eine zweite Fassung im Cloud-Ordner. `take` = „Einarbeiten“ (erst ein Lauf, dann
-   * wird die Fassung die Datei und ein Lauf mit ihr als „dort“ – derselbe Plan, dieselben
-   * Widersprüche; die bisherige Datei liegt danach unter „Verworfene Kopien“), sonst
-   * „Verwerfen“. Gelöscht wird nie. Ergebnis: eingearbeitet oder nur beiseitegelegt.
+   * Bote Datei: eine zweite Fassung im Cloud-Ordner. `take` = „Einarbeiten“: erst ein Lauf, dann
+   * wird die Fassung hier hereingeführt – derselbe Plan mit ihr als „dort“ und dem letzten
+   * gemeinsamen Stand als Basis; wo sich etwas widerspricht, gilt hier, und ihre Fassung liegt
+   * beiseite. Danach liegt sie unter „Verworfene Kopien“, und ein gewöhnlicher Lauf schreibt den
+   * zusammengeführten Stand auf die Datei (sie selbst wird nie ersetzt; ihr nächster Stand nennt
+   * die Fassung unter seinen Vorgängern). Sonst „Verwerfen“. Gelöscht wird nie.
    */
-  settleCopy(copy: string, take: boolean): Promise<'merged' | 'aside'>;
+  settleCopy(copy: string, take: boolean): Promise<CopySettled>;
 }
 
 /** Wartezeiten (ms). */
@@ -1006,6 +1012,7 @@ export function createSyncEngine(
     const st = await port.state(root, dataVersion);
     const link = given ?? st.link;
     if (!link) throw new SyncFailure('input', 'Der Abgleich ist noch nicht eingerichtet.');
+    const words = thereWords(isFileLink(link));
     opts.beforeScan?.();
     await db.flush();
     if (db.hasUnsavedChanges())
@@ -1015,7 +1022,7 @@ export function createSyncEngine(
       );
     const scan = await port.scan(root, true, undefined, given);
     const remote = scan.remote;
-    if (!remote) throw new SyncFailure('server', 'Die Ablage wurde nicht gelesen.');
+    if (!remote) throw new SyncFailure('server', words.notRead);
     if (remote.kind === 'foreign') {
       needs('foreign');
       return false;
@@ -1032,10 +1039,7 @@ export function createSyncEngine(
       (remote.marker?.datenstand ?? 0) > dataVersion || scan.maxVersion > dataVersion;
     const differs = cmp.different.length + cmp.onlyLocal.length + cmp.onlyRemote.length > 0;
     if (olderHere && differs && choice !== 'remoteWins')
-      throw new SyncFailure(
-        'input',
-        'Die Ablage stammt von einer neueren Version. Hier gilt nur „Der Stand aus der Ablage gilt“.',
-      );
+      throw new SyncFailure('input', words.newer);
     const linkIt = async () => {
       if (given || !st.link) await port.link(root, { ...link, root });
     };
@@ -1058,7 +1062,7 @@ export function createSyncEngine(
     };
     if (remote.kind === 'empty' || remote.kind === 'fresh') {
       if (choice !== 'upload' && choice !== 'localWins')
-        throw new SyncFailure('input', 'In der Ablage liegt noch kein Spielstand.');
+        throw new SyncFailure('input', words.empty);
       await pushAll(scan.local.map((f) => ({ path: f.path, sha: f.sha })));
       await linkIt();
     } else if (!cmp.different.length && !cmp.onlyLocal.length && !cmp.onlyRemote.length) {
@@ -1072,7 +1076,7 @@ export function createSyncEngine(
         given,
       );
       if (fetched.some((f) => f.content === null))
-        throw new SyncFailure('local', 'Eine Fassung aus der Ablage ist hier nicht lesbar.');
+        throw new SyncFailure('local', words.unreadable);
       db.close();
       try {
         await port.applyBegin({
@@ -1134,7 +1138,7 @@ export function createSyncEngine(
       await db.flush();
       const scan = await port.scan(root, true, undefined, link);
       const remote = scan.remote;
-      if (!remote) throw new SyncFailure('server', 'Die Ablage wurde nicht gelesen.');
+      if (!remote) throw new SyncFailure('server', thereWords(isFileLink(link)).notRead);
       const cmp = compareWithoutBase(toMap(scan.local), toMap(remote.files));
       return {
         same: cmp.same.length,
@@ -1318,24 +1322,23 @@ export function createSyncEngine(
     }
   }
 
-  async function settleCopy(copy: string, take: boolean): Promise<'merged' | 'aside'> {
+  async function settleCopy(copy: string, take: boolean): Promise<CopySettled> {
     const file = fileOf();
     if (!file) throw new SyncFailure('input', 'Der Abgleich läuft nicht über einen Cloud-Ordner.');
-    const aside = async () => {
+    const aside = async (): Promise<CopySettled> => {
       await exclusive(() => port.discardCopy(copy));
       view.set({ copy: null });
       await lookForCopies(file);
-      return 'aside' as const;
+      return { done: 'aside', kept: 0 };
     };
     if (!take) return aside();
+    // Angewendet wird nur in einem ruhigen Moment – ein offenes Feld zuerst.
+    if (opts.drafts?.has()) throw new SyncFailure('input', COPY_WAIT_TEXT);
     // Erst den heutigen Stand der Datei hier haben (und Eigenes hochladen).
     await run('full');
     const after = view.get();
-    if (after.phase !== 'synced')
-      throw new SyncFailure(
-        'input',
-        'Erst muss der gewöhnliche Abgleich durchlaufen – sieh oben, was er braucht.',
-      );
+    if (after.phase !== 'synced' || after.due || after.conflicts.length || opts.drafts?.has())
+      throw new SyncFailure('input', COPY_WAIT_TEXT);
     const entries = await cloudEntries(file);
     const own = entries.find((e) => e.name.toLowerCase() === packageFileName(file).toLowerCase());
     const there = entries.find((e) => e.name.toLowerCase() === packageFileName(copy).toLowerCase());
@@ -1344,12 +1347,153 @@ export function createSyncEngine(
     const action = copyAction(own?.head ?? null, there.head, { fileId, dataVersion });
     if (action === 'nothing') return aside();
     if (action !== 'merge') throw new SyncFailure('input', copyActionText(action));
-    await exclusive(() => port.adoptCopy(file, copy));
-    lastPeek = null;
+    const kept = await exclusive(() => mergeCopy(copy));
+    // Die Fassung steckt jetzt hier: beiseite, dann ein gewöhnlicher Lauf auf die Datei.
+    await exclusive(() => port.discardCopy(copy));
     view.set({ copy: null });
+    lastPeek = null;
     await run('full');
     await lookForCopies(file);
-    return 'merged';
+    return { done: view.get().phase === 'synced' ? 'merged' : 'needsYou', kept };
+  }
+
+  /**
+   * Führt eine zweite Fassung hier herein: Plan mit ihr als „dort“ und dem gemeinsamen Stand als
+   * Basis; wo sich etwas widerspricht, gilt hier, und ihre Fassung liegt beiseite (nie still
+   * verloren, nie still gemischt). Der gemeinsame Stand mit der Datei bleibt, wie er war – so
+   * lädt der nächste Lauf das Hereingeführte hoch. Ergebnis: wie viele Einträge hier blieben.
+   */
+  async function mergeCopy(copy: string): Promise<number> {
+    opts.beforeScan?.();
+    await db.flush();
+    if (db.hasUnsavedChanges() || opts.drafts?.has())
+      throw new SyncFailure('input', COPY_WAIT_TEXT);
+    const mark = db.changeMark();
+    const disk = db.diskSnapshot();
+    const scan = await port.scan(root, false);
+    if (db.changeMark() !== mark || !(await matchesDisk(disk, scan)) || !scan.base)
+      throw new SyncFailure('input', COPY_WAIT_TEXT);
+    const fileBase = scan.base;
+    const cs = await port.copyScan(root, copy);
+    if (!cs.base) throw new SyncFailure('input', COPY_NO_BASE_TEXT);
+    const base = new Map(Object.entries(cs.base));
+    const local = toMap(scan.local);
+    const remoteMap = toMap(cs.files);
+    const hold = new Set([...scan.frozen.map((f) => f.path), ...db.problems.map((p) => p.path)]);
+    const plan = planSync(
+      { base, local, remote: remoteMap, hold, localTexts: disk, older: false },
+      new Set(),
+    );
+    const items: FetchItem[] = [];
+    const want = (sha: Sha | undefined, path: string) => {
+      if (sha && !items.some((i) => i.sha === sha)) items.push({ sha, path });
+    };
+    for (const step of plan.steps) {
+      want(remoteMap.get(step.path), step.path);
+      if (step.do === 'merge') want(base.get(step.path), step.path);
+    }
+    const fetched = new Map<Sha, string | null>();
+    if (items.length)
+      for (const f of await port.fetch(root, items)) fetched.set(f.sha, f.content);
+
+    const files: RemoteFile[] = [];
+    const writes: ApplyWrite[] = [];
+    const deletes: { path: string; expect: string }[] = [];
+    const keep: { path: string; sha: string }[] = [];
+    let kept = 0;
+    /** Hier bleibt es; die Fassung der Kopie liegt beiseite. */
+    const stays = (path: string) => {
+      kept++;
+      const sha = remoteMap.get(path);
+      if (sha && fetched.get(sha) != null) keep.push({ path, sha });
+    };
+    // Der gemeinsame Stand mit der Datei bleibt unverändert (`base` des Merkzettels).
+    const put = (path: string, content: string, write: { sha: string } | { content: string }) => {
+      writes.push({ path, ...write, expect: local.get(path) ?? null, base: fileBase[path] ?? null });
+      files.push({ path, content });
+    };
+    for (const step of plan.steps) {
+      const remoteSha = remoteMap.get(step.path) ?? null;
+      const remoteText = remoteSha ? fetched.get(remoteSha) : null;
+      switch (step.do) {
+        case 'pull':
+          if (remoteSha && remoteText != null && checkIncoming(step.path, remoteText).ok)
+            put(step.path, remoteText, { sha: remoteSha });
+          else stays(step.path);
+          break;
+        case 'pullDelete':
+          deletes.push({ path: step.path, expect: local.get(step.path)! });
+          break;
+        case 'merge': {
+          const baseSha = base.get(step.path);
+          const baseText = baseSha ? (fetched.get(baseSha) ?? null) : null;
+          if (!remoteSha || remoteText == null || !checkIncoming(step.path, remoteText).ok) {
+            stays(step.path);
+            break;
+          }
+          const localText = disk.get(step.path) ?? '';
+          let merged = mergeFile(step.path, baseText, localText, remoteText, undefined, nowIso());
+          if (merged.kind === 'clash') {
+            // Was sich widerspricht: hier gilt; alles andere kommt herein.
+            const at = merged.fields.map((f) => f.at);
+            const choose: Choose = { side: 'local', at };
+            merged = mergeFile(step.path, baseText, localText, remoteText, choose, nowIso());
+            stays(step.path);
+          } else if (merged.kind === 'whole') stays(step.path);
+          if (merged.kind === 'merged') put(step.path, merged.content, { content: merged.content });
+          else if (merged.kind === 'take' && merged.side === 'remote')
+            put(step.path, remoteText, { sha: remoteSha });
+          break;
+        }
+        case 'clash':
+          stays(step.path);
+          break;
+        case 'hold':
+          if (step.why === 'mass' && remoteSha === null && local.has(step.path)) kept++;
+          break;
+        case 'settle':
+        case 'push':
+        case 'pushDelete':
+          break;
+      }
+    }
+    if (writes.length || deletes.length || keep.length) {
+      const begun = await port.applyBegin({
+        root,
+        kind: 'run',
+        head: cs.head,
+        reason: 'abgleich',
+        writes,
+        deletes,
+        keep,
+      });
+      if (begun.busy.length) throw new SyncFailure('input', COPY_WAIT_TEXT);
+      applying = true;
+      try {
+        const taken =
+          files.length || deletes.length
+            ? db.takeRemote(
+                [...files, ...deletes.map((d) => ({ path: d.path, content: null }))],
+                disk,
+              )
+            : { ok: true, busy: [], invalid: [] };
+        if (!taken.ok) {
+          await port.applyAbort(root, begun.run);
+          throw new SyncFailure('input', COPY_WAIT_TEXT);
+        }
+        await db.flush();
+      } finally {
+        applying = false;
+      }
+      await port.applyEnd(root, begun.run);
+      // Gelöschtes: der gemeinsame Stand mit der Datei bleibt (der nächste Lauf lädt es hoch).
+      const restore = deletes
+        .filter((d) => fileBase[d.path])
+        .map((d) => ({ path: d.path, sha: fileBase[d.path]! }));
+      if (restore.length) await port.mark({ root, base: restore });
+    }
+    await port.noteMerged(root, cs.stands);
+    return kept;
   }
 
   function stop() {
@@ -1442,7 +1586,7 @@ export async function fetchIntoEmptyFolder(
     );
   const remote = scan.remote;
   if (!remote || remote.kind !== 'wayfarer' || !remote.files.length)
-    throw new SyncFailure('input', 'In deiner Ablage liegt noch kein Spielstand.');
+    throw new SyncFailure('input', thereWords(isFileLink(link)).empty);
   if (!remote.isPrivate) throw new SyncFailure('input', 'Die Ablage ist öffentlich.');
   // Bote Datei: Mit einer neueren Version gespeichert – nie holen (das ältere Programm streifte
   // beim Speichern ab, was es nicht kennt).

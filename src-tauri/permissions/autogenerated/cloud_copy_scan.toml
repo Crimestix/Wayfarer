@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-cloud-copy-scan"
+description = "Enables the cloud_copy_scan command without any pre-configured scope."
+commands.allow = ["cloud_copy_scan"]
+
+[[permission]]
+identifier = "deny-cloud-copy-scan"
+description = "Denies the cloud_copy_scan command without any pre-configured scope."
+commands.deny = ["cloud_copy_scan"]

@@ -17,6 +17,7 @@ import { openCampaign } from '../../data/openCampaign';
 import type {
   ApplyBeginInput,
   AsideReason,
+  CopyScan,
   FetchItem,
   MarkInput,
   PushInput,
@@ -160,7 +161,10 @@ class Machine implements SyncPort {
     return [];
   }
   async discardCopy() {}
-  async adoptCopy() {}
+  async copyScan(): Promise<CopyScan> {
+    return { base: null, files: [], head: '', device: '', stands: [] };
+  }
+  async noteMerged() {}
 }
 
 const linkOf = (device: string, root: string): SyncLink => ({

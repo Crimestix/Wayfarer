@@ -23,7 +23,7 @@ import { cloudOf } from '../../domain/cloudFolder';
 import { useLocalMediaCount } from '../../data/media';
 import { isFileLink, toSyncFailure, type SyncStateInfo } from '../../data/platform';
 import {
-  COPY_ASIDE_TEXT,
+  copySettledText,
   FILE_DISCONNECT_TEXT,
   FILE_PICTURES,
   cloudHomeText,
@@ -289,11 +289,7 @@ function CopyNotice() {
   const settle = async (take: boolean) => {
     setBusy(true);
     try {
-      const done = await sync.engine.settleCopy(copy.file, take);
-      toast({
-        title: done === 'merged' ? 'Eingearbeitet' : 'Beiseitegelegt',
-        body: COPY_ASIDE_TEXT,
-      });
+      toast(copySettledText(await sync.engine.settleCopy(copy.file, take)));
     } catch (e) {
       toast({ title: 'Nichts geändert', body: keyErrorText(toSyncFailure(e)), tone: 'danger' });
     } finally {
@@ -346,6 +342,7 @@ function FirstSyncQuestion({ open, onClose }: { open: boolean; onClose: () => vo
       open={open}
       info={view.firstSync}
       older={view.older}
+      viaFile={isFileLink(view.link)}
       otherSide={view.other}
       busy={busy}
       progress={view.progress}

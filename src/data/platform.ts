@@ -56,7 +56,8 @@
  *   cloud_media_mirror({ root, file }) -> { up, down }           Bilder: nur Fehlendes
  *   cloud_folder({ dir })                                        Cloud-Ordner anlegen (Ordner darüber muss da sein)
  *   cloud_discard_copy({ copy })                                 zweite Fassung nach „Verworfene Kopien/“
- *   cloud_adopt_copy({ file, copy })                             zweite Fassung wird die Datei, die bisherige beiseite
+ *   cloud_copy_scan({ root, copy }) -> CopyScan                  zweite Fassung als „dort“, gemeinsamer Stand mit ihr
+ *   cloud_note_merged({ root, stands })                          eingearbeitet: der nächste Stand nennt sie
  *
  * Die Rust-Seite meldet Fehler als deutschen Satz. Hier wird daraus ein gewöhnlicher Error,
  * damit `error.message` überall den Satz liefert.
@@ -631,8 +632,19 @@ export const cloudMediaMirror = (root: string, file: string) =>
   invokeSync<{ up: number; down: number }>('cloud_media_mirror', { root, file });
 export const cloudFolder = (dir: string) => invokeSync<void>('cloud_folder', { dir });
 export const cloudDiscardCopy = (copy: string) => invokeSync<void>('cloud_discard_copy', { copy });
-export const cloudAdoptCopy = (file: string, copy: string) =>
-  invokeSync<void>('cloud_adopt_copy', { file, copy });
+/** „Einarbeiten“: die zweite Fassung als „dort“ und der gemeinsame Stand mit ihr (null = keiner bekannt). */
+export interface CopyScan {
+  base: Record<string, string> | null;
+  files: SyncFile[];
+  head: string;
+  device: string;
+  /** Die Fassung und ihre Vorgänger. */
+  stands: string[];
+}
+export const cloudCopyScan = (root: string, copy: string) =>
+  invokeSync<CopyScan>('cloud_copy_scan', { root, copy });
+export const cloudNoteMerged = (root: string, stands: string[]) =>
+  invokeSync<void>('cloud_note_merged', { root, stands });
 
 /** Fortschritt eines Abgleichs (Lesen, Holen, Hochladen, Ablegen). */
 export interface SyncProgress {

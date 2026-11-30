@@ -140,6 +140,17 @@ describe('Kampagne öffnen – ein anderer Rechner', () => {
     expect(order).toEqual(['recover', 'open']);
     expect(heldOpen('/k', new Error('anders'))).toBeNull();
   });
+
+  it('bleiben die Zeichen im Cloud-Ordner hängen, öffnet es nach der Zeitgrenze trotzdem', async () => {
+    const { order, deps: d } = deps(mac({}));
+    await openCampaign('/k', {
+      ...d,
+      // Eine Datei, die nie ankommt (noch nicht heruntergeladen, kein Netz).
+      look: () => new Promise(() => undefined),
+      lookLimitMs: 20,
+    });
+    expect(order).toEqual(['recover', 'open']);
+  });
 });
 
 describe('Startbildschirm nach einem Halt (C2, Nachbesserung)', () => {

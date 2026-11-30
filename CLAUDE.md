@@ -211,13 +211,22 @@ nicht übernommen.
     Änderungszeit (`cloud_peek`, `FILE_TIMING`), beim Schließen der vorhandene Weg (`beforeClose`).
   - **Zweite Fassung** des Cloud-Dienstes („Elaris (1).wayfarer“): nie von selbst gelesen, nur
     gemeldet (`view.copy`, leise Zeile am Zeichen, Einstellungen `CopyNotice`). „Einarbeiten“ =
-    `engine.settleCopy(copy, true)`: erst ein Lauf, dann wird die Kopie die Datei
-    (`cloud_adopt_copy`, die bisherige liegt unter „Verworfene Kopien“) und ein Lauf mit ihr als
-    „dort“; ohne Neues (`copyAction` = `nothing`) nur beiseite. „Verwerfen“ = `cloud_discard_copy`.
-    Gelöscht wird nie.
+    `engine.settleCopy(copy, true)`: erst ein Lauf (danach nichts offen: kein Entwurf, nichts
+    fällig, kein Widerspruch), dann führt `mergeCopy` die Kopie hier herein – Plan mit ihr als
+    „dort“, Basis aus `cloud_copy_scan` (Datei, Basis oder eigene Kette); was sich widerspricht:
+    hier gilt, ihre Fassung liegt beiseite. Dann liegt die Kopie unter „Verworfene Kopien“ und ein
+    gewöhnlicher Lauf schreibt auf die Datei. **Die Datei wird nie durch eine Kopie ersetzt.** Was
+    eingearbeitet ist (die Kopie, bei `follow_chain`/Diverged die eigenen Stände), merkt
+    `cloud_note_merged` / `note_merged`; der nächste Stand nennt es in `lineage`
+    (`lineage_after(…, merged)` = `lineageAfter`). Ohne bekannten gemeinsamen Stand wird nichts
+    eingearbeitet (`COPY_NO_BASE_TEXT`); ohne Neues (`copyAction` = `nothing`) nur beiseite.
+    „Verwerfen“ = `cloud_discard_copy`. Gelöscht wird nie. Ein älterer Stand derselben Reihe in
+    der Datei wird abgewartet (`reihe.json`, `Look::Behind`), nie als fremd vergessen. Worte für
+    „dort“ beim Boten Datei: `thereWords(true)` – nie „Ablage“.
   - **Zeichen der Rechner** (`MachineMarker`, `rechner-<kennung>.json`, Herzschlag,
     `openingVerdict`, `holdIfNewer`) liegen bei einer Verbindung über die Datei neben ihr
-    (`marksOfFolder` in `App.tsx`, `openCampaign`, beim Ordnerwechsel); ohne sie oben im
+    (`marksOfFolder` in `App.tsx`, `openCampaign` – dort mit Zeitgrenze `LOOK_LIMIT_MS`, nie ein
+    Hängen beim Öffnen –, beim Ordnerwechsel); ohne sie oben im
     Kampagnenordner. Das Zeichen ist nie Spielstand (`isMachineFile`, nie in `isSyncedPath`,
     Sicherung, Testmodus oder `copy_campaign`); „nicht mehr offen“ erst nach dem Speichern
     (`closingWithMark`). Ein anderer offener Rechner ist nur eine Frage („Trotzdem öffnen“) und ein

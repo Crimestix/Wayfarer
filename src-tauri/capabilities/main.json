@@ -50,7 +50,8 @@
     "allow-cloud-media-mirror",
     "allow-cloud-folder",
     "allow-cloud-discard-copy",
-    "allow-cloud-adopt-copy",
+    "allow-cloud-copy-scan",
+    "allow-cloud-note-merged",
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     "dialog:allow-open"

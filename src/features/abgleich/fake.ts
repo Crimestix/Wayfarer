@@ -16,6 +16,7 @@ import {
   type AsideRun,
   type FetchItem,
   type CloudEntry,
+  type CopyScan,
   type FetchedFile,
   type MarkInput,
   type Marker,
@@ -354,16 +355,6 @@ export class FakeCloud {
     return to;
   }
 
-  /** Wie `cloudfile::adopt_copy`. */
-  adopt(file: string, copy: string) {
-    this.request('adopt');
-    const pkg = this.files.get(copy);
-    if (!pkg || packageDirOf(file) !== packageDirOf(copy) || file === copy)
-      throw new SyncFailure('input', 'Die zweite Fassung liegt nicht neben der Datei.');
-    if (this.files.has(file)) this.discard(file);
-    this.files.delete(copy);
-    this.put(file, pkg);
-  }
 }
 
 export const markerText = (m: Marker) =>
@@ -473,6 +464,10 @@ export class MemoryPort implements SyncPort {
   mirrored = 0;
   /** Bote Datei: die eigene Kette (`.abgleich/kette.json.gz`, wie in Rust). */
   chain: FakeChain | null = null;
+  /** Bote Datei: eingearbeitete Stände (`.abgleich/eingearbeitet.json`). */
+  merged: string[] = [];
+  /** Bote Datei: die Reihe des zuletzt Gesehenen (`.abgleich/reihe.json`). */
+  row: { stand: string; lineage: string[] } | null = null;
 
   constructor(
     readonly repo: FakeRepo,
@@ -606,6 +601,8 @@ export class MemoryPort implements SyncPort {
       this.eingang.clear();
       this.basis.clear();
       this.chain = null;
+      this.merged = [];
+      this.row = null;
       return;
     }
     this.verbindung = moveTo ? { ...link, root: this.location } : { ...link };
@@ -729,7 +726,8 @@ export class MemoryPort implements SyncPort {
       const prev = stand?.seen?.commit ?? null;
       remoteScan = this.scanFile(fileTarget, stand);
       const pkg = this.cloud?.files.get(fileTarget.file);
-      if (stand && pkg && pkg.head.fileId === fileTarget.fileId) this.followChain(prev, pkg.head);
+      if (stand && pkg && pkg.head.fileId === fileTarget.fileId && !remoteScan?.behind)
+        this.followChain(prev, pkg.head);
       stand = this.readStand();
     } else if (remote) {
       this.needKey();
@@ -822,7 +820,16 @@ export class MemoryPort implements SyncPort {
       gestalt: head.dataShape,
       geraete: { [head.machine.name]: head.dataVersion },
     };
-    if (stand)
+    // Ein älterer Stand derselben Reihe (wie `is_older`): abwarten, nichts vergessen.
+    const prev = stand?.seen?.commit ?? null;
+    const behind =
+      !!stand &&
+      prev !== null &&
+      head.stand !== prev &&
+      this.row?.stand === prev &&
+      this.row.lineage.includes(head.stand);
+    if (stand && !behind) {
+      this.row = { stand: head.stand, lineage: [...head.lineage] };
       this.writeStand({
         ...stand,
         maxVersion: Math.max(stand.maxVersion, head.dataVersion),
@@ -835,11 +842,12 @@ export class MemoryPort implements SyncPort {
           pushedAt: head.savedAt,
         },
       });
+    }
     return {
       live: true,
       kind: 'wayfarer',
       isPrivate: true,
-      behind: false,
+      behind,
       head: head.stand,
       tree: head.stand,
       files: Object.entries(pkg.dir).map(([path, sha]) => ({
@@ -903,6 +911,9 @@ export class MemoryPort implements SyncPort {
       const texts = verdict.ancestor ? this.chainTextsAt(verdict.ancestor) : null;
       const stand = this.load();
       if (texts) {
+        // Wie `note_merged` in `follow_chain`: Die eigenen Stände nennt der nächste Stand.
+        for (const link of chain.links)
+          if (!this.merged.includes(link.stand)) this.merged.push(link.stand);
         this.basis.clear();
         for (const t of texts.values()) this.basis.set(gitSha(t), t);
         this.writeStand({
@@ -956,9 +967,72 @@ export class MemoryPort implements SyncPort {
     this.needCloud().discard(copy);
   }
 
-  async adoptCopy(file: string, copy: string): Promise<void> {
-    this.calls.push('adoptCopy');
-    this.needCloud().adopt(file, copy);
+  /** Wie `cloudfile::copy_scan`: die Fassung als „dort“, der gemeinsame Stand mit ihr. */
+  async copyScan(_root: string, copy: string): Promise<CopyScan> {
+    this.calls.push('copyScan');
+    const target = this.verbindung;
+    if (!this.isFile(target))
+      throw new SyncFailure('input', 'Der Abgleich läuft nicht über einen Cloud-Ordner.');
+    const cloud = this.needCloud();
+    if (packageDirOf(copy) !== packageDirOf(target.file) || copy === target.file)
+      throw new SyncFailure('input', 'Die zweite Fassung liegt nicht neben der Datei.');
+    cloud.request('read');
+    const pkg = cloud.files.get(copy);
+    if (!pkg) throw new SyncFailure('input', 'Diese Fassung liegt nicht mehr im Cloud-Ordner.');
+    if (pkg.head.fileId !== target.fileId)
+      throw new SyncFailure('input', 'Diese Fassung gehört zu einer anderen Kampagne.');
+    const current = cloud.files.get(target.file);
+    const basisStand = fakeStandOf(
+      Object.fromEntries(
+        Object.entries(this.load().files ?? {}).filter(([, sha]) => this.basis.has(sha)),
+      ),
+    );
+    const textsOf = (stand: string): Map<string, string> | null => {
+      if (current?.head.stand === stand) return new Map(current.texts);
+      if (basisStand === stand) {
+        const out = new Map<string, string>();
+        for (const [path, sha] of Object.entries(this.load().files ?? {}))
+          out.set(path, this.basis.get(sha)!);
+        return out;
+      }
+      return this.chainTextsAt(stand);
+    };
+    const candidates = [...pkg.head.lineage].reverse();
+    if (pkg.head.basedOn && !pkg.head.lineage.includes(pkg.head.basedOn))
+      candidates.unshift(pkg.head.basedOn);
+    let ancestor: Map<string, string> | null = null;
+    for (const s of candidates) {
+      ancestor = textsOf(s);
+      if (ancestor) break;
+    }
+    const put = (texts: Map<string, string>) => {
+      const dir: Record<string, string> = {};
+      for (const [path, text] of texts) {
+        if (!isSyncedPath(path)) continue;
+        const sha = gitSha(text);
+        if (this.localSha(path) !== sha) this.eingang.set(sha, text);
+        dir[path] = sha;
+      }
+      return dir;
+    };
+    const base = ancestor ? put(ancestor) : null;
+    const dir = put(pkg.texts);
+    return {
+      base,
+      files: Object.entries(dir).map(([path, sha]) => ({
+        path,
+        sha,
+        size: byteLength(pkg.texts.get(path)!),
+      })),
+      head: pkg.head.stand,
+      device: pkg.head.machine.name,
+      stands: lineageAfter(pkg.head),
+    };
+  }
+
+  async noteMerged(_root: string, stands: string[]): Promise<void> {
+    this.calls.push('noteMerged');
+    for (const s of stands) if (!this.merged.includes(s)) this.merged.push(s);
   }
 
   async fetch(_root: string, items: FetchItem[], link?: SyncLink): Promise<FetchedFile[]> {
@@ -1189,7 +1263,7 @@ export class MemoryPort implements SyncPort {
       dataVersion: input.dataVersion,
       dataShape: input.dataShape,
       basedOn: input.head,
-      lineage: lineageAfter(current?.head ?? null),
+      lineage: lineageAfter(current?.head ?? null, this.merged),
     });
     cloud.beforeWrite?.();
     cloud.request('write');
@@ -1221,6 +1295,8 @@ export class MemoryPort implements SyncPort {
         pushedAt: head.savedAt,
       },
     });
+    this.row = { stand: head.stand, lineage: [...head.lineage] };
+    this.merged = [];
     this.refreshBasis(target);
     // Die eigene Kette (wie `record_own`).
     const files = new Map<string, string | null>();

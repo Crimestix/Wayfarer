@@ -465,7 +465,11 @@ async fn scan_remote(sync: &Sync, api: &Api, stand: &mut Option<Stand>) -> Resul
 
 /// Bote Datei: was in der Datei im Cloud-Ordner liegt – in der Gestalt des GitHub-Boten
 /// (Kopf und Baum = Kennung des Stands, immer „privat“).
-fn scan_file(link: &SyncLink, stand: &mut Option<Stand>) -> Result<(RemoteScan, Option<cloudfile::Head>)> {
+fn scan_file(
+    root: &Path,
+    link: &SyncLink,
+    stand: &mut Option<Stand>,
+) -> Result<(RemoteScan, Option<cloudfile::Head>)> {
     let empty = |kind: &'static str| RemoteScan {
         live: true,
         kind,
@@ -478,14 +482,18 @@ fn scan_file(link: &SyncLink, stand: &mut Option<Stand>) -> Result<(RemoteScan, 
         device: None,
         pushed_at: None,
     };
-    Ok(match cloudfile::look(link, stand)? {
-        cloudfile::Look::Empty => (empty("empty"), None),
-        cloudfile::Look::Foreign => (empty("foreign"), None),
-        cloudfile::Look::Ours(head, dir) => (RemoteScan {
+    let (head, dir, behind) = match cloudfile::look(root, link, stand)? {
+        cloudfile::Look::Empty => return Ok((empty("empty"), None)),
+        cloudfile::Look::Foreign => return Ok((empty("foreign"), None)),
+        cloudfile::Look::Ours(head, dir) => (head, dir, false),
+        cloudfile::Look::Behind(head, dir) => (head, dir, true),
+    };
+    Ok((
+        RemoteScan {
             live: true,
             kind: "wayfarer",
             is_private: true,
-            behind: false,
+            behind,
             head: Some(head.stand.clone()),
             tree: Some(head.stand.clone()),
             files: dir
@@ -499,8 +507,9 @@ fn scan_file(link: &SyncLink, stand: &mut Option<Stand>) -> Result<(RemoteScan, 
             marker: Some(cloudfile::marker_of(&head)),
             device: Some(head.machine.name.clone()),
             pushed_at: Some(head.saved_at.clone()),
-        }, Some(head)),
-    })
+        },
+        (!behind).then_some(head),
+    ))
 }
 
 pub async fn scan(
@@ -539,8 +548,9 @@ pub async fn scan(
         let scanned = if link.is_file() {
             let prev = stand.as_ref().and_then(|s| s.seen.as_ref()).map(|s| s.commit.clone());
             let file_link = link.clone();
+            let file_root = root.clone();
             let (scanned, seen, head) = blocking(move || {
-                let (scanned, head) = scan_file(&file_link, &mut stand)?;
+                let (scanned, head) = scan_file(&file_root, &file_link, &mut stand)?;
                 Ok((scanned, stand, head))
             })
             .await?;
@@ -783,7 +793,9 @@ pub async fn push<R: Runtime>(
         let (version, shape) = (input.data_version, input.data_shape.clone());
         let total = input.changes.len();
         let pushed = blocking(move || {
-            let written = cloudfile::push(&link, head.as_deref(), &contents, &deletes, version, &shape)?;
+            let merged = cloudfile::read_merged(&root, &link);
+            let written =
+                cloudfile::push(&link, head.as_deref(), &contents, &deletes, version, &shape, &merged)?;
             cloudfile::after_push(&root, &link, had_base, &contents, &deletes, &written)?;
             // Die Basis gleich mit; misslingt es, holt der nächste Lauf sie nach.
             let _ = cloudfile::refresh_basis(&root, &link, Some(&written.texts));
@@ -1436,13 +1448,31 @@ pub async fn cloud_discard_copy(copy: String) -> Result<()> {
     .await
 }
 
-/// „Einarbeiten“: die zweite Fassung wird die Datei, die bisherige liegt beiseite.
+/// „Einarbeiten“, Schritt 1: die zweite Fassung als „dort“ und der gemeinsame Stand mit ihr.
+/// Ändert nichts im Cloud-Ordner.
 #[tauri::command]
-pub async fn cloud_adopt_copy(file: String, copy: String) -> Result<()> {
+pub async fn cloud_copy_scan(root: String, copy: String) -> Result<cloudfile::CopyScan> {
     blocking(move || {
-        let file = cloudfile::check_file(&file)?;
+        let root = check_root(&root)?;
         let copy = cloudfile::check_file(&copy)?;
-        cloudfile::adopt_copy(&file, &copy)
+        let link = local::read_link(&root)
+            .filter(SyncLink::is_file)
+            .ok_or_else(|| SyncError::new("input", "Der Abgleich läuft nicht über einen Cloud-Ordner."))?;
+        cloudfile::copy_scan(&root, &link, &copy)
+    })
+    .await
+}
+
+/// „Einarbeiten“, Schritt 2: Die Fassung steckt jetzt hier – der nächste geschriebene Stand
+/// nennt sie unter seinen Vorgängern.
+#[tauri::command]
+pub async fn cloud_note_merged(root: String, stands: Vec<String>) -> Result<()> {
+    blocking(move || {
+        let root = check_root(&root)?;
+        let link = local::read_link(&root)
+            .filter(SyncLink::is_file)
+            .ok_or_else(|| SyncError::new("input", "Der Abgleich läuft nicht über einen Cloud-Ordner."))?;
+        cloudfile::note_merged(&root, &link, &stands)
     })
     .await
 }

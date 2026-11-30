@@ -5,7 +5,12 @@
 import { describe, expect, it } from 'vitest';
 import { demoCampaign } from '../../../data/__fixtures__/demoWorld';
 import type { SyncLink } from '../../../data/platform';
-import { FILE_TIMING, lineageAfter } from '../../../domain/cloudFile';
+import {
+  COPY_NO_BASE_TEXT,
+  COPY_WAIT_TEXT,
+  FILE_TIMING,
+  lineageAfter,
+} from '../../../domain/cloudFile';
 import { DATA_VERSION, type Entity } from '../../../domain/schema';
 import { isSyncedPath } from '../../../domain/sync';
 import { fetchIntoEmptyFolder } from '../engine';
@@ -411,33 +416,147 @@ describe('Bote Datei: zweite Fassung im Cloud-Ordner', () => {
       count: 1,
     });
     expect(pc.store.files.get(path)).not.toContain('der Kopie');
-    expect(await pc.engine.settleCopy(COPY, false)).toBe('aside');
+    expect(await pc.engine.settleCopy(COPY, false)).toEqual({ done: 'aside', kept: 0 });
     expect(cloud.files.has(COPY)).toBe(false);
     expect(cloud.files.has(`${ASIDE}/Nebelmark (1).wayfarer`)).toBe(true);
     expect(pc.engine.view.get().copy).toBeNull();
   });
 
-  it('Einarbeiten führt beide Seiten zusammen, die bisherige Datei liegt beiseite', async () => {
+  /** Eine Angabe der Kopie: Person `id` mit `over` auf dem Stand `old`. */
+  const changedIn = (old: FakePackage, id: string, over: Record<string, unknown>) => {
+    const path = `entities/${id}.json`;
+    const text = old.texts.get(path)!;
+    return { [path]: JSON.stringify({ ...JSON.parse(text), ...over }, null, 2) + '\n' };
+  };
+
+  it('Einarbeiten führt sie herein; die Datei bleibt, die Kopie liegt beiseite', async () => {
     const { cloud, pc, mac } = await twoMachines();
     const [a, b] = people(pc);
     const old = cloud.files.get(FILE)!;
     pc.db.patch('entities', a!.id, { tagline: 'vom PC' });
     await pc.engine.syncNow();
-    const macText = mac.store.files.get(`entities/${b!.id}.json`)!;
-    const changed =
-      JSON.stringify({ ...JSON.parse(macText), tagline: 'aus der Kopie' }, null, 2) + '\n';
-    copyOn(cloud, old, { [`entities/${b!.id}.json`]: changed });
+    copyOn(cloud, old, changedIn(old, b!.id, { tagline: 'aus der Kopie' }));
+    const copyStand = cloud.files.get(COPY)!.head.stand;
     await pc.engine.syncNow();
     await settle();
-    expect(await pc.engine.settleCopy(COPY, true)).toBe('merged');
+    expect(await pc.engine.settleCopy(COPY, true)).toEqual({ done: 'merged', kept: 0 });
     expect(pc.engine.view.get().phase).toBe('synced');
     expect(pc.db.getSnapshot().entities[a!.id]!.tagline).toBe('vom PC');
     expect(pc.db.getSnapshot().entities[b!.id]!.tagline).toBe('aus der Kopie');
+    // Die Datei wurde nie ersetzt: Sie trägt den Stand davor und die Kopie unter den Vorgängern.
     expect(cloud.files.has(COPY)).toBe(false);
-    expect(cloud.files.has(`${ASIDE}/Nebelmark.wayfarer`)).toBe(true);
+    expect(cloud.files.has(`${ASIDE}/Nebelmark (1).wayfarer`)).toBe(true);
+    expect(cloud.files.has(`${ASIDE}/Nebelmark.wayfarer`)).toBe(false);
+    expect(cloud.files.get(FILE)!.head.lineage).toContain(copyStand);
     expect(inCloud(cloud)).toEqual(synced(pc));
     await mac.engine.syncNow();
+    expect(mac.engine.view.get().phase).toBe('synced');
     expect(synced(mac)).toEqual(synced(pc));
+  });
+
+  it('der andere Rechner hatte den Stand davor schon gesehen: kein „Zwei Spielstände“', async () => {
+    const { cloud, pc, mac } = await twoMachines();
+    const [a, b, c] = people(pc);
+    const old = cloud.files.get(FILE)!;
+    pc.db.patch('entities', a!.id, { tagline: 'vom PC' });
+    await pc.engine.syncNow();
+    // Der Mac sieht P1 (er holt nur) und ändert danach etwas, ohne schon abzugleichen.
+    await mac.engine.syncNow();
+    expect(mac.db.getSnapshot().entities[a!.id]!.tagline).toBe('vom PC');
+    mac.db.patch('entities', c!.id, { tagline: 'vom Mac' });
+    copyOn(cloud, old, changedIn(old, b!.id, { tagline: 'aus der Kopie' }));
+    await pc.engine.syncNow();
+    await settle();
+    expect((await pc.engine.settleCopy(COPY, true)).done).toBe('merged');
+    await mac.engine.syncNow();
+    expect(mac.engine.view.get().phase).toBe('synced');
+    expect(mac.engine.view.get().needs).toBeNull();
+    await pc.engine.syncNow();
+    for (const m of [pc, mac]) {
+      expect(m.db.getSnapshot().entities[a!.id]!.tagline).toBe('vom PC');
+      expect(m.db.getSnapshot().entities[b!.id]!.tagline).toBe('aus der Kopie');
+      expect(m.db.getSnapshot().entities[c!.id]!.tagline).toBe('vom Mac');
+    }
+    expect(synced(mac)).toEqual(synced(pc));
+  });
+
+  it('was sich widerspricht: hier gilt, die Fassung der Kopie liegt beiseite', async () => {
+    const { cloud, pc } = await twoMachines();
+    const [a, b] = people(pc);
+    const old = cloud.files.get(FILE)!;
+    pc.db.patch('entities', a!.id, { name: 'Brann vom PC' });
+    await pc.engine.syncNow();
+    copyOn(cloud, old, {
+      ...changedIn(old, a!.id, { name: 'Brann aus der Kopie', tagline: 'aus der Kopie' }),
+      ...changedIn(old, b!.id, { tagline: 'auch aus der Kopie' }),
+    });
+    await pc.engine.syncNow();
+    await settle();
+    const runsBefore = pc.port.beiseite.size;
+    expect(await pc.engine.settleCopy(COPY, true)).toEqual({ done: 'merged', kept: 1 });
+    const person = pc.db.getSnapshot().entities[a!.id]!;
+    expect(person.name).toBe('Brann vom PC');
+    expect(person.tagline).toBe('aus der Kopie');
+    expect(pc.db.getSnapshot().entities[b!.id]!.tagline).toBe('auch aus der Kopie');
+    const aside = [...pc.port.beiseite.values()].slice(runsBefore).flatMap((r) => r.entries);
+    expect(aside).toContainEqual(
+      expect.objectContaining({ side: 'dort', path: `entities/${a!.id}.json` }),
+    );
+    expect(inCloud(cloud)).toEqual(synced(pc));
+  });
+
+  it('mit offenem Entwurf: nichts geschieht, die Kopie bleibt liegen', async () => {
+    const { cloud, pc } = await twoMachines();
+    const [, b] = people(pc);
+    const old = cloud.files.get(FILE)!;
+    copyOn(cloud, old, changedIn(old, b!.id, { tagline: 'aus der Kopie' }));
+    pc.drafts.set(1);
+    await expect(pc.engine.settleCopy(COPY, true)).rejects.toThrow(COPY_WAIT_TEXT);
+    expect(cloud.files.has(COPY)).toBe(true);
+    expect(pc.db.getSnapshot().entities[b!.id]!.tagline).not.toBe('aus der Kopie');
+  });
+
+  it('kommt noch etwas vom anderen Rechner herein, steht es noch an: nichts wird eingearbeitet', async () => {
+    const { cloud, pc, mac } = await twoMachines();
+    const [a, b] = people(pc);
+    const old = cloud.files.get(FILE)!;
+    copyOn(cloud, old, changedIn(old, b!.id, { tagline: 'aus der Kopie' }));
+    mac.db.patch('entities', a!.id, { tagline: 'vom Mac' });
+    await mac.engine.syncNow();
+    // Der Lauf vor dem Einarbeiten holt, kann aber nicht anwenden (ein Feld geht gerade auf).
+    pc.port.scanGate = async () => {
+      pc.port.scanGate = null;
+      pc.drafts.set(1);
+    };
+    await expect(pc.engine.settleCopy(COPY, true)).rejects.toThrow(COPY_WAIT_TEXT);
+    pc.drafts.set(0);
+    await until(() => pc.db.getSnapshot().entities[a!.id]?.tagline === 'vom Mac');
+    expect(cloud.files.has(COPY)).toBe(true);
+    expect(cloud.files.has(`${ASIDE}/Nebelmark.wayfarer`)).toBe(false);
+  });
+
+  it('schreibt der andere Rechner währenddessen, geht nichts davon verloren', async () => {
+    const { cloud, pc, mac } = await twoMachines();
+    const [a, b] = people(pc);
+    const old = cloud.files.get(FILE)!;
+    copyOn(cloud, old, changedIn(old, b!.id, { tagline: 'aus der Kopie' }));
+    await pc.engine.syncNow();
+    await settle();
+    // Zwischen dem ersten Lauf und dem Einarbeiten schreibt der Mac.
+    const scanCopy = pc.port.copyScan.bind(pc.port);
+    pc.port.copyScan = async (root, copy) => {
+      mac.db.patch('entities', a!.id, { tagline: 'vom Mac' });
+      await mac.engine.syncNow();
+      return scanCopy(root, copy);
+    };
+    expect((await pc.engine.settleCopy(COPY, true)).done).toBe('merged');
+    expect(pc.db.getSnapshot().entities[a!.id]!.tagline).toBe('vom Mac');
+    expect(pc.db.getSnapshot().entities[b!.id]!.tagline).toBe('aus der Kopie');
+    // Nichts vom Mac liegt beiseite: Die Datei wurde nie ersetzt.
+    expect(cloud.files.has(`${ASIDE}/Nebelmark.wayfarer`)).toBe(false);
+    await mac.engine.syncNow();
+    expect(synced(mac)).toEqual(synced(pc));
+    expect(inCloud(cloud)).toEqual(synced(pc));
   });
 
   it('eine Fassung ohne Neues wird nur beiseitegelegt', async () => {
@@ -450,12 +569,39 @@ describe('Bote Datei: zweite Fassung im Cloud-Ordner', () => {
     await settle();
     expect(pc.engine.view.get().copy?.action).toBe('nothing');
     const stand = cloud.files.get(FILE)!.head.stand;
-    expect(await pc.engine.settleCopy(COPY, true)).toBe('aside');
+    expect(await pc.engine.settleCopy(COPY, true)).toEqual({ done: 'aside', kept: 0 });
     expect(cloud.files.get(FILE)!.head.stand).toBe(stand);
     expect(cloud.files.has(`${ASIDE}/Nebelmark (1).wayfarer`)).toBe(true);
   });
 
-  it('ohne bekannten gemeinsamen Stand: wie ein erster Abgleich, nie still gemischt', async () => {
+  it('was der Schreiber schon zusammengeführt hat, gilt als enthalten', async () => {
+    const { cloud, pc, mac } = await twoMachines();
+    const [a, b] = people(pc);
+    // Der Mac ist ohne Netz und schreibt auf den alten Stand; der PC ist schneller.
+    const macCloud = new FakeCloud();
+    macCloud.put(FILE, cloud.files.get(FILE)!);
+    mac.port.cloud = macCloud;
+    pc.db.patch('entities', a!.id, { tagline: 'vom PC' });
+    await pc.engine.syncNow();
+    mac.db.patch('entities', b!.id, { tagline: 'am Tisch' });
+    await mac.engine.syncNow();
+    // Wieder Netz: Der Dienst behält den PC und legt die Fassung des Macs als Kopie daneben.
+    cloud.put(COPY, macCloud.files.get(FILE)!);
+    mac.port.cloud = cloud;
+    await mac.engine.syncNow();
+    await settle();
+    expect(mac.db.getSnapshot().entities[a!.id]!.tagline).toBe('vom PC');
+    expect(cloud.text(FILE, `entities/${b!.id}.json`)).toContain('am Tisch');
+    // Die Kopie steckt schon in der Datei: „Einarbeiten“ legt sie nur beiseite.
+    expect(mac.engine.view.get().copy?.action).toBe('nothing');
+    await pc.engine.syncNow();
+    await settle();
+    expect(pc.engine.view.get().copy?.action).toBe('nothing');
+    expect((await pc.engine.settleCopy(COPY, true)).done).toBe('aside');
+    expect(synced(pc)).toEqual(synced(mac));
+  });
+
+  it('ohne bekannten gemeinsamen Stand: nichts eingearbeitet, nie still gemischt', async () => {
     const { cloud, pc } = await twoMachines();
     const [a, b] = people(pc);
     const old = cloud.files.get(FILE)!;
@@ -475,8 +621,35 @@ describe('Bote Datei: zweite Fassung im Cloud-Ordner', () => {
     copyOn(cloud, old, { [`entities/${a!.id}.json`]: '{"anders":true}\n' });
     await pc.engine.syncNow();
     await settle();
-    expect(await pc.engine.settleCopy(COPY, true)).toBe('merged');
-    expect(pc.engine.view.get().needs?.why).toBe('firstSync');
+    await expect(pc.engine.settleCopy(COPY, true)).rejects.toThrow(COPY_NO_BASE_TEXT);
+    expect(pc.engine.view.get().phase).toBe('synced');
     expect(pc.store.files.get(`entities/${a!.id}.json`)).not.toContain('anders');
+    expect(cloud.files.has(COPY)).toBe(true);
+  });
+});
+
+describe('Bote Datei: ein älterer Stand im Cloud-Ordner', () => {
+  it('wird abgewartet; der gemeinsame Stand bleibt', async () => {
+    const { cloud, pc, mac } = await twoMachines();
+    const [a] = people(pc);
+    pc.db.patch('entities', a!.id, { tagline: 'eins' });
+    await pc.engine.syncNow();
+    const older = cloud.files.get(FILE)!;
+    pc.db.patch('entities', a!.id, { tagline: 'zwei' });
+    await pc.engine.syncNow();
+    const newest = cloud.files.get(FILE)!;
+    await mac.engine.syncNow();
+    expect(mac.db.getSnapshot().entities[a!.id]!.tagline).toBe('zwei');
+    // Der Dienst zeigt kurz den älteren Stand.
+    cloud.put(FILE, older);
+    await mac.engine.syncNow();
+    expect(mac.engine.view.get().phase).toBe('offline');
+    expect(mac.engine.view.get().offline?.why).toBe('behind');
+    expect(mac.db.getSnapshot().entities[a!.id]!.tagline).toBe('zwei');
+    // Dann wieder der neueste: weiter wie gewohnt, keine Frage nach dem ganzen Stand.
+    cloud.put(FILE, newest);
+    await mac.engine.syncNow();
+    expect(mac.engine.view.get().phase).toBe('synced');
+    expect(mac.engine.view.get().needs).toBeNull();
   });
 });

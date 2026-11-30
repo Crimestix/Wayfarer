@@ -5,10 +5,11 @@
  * Attrappe im Speicher (`__tests__/fake.ts`).
  */
 import {
-  cloudAdoptCopy,
+  cloudCopyScan,
   cloudDiscardCopy,
   cloudList,
   cloudMediaMirror,
+  cloudNoteMerged,
   cloudPeek,
   syncApplyAbort,
   syncApplyBegin,
@@ -31,6 +32,7 @@ import {
   type AsideReason,
   type AsideRun,
   type CloudEntry,
+  type CopyScan,
   type FetchItem,
   type FetchedFile,
   type MarkInput,
@@ -68,8 +70,10 @@ export interface SyncPort {
   cloudList(dir: string): Promise<CloudEntry[]>;
   /** Bote Datei: eine zweite Fassung nach „Verworfene Kopien/“ (nie löschen). */
   discardCopy(copy: string): Promise<void>;
-  /** Bote Datei: die zweite Fassung wird die Datei, die bisherige liegt beiseite. */
-  adoptCopy(file: string, copy: string): Promise<void>;
+  /** Bote Datei: eine zweite Fassung als „dort“, mit dem gemeinsamen Stand (ändert nichts dort). */
+  copyScan(root: string, copy: string): Promise<CopyScan>;
+  /** Bote Datei: eingearbeitete Stände – der nächste geschriebene Stand nennt sie. */
+  noteMerged(root: string, stands: string[]): Promise<void>;
 }
 
 /** Die installierte App: die Befehle der Rust-Seite. */
@@ -95,5 +99,6 @@ export const desktopPort: SyncPort = {
   mirrorMedia: cloudMediaMirror,
   cloudList,
   discardCopy: cloudDiscardCopy,
-  adoptCopy: cloudAdoptCopy,
+  copyScan: cloudCopyScan,
+  noteMerged: cloudNoteMerged,
 };
