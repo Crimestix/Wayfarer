@@ -415,3 +415,49 @@ export function MergeDialog({ onClose }: { onClose: () => void }) {
     </Dialog>
   );
 }
+
+/**
+ * Getrennte Wege in der Reihe der Gefährten: welche Teilgruppe geleitet wird – ein Knopf, das
+ * Popover darüber schaltet um, holt nach und führt zusammen. So bleibt die Reihe eine Zeile hoch.
+ */
+export function GroupsButton() {
+  const data = useData();
+  const view = useMemo(() => partyOverview(data), [data]);
+  const anchor = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const [dialog, setDialog] = useState<'split' | 'merge' | null>(null);
+  const led = view.rows.find((row) => row.group.led);
+  const openDialog = (which: 'split' | 'merge') => () => {
+    setOpen(false);
+    setDialog(which);
+  };
+  return (
+    <>
+      <Button
+        ref={anchor}
+        size="sm"
+        icon={<Split />}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        title={`Getrennte Wege: ${view.rows.length} Teilgruppen${
+          led ? ` – du leitest ${led.names.join(', ')}` : ''
+        }. Klick: umschalten, nachholen, zusammenführen.`}
+        onClick={() => setOpen((o) => !o)}
+      >
+        Teilgruppen {view.rows.length}
+      </Button>
+      <Popover
+        open={open}
+        onClose={() => setOpen(false)}
+        anchor={anchor}
+        align="right"
+        width={720}
+        className="wf-tisch-groupsmenu"
+      >
+        <PartyGroupBar onSplit={openDialog('split')} onMerge={openDialog('merge')} />
+      </Popover>
+      {dialog === 'split' && <SplitDialog onClose={() => setDialog(null)} />}
+      {dialog === 'merge' && <MergeDialog onClose={() => setDialog(null)} />}
+    </>
+  );
+}

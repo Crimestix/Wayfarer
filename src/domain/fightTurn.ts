@@ -5,6 +5,7 @@
  * bekommt den Hinweis auf den Todesrettungswurf. Dazu Verzögern.
  */
 import {
+  headName,
   activeOrder,
   addPending,
   combatantById,
@@ -49,7 +50,7 @@ export function tickConditions(
       if (after > 0) return [{ ...condition, ends: { ...condition.ends, after } }];
       notes.push({
         kind: 'condition-ended',
-        text: `${c.name}: ${condition.label} endet am ${at === 'start' ? 'Anfang' : 'Ende'} des Zuges von ${whose}.`,
+        text: `${headName(c, condition.who)}: ${condition.label} endet am ${at === 'start' ? 'Anfang' : 'Ende'} des Zuges von ${whose}.`,
         combatantId: c.id,
         condition,
       });

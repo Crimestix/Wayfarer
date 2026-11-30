@@ -1,13 +1,13 @@
 /**
  * Der Kopf am Spieltisch – eine Zeile (`--bar-slim`): Uhrzeit groß und Datum, „Zeit“, der Ort der
- * Gruppe mit Wetter oder Licht (als Zeichen, die Worte im Titel), die Gefährten als Marken, die Session, die Suche und „Festhalten“,
- * der eine Messingknopf (Bauplan `docs/SPIELTISCH-MACBOOK.md`, S1). Wochentag, zweite Zeitrechnung
- * und Monde stehen im Titel des Datums und oben im Menü „Zeit“.
+ * Gruppe mit Wetter oder Licht (Zeichen und Wärme, die Worte im Titel), die Session, die Suche und
+ * „Festhalten“, der eine Messingknopf (Bauplan `docs/SPIELTISCH-MACBOOK.md`, S1). Wochentag, zweite Zeitrechnung
+ * und Monde stehen im Titel des Datums und oben im Menü „Zeit“. Die Gefährten stehen seit dem
+ * 30. 11. 2026 wieder als Reihe unten an der Bühne (`tisch/Companions.tsx`).
  */
 import { Feather, Search } from 'lucide-react';
 import { useData } from '../data/hooks';
-import { formatClock, formatDate, formatDayMonth } from '../domain/time/calendar';
-import { PartyMarks } from '../features/tisch/PartyMarks';
+import { formatClock, formatDate } from '../domain/time/calendar';
 import { WeatherChip } from '../features/wetter';
 import { Button, IconButton, MoonGlyph } from '../ui';
 import { dateAside } from './barModel';
@@ -25,9 +25,9 @@ export function TableBar() {
     <header className="wf-bar wf-tablebar">
       <div className="wf-tablebar__when" title={`${formatDate(cal, now)} · ${aside}`}>
         <span className="wf-tablebar__clock">{formatClock(now)}</span>
-        {/* Tag und Monat; Jahr, Wochentag und zweite Zeitrechnung stehen im Titel und oben im
-            Menü „Zeit“ – der Platz im Kopf gehört den Gefährten. */}
-        <span className="wf-tablebar__date">{formatDayMonth(cal, now)}</span>
+        {/* Das ganze Datum; Wochentag und zweite Zeitrechnung stehen im Titel und oben im Menü
+            „Zeit“. */}
+        <span className="wf-tablebar__date">{formatDate(cal, now)}</span>
       </div>
       <TimeMenu
         compact
@@ -48,7 +48,6 @@ export function TableBar() {
         <PartyPlace slim />
         <WeatherChip />
       </div>
-      <PartyMarks />
       <div className="wf-tablebar__end">
         <SessionMenu compact />
         <IconButton label="Suchen (Strg+K)" onClick={openSearch}>

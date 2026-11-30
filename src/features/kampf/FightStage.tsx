@@ -1,6 +1,6 @@
 /**
  * Der Kampf als Reiter auf der Bühne des Spieltischs (Probe `docs/proben/kampf.html`): oben die
- * Runde mit „Zug zurück“, wer dran ist und „Nächster Zug“; links die Reihe (`InitiativeRail`), in
+ * Runde mit „Zurück“ (nimmt den letzten Schritt zurück), wer dran ist und „Nächster Zug“; links die Reihe (`InitiativeRail`), in
  * der Mitte, wer dran ist (`TurnPanel`, mit den Hinweisen), unten die Schaden-Leiste
  * (`DamageDock`). Das Logbuch steht rechts im Fach „Kampf“ (`FightLog`).
  *
@@ -149,10 +149,14 @@ export function FightStage({ fightId }: { fightId: string }) {
           size="sm"
           icon={<ChevronLeft aria-hidden />}
           disabled={!lastStep}
-          title={lastStep ? `Zurücknehmen: ${lastStep} (Strg+Z)` : 'Noch nichts zum Zurücknehmen'}
+          title={
+            lastStep
+              ? `Nimmt den letzten Schritt zurück: ${lastStep} (Strg+Z)`
+              : 'Noch nichts zum Zurücknehmen'
+          }
           onClick={undo}
         >
-          Zug zurück
+          Zurück
         </Button>
         <div className="wf-kampf-bar__progress" aria-hidden>
           <i style={{ width: `${progress}%` }} />

@@ -285,7 +285,7 @@ export function dungeonAfterFight(
  * „Zurück“ auf dem Brett, während ein Kampf dort läuft: Stellung, Sicht, Türen und Zeit kommen
  * zurück (`backTo`), Trefferpunkte, Initiative, Runde und Zug bleiben die des Kampfes – sonst
  * schriebe das Brett alte Trefferpunkte an den Gefährten zurück, und das Logbuch nennte einen
- * Schaden, den es nicht mehr gibt. Im Kampf nimmt „Zug zurück“ zurück.
+ * Schaden, den es nicht mehr gibt. Im Kampf nimmt „Zurück“ zurück.
  */
 export function boardBackInFight(
   data: Pick<CampaignData, 'entities'>,

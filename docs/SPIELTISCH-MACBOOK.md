@@ -338,3 +338,16 @@ der Reiter da ist.
 Offen für später: die Wahl der Leiste über einen Neustart hinaus merken (Feld in der Konfiguration
 der App, `config.rs` + `platform.ts`), die Dungeon-Zeichenfläche auf der Bühne, ein Reiter
 „Begegnung“, sobald Kampf am Tisch gebaut wird.
+
+---
+
+## Nachtrag 30. 11. 2026 – Gefährten wieder unten
+
+Rückmeldung des Spielleiters: „Die Leiste oben mit den Spielern gefällt mir auch nicht so gut wie
+die vorherige, wo sie unten waren.“ Die Marken im Kopf (`PartyMarks`, `MateCard`) sind entfallen.
+Die Gefährten stehen wieder als Reihe unten (`CompanionStrip` in `tisch/Companions.tsx`, letztes
+Stück der Bühne in `Stage.tsx`) – Aufbau und Handgriffe wie vor S1, aber flacher (~64 px statt
+~100): Bild, Name (Klick: Kurzblick), Feder, Erschöpfung, passive Wahrnehmung und Zustände in
+einer Zeile; „Wer macht was …“ bzw. „Teilgruppen“ (Popover `GroupsButton`) am Ende. Meldungen
+stehen über der Reihe (`--wf-toast-lift`). Der Kopf zeigt dafür das ganze Datum und die Wärme.
+Im Kampf stehen die Gefährten zusätzlich in der Initiative – das bleibt so.

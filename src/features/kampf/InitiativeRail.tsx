@@ -8,7 +8,7 @@ import { useRef, useState } from 'react';
 import { Dices, MoreHorizontal, Plus, X } from 'lucide-react';
 import { useData, useDb } from '../../data/hooks';
 import { FRESH_DEATH } from '../../domain/damage';
-import { canMarkDown, type FightRow, type FightView, type HpTarget } from '../../domain/fight';
+import { canMarkDown, headName, type FightRow, type FightView, type HpTarget } from '../../domain/fight';
 import type { Fight } from '../../domain/schema';
 import { BlurInput, Button, IconButton, Input, MenuItem, Popover, Select, cx } from '../../ui';
 import {
@@ -326,7 +326,7 @@ function RowMenu({ fight, row }: { fight: Fight; row: FightRow }) {
             {untracked && (
               <MenuItem onClick={() => setForm('hp')}>
                 {row.heads.length > 1
-                  ? `TP hier führen (${untracked.label}) …`
+                  ? `TP hier führen (${headName(c, untracked.key)}) …`
                   : 'TP hier führen …'}
               </MenuItem>
             )}
@@ -383,8 +383,9 @@ function RowMenu({ fight, row }: { fight: Fight; row: FightRow }) {
             {c.ref.kind === 'foes' &&
               c.ref.foeIds.length > 1 &&
               row.heads
-                .filter((head) => !head.gone)
-                .map((head, i) => (
+                .map((head, i) => ({ head, i }))
+                .filter(({ head }) => !head.gone)
+                .map(({ head, i }) => (
                   <MenuItem
                     key={head.key}
                     onClick={() => {

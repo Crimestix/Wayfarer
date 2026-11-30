@@ -18,7 +18,9 @@ import {
   creatureIdOf,
   defenseAt,
   endsAtNext,
+  headName,
   headsOf,
+  resolvedOf,
   SELF,
   type Die,
   type FightNote,
@@ -197,8 +199,7 @@ export function targetChips(
     if (!c) return [];
     const heads = headsOf(data, fight, c);
     const head = target.head ? heads.find((entry) => entry.key === target.head) : null;
-    const position = head ? heads.indexOf(head) + 1 : 0;
-    const label = head && heads.length > 1 ? `${c.name} ${position}` : c.name;
+    const label = headName(c, head?.key);
     const defense = type ? defenseAt(data, fight, c, type) : null;
     return [
       {
@@ -253,9 +254,11 @@ export interface HeadChip {
 
 /** Die Köpfe einer Truppe als kleine Schilder: Nummer und TP. */
 export function headChips(heads: readonly Head[]): HeadChip[] {
+  // Die Nummer ist die Stelle in der Truppe – dieselbe wie in Logbuch und Meldungen (`headName`).
   return heads
-    .filter((head) => !head.gone)
-    .map((head, i) => ({
+    .map((head, i) => ({ head, i }))
+    .filter(({ head }) => !head.gone)
+    .map(({ head, i }) => ({
       key: head.key,
       number: i + 1,
       label: head.hp === null ? `${i + 1}` : head.down ? `${i + 1}` : `${i + 1} · ${head.hp}`,
@@ -412,7 +415,7 @@ export function logLines(fight: Pick<Fight, 'log'>, limit = 200): LogLine[] {
     }));
 }
 
-/** Der Schritt, den „Zug zurück“ nehmen würde – für den Titel des Knopfes. */
+/** Der Schritt, den „Zurück“ nehmen würde – für den Titel des Knopfes. */
 export function undoTitle(fight: Pick<Fight, 'log'>): string | null {
   const step = [...fight.log].reverse().find((entry) => !entry.undone && entry.before);
   return step ? step.text : null;
@@ -436,7 +439,7 @@ export function noteToast(notes: readonly FightNote[]): { body: string[]; danger
   const body = shown.filter((note) => note.kind !== 'untracked').map((note) => note.text);
   if (names.length)
     body.unshift(
-      `${names.join(', ')}: Trefferpunkte werden nicht geführt – es steht nur im Logbuch. Wer sie hier führen will: „…“ an der Zeile, „TP hier führen …“.`,
+      `${names.join(', ')}: Trefferpunkte werden nicht geführt – es steht nur im Logbuch. „TP hier führen“ führt sie ab jetzt im Kampf.`,
     );
   return {
     body,
@@ -444,12 +447,51 @@ export function noteToast(notes: readonly FightNote[]): { body: string[]; danger
   };
 }
 
+/** Ein Kopf ohne geführte TP nach einem Schaden – für „TP hier führen“ an der Meldung. */
+export interface UntrackedHead {
+  combatantId: string;
+  head: string;
+  name: string;
+  /** Der Schaden eben. */
+  amount: number;
+  /** Höchstwert aus dem Werteblock, wo einer steht; sonst null (der Spielleiter tippt ihn). */
+  suggested: number | null;
+}
+
+export function untrackedHeads(
+  data: CampaignData,
+  fight: Fight,
+  notes: readonly FightNote[],
+): UntrackedHead[] {
+  return notes.flatMap((note) => {
+    if (note.kind !== 'untracked' || !note.combatantId || !note.head) return [];
+    const c = combatantById(fight, note.combatantId);
+    if (!c) return [];
+    const block = c.ref.kind === 'foes' ? resolvedOf(data, fight, c)?.block : undefined;
+    return [
+      {
+        combatantId: c.id,
+        head: note.head,
+        name: headName(c, note.head),
+        amount: note.amount ?? 0,
+        suggested: block?.hp ?? null,
+      },
+    ];
+  });
+}
+
+/** Was nach „TP hier führen“ steht: Höchstwert, davon der Schaden eben ab (nie unter 0). */
+export function heldAfter(max: number, amount: number): { hp: number; max: number } {
+  const top = Math.max(1, Math.floor(max));
+  return { max: top, hp: Math.max(0, top - Math.max(0, Math.floor(amount))) };
+}
+
 // ── Tasten ─────────────────────────────────────────────────────────────────
 
 export type FightKey = 'next' | 'undo' | 'clear' | null;
 
 /**
- * Tasten nur zusätzlich: „N“ außerhalb von Feldern = Nächster Zug, Strg+Z = Zug zurück (in einem
+ * Tasten nur zusätzlich: „N“ außerhalb von Feldern = Nächster Zug, Strg+Z = Zurück (in einem
  * Feld nimmt es das Getippte zurück), Escape hebt die Ziele auf.
  */
 export function fightKey(

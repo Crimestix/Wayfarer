@@ -114,6 +114,10 @@ export interface FightNote {
   featureId?: string;
   /** Der offene Hinweis, der zu dieser Meldung gespeichert ist (`fight.pending`). */
   pendingId?: string;
+  /** Welcher Kopf (TP nicht geführt) – für „TP hier führen“ an der Meldung. */
+  head?: string;
+  /** Der Schaden eben an diesem Kopf (TP nicht geführt). */
+  amount?: number;
 }
 
 /** Hängt einen offenen Hinweis an den Kampf und gibt ihn zurück. */
@@ -843,7 +847,7 @@ export function addCondition(
 }
 
 /**
- * Derselbe Zustand an mehreren Zielen – ein Schritt im Logbuch, ein „Zug zurück“ nimmt alle.
+ * Derselbe Zustand an mehreren Zielen – ein Schritt im Logbuch, ein „Zurück“ nimmt alle.
  * Ziele, die es nicht mehr gibt, fallen weg.
  */
 export function addConditions(
@@ -900,11 +904,21 @@ export function keepCondition(fight: Fight, id: string, condition: FightConditio
   );
 }
 
-function whoName(c: Combatant, who: string | null): string {
-  if (!who || c.ref.kind !== 'foes' || c.ref.foeIds.length < 2) return c.name;
-  const index = c.ref.foeIds.indexOf(who);
+/**
+ * Der Name eines Kopfes, überall gleich (Logbuch, Meldungen, Ziele, Zustände): bei einer Truppe
+ * ihr Name und die Nummer des Kopfes („Duergar-Truppe 2“, wie in der Reihe), sonst der Name der
+ * Zeile. Die Namen der Exemplare in der Begegnung zählen dafür nicht.
+ */
+export function headName(
+  c: Pick<Combatant, 'name' | 'ref'>,
+  key: string | null | undefined,
+): string {
+  if (!key || c.ref.kind !== 'foes' || c.ref.foeIds.length < 2) return c.name;
+  const index = c.ref.foeIds.indexOf(key);
   return index >= 0 ? `${c.name} ${index + 1}` : c.name;
 }
+
+const whoName = headName;
 
 // ── Trefferpunkte ──────────────────────────────────────────────────────────
 
@@ -1028,7 +1042,7 @@ export function planDamage(data: CampaignData, fight: Fight, input: DamageInput)
     const head = pickHead(heads, target.head, hit.of(c.id));
     if (!head) continue;
     hit.add(c.id, head.key);
-    const name = heads.length > 1 ? head.label : c.name;
+    const name = headName(c, head.key);
     const defense = defenseAt(data, next, c, input.type);
     if (defense.note)
       notes.push({ kind: 'defense', text: `${name}: ${defense.note}`, combatantId: c.id });
@@ -1049,6 +1063,8 @@ export function planDamage(data: CampaignData, fight: Fight, input: DamageInput)
         kind: 'untracked',
         text: `${name}: Trefferpunkte werden nicht geführt – ${n} Schaden steht im Logbuch.`,
         combatantId: c.id,
+        head: head.key,
+        amount: n,
       });
       // Von Hand „liegt bei 0“: Schaden am Liegenden zählt auch ohne geführte TP.
       if (c.ref.kind === 'character' && c.death && n > 0 && (c.death.fail ?? 0) < 3) {
@@ -1220,7 +1236,7 @@ export function planHeal(
       ? pickHead(heads, target.head)
       : (heads.find((h) => !h.gone && !already.has(h.key)) ?? heads.find((h) => !h.gone) ?? null);
     if (!head) continue;
-    const name = heads.length > 1 ? head.label : c.name;
+    const name = headName(c, head.key);
     if (isDead(c) && !input.force) {
       notes.push({
         kind: 'dead',
@@ -1291,7 +1307,7 @@ export function planTemp(
     const head = pickHead(heads, target.head, hit.of(c.id));
     if (!head) continue;
     hit.add(c.id, head.key);
-    const name = heads.length > 1 ? head.label : c.name;
+    const name = headName(c, head.key);
     const n = Math.max(0, Math.floor(input.amount));
     const result = setTemp(
       { hp: head.hp ?? 0, max: head.max ?? 1, temp: c.temp[head.key] ?? 0 },

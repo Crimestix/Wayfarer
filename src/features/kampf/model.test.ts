@@ -30,6 +30,7 @@ import {
   isTarget,
   isTyping,
   logLines,
+  heldAfter,
   noteToast,
   parseAmount,
   rollAttackOf,
@@ -312,6 +313,8 @@ describe('Meldungen und Tasten', () => {
     ] as FightNote[]);
     expect(untracked?.body).toHaveLength(1);
     expect(untracked?.body[0]).toMatch(/^Basilisk 1, Duergar 1: .*TP hier führen/);
+    expect(heldAfter(12, 7)).toEqual({ max: 12, hp: 5 });
+    expect(heldAfter(5, 9)).toEqual({ max: 5, hp: 0 });
   });
 
   it('N und Strg+Z nur außerhalb von Feldern, Escape hebt die Ziele auf', () => {

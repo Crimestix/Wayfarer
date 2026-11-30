@@ -3,7 +3,8 @@
  * Wegenetz, Fadenbrett und, wenn am Tisch einer läuft, Dungeon und Kampf. Was jeder Reiter zeigt, rechnet
  * `stagePlan.ts`; welcher gewählt ist, merkt `stageView.ts` (Arbeitsspeicher). Nur der gewählte Reiter
  * ist gemountet – so horchen eingebettete Seiten nur auf Tasten, solange sie zu sehen sind.
- * Der Kurzblick legt sich über die Fläche; danach steht derselbe Reiter wieder da.
+ * Der Kurzblick legt sich über die Fläche; danach steht derselbe Reiter wieder da. Unten über die
+ * ganze Breite die Reihe der Gefährten (`CompanionStrip`).
  */
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'wouter';
@@ -37,6 +38,7 @@ import { TravelPanel } from '../reise/TravelPanel';
 import { NetSheet } from '../wegenetz';
 import { addNet, addPoint, removeNet } from '../wegenetz/actions';
 import { BoardNowBox } from './BoardNowBox';
+import { CompanionStrip } from './Companions';
 import { partyPlace } from './model';
 import { closePeek, usePeek } from './peek';
 import { PeekPanel } from './PeekPanel';
@@ -121,6 +123,7 @@ export function Stage() {
           </div>
         )}
       </div>
+      <CompanionStrip />
     </section>
   );
 }

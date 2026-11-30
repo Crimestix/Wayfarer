@@ -5,6 +5,7 @@ import { MemoryStore } from '../../data/store';
 import { addFoes } from '../../features/bestiarium/encounterActions';
 import { DAMAGE_TYPES } from '../damage';
 import {
+  headName,
   activeOrder,
   addCondition,
   characterOf,
@@ -441,7 +442,7 @@ describe('Schaden, Heilung, Todesrettungswürfe', () => {
       }),
     );
     expect(done.world.foes).toEqual({ [a!]: 16, [b!]: 21 });
-    expect(done.text).toContain('Duergar 1 10 Gift (resistent (½))');
+    expect(done.text).toContain('Duergar-Truppe 1 10 Gift (resistent (½))');
     const radiant = ok(
       planDamage(t.data(), t.fight, {
         amount: 7,
@@ -975,5 +976,16 @@ describe('Nachbesserung: Reihe, Verzögern, offene Hinweise', () => {
     expect(named(merged.fight, 'Duergar-Truppe').concentration!.label).toBe('Vergrößern');
     expect(merged.notes[0]).toMatchObject({ kind: 'troop' });
     expect(DAMAGE_TYPES.thunder.label).toBe('Schall');
+  });
+});
+
+describe('headName', () => {
+  it('nennt einen Kopf überall gleich: Truppe und Nummer, sonst den Namen der Zeile', () => {
+    const troop = { name: 'Duergar-Truppe', ref: { kind: 'foes' as const, foeIds: ['a', 'b'] } };
+    expect(headName(troop, 'b')).toBe('Duergar-Truppe 2');
+    expect(headName(troop, null)).toBe('Duergar-Truppe');
+    expect(headName(troop, 'x')).toBe('Duergar-Truppe');
+    const one = { name: 'Krummzahn', ref: { kind: 'foes' as const, foeIds: ['a'] } };
+    expect(headName(one, 'a')).toBe('Krummzahn');
   });
 });

@@ -408,7 +408,10 @@ nicht übernommen.
   doppelt:** Sie bleiben am Exemplar (`setFoeHp`/`foeHpOf`), am Einzelnen (`creature.hpNow`) und
   am Gefährten (`character.hp`); nur wer sonst keinen Platz hat (freie Figur, Gefährte ohne Wert,
   Platzhalter-Wesen – „TP hier führen“, `holdHpHere`), trägt sie im Kampf (`combatant.own` je
-  Kopf); gelesen wird jeder Kopf über `headsOf`. Ein Gefährte ohne TP kämpft trotzdem mit.
+  Kopf); gelesen wird jeder Kopf über `headsOf`, genannt überall über `headName` („Duergar-Truppe
+  2“ – Logbuch, Meldungen, Ziele, Zustände, Reihe; nie der Name des Exemplars). Ein Gefährte ohne TP
+  kämpft trotzdem mit; nach Schaden bietet die Meldung „TP hier führen“ an (`untrackedHeads`,
+  `heldAfter`: Höchstwert getippt oder aus dem Werteblock, der Schaden eben abgezogen).
   Gerechnet wird rein in `domain/fight.ts` (Aufstellen `startFight`, Truppen `formTroop`/
   `splitTroop` – ein Zug, TP je Kopf –, Initiative `rollMissing`/`setInit`/`turnOrder`, Schaden
   `planDamage`, Ansicht `fightView`/`turnBlock`/`fightHints`), `domain/fightTurn.ts` (`nextTurn`,
@@ -417,7 +420,7 @@ nicht übernommen.
   Schaden), höchstens 30, massiver Schaden, `deathSave`); gewürfelt wird mit `fairDie`, im Test
   mit festem Würfel. Geschrieben wird nur über `features/kampf/actions.ts` (je Befehl ein
   `db.batch`: Trefferpunkte dorthin, wo sie stehen, dazu ein `FightStep` mit `before`/`after`);
-  „Zug zurück“ (`undoFightStep`/`undoPlan`) nimmt den jüngsten Schritt nur zurück, solange
+  „Zurück“ (`undoFightStep`/`undoPlan`) nimmt den jüngsten Schritt nur zurück, solange
   draußen noch steht, was er schrieb – sonst ein Hinweis, nichts geschieht. **Wayfarer entscheidet
   nie:** Aufladen, Todesrettungswurf, massiver Schaden, Tod, Ende eines Zustands sind Meldungen
   mit einem Klick; alles ist von Hand überschreibbar. Die Worte der Oberfläche stehen in
@@ -1660,12 +1663,15 @@ nicht übernommen.
   schmalen Leiste, nur nicht am Spieltisch (dort wird immer gespielt). Der Kopf
   ist eine Zeile (`shell/TableBar`, `--bar-slim`): Uhr, `TimeMenu`, `PartyPlace` (Rechnung
   `barModel.ts`; in derselben Zeile leise das Ziel der Reise oder der Ort darüber, `aside`; bei
-  1280 Breite das Datum ohne Jahr), die Gefährten als Marken (`tisch/PartyMarks`: Wort nach
-  `markOf` in Lesegröße; wird es eng, werden alle gleichmäßig schmaler – nie still abgeschnitten;
-  sichtbare
-  Feder, Klick öffnet `MateCard` mit Erschöpfung, Körperwechsel, Kurzblick; am Ende „Wer macht
-  was …“ bzw. „Teilgruppen“), `SessionMenu`, Suche, Festhalten. Unten gibt es keine Reihe der
-  Gefährten mehr.
+  1280 Breite das Datum ohne Jahr), `SessionMenu`, Suche, Festhalten. **Die Gefährten stehen
+  unten** (Rückmeldung 30. 11. 2026: „Die Leiste oben mit den Spielern gefällt mir … nicht so gut
+  wie die vorherige, wo sie unten waren“): `tisch/Companions` (`CompanionStrip`) ist eine flache
+  Reihe (~64 px) unten über die Breite der Bühne – je Gefährte Bild (Charakterbogen), Name (Klick:
+  Kurzblick, `openPeek` mit allen Gefährten zum Blättern; Titel aus `markOf`), Feder
+  (`nameIntoJournal`), Erschöpfung, passive Wahrnehmung, Schicksal/abseits/Zustände in einer
+  Zeile, Körperwechsel; am Ende „Wer macht was …“ bzw. „Teilgruppen“ (`GroupsButton`, Popover).
+  Meldungen rücken über die Reihe (`useToastsAbove`, `--wf-toast-lift` in `ui.css`). Nie wieder
+  Marken der Gefährten im Kopf.
 - Bastion (`bastions/`, `domain/bastion.ts`, Reiter „Bastion“ unter Gefährten; Regeln von 2024):
   Einrichtungen (`facilities`) mit Besitzer, Befehlen, Gefolgsleuten und Stand (bereit, beschädigt,
   wird repariert – Reparatur als Fortschrittsleiste über `startRepair`). Alle `turnDays` Tage ist

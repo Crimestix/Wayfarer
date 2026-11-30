@@ -310,7 +310,7 @@ export const writeFightNote = (db: CampaignDb, fightId: string, text: string) =>
   commit(db, fightId, (_, fight) => noteLine(fight, text));
 
 /**
- * „Zug zurück“: nimmt den jüngsten Schritt zurück – den Kampf und was er draußen schrieb. Steht
+ * „Zurück“: nimmt den jüngsten Schritt zurück – den Kampf und was er draußen schrieb. Steht
  * draußen inzwischen etwas anderes, bleibt alles stehen (`problem`).
  */
 export function undoFightStep(

@@ -216,7 +216,7 @@ Stellen im Spieltisch:
   offen, solange der Kampf läuft – das Logbuch. Mitschrift oben bleibt.
 
 Bausteine:
-- `FightStage.tsx` – Kopf: große Rundenzahl, „‹ Zug zurück“ (= `undoStep`), „dran: … · danach …“,
+- `FightStage.tsx` – Kopf: große Rundenzahl, „‹ Zurück“ (= `undoStep`), „dran: … · danach …“,
   „Auf der Karte“ (nur mit `board`), „Nächster Zug ›“ (Messing – die eine Handlung), „Kampf
   beenden …“ öffnet den vorhandenen `FightDialog` (aus `Encounters.tsx` herausgelöst nach
   `bestiarium/FightDialog.tsx`), danach „Zeit übernehmen“.
@@ -234,7 +234,7 @@ Bausteine:
 - Befehle in `features/kampf/actions.ts` (`beginFight`, `applyDamageTo`, `healTo`, `nextFightTurn`,
   `undoFightStep`, `addCombatant`, `setCondition`, `takeFightTime`, `endFight`) – je ein
   `db.batch`, schreiben TP über `setFoeHp`/`setCreatureHp`/`character.hp` und einen `FightStep`.
-- Tastenkürzel nur zusätzlich: Eingabe = Schaden, Umschalt+Eingabe = Heilen, Strg+Z = Zug zurück,
+- Tastenkürzel nur zusätzlich: Eingabe = Schaden, Umschalt+Eingabe = Heilen, Strg+Z = Zurück,
   „N“ außerhalb von Feldern = Nächster Zug, Escape hebt die Ziele auf.
 - Eingaben, die Text halten (Zahl der Leiste, Notiz), melden sich über `useHoldDraft`.
 - Schrift im Inhalt ≥ 15 px, Blutrot nur für TP-Balken unter einem Viertel und Gefahr.

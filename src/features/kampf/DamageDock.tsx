@@ -7,20 +7,28 @@ import { useState } from 'react';
 import { X } from 'lucide-react';
 import { useData, useDb } from '../../data/hooks';
 import type { DamageType } from '../../domain/damage';
-import { CONDITION_SUGGESTIONS, combatantById, type HpTarget } from '../../domain/fight';
+import {
+  CONDITION_SUGGESTIONS,
+  combatantById,
+  turnOrder,
+  type HpTarget,
+} from '../../domain/fight';
 import type { Fight } from '../../domain/schema';
 import { Button, Dialog, Field, Input, Select, useHoldDraft } from '../../ui';
-import { applyDamageTo, giveTempHp, healTo, setFightConditions } from './actions';
+import { applyDamageTo, giveTempHp, healTo, holdHpHere, setFightConditions } from './actions';
 import type { DockState } from './FightStage';
 import {
   cycleFactor,
   DAMAGE_CHOICES,
   durationOf,
   forceTargets,
+  heldAfter,
   parseAmount,
   setFactor,
   targetChips,
+  untrackedHeads,
   type DurationChoice,
+  type UntrackedHead,
 } from './model';
 import { report } from './report';
 
@@ -42,24 +50,31 @@ export function DamageDock({
   const db = useDb();
   const data = useData();
   const [condition, setCondition] = useState(false);
+  const [hold, setHold] = useState<UntrackedHead[] | null>(null);
   useHoldDraft(dock.amount.trim() !== '', 'kampf-leiste');
   const amount = parseAmount(dock.amount);
   const chips = targetChips(data, fight, targets, dock.type);
   const ready = amount !== null && targets.length > 0;
 
-  const done = (result: Parameters<typeof report>[0]) => {
-    if (report(result)) onDock((d) => ({ ...d, amount: '', crit: false }));
+  // Ohne geführte TP bietet die Meldung „TP hier führen“ an – Höchstwert tippen oder aus dem
+  // Werteblock, der Schaden eben ist gleich abgezogen.
+  const damage = () => {
+    if (!ready) return;
+    const result = applyDamageTo(db, fight.id, {
+      amount: amount!,
+      type: dock.type,
+      crit: dock.crit,
+      targets,
+    });
+    const untracked = 'notes' in result ? untrackedHeads(data, fight, result.notes) : [];
+    if (
+      report(
+        result,
+        untracked.length ? { label: 'TP hier führen', run: () => setHold(untracked) } : null,
+      )
+    )
+      onDock((d) => ({ ...d, amount: '', crit: false }));
   };
-  const damage = () =>
-    ready &&
-    done(
-      applyDamageTo(db, fight.id, {
-        amount: amount!,
-        type: dock.type,
-        crit: dock.crit,
-        targets,
-      }),
-    );
   // Was Wayfarer nicht setzt (tot, höhere temporäre TP), bietet die Meldung „Trotzdem …“ an.
   const heal = () => {
     if (!ready) return;
@@ -184,6 +199,7 @@ export function DamageDock({
       <Button size="sm" disabled={!targets.length} onClick={() => setCondition(true)}>
         Zustand …
       </Button>
+      {hold && <HoldHpDialog fightId={fight.id} heads={hold} onClose={() => setHold(null)} />}
       {condition && (
         <ConditionDialog
           fight={fight}
@@ -218,7 +234,8 @@ function ConditionDialog({
   );
   const [count, setCount] = useState('1');
   useHoldDraft(label.trim() !== '', 'kampf-zustand');
-  const rows = fight.combatants;
+  // „Wessen Zug“ in der Reihenfolge der Initiative – wie die Reihe links.
+  const rows = turnOrder(fight).flatMap((row) => (row.combatant ? [row.combatant] : []));
   const save = () => {
     if (!label.trim()) return;
     const n = Math.max(1, parseAmount(count) ?? 1);
@@ -228,7 +245,7 @@ function ConditionDialog({
         : mode === 'rounds'
           ? { kind: 'rounds', rounds: n }
           : { kind: 'turn', at: mode, of, turns: n };
-    // Alle Ziele in einem Schritt – „Zug zurück“ nimmt sie zusammen zurück.
+    // Alle Ziele in einem Schritt – „Zurück“ nimmt sie zusammen zurück.
     const items = targets
       .filter((target) => combatantById(fight, target.combatantId))
       .map((target) => ({
@@ -327,6 +344,86 @@ function ConditionDialog({
           Endet ein Zustand von selbst, meldet Wayfarer es am Zug – „Trotzdem behalten“ lässt ihn
           stehen.
         </p>
+      </div>
+    </Dialog>
+  );
+}
+
+/**
+ * „TP hier führen“ an der Meldung nach Schaden: je Kopf ohne geführte TP der Höchstwert (aus dem
+ * Werteblock vorgeschlagen, wo einer steht); der Schaden eben ist gleich abgezogen.
+ */
+function HoldHpDialog({
+  fightId,
+  heads,
+  onClose,
+}: {
+  fightId: string;
+  heads: UntrackedHead[];
+  onClose: () => void;
+}) {
+  const db = useDb();
+  const [values, setValues] = useState<string[]>(() =>
+    heads.map((head) => (head.suggested !== null ? String(head.suggested) : '')),
+  );
+  useHoldDraft(true, 'kampf-tp');
+  const parsed = values.map((value) => parseAmount(value));
+  const ok = parsed.some((n) => n !== null && n > 0);
+  const save = () => {
+    if (!ok) return;
+    heads.forEach((head, i) => {
+      const n = parsed[i];
+      if (n && n > 0)
+        report(holdHpHere(db, fightId, head.combatantId, head.head, heldAfter(n, head.amount)));
+    });
+    onClose();
+  };
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="Trefferpunkte hier führen"
+      width={440}
+      footer={
+        <>
+          <Button onClick={onClose}>Abbrechen</Button>
+          <Button variant="primary" disabled={!ok} onClick={save}>
+            Führen
+          </Button>
+        </>
+      }
+    >
+      <div className="wf-col" style={{ gap: 'var(--s-4)' }}>
+        {heads.map((head, i) => {
+          const n = parsed[i];
+          return (
+            <Field
+              key={`${head.combatantId}:${head.head}`}
+              label={`${head.name}: Höchstwert`}
+              hint={
+                n && n > 0
+                  ? `Nach dem Schaden eben (${head.amount}): ${heldAfter(n, head.amount).hp} von ${heldAfter(n, head.amount).max}.`
+                  : head.suggested === null
+                    ? 'Kein Werteblock mit Trefferpunkten – die Zahl tippen.'
+                    : undefined
+              }
+            >
+              <Input
+                data-autofocus={i === 0 || undefined}
+                value={values[i] ?? ''}
+                inputMode="numeric"
+                aria-label={`Höchstwert der Trefferpunkte von ${head.name}`}
+                onChange={(event) =>
+                  setValues((all) => all.map((v, j) => (j === i ? event.target.value : v)))
+                }
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') save();
+                }}
+              />
+            </Field>
+          );
+        })}
+        <p className="wf-mute">Die Trefferpunkte stehen danach nur in diesem Kampf.</p>
       </div>
     </Dialog>
   );

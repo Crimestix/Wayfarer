@@ -1131,7 +1131,7 @@
   align-items: center;
   gap: var(--s-1);
   min-width: 7rem;
-  max-width: 30%;
+  max-width: 45%;
 }
 .wf-tablebar__where > .wf-bar__place-wrap {
   flex: 0 1 auto;
@@ -1155,8 +1155,7 @@
   gap: var(--s-2);
   margin-left: auto;
 }
-/* Das Wetter im Kopf nur als Zeichen – was es sagt, steht im Titel und im Menü. */
-.wf-tablebar .wf-wetter-chip__temp,
+/* Das Wetter im Kopf als Zeichen und Wärme – was es sagt, steht im Titel und im Menü. */
 .wf-tablebar .wf-wetter-chip__text {
   display: none;
 }
