@@ -1,10 +1,11 @@
 //! Abgleich, lokale Seite: welche Dateien zählen, ihre Kennungen, und der Ordner `.abgleich/`
 //! im Kampagnenordner (Verbindung, gemeinsamer Stand, Merkzettel, Eingang, Beiseitegelegtes).
 //!
-//! Jede Datei unter `.abgleich/` wird mit `store::write_atomic` geschrieben. Der Merkzettel
-//! (`anwenden.json`) entsteht erst, wenn alles, worauf er verweist, sicher auf der Platte steht.
-//! Dateien des Spielstands schreibt diese Rust-Seite nur in `recover` – bevor es eine Datenbank
-//! gibt.
+//! Jede Datei unter `.abgleich/` wird mit `store::write_atomic` geschrieben; viele Fassungen auf
+//! einmal liegen gebündelt im Eingang und werden zusammen sicher geschrieben (`inbox_write_many`).
+//! Der Merkzettel (`anwenden.json`) entsteht erst, wenn alles, worauf er verweist, sicher auf der
+//! Platte steht. Dateien des Spielstands schreibt diese Rust-Seite nur in `recover` – bevor es
+//! eine Datenbank gibt –, erst alle, dann einmal alle sicher, dann weg mit dem Merkzettel.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
@@ -566,10 +567,76 @@ fn inbox_path(root: &Path, sha: &str) -> Option<PathBuf> {
     (sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_hexdigit())).then(|| dir(root).join(INBOX).join(sha))
 }
 
-/// Eine Eingangsdatei, nur wenn ihre Kennung stimmt.
+/// Viele Fassungen auf einmal (erstes Holen: tausende) liegen nicht je in einer eigenen Datei,
+/// sondern in Bündeln nach den ersten zwei Zeichen der Kennung (`eingang/<xx>.pack`, höchstens
+/// 256). Unter Windows kostet jede neue Datei fast eine Millisekunde (Virenschutz) – so sind es
+/// wenige statt tausender. Ein Bündel ist eine Folge von `<kennung> <länge>\n<bytes>\n`.
+const PACK_EXT: &str = "pack";
+
+fn is_sha(sha: &str) -> bool {
+    sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn pack_path(root: &Path, sha: &str) -> Option<PathBuf> {
+    is_sha(sha).then(|| dir(root).join(INBOX).join(format!("{}.{PACK_EXT}", sha[..2].to_ascii_lowercase())))
+}
+
+/// Liest ein Bündel; was danach kaputt ist (halb geschrieben), fehlt einfach.
+fn read_pack(path: &Path) -> Vec<(String, Vec<u8>)> {
+    let Ok(bytes) = fs::read(path) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut at = 0;
+    while at < bytes.len() {
+        let Some(nl) = bytes[at..].iter().position(|&b| b == b'\n') else {
+            break;
+        };
+        let Ok(line) = std::str::from_utf8(&bytes[at..at + nl]) else {
+            break;
+        };
+        let Some((sha, len)) = line.split_once(' ') else {
+            break;
+        };
+        let Ok(len) = len.parse::<usize>() else {
+            break;
+        };
+        let start = at + nl + 1;
+        let Some(end) = start.checked_add(len).filter(|&e| e < bytes.len() && bytes[e] == b'\n') else {
+            break;
+        };
+        if is_sha(sha) {
+            out.push((sha.to_string(), bytes[start..end].to_vec()));
+        }
+        at = end + 1;
+    }
+    out
+}
+
+fn pack_bytes(entries: &[(String, Vec<u8>)]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for (sha, bytes) in entries {
+        out.extend_from_slice(format!("{sha} {}\n", bytes.len()).as_bytes());
+        out.extend_from_slice(bytes);
+        out.push(b'\n');
+    }
+    out
+}
+
+/// Eine Eingangsdatei, nur wenn ihre Kennung stimmt – einzeln oder aus ihrem Bündel.
 pub fn inbox_read(root: &Path, sha: &str) -> Option<Vec<u8>> {
-    let bytes = fs::read(inbox_path(root, sha)?).ok()?;
-    (blob_sha(&bytes) == sha).then_some(bytes)
+    if let Some(bytes) = fs::read(inbox_path(root, sha)?).ok().filter(|b| blob_sha(b) == sha) {
+        return Some(bytes);
+    }
+    read_pack(&pack_path(root, sha)?)
+        .into_iter()
+        .find(|(s, b)| s.eq_ignore_ascii_case(sha) && blob_sha(b) == sha)
+        .map(|(_, b)| b)
+}
+
+/// Liegt eine Fassung mit stimmender Kennung im Eingang?
+fn inbox_has(root: &Path, sha: &str) -> bool {
+    inbox_read(root, sha).is_some()
 }
 
 /// Legt Bytes in den Eingang; die Kennung wird geprüft.
@@ -586,6 +653,42 @@ pub fn inbox_write(root: &Path, sha: &str, bytes: &[u8]) -> Result<(), SyncError
     write_file(&path, bytes)
 }
 
+/// Viele Fassungen auf einmal in den Eingang – in Bündeln (`PACK_EXT`), erst alle geschrieben,
+/// dann einmal alle sicher auf die Platte. Die Kennungen werden geprüft; was schon im Bündel lag,
+/// bleibt darin.
+pub fn inbox_write_many(root: &Path, items: &[(String, Vec<u8>)]) -> Result<(), SyncError> {
+    if items.is_empty() {
+        return Ok(());
+    }
+    let mut buckets: BTreeMap<PathBuf, Vec<(String, Vec<u8>)>> = BTreeMap::new();
+    for (sha, bytes) in items {
+        if blob_sha(bytes) != *sha {
+            return Err(SyncError::new(
+                "server",
+                "Eine geholte Datei passt nicht zu ihrer Kennung.",
+            ));
+        }
+        let path =
+            pack_path(root, sha).ok_or_else(|| SyncError::new("server", "Ungültige Kennung einer Datei."))?;
+        buckets.entry(path).or_default().push((sha.clone(), bytes.clone()));
+    }
+    fs::create_dir_all(ensure_dir(root)?.join(INBOX))
+        .map_err(|e| local_err("Der Eingang des Abgleichs", &e))?;
+    let buckets: Vec<_> = buckets.into_iter().collect();
+    let written = store::par_map(&buckets, |(path, new)| -> Result<PathBuf, SyncError> {
+        let mut entries: Vec<(String, Vec<u8>)> = read_pack(path)
+            .into_iter()
+            .filter(|(sha, b)| blob_sha(b) == *sha && !new.iter().any(|(n, _)| n == sha))
+            .collect();
+        entries.extend(new.iter().cloned());
+        store::write_atomic_unsynced(path, &pack_bytes(&entries))
+            .map_err(|e| local_err("Eine Datei des Abgleichs ließ sich nicht schreiben", &e))?;
+        Ok(path.clone())
+    });
+    let paths = written.into_iter().collect::<Result<Vec<_>, _>>()?;
+    store::sync_files(&paths).map_err(|e| local_err("Eine Datei des Abgleichs ließ sich nicht schreiben", &e))
+}
+
 /// Leert den Eingang bis auf das, was ein liegender Merkzettel braucht.
 pub fn inbox_clear(root: &Path) -> Result<(), SyncError> {
     let keep: BTreeSet<String> = read_note(root)?
@@ -594,9 +697,19 @@ pub fn inbox_clear(root: &Path) -> Result<(), SyncError> {
     if let Ok(entries) = fs::read_dir(dir(root).join(INBOX)) {
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
-            if !keep.contains(&name) {
-                let _ = fs::remove_file(entry.path());
+            if keep.contains(&name) {
+                continue;
             }
+            if name.ends_with(&format!(".{PACK_EXT}")) && !keep.is_empty() {
+                let path = entry.path();
+                let kept: Vec<(String, Vec<u8>)> =
+                    read_pack(&path).into_iter().filter(|(sha, _)| keep.contains(sha)).collect();
+                if !kept.is_empty() {
+                    write_file(&path, &pack_bytes(&kept))?;
+                    continue;
+                }
+            }
+            let _ = fs::remove_file(entry.path());
         }
     }
     Ok(())
@@ -775,8 +888,10 @@ pub fn apply_begin(root: &Path, input: ApplyBegin) -> Result<Begun, SyncError> {
         ));
     }
     let mut busy = Vec::new();
-    for w in &input.writes {
-        if local_sha(root, &w.path)? != w.expect {
+    // Nebeneinander: beim ersten Holen sind es tausende Einträge.
+    let now = store::par_map(&input.writes, |w| local_sha(root, &w.path));
+    for (w, now) in input.writes.iter().zip(now) {
+        if now? != w.expect {
             busy.push(w.path.clone());
         }
     }
@@ -790,8 +905,12 @@ pub fn apply_begin(root: &Path, input: ApplyBegin) -> Result<Begun, SyncError> {
     }
     let mut stand = read_stand(root).unwrap_or_default();
     // Zusammengeführtes in den Eingang; alles, worauf der Merkzettel zeigt, muss dort liegen.
+    let fetched = store::par_map(&input.writes, |w| match (&w.sha, &w.content) {
+        (Some(sha), None) => inbox_has(root, sha),
+        _ => true,
+    });
     let mut writes = Vec::new();
-    for w in &input.writes {
+    for (w, fetched) in input.writes.iter().zip(fetched) {
         let sha = match (&w.sha, &w.content) {
             (_, Some(content)) => {
                 let sha = blob_sha(content.as_bytes());
@@ -799,7 +918,7 @@ pub fn apply_begin(root: &Path, input: ApplyBegin) -> Result<Begun, SyncError> {
                 sha
             }
             (Some(sha), None) => {
-                if inbox_read(root, sha).is_none() {
+                if !fetched {
                     return Err(SyncError::new(
                         "local",
                         format!("Für „{}“ fehlt die geholte Fassung.", w.path),
@@ -1004,25 +1123,60 @@ pub fn recover(root: &Path) -> Result<Recovered, SyncError> {
     };
     let mut done = BTreeSet::new();
     let mut left = Vec::new();
-    for w in &note.writes {
+    // Geschrieben wird ohne einzelnes Synchronisieren, danach alles auf einmal – erst dann geht der
+    // Merkzettel weg. Bricht es dazwischen ab, bleibt der Merkzettel, und das nächste Öffnen
+    // findet je Eintrag an der Kennung, ob die neue Fassung schon dasteht.
+    // Je Eintrag nebeneinander (tausende beim ersten Holen): Eingang prüfen, Platte prüfen, schreiben.
+    enum Step {
+        Missing,
+        Done,
+        Written(PathBuf),
+        Untouched,
+    }
+    let steps = store::par_map(&note.writes, |w| -> Result<Step, SyncError> {
         let Some(bytes) = inbox_read(root, &w.sha) else {
-            if note.kind != "run" {
-                left.push(ShaPathOut {
-                    path: w.path.clone(),
-                    sha: w.sha.clone(),
-                });
-            }
-            continue;
+            return Ok(Step::Missing);
         };
         let now = local_sha(root, &w.path)?;
         if now.as_deref() == Some(w.sha.as_str()) {
-            done.insert(w.path.clone());
+            Ok(Step::Done)
         } else if now == w.expect {
             let full = campaign_file(root, &w.path)?;
-            store::write_atomic(&full, &bytes)
+            store::write_atomic_unsynced(&full, &bytes)
                 .map_err(|e| local_err(&format!("„{}“ ließ sich nicht schreiben", w.path), &e))?;
-            done.insert(w.path.clone());
+            Ok(Step::Written(full))
+        } else {
+            Ok(Step::Untouched)
         }
+    });
+    let mut written: Vec<PathBuf> = Vec::new();
+    let mut failed = None;
+    for (w, step) in note.writes.iter().zip(steps) {
+        match step {
+            Ok(Step::Missing) => {
+                if note.kind != "run" {
+                    left.push(ShaPathOut {
+                        path: w.path.clone(),
+                        sha: w.sha.clone(),
+                    });
+                }
+            }
+            Ok(Step::Done) => {
+                done.insert(w.path.clone());
+            }
+            Ok(Step::Written(full)) => {
+                written.push(full);
+                done.insert(w.path.clone());
+            }
+            Ok(Step::Untouched) => {}
+            Err(e) => {
+                failed.get_or_insert(e);
+            }
+        }
+    }
+    if let Some(e) = failed {
+        // Der Merkzettel bleibt; was schon geschrieben ist, erkennt das nächste Öffnen an der Kennung.
+        return Err(e);
     }
     for d in &note.deletes {
         let now = local_sha(root, &d.path)?;
@@ -1035,6 +1189,7 @@ pub fn recover(root: &Path) -> Result<Recovered, SyncError> {
             done.insert(d.path.clone());
         }
     }
+    store::sync_files(&written).map_err(|e| local_err("Der Spielstand ließ sich nicht sichern", &e))?;
     if !left.is_empty() {
         // Erstes Holen / „Ablage gilt“: Was fehlt, muss mit Netz nachgeholt werden; der
         // Merkzettel bleibt für genau diese Einträge.
@@ -1562,6 +1717,174 @@ mod tests {
         assert_eq!(err.kind, "input");
     }
 
+    fn many(n: usize) -> Vec<(String, Vec<u8>)> {
+        (0..n)
+            .map(|i| {
+                let text = format!("{{\"id\":\"e{i}\"}}");
+                (blob_sha(text.as_bytes()), text.into_bytes())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn viele_fassungen_liegen_gebuendelt_im_eingang() {
+        let (_d, root) = root();
+        let items = many(600);
+        inbox_write_many(&root, &items).unwrap();
+        // Höchstens 256 Bündel statt 600 einzelner Dateien.
+        let files = fs::read_dir(dir(&root).join(INBOX)).unwrap().count();
+        assert!(files <= 256, "{files} Dateien im Eingang");
+        for (sha, bytes) in &items {
+            assert_eq!(inbox_read(&root, sha).as_deref(), Some(bytes.as_slice()));
+        }
+        // Ein zweites Holen ergänzt die Bündel, nimmt nichts weg.
+        let more = vec![(blob_sha(b"neu"), b"neu".to_vec())];
+        inbox_write_many(&root, &more).unwrap();
+        assert_eq!(inbox_read(&root, &more[0].0).unwrap(), b"neu");
+        assert!(items.iter().all(|(sha, _)| inbox_read(&root, sha).is_some()));
+        // Eine falsche Kennung wird nie angenommen.
+        assert!(inbox_write_many(&root, &[(blob_sha(b"a"), b"b".to_vec())]).is_err());
+    }
+
+    #[test]
+    fn ein_halb_geschriebenes_buendel_verliert_nur_seinen_rest() {
+        let (_d, root) = root();
+        let (a, b) = (b"erste".to_vec(), b"zweite".to_vec());
+        let sa = blob_sha(&a);
+        // Zweiter Eintrag im selben Bündel, abgeschnitten, als wäre der Rechner ausgegangen.
+        let mut other = blob_sha(&b);
+        other.replace_range(..2, &sa[..2]);
+        let path = pack_path(&root, &sa).unwrap();
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let mut bytes = pack_bytes(&[(sa.clone(), a.clone()), (other.clone(), b.clone())]);
+        bytes.truncate(bytes.len() - 3);
+        fs::write(&path, bytes).unwrap();
+        assert_eq!(inbox_read(&root, &sa).unwrap(), a);
+        assert!(inbox_read(&root, &other).is_none());
+        // Ein Eintrag mit falschem Inhalt gilt nie.
+        fs::write(&path, pack_bytes(&[(sa.clone(), b.clone())])).unwrap();
+        assert!(inbox_read(&root, &sa).is_none());
+    }
+
+    #[test]
+    fn eingang_leeren_behaelt_im_buendel_nur_was_der_merkzettel_braucht() {
+        let (_d, root) = root();
+        let items = many(40);
+        inbox_write_many(&root, &items).unwrap();
+        let needed = &items[7];
+        write_note(
+            &root,
+            &Note {
+                version: 1,
+                kind: "adopt".into(),
+                run: 1,
+                head: None,
+                writes: vec![NoteWrite {
+                    path: "entities/e7.json".into(),
+                    sha: needed.0.clone(),
+                    expect: None,
+                    base: None,
+                }],
+                deletes: vec![],
+                link: None,
+                base_all: None,
+            },
+        )
+        .unwrap();
+        inbox_clear(&root).unwrap();
+        assert_eq!(inbox_read(&root, &needed.0).as_deref(), Some(needed.1.as_slice()));
+        assert!(items
+            .iter()
+            .filter(|(sha, _)| sha != &needed.0)
+            .all(|(sha, _)| inbox_read(&root, sha).is_none()));
+        remove_note(&root);
+        inbox_clear(&root).unwrap();
+        assert_eq!(fs::read_dir(dir(&root).join(INBOX)).unwrap().count(), 0);
+    }
+
+    fn adopt_many(root: &Path, items: &[(String, Vec<u8>)]) {
+        let writes = items
+            .iter()
+            .enumerate()
+            .map(|(i, (sha, _))| ApplyWrite {
+                path: format!("entities/e{i}.json"),
+                expect: None,
+                base: Some(sha.clone()),
+                sha: Some(sha.clone()),
+                content: None,
+            })
+            .collect();
+        let base_all = items
+            .iter()
+            .enumerate()
+            .map(|(i, (sha, _))| (format!("entities/e{i}.json"), sha.clone()))
+            .collect();
+        apply_begin(
+            root,
+            ApplyBegin {
+                kind: "adopt".into(),
+                head: Some("c".repeat(40)),
+                reason: "abgleich".into(),
+                writes,
+                deletes: vec![],
+                keep: vec![],
+                link: None,
+                base_all: Some(base_all),
+            },
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn erstes_holen_vieler_dateien_legt_alles_ab() {
+        let (_d, root) = root();
+        let items = many(1500);
+        let started = std::time::Instant::now();
+        inbox_write_many(&root, &items).unwrap();
+        adopt_many(&root, &items);
+        let done = recover(&root).unwrap();
+        assert_eq!(done.finished, 1500);
+        assert!(done.left.is_empty());
+        assert!(read_note(&root).unwrap().is_none());
+        for (i, (_, bytes)) in items.iter().enumerate() {
+            assert_eq!(fs::read(root.join(format!("entities/e{i}.json"))).unwrap(), *bytes);
+        }
+        assert_eq!(read_stand(&root).unwrap().files.unwrap().len(), 1500);
+        // Großzügige Grenze: vorher je Datei zweimal einzeln sicher geschrieben.
+        assert!(started.elapsed() < std::time::Duration::from_secs(30), "{:?}", started.elapsed());
+    }
+
+    #[test]
+    fn unterbrochenes_ablegen_wird_fortgesetzt() {
+        let (_d, root) = root();
+        let items = many(30);
+        inbox_write_many(&root, &items).unwrap();
+        adopt_many(&root, &items);
+        // Ein Teil steht schon da (Abbruch mitten im Ablegen), eine Fassung ging verloren.
+        for (i, (_, bytes)) in items.iter().enumerate().take(10) {
+            let full = root.join(format!("entities/e{i}.json"));
+            fs::create_dir_all(full.parent().unwrap()).unwrap();
+            fs::write(full, bytes).unwrap();
+        }
+        let lost = &items[20];
+        let pack = pack_path(&root, &lost.0).unwrap();
+        let rest: Vec<_> = read_pack(&pack).into_iter().filter(|(sha, _)| sha != &lost.0).collect();
+        fs::write(&pack, pack_bytes(&rest)).unwrap();
+        let first = recover(&root).unwrap();
+        assert_eq!(first.left.len(), 1);
+        assert_eq!(first.left[0].sha, lost.0);
+        assert!(read_note(&root).unwrap().is_some());
+        // Mit Netz nachgeholt: fertig.
+        inbox_write_many(&root, std::slice::from_ref(lost)).unwrap();
+        let second = recover(&root).unwrap();
+        assert!(second.left.is_empty());
+        assert!(read_note(&root).unwrap().is_none());
+        assert!(items
+            .iter()
+            .enumerate()
+            .all(|(i, (_, bytes))| fs::read(root.join(format!("entities/e{i}.json"))).unwrap() == *bytes));
+    }
+
     #[test]
     fn apply_end_only_settles_what_is_on_disk() {
         let (_d, root) = root();
@@ -1670,3 +1993,4 @@ mod tests {
         assert_eq!(iso_from_secs(1_794_778_800), "2026-11-15T21:40:00Z");
     }
 }
+

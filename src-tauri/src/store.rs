@@ -429,6 +429,54 @@ static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 /// Schreibt eine Datei so, dass am Ziel immer entweder die alte oder die neue Fassung liegt:
 /// erst vollständig in eine temporäre Datei im selben Ordner, dann umbenennen.
 pub fn write_atomic(target: &Path, content: &[u8]) -> io::Result<()> {
+    write_replacing(target, content, true)
+}
+
+/// Wie `write_atomic`, aber ohne die Datei einzeln auf die Platte zu zwingen – für viele Dateien
+/// auf einmal. Wer so schreibt, ruft danach einmal `sync_files` für alle, bevor er sich darauf
+/// verlässt (unter Windows kostet jedes einzelne Synchronisieren Millisekunden).
+pub fn write_atomic_unsynced(target: &Path, content: &[u8]) -> io::Result<()> {
+    write_replacing(target, content, false)
+}
+
+/// Wendet `work` auf alle Stücke an – nebeneinander in einigen Fäden, die Reihenfolge der
+/// Ergebnisse bleibt. Für viele kleine Dateien: Unter Windows kostet jedes Öffnen und Schließen
+/// (Virenschutz) fast eine Millisekunde, nebeneinander geht das um ein Vielfaches schneller.
+pub fn par_map<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    if items.len() < 8 {
+        return items.iter().map(&work).collect();
+    }
+    let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(2, 16);
+    let chunk = items.len().div_ceil(workers);
+    let work = &work;
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = items
+            .chunks(chunk)
+            .map(|part| scope.spawn(move || part.iter().map(work).collect::<Vec<R>>()))
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|h| h.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
+            .collect()
+    })
+}
+
+/// Zwingt viele Dateien auf die Platte – nebeneinander statt eine nach der anderen. Eine Datei,
+/// die es nicht mehr gibt, zählt nicht als Fehler.
+pub fn sync_files(paths: &[PathBuf]) -> io::Result<()> {
+    par_map(paths, |path| {
+        // Unter Windows braucht FlushFileBuffers Schreibrecht; geöffnet wird ohne Kürzen.
+        match OpenOptions::new().write(true).open(path) {
+            Ok(file) => file.sync_all(),
+            Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(err) => Err(err),
+        }
+    })
+    .into_iter()
+    .collect()
+}
+
+fn write_replacing(target: &Path, content: &[u8], durable: bool) -> io::Result<()> {
     let dir = target
         .parent()
         .ok_or_else(|| io::Error::other("Zielordner fehlt"))?;
@@ -442,7 +490,9 @@ pub fn write_atomic(target: &Path, content: &[u8]) -> io::Result<()> {
     let written = (|| {
         let mut file = OpenOptions::new().write(true).create_new(true).open(&temp)?;
         file.write_all(content)?;
-        file.sync_all()?;
+        if durable {
+            file.sync_all()?;
+        }
         drop(file);
         patiently(|| fs::rename(&temp, target))
     })();
@@ -475,6 +525,25 @@ pub fn remove(root: &str, path: &str) -> Result<(), String> {
 mod tests {
     use super::*;
     use tempfile::TempDir;
+
+    #[test]
+    fn viele_dateien_nebeneinander_und_einmal_sicher() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let paths: Vec<PathBuf> = (0..50).map(|i| dir.path().join(format!("a/{i}.json"))).collect();
+        let written = par_map(&paths, |p| write_atomic_unsynced(p, p.to_string_lossy().as_bytes()));
+        assert!(written.into_iter().all(|r| r.is_ok()));
+        // Die Reihenfolge der Ergebnisse bleibt.
+        let numbers: Vec<usize> = (0..50).collect();
+        assert_eq!(par_map(&numbers, |n| n * 2), (0..50).map(|n| n * 2).collect::<Vec<_>>());
+        let mut with_gone = paths.clone();
+        with_gone.push(dir.path().join("a/gibt-es-nicht.json"));
+        sync_files(&with_gone).unwrap();
+        for p in &paths {
+            assert_eq!(fs::read_to_string(p).unwrap(), p.to_string_lossy());
+        }
+        // Keine Zwischendateien bleiben liegen.
+        assert_eq!(fs::read_dir(dir.path().join("a")).unwrap().count(), 50);
+    }
 
     #[test]
     fn zeichen_der_rechner_wie_auf_der_typescript_seite() {

@@ -127,6 +127,39 @@ describe('Beim Öffnen', () => {
   });
 });
 
+describe('Abgleich über eine Datei: ein offener anderer Rechner ist nur ein Hinweis', () => {
+  const mac = mark(MAC, 'MacBook', {
+    openSince: local(29, 20, 14).toISOString(),
+    heartbeat: fresh,
+  });
+
+  it('beim Öffnen ruhig: zusammengeführt wird, Widersprüche kommen zum Entscheiden', () => {
+    const news = folderNews([mac], self, now.getTime(), true);
+    expect(news.merges).toBe(true);
+    // „Trotzdem öffnen“ bleibt: Es hält weiter mit der Frage an.
+    expect(openingVerdict(news)).toEqual({ kind: 'busy', by: [mac] });
+    const text = busyText([mac], now, true);
+    expect(text).toBe(
+      'Auf dem MacBook ist Wayfarer vielleicht noch geöffnet (seit 20:14) – oder es wurde dort geschlossen, als der Cloud-Ordner nicht erreichbar war. Du kannst trotzdem hier arbeiten: Was ihr an beiden Rechnern ändert, führt Wayfarer zusammen; passt etwas nicht zusammen, zeigt es dir das zum Entscheiden.',
+    );
+    expect(text).not.toContain('überschreibt');
+  });
+
+  it('in der Leiste ebenso ruhig', () => {
+    const sign = machineSign(folderNews([mac], self, now.getTime(), true), now);
+    expect(sign?.label).toBe('Auch auf dem MacBook geöffnet');
+    expect(sign?.detail).toContain('führt Wayfarer zusammen');
+    expect(sign?.detail).not.toContain('überschreibt');
+  });
+
+  it('ohne Abgleich über eine Datei bleibt die Warnung', () => {
+    expect(folderNews([mac], self, now.getTime()).merges).toBe(false);
+    expect(machineSign(folderNews([mac], self, now.getTime()), now)?.detail).toContain(
+      'überschreibt ihr euch',
+    );
+  });
+});
+
 describe('Zuletzt gespeichert', () => {
   it('nennt den Rechner, der zuletzt gespeichert hat, mit Tag und Uhrzeit', () => {
     const marks = [

@@ -622,23 +622,25 @@ fn seen_of(head: &Head, dir: &BTreeMap<String, String>) -> Seen {
 /// der Lauf hält dann nur diesen Eintrag an (ohne Basis kein Zusammenführen), nie alles.
 pub fn fetch_into_inbox(root: &Path, link: &SyncLink, missing: &BTreeSet<String>) -> Result<(), SyncError> {
     let mut left = missing.clone();
+    // Erst sammeln, dann nebeneinander in den Eingang (beim ersten Holen sind es tausende).
+    let mut found: Vec<(String, Vec<u8>)> = Vec::new();
     let file = file_of(link)?;
     if let Some(pkg) = read_package_limited(&file, true)? {
         if link.file_id.as_deref() == Some(pkg.head.file_id.as_str()) {
-            for (path, text) in &pkg.texts {
-                let sha = &pkg.dir[path];
+            for (path, text) in pkg.texts {
+                let sha = &pkg.dir[&path];
                 if left.remove(sha) {
-                    local::inbox_write(root, sha, text.as_bytes())?;
+                    found.push((sha.clone(), text.into_bytes()));
                 }
             }
         }
     }
     if !left.is_empty() {
         if let Some(basis) = read_basis(root) {
-            for (path, text) in &basis.texts {
-                let sha = &basis.dir[path];
+            for (path, text) in basis.texts {
+                let sha = &basis.dir[&path];
                 if left.remove(sha) {
-                    local::inbox_write(root, sha, text.as_bytes())?;
+                    found.push((sha.clone(), text.into_bytes()));
                 }
             }
         }
@@ -646,7 +648,7 @@ pub fn fetch_into_inbox(root: &Path, link: &SyncLink, missing: &BTreeSet<String>
     if !left.is_empty() {
         for (sha, text) in chain_by_sha(root) {
             if left.remove(&sha) {
-                local::inbox_write(root, &sha, text.as_bytes())?;
+                found.push((sha, text.into_bytes()));
             }
         }
     }
@@ -659,13 +661,13 @@ pub fn fetch_into_inbox(root: &Path, link: &SyncLink, missing: &BTreeSet<String>
                 if let Ok(Some(bytes)) = local::read_campaign_file(root, &file.path) {
                     if blob_sha(&bytes) == file.sha {
                         left.remove(&file.sha);
-                        local::inbox_write(root, &file.sha, &bytes)?;
+                        found.push((file.sha, bytes));
                     }
                 }
             }
         }
     }
-    Ok(())
+    local::inbox_write_many(root, &found)
 }
 
 /// Was `push` geschrieben hat.

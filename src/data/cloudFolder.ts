@@ -40,14 +40,28 @@ import type { CampaignStore } from './store';
  * Wo die Zeichen der Rechner liegen: oben im Kampagnenordner oder – beim Abgleich über eine
  * Datei im Cloud-Ordner – in `<Kampagne>.rechner/` neben der Datei (`cloudMarkStore`).
  */
-export type MarkStore = Pick<CampaignStore, 'read' | 'write' | 'readMarks'>;
+export type MarkStore = Pick<CampaignStore, 'read' | 'write' | 'readMarks'> & {
+  /**
+   * Liegen die Zeichen neben der Datei im Cloud-Ordner (Abgleich über eine Datei)? Dann führt
+   * Wayfarer zusammen, was zwei Rechner ändern – ein offener anderer Rechner ist nur ein Hinweis.
+   */
+  merges?: () => Promise<boolean>;
+};
 
 /**
  * Abgleich über eine Datei (`docs/ABGLEICH-EINE-DATEI.md`): Die Zeichen wandern aus dem
  * Kampagnenordner in den Ordner `<Kampagne>.rechner/` neben der Datei. Den Ordner legt das erste
  * Schreiben der Datei an; bis dahin lässt sich kein Zeichen schreiben (es stört nie).
  */
-export const cloudMarkStore = (file: string): MarkStore => new FolderStore(machinesDirOf(file));
+export function cloudMarkStore(file: string): MarkStore {
+  const folder = new FolderStore(machinesDirOf(file));
+  return {
+    read: (path) => folder.read(path),
+    write: (path, content) => folder.write(path, content),
+    readMarks: () => folder.readMarks(),
+    merges: async () => true,
+  };
+}
 
 /**
  * Wo die Zeichen für diesen Kampagnenordner liegen – erst bekannt, wenn die Verbindung gelesen
@@ -61,6 +75,10 @@ export function laterMarkStore(where: Promise<MarkStore>): MarkStore {
     readMarks: async () => {
       const store = await where;
       return store.readMarks ? store.readMarks() : [];
+    },
+    merges: async () => {
+      const store = await where;
+      return store.merges ? store.merges() : false;
     },
   };
 }
@@ -169,7 +187,7 @@ export class MachineMarker {
   onNews: ((news: FolderNews) => void) | null = null;
 
   private constructor(
-    private readonly store: MarkStore,
+    private store: MarkStore,
     private readonly path: string,
     mark: MachineMark,
     private readonly clock: MarkerClock,
@@ -236,17 +254,32 @@ export class MachineMarker {
   async look(): Promise<FolderNews> {
     if (this.stopped) return this.seen;
     const marks = await readMachineMarks(this.store);
+    const merges = await mergesOf(this.store);
     // Das eigene Zeichen gilt, wie es hier steht – nicht, wie es zuletzt auf der Platte lag.
     const others = marks.filter((mark) => mark.id !== this.mark.id);
     const next = folderNews(
       [...others, this.mark],
       { id: this.mark.id, dataVersion: this.mark.dataVersion },
       Date.parse(this.clock.now()),
+      merges,
     );
     if (this.stopped) return this.seen;
     this.seen = next;
     this.onNews?.(next);
     return next;
+  }
+
+  /**
+   * Das Zeichen zieht um (Abgleich über eine Datei eben eingerichtet): ab jetzt neben der Datei im
+   * Cloud-Ordner; das alte dieses Rechners im Kampagnenordner verschwindet. Fremde bleiben.
+   */
+  async moveTo(store: MarkStore, leave?: RemovableStore): Promise<void> {
+    if (this.stopped) return;
+    this.store = store;
+    this.write();
+    await this.settled();
+    if (leave) await dropOwnMark(leave, this.mark.id);
+    await this.look();
   }
 
   rename(name: string): void {
@@ -281,6 +314,29 @@ export class MachineMarker {
     const text = machineMarkText(this.mark);
     // Nacheinander, damit nie ein älteres Zeichen ein jüngeres überholt; Fehler stören nie.
     this.queue = this.queue.then(() => this.store.write(this.path, text)).catch(() => undefined);
+  }
+}
+
+/** Ein Ordner, aus dem sich das eigene alte Zeichen entfernen lässt. */
+export type RemovableStore = Pick<CampaignStore, 'remove'>;
+
+const mergesOf = async (store: MarkStore): Promise<boolean> => {
+  try {
+    return store.merges ? await store.merges() : false;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Entfernt das Zeichen dieses Rechners (`rechner-<kennung>.json`) aus dem Kampagnenordner – nur
+ * das eigene, nie das eines anderen Rechners. Stört nie: Fehler werden geschluckt.
+ */
+export async function dropOwnMark(root: RemovableStore, id: string): Promise<void> {
+  try {
+    await root.remove(machinePath(id));
+  } catch {
+    // Bleibt es liegen, schadet es nicht: Beim Abgleich über eine Datei wird es nicht gelesen.
   }
 }
 
@@ -351,7 +407,12 @@ export async function lookAtFolder(
   } catch {
     return QUIET_NEWS;
   }
-  return folderNews(await readMachineMarks(store), { id: who.id, dataVersion: DATA_VERSION }, now);
+  return folderNews(
+    await readMachineMarks(store),
+    { id: who.id, dataVersion: DATA_VERSION },
+    now,
+    await mergesOf(store),
+  );
 }
 
 /** Das Zeichen der geöffneten Kampagne – null in der Vorschau oder vor dem Öffnen. */
@@ -375,10 +436,14 @@ export function markMachine(
     .then((who) =>
       MachineMarker.start(marks, { id: who.id, name: who.name, dataVersion: DATA_VERSION }, clock),
     )
-    .then((started) => {
+    .then(async (started) => {
       marker = started;
       if (ended) return started.stop();
       active = started;
+      // Beim Abgleich über eine Datei liegen die Zeichen im Cloud-Ordner – ein altes eigenes im
+      // Kampagnenordner (von vor dem Einrichten) ist dann nur noch Überbleibsel.
+      if (marks !== db.store && (await mergesOf(marks)))
+        await dropOwnMark(db.store, started.current().id);
       const heard = (news: FolderNews) => {
         holdIfNewer(db, news);
         showNews(news);
@@ -404,6 +469,17 @@ export function markMachine(
     }
     await (marker as MachineMarker | null)?.stop();
   };
+}
+
+/**
+ * Nach dem Einrichten des Abgleichs über eine Datei: Das Zeichen dieses Rechners zieht neben die
+ * Datei `file` im Cloud-Ordner, das alte im Kampagnenordner `root` verschwindet (nur das eigene).
+ * Ohne geöffnete Kampagne (Vorschau) geschieht nichts.
+ */
+export async function moveMarkToFile(file: string, root: RemovableStore): Promise<void> {
+  const marker = active;
+  if (!marker) return;
+  await marker.moveTo(cloudMarkStore(file), root).catch(() => undefined);
 }
 
 /**

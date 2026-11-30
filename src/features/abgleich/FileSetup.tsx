@@ -6,8 +6,8 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { FolderOpen, Upload } from 'lucide-react';
-import { machineIdentity } from '../../data/cloudFolder';
-import { useData } from '../../data/hooks';
+import { machineIdentity, moveMarkToFile } from '../../data/cloudFolder';
+import { useData, useDb } from '../../data/hooks';
 import {
   cloudFolder,
   cloudGuess,
@@ -48,6 +48,7 @@ export function FileSetup({ onClose, initialDir }: { onClose: () => void; initia
   const sync = activeSync();
   const view = useSync();
   const data = useData();
+  const db = useDb();
   const [dir, setDir] = useState<string | null>(initialDir ?? null);
   const [guessed, setGuessed] = useState(true);
   const [entries, setEntries] = useState<PackageEntry[] | null>(null);
@@ -164,6 +165,8 @@ export function FileSetup({ onClose, initialDir }: { onClose: () => void; initia
     setError('');
     try {
       await sync.engine.firstSync(how, compare.link);
+      // Das Zeichen dieses Rechners zieht neben die Datei; das alte im Kampagnenordner geht weg.
+      if (compare.link.file) await moveMarkToFile(compare.link.file, db.store);
       setQuestion(false);
       if (how !== 'remoteWins') {
         toast({ ...FILE_SETUP_DONE, duration: 15000 });

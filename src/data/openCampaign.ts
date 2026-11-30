@@ -47,7 +47,7 @@ export class OpenElsewhereError extends Error {
     readonly news: FolderNews,
     now: Date = new Date(),
   ) {
-    super(busyText(by, now));
+    super(busyText(by, now, news.merges));
   }
 }
 

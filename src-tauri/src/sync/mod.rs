@@ -618,11 +618,14 @@ pub async fn fetch<R: Runtime>(
     link: Option<SyncLink>,
 ) -> Result<Vec<Fetched>> {
     let root = check_root(root)?;
-    let mut missing: BTreeSet<String> = items
-        .iter()
-        .filter(|i| local::inbox_read(&root, &i.sha).is_none())
-        .map(|i| i.sha.clone())
-        .collect();
+    let mut missing: BTreeSet<String> = {
+        let (r, shas) = (root.clone(), items.iter().map(|i| i.sha.clone()).collect::<Vec<_>>());
+        blocking(move || {
+            let had = crate::store::par_map(&shas, |sha| local::inbox_read(&r, sha).is_some());
+            Ok(shas.into_iter().zip(had).filter(|(_, had)| !had).map(|(sha, _)| sha).collect())
+        })
+        .await?
+    };
     let total = missing.len();
     let link = if missing.is_empty() {
         None
@@ -651,11 +654,12 @@ pub async fn fetch<R: Runtime>(
             };
             progress(app, "holen", 0, total);
             let gz = api.tarball(&head).await?;
-            let found = archive::extract(&gz, &missing)?;
-            for (sha, bytes) in found {
-                local::inbox_write(&root, &sha, &bytes)?;
-                missing.remove(&sha);
+            let found: Vec<(String, Vec<u8>)> = archive::extract(&gz, &missing)?.into_iter().collect();
+            for (sha, _) in &found {
+                missing.remove(sha);
             }
+            let r = root.clone();
+            blocking(move || local::inbox_write_many(&r, &found)).await?;
         }
         let rest: Vec<String> = missing.into_iter().collect();
         for (i, sha) in rest.iter().enumerate() {
@@ -664,30 +668,36 @@ pub async fn fetch<R: Runtime>(
             progress(app, "holen", total - rest.len() + i + 1, total);
         }
     }
-    items
-        .into_iter()
-        .map(|item| {
-            let Some(bytes) = local::inbox_read(&root, &item.sha) else {
-                // Bote Datei: Eine Fassung, die nirgends mehr liegt (etwa die Basis), hält nur
-                // ihren Eintrag an – nie den ganzen Abgleich.
-                if file_bote {
-                    return Ok(Fetched {
-                        sha: item.sha,
-                        content: None,
-                    });
-                }
-                return Err(SyncError::new(
-                    "server",
-                    "Eine geholte Datei passt nicht zu ihrer Kennung.",
-                ));
-            };
-            let content = local::clean_text(&bytes).map(str::to_string);
-            Ok(Fetched {
-                sha: item.sha,
-                content,
+    // Nebeneinander gelesen: beim ersten Holen sind es tausende.
+    blocking(move || {
+        let read = crate::store::par_map(&items, |item| local::inbox_read(&root, &item.sha));
+        items
+            .into_iter()
+            .zip(read)
+            .map(|(item, bytes)| {
+                let Some(bytes) = bytes else {
+                    // Bote Datei: Eine Fassung, die nirgends mehr liegt (etwa die Basis), hält nur
+                    // ihren Eintrag an – nie den ganzen Abgleich.
+                    if file_bote {
+                        return Ok(Fetched {
+                            sha: item.sha,
+                            content: None,
+                        });
+                    }
+                    return Err(SyncError::new(
+                        "server",
+                        "Eine geholte Datei passt nicht zu ihrer Kennung.",
+                    ));
+                };
+                let content = local::clean_text(&bytes).map(str::to_string);
+                Ok(Fetched {
+                    sha: item.sha,
+                    content,
+                })
             })
-        })
-        .collect()
+            .collect()
+    })
+    .await
 }
 
 // ── sync_push ────────────────────────────────────────────────────────────────

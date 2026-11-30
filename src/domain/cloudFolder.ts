@@ -256,12 +256,18 @@ export interface FolderNews {
   newerElsewhere: MachineMark | null;
   /** Wer zuletzt gespeichert hat – `self`, wenn es dieser Rechner war. */
   lastSave: { mark: MachineMark; self: boolean } | null;
+  /**
+   * Abgleich über eine Datei im Cloud-Ordner: Wayfarer führt zusammen, was zwei Rechner ändern,
+   * und meldet Widersprüche – ein offener anderer Rechner ist dann nur ein ruhiger Hinweis.
+   */
+  merges: boolean;
 }
 
 export function folderNews(
   marks: readonly MachineMark[],
   self: { id: string; dataVersion: number },
   now: number,
+  merges = false,
 ): FolderNews {
   const others = marks.filter((mark) => mark.id !== self.id);
   const openElsewhere = others.filter((mark) => isOpenNow(mark, now));
@@ -274,11 +280,16 @@ export function folderNews(
     if (!lastSave || timeOf(mark.savedAt) > timeOf(lastSave.mark.savedAt))
       lastSave = { mark, self: mark.id === self.id };
   }
-  return { openElsewhere, newerElsewhere: newer[0] ?? null, lastSave };
+  return { openElsewhere, newerElsewhere: newer[0] ?? null, lastSave, merges };
 }
 
 /** Nichts Besonderes im Ordner. */
-export const QUIET_NEWS: FolderNews = { openElsewhere: [], newerElsewhere: null, lastSave: null };
+export const QUIET_NEWS: FolderNews = {
+  openElsewhere: [],
+  newerElsewhere: null,
+  lastSave: null,
+  merges: false,
+};
 
 /**
  * Darf dieser Rechner den Ordner öffnen? Eine neuere Datenversion woanders hält an (das ältere
@@ -364,11 +375,22 @@ export function holdSavingText(by: MachineMark): string {
   return `Nicht gespeichert: Auf dem ${by.name} wurde mit einer neueren Wayfarer-Version gearbeitet. Aktualisiere Wayfarer hier – bis dahin speichert es nichts, damit dort keine neuen Angaben verloren gehen.`;
 }
 
-/** Beim Öffnen: Woanders ist Wayfarer noch offen. */
-export function busyText(by: readonly MachineMark[], now: Date): string {
+/** Was ein Abgleich über eine Datei mit Änderungen an zwei Rechnern tut – in Worten. */
+const MERGE_WORDS =
+  'Was ihr an beiden Rechnern ändert, führt Wayfarer zusammen; passt etwas nicht zusammen, zeigt es dir das zum Entscheiden.';
+
+/**
+ * Beim Öffnen: Woanders ist Wayfarer noch offen. Beim Abgleich über eine Datei (`merges`) nur ein
+ * ruhiger Hinweis – das Zeichen kann auch nur stehen geblieben sein, weil Wayfarer dort ohne
+ * erreichbaren Cloud-Ordner geschlossen wurde.
+ */
+export function busyText(by: readonly MachineMark[], now: Date, merges = false): string {
   const since =
     by.length === 1 && by[0]!.openSince ? ` (${sinceWords(by[0]!.openSince, now)})` : '';
-  return `${capital(`auf ${onWhich(by)}`)} ist Wayfarer noch geöffnet${since}. Schließ es dort, sonst überschreibt ihr euch gegenseitig.`;
+  const where = capital(`auf ${onWhich(by)}`);
+  if (merges)
+    return `${where} ist Wayfarer vielleicht noch geöffnet${since} – oder es wurde dort geschlossen, als der Cloud-Ordner nicht erreichbar war. Du kannst trotzdem hier arbeiten: ${MERGE_WORDS}`;
+  return `${where} ist Wayfarer noch geöffnet${since}. Schließ es dort, sonst überschreibt ihr euch gegenseitig.`;
 }
 
 /** „Zuletzt gespeichert auf dem PC, heute 23:14“ – null, wenn noch niemand gespeichert hat. */
@@ -392,9 +414,12 @@ export function machineSign(news: FolderNews, now: Date): { label: string; detai
     const by = news.openElsewhere;
     const since =
       by.length === 1 && by[0]!.openSince ? ` (${sinceWords(by[0]!.openSince, now)})` : '';
+    const where = capital(`auf ${onWhich(by)}`);
     return {
       label: `Auch auf ${onWhich(by)} geöffnet`,
-      detail: `${capital(`auf ${onWhich(by)}`)} ist Wayfarer gerade auch geöffnet${since}. Arbeite nur an einem Rechner, sonst überschreibt ihr euch gegenseitig.`,
+      detail: news.merges
+        ? `${where} ist Wayfarer gerade auch geöffnet${since}. ${MERGE_WORDS}`
+        : `${where} ist Wayfarer gerade auch geöffnet${since}. Arbeite nur an einem Rechner, sonst überschreibt ihr euch gegenseitig.`,
     };
   }
   return null;

@@ -383,6 +383,83 @@ describe('Die anderen Rechner im Blick (C2)', () => {
   });
 });
 
+describe('Abgleich über eine Datei: das alte Zeichen im Kampagnenordner', () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const merging = () => Object.assign(new MemoryStore(), { merges: async () => true });
+  const foreign = () =>
+    machineMarkText(
+      openedMark(
+        null,
+        { id: OTHER, name: 'MacBook', dataVersion: DATA_VERSION },
+        '2026-11-29T20:10:00.000Z',
+      ),
+    );
+
+  it('beim Öffnen mit Verbindung verschwindet das eigene alte Zeichen, fremde bleiben', async () => {
+    const { store, db } = await setup();
+    await store.write(machinePath(ID), 'altes Zeichen');
+    await store.write(machinePath(OTHER), foreign());
+    const marks = merging();
+    const { clock } = handClock();
+    const unmark = markMachine(
+      db,
+      Promise.resolve({ id: ID, name: 'PC', ownName: null }),
+      clock,
+      marks,
+    );
+    await settle();
+    await settle();
+    expect(store.files.has(machinePath(ID))).toBe(false);
+    expect(store.files.has(machinePath(OTHER))).toBe(true);
+    expect(readMachineMark(marks.files.get(machinePath(ID)))).toMatchObject({ name: 'PC' });
+    await unmark();
+  });
+
+  it('ohne Abgleich über eine Datei bleibt das Zeichen im Kampagnenordner', async () => {
+    const { store, db } = await setup();
+    const { clock } = handClock();
+    const unmark = markMachine(db, Promise.resolve({ id: ID, name: 'PC', ownName: null }), clock);
+    await settle();
+    expect(store.files.has(machinePath(ID))).toBe(true);
+    await unmark();
+  });
+
+  it('nach dem Einrichten zieht das Zeichen um und schlägt dort weiter', async () => {
+    const root = new MemoryStore();
+    await root.write(machinePath(OTHER), foreign());
+    const { clock, tick } = handClock();
+    const marker = await MachineMarker.start(root, self, clock);
+    expect(root.files.has(machinePath(ID))).toBe(true);
+    const cloud = merging();
+    await marker.moveTo(cloud, root);
+    expect(root.files.has(machinePath(ID))).toBe(false);
+    expect(root.files.has(machinePath(OTHER))).toBe(true);
+    expect(readMachineMark(cloud.files.get(machinePath(ID)))?.openSince).toBe(
+      '2026-11-29T20:14:00.000Z',
+    );
+    expect(marker.news().merges).toBe(true);
+    tick(HEARTBEAT_MS);
+    marker.beat();
+    await marker.settled();
+    expect(root.files.has(machinePath(ID))).toBe(false);
+    expect(readMachineMark(cloud.files.get(machinePath(ID)))?.heartbeat).not.toBe(
+      '2026-11-29T20:14:00.000Z',
+    );
+    await marker.stop();
+  });
+
+  it('vor dem Öffnen sagt der Blick, dass zusammengeführt wird', async () => {
+    const cloud = merging();
+    const news = await lookAtFolder(cloud, Promise.resolve({ id: ID, name: 'PC', ownName: null }));
+    expect(news.merges).toBe(true);
+    const plain = await lookAtFolder(
+      new MemoryStore(),
+      Promise.resolve({ id: ID, name: 'PC', ownName: null }),
+    );
+    expect(plain.merges).toBe(false);
+  });
+});
+
 describe('Neuere Version während des Arbeitens (C2, Nachbesserung)', () => {
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
   const newerMac = () =>
