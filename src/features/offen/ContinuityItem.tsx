@@ -11,6 +11,7 @@ import { continuityIssues, issuesAbout, type Issue } from '../../domain/continui
 import { Button, ChronicleItem, EntityLinks, cx, toast } from '../../ui';
 import { markContinuityOk } from './actions';
 import './offen.css';
+import { gated } from '../../shell/ToolOff';
 
 export function ContinuityItem({ issue }: { issue: Issue }) {
   const db = useDb();
@@ -50,7 +51,7 @@ export function ContinuityItem({ issue }: { issue: Issue }) {
 }
 
 /** Ein kleiner Hinweis auf der Seite eines Eintrags, wenn es zu ihm einen Widerspruch gibt. */
-export function ContinuityNote({ entityId }: { entityId: string }) {
+function ContinuityNoteView({ entityId }: { entityId: string }) {
   const db = useDb();
   const data = useData();
   const issues = useMemo(() => issuesAbout(continuityIssues(data), entityId), [data, entityId]);
@@ -92,3 +93,6 @@ export function ContinuityNote({ entityId }: { entityId: string }) {
     </aside>
   );
 }
+
+/** Nur mit dem Werkzeug „offen“ (`shell/tools.ts`). */
+export const ContinuityNote = gated('offen', ContinuityNoteView);

@@ -57,6 +57,7 @@ import {
   SheetLink,
   StatBand,
 } from './parts';
+import { useTool } from '../../shell/tools';
 
 // ── Wechsel zwischen den Gefährten ─────────────────────────────────────────
 
@@ -278,6 +279,8 @@ export function Detail({
   const character = entity?.kind === 'character' ? entity : null;
   /** undefined = zu, null = neue Beziehung, sonst das Gegenüber. */
   const [bondFor, setBondFor] = useState<string | null | undefined>(undefined);
+  // „Erhalten“ gehört zum Beute-Buch (`shell/tools.ts`).
+  const lootOn = useTool('beute');
 
   if (!character)
     return (
@@ -532,43 +535,45 @@ export function Detail({
             <HeroArcPanel character={character} />
             <FacilitiesPanel character={character} />
 
-            <Panel
-              title="Erhalten"
-              count={received.items.length || undefined}
-              flush
-              actions={
-                received.gold > 0 ? (
-                  <span className="wf-gruppe-gold">{formatGold(received.gold)}</span>
-                ) : undefined
-              }
-            >
-              {received.items.slice(0, RECEIVED_SHOWN).map((loot) => (
-                <div key={loot.id} className="wf-gruppe-tie wf-gruppe-tie--plain">
-                  <span className="wf-gruppe-tie__title">{lootLine(data, loot)}</span>
-                  <span className="wf-gruppe-tie__why">
-                    {[
-                      loot.sessionId && data.sessions[loot.sessionId]
-                        ? `Session ${data.sessions[loot.sessionId]!.number}`
-                        : '',
-                      loot.source,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </span>
-                </div>
-              ))}
-              <p className="wf-gruppe-hint wf-gruppe-hint--pad">
-                {received.items.length === 0
-                  ? `Noch nichts. Was ${character.name} am Tisch bekommt, steht hier und im `
-                  : received.items.length > RECEIVED_SHOWN
-                    ? `Und ${received.items.length - RECEIVED_SHOWN} mehr im `
-                    : 'Alles im '}
-                <Link href="/beute" className="wf-gruppe-textlink">
-                  Beute-Buch
-                </Link>
-                .
-              </p>
-            </Panel>
+            {lootOn && (
+              <Panel
+                title="Erhalten"
+                count={received.items.length || undefined}
+                flush
+                actions={
+                  received.gold > 0 ? (
+                    <span className="wf-gruppe-gold">{formatGold(received.gold)}</span>
+                  ) : undefined
+                }
+              >
+                {received.items.slice(0, RECEIVED_SHOWN).map((loot) => (
+                  <div key={loot.id} className="wf-gruppe-tie wf-gruppe-tie--plain">
+                    <span className="wf-gruppe-tie__title">{lootLine(data, loot)}</span>
+                    <span className="wf-gruppe-tie__why">
+                      {[
+                        loot.sessionId && data.sessions[loot.sessionId]
+                          ? `Session ${data.sessions[loot.sessionId]!.number}`
+                          : '',
+                        loot.source,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
+                  </div>
+                ))}
+                <p className="wf-gruppe-hint wf-gruppe-hint--pad">
+                  {received.items.length === 0
+                    ? `Noch nichts. Was ${character.name} am Tisch bekommt, steht hier und im `
+                    : received.items.length > RECEIVED_SHOWN
+                      ? `Und ${received.items.length - RECEIVED_SHOWN} mehr im `
+                      : 'Alles im '}
+                  <Link href="/beute" className="wf-gruppe-textlink">
+                    Beute-Buch
+                  </Link>
+                  .
+                </p>
+              </Panel>
+            )}
 
             <Panel
               title="Offene Abmachungen"

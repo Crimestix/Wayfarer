@@ -13,12 +13,21 @@ import { hexSpotLine, tableDungeons, tableHexSpot } from '../../domain/hexSpots'
 import { dungeonOnStage } from './stagePlan';
 import { chooseStage, showHexOnStage } from './stageView';
 import { Button, MenuItem, Popover } from '../../ui';
+import { useTools } from '../../shell/tools';
 
 export function PlaceJumps({ placeId }: { placeId: string }) {
   const data = useData();
   const [, navigate] = useLocation();
-  const hex = useMemo(() => tableHexSpot(data, placeId), [data, placeId]);
-  const dungeons = useMemo(() => tableDungeons(data, placeId), [data, placeId]);
+  // Hexkarte und Dungeon stehen nur mit ihrem Werkzeug da (`shell/tools.ts`).
+  const tools = useTools();
+  const hex = useMemo(
+    () => (tools.has('hexkarten') ? tableHexSpot(data, placeId) : null),
+    [data, placeId, tools],
+  );
+  const dungeons = useMemo(
+    () => (tools.has('dungeons') ? tableDungeons(data, placeId) : []),
+    [data, placeId, tools],
+  );
   const [choosing, setChoosing] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
 

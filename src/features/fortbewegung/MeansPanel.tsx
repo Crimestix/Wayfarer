@@ -25,6 +25,7 @@ import { setMeansCondition, travelWith } from './actions';
 import { MeansDialog } from './MeansDialog';
 import { MeansIcon } from './parts';
 import './fortbewegung.css';
+import { gated } from '../../shell/ToolOff';
 
 const number = (n: number) => n.toLocaleString('de-DE', { maximumFractionDigits: 2 });
 
@@ -43,7 +44,7 @@ function factsOf(mount: Mount): string {
     .join(' · ');
 }
 
-export function MeansPanel() {
+function MeansPanelView() {
   const db = useDb();
   const data = useData();
   const groups = useMemo(() => meansGroups(data), [data]);
@@ -177,3 +178,6 @@ export function MeansPanel() {
     </Panel>
   );
 }
+
+/** Nur mit dem Werkzeug „fortbewegung“ (`shell/tools.ts`). */
+export const MeansPanel = gated('fortbewegung', MeansPanelView);

@@ -113,6 +113,7 @@ import { SafeRestSection } from '../reise/SafeRestSection';
 import { Schemes } from './Schemes';
 import { finishStub } from './writing';
 import { isUnmetPerson } from '../../domain/known';
+import { planWithTools, useTools } from '../../shell/tools';
 
 export function Dossier({
   entity,
@@ -146,10 +147,15 @@ export function Dossier({
     [text, entity.kind, data.campaign],
   );
   const wide = useWideText() && !inSheet;
-  const plan = pagePlan(data, entity, {
-    hasText: article !== null,
-    opened,
-  });
+  const tools = useTools();
+  // Abschnitte ausgeschalteter Werkzeuge stehen nicht da, auch nicht unter „Hinzufügen“.
+  const plan = planWithTools(
+    pagePlan(data, entity, {
+      hasText: article !== null,
+      opened,
+    }),
+    tools,
+  );
   const shops = pageShops(data, entity);
   /** Ein Laden ist der Hauptteil – dann trägt sein Knopf zum Handeln das Messing, nicht „Festhalten“. */
   const shopLead = plan.main[0] === 'shop' && shops.lead.length > 0;
@@ -464,7 +470,9 @@ export function Dossier({
             { id: 'page', label: 'Seite' },
             { id: 'relations', label: 'Beziehungen', count: relationCount || undefined },
             // Eine Familie zeigt, wie ihre Mitglieder miteinander verwandt sind.
-            ...(entity.kind === 'family' ? [{ id: 'tree' as const, label: 'Stammbaum' }] : []),
+            ...(entity.kind === 'family' && tools.has('netz')
+              ? [{ id: 'tree' as const, label: 'Stammbaum' }]
+              : []),
             { id: 'chronicle', label: 'Verlauf', count: chronicle.length || undefined },
           ]}
           value={tab}
@@ -500,7 +508,9 @@ export function Dossier({
           </>
         )}
         {tab === 'relations' && <RelationsTab entity={entity} startNew={intent} />}
-        {tab === 'tree' && entity.kind === 'family' && <FamilyTree family={entity} />}
+        {tab === 'tree' && entity.kind === 'family' && tools.has('netz') && (
+          <FamilyTree family={entity} />
+        )}
         {tab === 'chronicle' && (
           <div className="wf-welt-chron">
             <div className="wf-welt-rel__bar">

@@ -64,6 +64,7 @@ import {
   timelineRows,
   type SessionSpan,
 } from './model';
+import { useTool } from '../../shell/tools';
 
 /**
  * Textfeld, das beim Tippen mit kurzer Verzögerung speichert. Änderungen von außen werden
@@ -206,7 +207,12 @@ function SessionDetail({
     if (exists()) db.patch('sessions', session.id, { notes: value });
   });
   const [summary, setSummary] = useState<string | null>(null);
-  const hasSheet = useMemo(() => prepOfSession(data, session.id) !== null, [data, session.id]);
+  // Das Blatt gehört zu „Abend vorbereiten“ (`shell/tools.ts`).
+  const prepOn = useTool('abend');
+  const hasSheet = useMemo(
+    () => prepOn && prepOfSession(data, session.id) !== null,
+    [data, session.id, prepOn],
+  );
 
   // Titel und Notizen wachsen mit ihrem Text.
   const titleRef = useRef<HTMLTextAreaElement>(null);

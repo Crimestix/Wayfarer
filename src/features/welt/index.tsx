@@ -29,6 +29,7 @@ import { useKindFilter, useOwnKindFilter, useWorldLayout } from './overview';
 import { FactionNetView } from './FactionNet';
 import { Sidebar } from './Sidebar';
 import './welt.css';
+import { useTool } from '../../shell/tools';
 
 /** Ein Eintrag der Welt – oder die Startseite. */
 export default function WeltPage() {
@@ -83,6 +84,8 @@ function World({ entityId, articleId }: { entityId?: string; articleId?: string 
   const filter = useKindFilter();
   const ownFilter = useOwnKindFilter();
   const layout = useWorldLayout();
+  // Das Lexikon gehört zu „Natur und Handwerk“; ohne steht dort die gewöhnliche Galerie.
+  const natureOn = useTool('natur');
   const wide = useWideText();
   const stage = useRef<HTMLDivElement>(null);
   // Ein anderes Ding beginnt wieder oben.
@@ -122,7 +125,7 @@ function World({ entityId, articleId }: { entityId?: string; articleId?: string 
           <UnsortedView />
         ) : layout === 'history' ? (
           <HistoryView />
-        ) : filter !== 'all' && isLexiconKind(filter) && !ownFilter ? (
+        ) : filter !== 'all' && isLexiconKind(filter) && !ownFilter && natureOn ? (
           <Lexicon key={filter} kind={filter} />
         ) : filter !== 'all' ? (
           <Gallery key={`${filter}:${ownFilter ?? ''}`} kind={filter} ownKindId={ownFilter} />

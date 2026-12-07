@@ -10,11 +10,12 @@ import { setWarmestMonth } from './actions';
 import { LightIcon } from '../unterreich/UndergroundPanel';
 import { WeatherIcon } from './WeatherChip';
 import './wetter.css';
+import { gated } from '../../shell/ToolOff';
 
 export { WeatherChip } from './WeatherChip';
 
 /** Das Wetter am Ort der Gruppe als eine Zeile – für den Kopf des Ortes am Spieltisch. */
-export function WeatherLine() {
+function WeatherLineView() {
   const data = useData();
   const placeId = data.state.placeId;
   const now = data.state.now;
@@ -79,3 +80,6 @@ export function SeasonSetting() {
     </div>
   );
 }
+
+/** Nur mit dem Werkzeug „wetter“ (`shell/tools.ts`). */
+export const WeatherLine = gated('wetter', WeatherLineView);

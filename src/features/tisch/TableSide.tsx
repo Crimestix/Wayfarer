@@ -17,20 +17,23 @@ import { openFoldForFight, setOpenFold, useFoldMemo } from './foldView';
 import { HereFold } from './HereFold';
 import { JournalLog, JournalPanel } from './Journal';
 import { PlayFold } from './PlayPanel';
-import { stagePlan, stageShown } from './stagePlan';
+import { stagePlan, stageShown, withStagesOff } from './stagePlan';
+import { stagesOff, useTools } from '../../shell/tools';
 import { useStageMemo } from './stageView';
 
 export function TableSide() {
   const data = useData();
-  const plan = useMemo(() => stagePlan(data), [data]);
+  const tools = useTools();
+  const plan = useMemo(() => withStagesOff(stagePlan(data), stagesOff(tools)), [data, tools]);
   const { shown } = stageShown(plan, useStageMemo());
   const mode = hereMode(plan, shown);
-  const input = useMemo(() => foldInput(data, mode), [data, mode]);
+  // Fächer ausgeschalteter Werkzeuge stehen nicht da (`shell/tools.ts`).
+  const input = useMemo(() => foldInput(data, mode, tools), [data, mode, tools]);
   const heads = useMemo(() => foldLines(input), [input]);
   const memo = useFoldMemo();
   const open = shownFold(memo.open, input);
   // Beginnt ein Kampf, liegt sein Logbuch offen – auch wenn vorher ein anderes Fach gewählt war.
-  const fightId = plan.fight?.fightId ?? null;
+  const fightId = input.fight ? (plan.fight?.fightId ?? null) : null;
   useEffect(() => {
     if (fightId) openFoldForFight(fightId);
   }, [fightId]);

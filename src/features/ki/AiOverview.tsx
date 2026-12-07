@@ -10,6 +10,7 @@ import type { Article } from '../../domain/schema';
 import { Button } from '../../ui';
 import { HintRow } from './AiPanel';
 import './ki.css';
+import { gated } from '../../shell/ToolOff';
 
 /** So viele Artikel zeigt die Übersicht, bevor „alle zeigen“ nötig ist. */
 const SHOWN = 6;
@@ -26,7 +27,7 @@ export function articlesWithHints(articles: Record<string, Article>): Article[] 
     );
 }
 
-export function AiOverview() {
+function AiOverviewView() {
   const data = useData();
   const [all, setAll] = useState(false);
   const withHints = useMemo(() => articlesWithHints(data.articles), [data.articles]);
@@ -82,3 +83,6 @@ export function AiOverview() {
     </section>
   );
 }
+
+/** Nur mit dem Werkzeug „ki“ (`shell/tools.ts`). */
+export const AiOverview = gated('ki', AiOverviewView);

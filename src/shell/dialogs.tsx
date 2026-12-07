@@ -175,12 +175,25 @@ import {
   type QuickLogRequest,
 } from './commands';
 import { findHandgrips, type GripRun } from './handgrips';
+import {
+  currentTools,
+  gripAllowed,
+  hitsWithTools,
+  quickAllowed,
+  useTools,
+  visibleAreas,
+  type ToolSet,
+} from './tools';
 import { openNew } from '../features/welt/editor';
 import { newStory } from '../features/faeden/actions';
 
 /** Die Zeilen der Meldung „währenddessen“: Wichtiges hell, Routinen gedämpft, der Rest gezählt. */
 function meanwhileBody(data: CampaignData, result: TimeAdvanceResult, lead?: string): ReactNode {
-  const { lines, elsewhere } = meanwhile(data, result);
+  // Schritte von Uhren meldet die Meldung nur mit „Fadenbrett und Geschichten“ (`tools.ts`).
+  const { lines, elsewhere } = meanwhile(
+    data,
+    currentTools().has('geschichten') ? result : { ...result, steps: [], blocked: [] },
+  );
   return (
     <>
       {lead && <div>{lead}</div>}
@@ -301,11 +314,17 @@ const RECOGNIZE_DELAY = 250;
 
 /** Vorschläge aus dem Text – erst, wenn eine Weile nicht getippt wurde. */
 function useRecognized(data: CampaignData, text: string, refs: string[]): Recognized[] {
-  const [found, setFound] = useState<Recognized[]>(() => recognizeEntry(data, text, { refs }));
+  // Arten ausgeschalteter Werkzeuge (Kampf, Handel …) schlägt Wayfarer nicht vor (`tools.ts`).
+  const tools = useTools();
+  const read = (): Recognized[] =>
+    recognizeEntry(data, text, { refs }).filter((item) => quickAllowed(tools, item.kind));
+  const [found, setFound] = useState<Recognized[]>(read);
   useEffect(() => {
-    const timer = setTimeout(() => setFound(recognizeEntry(data, text, { refs })), RECOGNIZE_DELAY);
+    const timer = setTimeout(() => setFound(read()), RECOGNIZE_DELAY);
     return () => clearTimeout(timer);
-  }, [data, text, refs]);
+    // `read` liest genau diese drei und die Werkzeuge.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, text, refs, tools]);
   return found;
 }
 
@@ -436,6 +455,7 @@ const toastLine = (data: CampaignData, entry: ChronicleEntry) => {
 function QuickLogDialog({ request }: { request: QuickLogRequest }) {
   const db = useDb();
   const data = useData();
+  const tools = useTools();
   const cal = data.campaign.calendar;
   const now = data.state.now;
   const [text, setText] = useState(request.text ?? '');
@@ -738,28 +758,30 @@ function QuickLogDialog({ request }: { request: QuickLogRequest }) {
             {RECORD_GROUPS.map((group) => (
               <div key={group.id} className="wf-shell-kinds__group">
                 <div className="wf-caps">{group.label}</div>
-                {group.choices.map(({ choice, label }) => (
-                  <button
-                    key={choice}
-                    type="button"
-                    className="wf-shell-kind"
-                    aria-pressed={isOwnDialogChoice(choice) ? undefined : pressed(choice)}
-                    title={
-                      choice === 'loot' ||
-                      choice === 'repute' ||
-                      choice === 'job' ||
-                      choice === 'guess'
-                        ? CHOICE_HINT[choice]
-                        : KIND_HINT[choice]
-                    }
-                    onClick={() => toggle(choice)}
-                  >
-                    {label}
-                    {choice === 'repute' && (
-                      <span className="wf-shell-kind__aside"> (Fraktion)</span>
-                    )}
-                  </button>
-                ))}
+                {group.choices
+                  .filter(({ choice }) => quickAllowed(tools, choice))
+                  .map(({ choice, label }) => (
+                    <button
+                      key={choice}
+                      type="button"
+                      className="wf-shell-kind"
+                      aria-pressed={isOwnDialogChoice(choice) ? undefined : pressed(choice)}
+                      title={
+                        choice === 'loot' ||
+                        choice === 'repute' ||
+                        choice === 'job' ||
+                        choice === 'guess'
+                          ? CHOICE_HINT[choice]
+                          : KIND_HINT[choice]
+                      }
+                      onClick={() => toggle(choice)}
+                    >
+                      {label}
+                      {choice === 'repute' && (
+                        <span className="wf-shell-kind__aside"> (Fraktion)</span>
+                      )}
+                    </button>
+                  ))}
               </div>
             ))}
           </div>
@@ -971,6 +993,7 @@ function MovePartyDialog({
   presetText?: string;
   onSaved?: () => void;
 }) {
+  const tools = useTools();
   const db = useDb();
   const data = useData();
   const [placeId, setPlaceId] = useState<string | null>(preset ?? null);
@@ -1037,18 +1060,20 @@ function MovePartyDialog({
       footer={
         <>
           {/* Eine längere Strecke Tag für Tag: dieselbe Wahl, als Reise am Spieltisch. */}
-          <Button
-            variant="ghost"
-            style={{ marginRight: 'auto' }}
-            disabled={!moving}
-            onClick={() => {
-              closeShellRequest();
-              openJourney(placeId);
-            }}
-            title="Tag für Tag reisen: Wayfarer hält an Orten am Weg, bei Begegnungen, Terminen und zur Rast"
-          >
-            Als Reise, Tag für Tag …
-          </Button>
+          {tools.has('reisen') && (
+            <Button
+              variant="ghost"
+              style={{ marginRight: 'auto' }}
+              disabled={!moving}
+              onClick={() => {
+                closeShellRequest();
+                openJourney(placeId);
+              }}
+              title="Tag für Tag reisen: Wayfarer hält an Orten am Weg, bei Begegnungen, Terminen und zur Rast"
+            >
+              Als Reise, Tag für Tag …
+            </Button>
+          )}
           <Button onClick={closeShellRequest}>Abbrechen</Button>
           <Button
             variant="primary"
@@ -1432,10 +1457,11 @@ const SORT_ICON: Record<Exclude<SearchSort, 'entity'>, ReactNode> = {
   session: <NotebookPen />,
 };
 
-function searchHits(data: CampaignData, query: string): SearchHit[] {
+function searchHits(data: CampaignData, query: string, tools: ToolSet): SearchHit[] {
   const q = query.trim().toLowerCase();
   // Bereiche und ihre Ansichten: „Chronik“ findet man auch, obwohl sie unter „Zeit“ steht.
-  const places = AREAS.flatMap((area) => [
+  // Nur, was eingeschaltet ist (`tools.ts`) – ausgeschaltet steht es nirgends.
+  const places = visibleAreas(AREAS, tools).flatMap((area) => [
     area,
     ...(area.tabs ?? []).filter((tab) => tab.label !== area.label),
   ]);
@@ -1449,7 +1475,7 @@ function searchHits(data: CampaignData, query: string): SearchHit[] {
       icon: <a.icon />,
     }));
   // Alles, was der Spielleiter angelegt hat (`search.ts`): Welt, Artikel, Geschichten, Wesen …
-  const found: SearchHit[] = searchWorld(data, query).map((hit) => ({
+  const found: SearchHit[] = hitsWithTools(searchWorld(data, query), tools).map((hit) => ({
     key: hit.key,
     label: hit.label,
     sub: hit.sub,
@@ -1468,14 +1494,17 @@ function searchHits(data: CampaignData, query: string): SearchHit[] {
     storyId: hit.storyId,
   }));
   // Handgriffe zuerst: Wer „Rast“ oder „2 Std.“ tippt, will es tun – dazu steht, wo er zu Hause ist.
-  const grips: SearchHit[] = findHandgrips(data, query).map((grip) => ({
-    key: 'grip:' + grip.key,
-    label: grip.label,
-    sub: `sonst unter ${grip.home.replaceAll(' · ', ' › ')}`,
-    href: '',
-    icon: grip.run.type === 'settings' ? <Settings /> : <MousePointerClick />,
-    run: grip.run,
-  }));
+  const grips: SearchHit[] = findHandgrips(data, query, 12)
+    .filter((grip) => gripAllowed(tools, grip.key))
+    .slice(0, 6)
+    .map((grip) => ({
+      key: 'grip:' + grip.key,
+      label: grip.label,
+      sub: `sonst unter ${grip.home.replaceAll(' · ', ' › ')}`,
+      href: '',
+      icon: grip.run.type === 'settings' ? <Settings /> : <MousePointerClick />,
+      run: grip.run,
+    }));
   return q ? [...grips, ...found, ...areas] : areas;
 }
 
@@ -1522,7 +1551,8 @@ function SearchDialog() {
   const [location, navigate] = useLocation();
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState(0);
-  const hits = useMemo(() => searchHits(data, query), [data, query]);
+  const tools = useTools();
+  const hits = useMemo(() => searchHits(data, query, tools), [data, query, tools]);
   useEffect(() => setIndex(0), [query]);
   const go = (hit: SearchHit | undefined) => {
     if (!hit) return;
@@ -1570,7 +1600,7 @@ function SearchDialog() {
         <Input
           className="wf-search__input"
           autoFocus
-          placeholder="Person, Ort, Geschichte … oder was du tun willst: Rast, Beute, 2 Std., nach …"
+          placeholder={`Person, Ort${tools.has('geschichten') ? ', Geschichte' : ''} … oder was du tun willst: Rast${tools.has('beute') ? ', Beute' : ''}, 2 Std., nach …`}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {

@@ -134,7 +134,32 @@ nicht übernommen.
   stehen Seiten-Reiter nur, wenn ein Artikel mehrere Seiten hat (Inhalt, etwa eine Karte) – nie
   „+ Seite“ oder „Noch nicht übernommen“. Die Zeichen unten links wechseln nur nach Leiten, wenn
   ein Klick zu den Einstellungen führt (`toSettings` an `SyncSign`/`TestModeSign`); der Baum
-  bricht lange Namen um und holt die offene Seite ganz ins Bild.
+  bricht lange Namen um und holt die offene Seite ganz ins Bild. Der übernommene Seitenteil aus
+  LegendKeeper zeigt dort sein Bild nicht noch einmal, wenn `PrepImage` eines hat, und nie die
+  Überschrift „Properties“ (`slimAside` in `wiki/text.ts`, nur Anzeige).
+- **Werkzeuge** (Entscheidung des Spielleiters, 7. 12. 2026: „das Ein- und Ausschalten von
+  Werkzeugen find ich mega“ – „Beim ersten Start darf ruhig alles aus sein und ich schalte ein,
+  was ich brauche. Ganz modular.“; Bauplan `docs/WERKZEUGE.md`). **Kern**, immer an: Spieltisch
+  mit Ort, Wegen und Ortswechsel, Mitschrift/Festhalten/Chronik, Kalender, Termine, Zeit und
+  Rasten, Gefährten am Tisch, Welt (Seiten, Einträge, Suche), Einstellungen, Abgleich. Alles
+  andere ist ein **Werkzeug**, geschaltet in Einstellungen → „Werkzeuge“
+  (`einstellungen/ToolsSection`, Schalter `role="switch"`). Die ganze Rechnung steht in
+  `shell/tools.ts` (`TOOLS`, `withTool` – nur Kampf nimmt das Bestiarium mit –, je Fundort eine
+  Tabelle: `TOOL_OF_PATH`/`visibleAreas` für Leiste und Reiter, `TOOL_OF_STAGE`, `TOOL_OF_FOLD`,
+  `TOOL_OF_AGENDA`, `TOOL_OF_SCENE`, `TOOL_OF_MAIN`/`SIDE`/`ADD` mit `planWithTools`,
+  `TOOL_OF_QUICK`, `TOOL_OF_SORT`/`hitsWithTools`, `TOOL_OF_GRIP`/`gripAllowed`,
+  `TOOL_OF_SETTINGS`, `toolOfRequest` – Fenster eines ausgeschalteten Werkzeugs öffnen sich nie,
+  `commands.ts`). Gemerkt je Rechner in der Konfiguration (`tools`, neben `face`, `railWide`; eine
+  Arbeitsweise, nie im Spielstand, kein Abgleich); ohne Eintrag ist alles aus, dann steht am
+  Spieltisch leise „Werkzeuge einschalten“. Ausgeschaltet heißt **nirgends** in der Oberfläche –
+  Daten und Rechnungen bleiben (Wege, Zeit, Lichter, Wetter für den Zustand der Wege, Uhren treten
+  weiter ein). Eine Adresse auf ein ausgeschaltetes Werkzeug zeigt `ToolOff` („Werkzeug
+  einschalten“, `toolPage`), eine laufende Reise ebenso; Bausteine eines Werkzeugs sind mit
+  `gated(werkzeug, Baustein)` (`shell/ToolOff.tsx`) umhüllt. **Für künftige Arbeit:** Jedes neue
+  Feature gehört zu einem Werkzeug (oder ausdrücklich zum Kern) und fragt `useTool`; neue
+  Seiten, Bühnen, Fächer, Abschnitte, Mitschrift-Arten, Sorten der Suche, Handgriffe und
+  Abschnitte der Einstellungen bekommen ihren Eintrag in den Tabellen von `shell/tools.ts` (der
+  Typ erzwingt es, `tools.test.ts` prüft Adressen und Handgriffe).
 - **Navigation** (`features/registry.ts`) folgt den **drei Kernen** (Konzeptbesprechung 16. 11.,
   `docs/KONZEPT-BESPRECHUNG-16-11.md`): oben Spieltisch (Leiten), Fadenbrett (Storyboarding), Welt
   (Worldbuilding); abgesetzt darunter, was sie füttert: Gefährten, Zeit, Bestiarium. Verwandte

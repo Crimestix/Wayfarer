@@ -28,6 +28,7 @@ import {
   type HistoryRow,
 } from './history';
 import { WORLD_KINDS, type WorldKind } from './model';
+import { useTool } from '../../shell/tools';
 
 /** Was man hier am häufigsten anlegt – zuerst in der Auswahl. */
 const CREATE_KINDS: WorldKind[] = [
@@ -45,6 +46,7 @@ let remembered: HistoryFilter = { kind: null, old: false, query: '' };
 
 export function HistoryView() {
   const data = useData();
+  const timelineOn = useTool('zeitleiste');
   const [filter, setFilterState] = useState<HistoryFilter>(remembered);
   const set = (change: Partial<HistoryFilter>) => {
     remembered = { ...filter, ...change };
@@ -64,8 +66,13 @@ export function HistoryView() {
         <h1 className="wf-welt-landing__title">Geschichte</h1>
         <p className="wf-welt-landing__lead">
           Was war: Verstorbene, untergegangene Orte, aufgelöste Bünde, Ereignisse – nach deinen
-          Zeitaltern geordnet. In der <Link href="/zeitleiste">Zeitleiste</Link> steht dasselbe auf
-          einer Achse.
+          Zeitaltern geordnet.
+          {timelineOn && (
+            <>
+              {' '}
+              In der <Link href="/zeitleiste">Zeitleiste</Link> steht dasselbe auf einer Achse.
+            </>
+          )}
         </p>
       </header>
 

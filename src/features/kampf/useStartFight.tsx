@@ -12,6 +12,7 @@ import type { Fight } from '../../domain/schema';
 import { Button, IconButton, confirmDialog, toast } from '../../ui';
 import { chooseStage } from '../tisch/stageView';
 import { beginDungeonFight, beginFight, endFight, fightFromLine, fightLineIn } from './actions';
+import { gated } from '../../shell/ToolOff';
 
 /**
  * Fragt, ob ein anderer laufender Kampf enden darf (`keep`: die Begegnung bzw. das Brett, dessen
@@ -139,7 +140,7 @@ export function StartFightButton({
 }
 
 /** Dasselbe als leiser Verweis in einer Zeile (Spieltisch, Fächer). */
-export function StartFightLink({
+function StartFightLinkView({
   encounterId,
   className,
 }: {
@@ -177,3 +178,6 @@ export function StartFightIcon({ encounterId, name }: { encounterId: string; nam
     </IconButton>
   );
 }
+
+/** Nur mit dem Werkzeug „kampf“ (`shell/tools.ts`). */
+export const StartFightLink = gated('kampf', StartFightLinkView);

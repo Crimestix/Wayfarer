@@ -6,9 +6,10 @@
  */
 
 export type SettingsGroupId =
-  'kampagne' | 'schreiben' | 'sichern' | 'uebernehmen' | 'ki' | 'quellen';
+  'werkzeuge' | 'kampagne' | 'schreiben' | 'sichern' | 'uebernehmen' | 'ki' | 'quellen';
 
 export type SettingsSectionId =
+  | 'tools'
   | 'campaign'
   | 'calendar'
   | 'rules'
@@ -42,6 +43,11 @@ export interface SettingsSection {
 }
 
 export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
+  {
+    id: 'werkzeuge',
+    title: 'Werkzeuge',
+    lead: 'Schalte ein, was du brauchst – ausgeschaltet steht es nirgends im Weg.',
+  },
   { id: 'kampagne', title: 'Kampagne', lead: 'Name, Ordner, Kalender und die Regeln eurer Runde.' },
   {
     id: 'schreiben',
@@ -67,6 +73,12 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
 ];
 
 export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
+  {
+    id: 'tools',
+    group: 'werkzeuge',
+    title: 'Werkzeuge',
+    words: ['einschalten', 'ausschalten', 'Module', 'Werkzeug'],
+  },
   {
     id: 'campaign',
     group: 'kampagne',

@@ -73,6 +73,7 @@ import {
   type RecordFieldsKind,
 } from './recordDraft';
 import { WorldTimeFields } from './WorldTimeFields';
+import { quickAllowed, useTools } from '../../shell/tools';
 
 /** Weiter hier zu haben, damit bestehende Importe gelten. */
 export { WorldTimeFields };
@@ -137,6 +138,7 @@ export function EntryDialog({
 }) {
   const db = useDb();
   const data = useData();
+  const tools = useTools();
   const cal = data.campaign.calendar;
   const now = data.state.now;
   const entry = request.mode === 'edit' ? request.entry : null;
@@ -386,11 +388,14 @@ export function EntryDialog({
             >
               {CHOICE_GROUPS.map((group) => (
                 <optgroup key={group.label} label={group.label}>
-                  {group.choices.map((c) => (
-                    <option key={c.choice} value={c.choice}>
-                      {c.label}
-                    </option>
-                  ))}
+                  {/* Arten ausgeschalteter Werkzeuge nicht – die gewählte bleibt (`tools.ts`). */}
+                  {group.choices
+                    .filter((c) => c.choice === choice || quickAllowed(tools, c.choice))
+                    .map((c) => (
+                      <option key={c.choice} value={c.choice}>
+                        {c.label}
+                      </option>
+                    ))}
                 </optgroup>
               ))}
             </Select>

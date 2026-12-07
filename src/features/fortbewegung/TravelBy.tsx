@@ -11,8 +11,9 @@ import { MenuItem, Popover, Select } from '../../ui';
 import { travelWith } from './actions';
 import { MeansIcon, TravelIcon } from './parts';
 import './fortbewegung.css';
+import { gated } from '../../shell/ToolOff';
 
-export function TravelBy({
+function TravelByView({
   label = 'Womit die Gruppe reist',
   compact = false,
 }: {
@@ -100,3 +101,6 @@ export function TravelBy({
     </span>
   );
 }
+
+/** Nur mit dem Werkzeug „fortbewegung“ (`shell/tools.ts`). */
+export const TravelBy = gated('fortbewegung', TravelByView);

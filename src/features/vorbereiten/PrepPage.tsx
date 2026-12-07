@@ -44,6 +44,7 @@ export function PrepArticleRoute() {
         article={article}
         slim
         onMissing={onMissing}
+        pictureShown={!article.template && pageImage(data, article.id) !== null}
         picture={
           article.template ? undefined : (
             <PrepImage

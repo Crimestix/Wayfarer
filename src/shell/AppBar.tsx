@@ -27,12 +27,13 @@ import { PartyPlace } from './PartyPlace';
 import { SessionMenu } from './SessionMenu';
 import { TimeMenu } from './TimeMenu';
 import { FaceToggle } from './FaceToggle';
+import { useTool } from './tools';
 
 /** Das Nächste, was ansteht: ein Termin ohne Alltag oder der nächste Schritt einer laufenden Uhr. */
 function NextUp() {
   const data = useData();
   const [, navigate] = useLocation();
-  const next = nextPiece(data);
+  const next = nextPiece(data, undefined, useTool('geschichten'));
   if (!next) return null;
   const Icon = next.kind === 'clock' ? Clock3 : CalendarDays;
   return (

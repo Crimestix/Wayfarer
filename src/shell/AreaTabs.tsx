@@ -7,12 +7,22 @@ import type { ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
 import type { AreaTab } from '../features/registry';
 import { useRailMode } from './railView';
+import { pathAllowed, useTools } from './tools';
 
 const isAt = (location: string, path: string): boolean =>
   location === path || location.startsWith(path + '/');
 
-export function AreaTabs({ tabs, children }: { tabs: readonly AreaTab[]; children: ReactNode }) {
+export function AreaTabs({
+  tabs: allTabs,
+  children,
+}: {
+  tabs: readonly AreaTab[];
+  children: ReactNode;
+}) {
   const [location] = useLocation();
+  // Reiter ausgeschalteter Werkzeuge stehen nicht da (`tools.ts`).
+  const tools = useTools();
+  const tabs = allTabs.filter((tab) => pathAllowed(tools, tab.path));
   const narrow = useRailMode() === 'narrow';
   if (narrow)
     return (

@@ -8,8 +8,9 @@ import { useData, useDb } from '../../data/hooks';
 import type { TravelPath } from '../../domain/schema';
 import { Button, toast } from '../../ui';
 import { hexMapForWay } from './hexway';
+import { gated } from '../../shell/ToolOff';
 
-export function HexWayButton({ path, onOpened }: { path: TravelPath; onOpened?: () => void }) {
+function HexWayButtonView({ path, onOpened }: { path: TravelPath; onOpened?: () => void }) {
   const db = useDb();
   const data = useData();
   const [, navigate] = useLocation();
@@ -42,3 +43,6 @@ export function HexWayButton({ path, onOpened }: { path: TravelPath; onOpened?: 
     </Button>
   );
 }
+
+/** Nur mit dem Werkzeug „hexkarten“ (`shell/tools.ts`). */
+export const HexWayButton = gated('hexkarten', HexWayButtonView);

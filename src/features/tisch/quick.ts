@@ -115,9 +115,13 @@ export function slashOf(text: string): { query: string; rest: string; typing: bo
  * Die Arten zu einem Kürzel: Name oder ein Wort fängt so an, sonst steckt es im Namen. Ohne
  * Kürzel alle. Nie leer gefiltert ohne Grund – was nicht passt, steht nur nicht vorn.
  */
-export function quickMatches(query: string): QuickOption[] {
+export function quickMatches(
+  query: string,
+  allow: (choice: QuickChoice) => boolean = () => true,
+): QuickOption[] {
+  const options = QUICK_OPTIONS.filter((option) => allow(option.choice));
   const q = fold(query.trim());
-  if (!q) return [...QUICK_OPTIONS];
+  if (!q) return options;
   const starts = (option: QuickOption) =>
     [option.label, ...option.words].some((word) =>
       fold(word)
@@ -126,14 +130,17 @@ export function quickMatches(query: string): QuickOption[] {
     );
   const inside = (option: QuickOption) => fold(option.label).includes(q);
   return [
-    ...QUICK_OPTIONS.filter(starts),
-    ...QUICK_OPTIONS.filter((option) => !starts(option) && inside(option)),
+    ...options.filter(starts),
+    ...options.filter((option) => !starts(option) && inside(option)),
   ];
 }
 
 /** Die Art zu einem fertig getippten Kürzel („/ort Menzoberranzan“) – nur, wenn sie eindeutig ist. */
-export function quickChoiceOf(query: string): QuickOption | null {
-  const found = quickMatches(query);
+export function quickChoiceOf(
+  query: string,
+  allow: (choice: QuickChoice) => boolean = () => true,
+): QuickOption | null {
+  const found = quickMatches(query, allow);
   if (!query.trim() || !found.length) return null;
   const exact = found.find((option) =>
     [option.label, ...option.words].some((word) => fold(word) === fold(query)),

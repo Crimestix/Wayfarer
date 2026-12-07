@@ -29,6 +29,7 @@ import {
   type MaterialOwner,
 } from './material';
 import './material.css';
+import { useTool } from '../../shell/tools';
 
 const SHOWN_CHOICES = 12;
 
@@ -39,7 +40,12 @@ export function MaterialBox({ owner: given }: { owner: MaterialOwner }) {
   const owner = useMemo(() => given, [given.type, given.id]);
   const db = useDb();
   const items = useMemo(() => materialOf(data, owner), [data, owner]);
-  const handouts = useMemo(() => materialHandouts(data, owner), [data, owner]);
+  // Handouts gehören zu „Abend vorbereiten und Handouts“ (`shell/tools.ts`).
+  const handoutsOn = useTool('abend');
+  const handouts = useMemo(
+    () => (handoutsOn ? materialHandouts(data, owner) : []),
+    [data, owner, handoutsOn],
+  );
   const [, navigate] = useLocation();
   /** Das Fenster „Neue Hexkarte“ ist offen – die Karte kommt danach in die Mappe. */
   const [newMap, setNewMap] = useState(false);
@@ -113,9 +119,7 @@ export function MaterialBox({ owner: given }: { owner: MaterialOwner }) {
     <div
       className="wf-welt-material"
       aria-label="Mappe"
-      data-empty={
-        items.length === 0 && handouts.length === 0 && back.length === 0 ? '' : undefined
-      }
+      data-empty={items.length === 0 && handouts.length === 0 && back.length === 0 ? '' : undefined}
     >
       {items.length + handouts.length > 0 && (
         <span className="wf-welt-material__title">

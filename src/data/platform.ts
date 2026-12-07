@@ -3,8 +3,8 @@
  * dann arbeitet Wayfarer mit einer Ablage im Browser und ohne LegendKeeper.
  *
  * Die Rust-Seite (src-tauri) stellt genau diese Befehle bereit:
- *   config_get() -> { campaignDir: string | null, lastRoute?: string, machineId?, machineName?, railWide?, face? }
- *   config_set({ campaignDir: string | null, lastRoute?: string | null, machineId?, machineName?, railWide?, face? })
+ *   config_get() -> { campaignDir: string | null, lastRoute?: string, machineId?, machineName?, railWide?, face?, tools? }
+ *   config_set({ campaignDir: string | null, lastRoute?: string | null, machineId?, machineName?, railWide?, face?, tools? })
  *                                                           lastRoute fehlt = keine; machineId,
  *                                                           machineName, railWide und face fehlen = bleiben,
  *                                                           Name "" = Vorgabe
@@ -91,6 +91,8 @@ export interface AppConfig {
   railWide?: boolean | null;
   /** Das Gesicht der App (`shell/face.ts`): Vorbereiten oder Leiten; fehlt = bleibt, ohne Wahl Leiten. */
   face?: 'prep' | 'lead' | null;
+  /** Die eingeschalteten Werkzeuge (`shell/tools.ts`); fehlt = bleibt, ohne Liste ist alles aus. */
+  tools?: string[] | null;
 }
 
 export const getConfig = () => invoke<AppConfig>('config_get');

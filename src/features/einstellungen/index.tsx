@@ -34,6 +34,8 @@ import { TableRulesSheet } from '../tisch/TableRules';
 import { SyncSection } from '../abgleich/SyncSection';
 import { TestModeSection } from './TestModeSection';
 import { SECTION_LEAD } from '../abgleich/model';
+import { ToolsSection } from './ToolsSection';
+import { TOOL_OF_SETTINGS, allows, useTools } from '../../shell/tools';
 import './einstellungen.css';
 
 const NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII'];
@@ -43,7 +45,13 @@ export default function Page() {
   const problems = otherProblems(loadProblems).length;
   const copies = conflictPaths(loadProblems).length;
   const desktop = isDesktopApp();
-  const [group, setGroup] = useState<SettingsGroupId>('kampagne');
+  const [group, setGroup] = useState<SettingsGroupId>('werkzeuge');
+  const tools = useTools();
+  // Abschnitte ausgeschalteter Werkzeuge stehen nicht da (`shell/tools.ts`).
+  const sections = SETTINGS_SECTIONS.filter((section) =>
+    allows(tools, TOOL_OF_SETTINGS[section.id]),
+  );
+  const groups = SETTINGS_GROUPS.filter((entry) => sections.some((s) => s.group === entry.id));
   const [jumpTo, setJumpTo] = useState<SettingsSectionId | null>(null);
   // Die Suche („Würfeltabellen“, „Sicherung“) öffnet die Gruppe und springt zum Abschnitt.
   useFocus(['settings'], (focus) => {
@@ -55,7 +63,7 @@ export default function Page() {
     document.getElementById(`wf-einstellungen-${jumpTo}`)?.scrollIntoView({ block: 'start' });
     setJumpTo(null);
   }, [jumpTo, group]);
-  const inGroup = SETTINGS_SECTIONS.filter((section) => section.group === group);
+  const inGroup = sections.filter((section) => section.group === group);
   const numeral = (id: SettingsSectionId) => NUMERALS[inGroup.findIndex((s) => s.id === id)] ?? '';
   const current = SETTINGS_GROUPS.find((entry) => entry.id === group)!;
 
@@ -70,7 +78,7 @@ export default function Page() {
       <div className="wf-page__body">
         <div className="wf-einstellungen-layout">
           <nav className="wf-einstellungen-nav" aria-label="Gruppen der Einstellungen">
-            {SETTINGS_GROUPS.map((entry) => (
+            {groups.map((entry) => (
               <button
                 key={entry.id}
                 type="button"
@@ -80,7 +88,8 @@ export default function Page() {
               >
                 <span className="wf-einstellungen-nav__title">{entry.title}</span>
                 <span className="wf-einstellungen-nav__sub">
-                  {SETTINGS_SECTIONS.filter((s) => s.group === entry.id)
+                  {sections
+                    .filter((s) => s.group === entry.id)
                     .map((s) => s.title)
                     .join(' · ')}
                 </span>
@@ -139,6 +148,17 @@ function SectionOf({
 }) {
   const testing = useTestMode();
   switch (id) {
+    case 'tools':
+      return (
+        <Section
+          numeral={numeral('tools')}
+          anchor="tools"
+          title="Werkzeuge"
+          lead="Was du am Tisch und beim Vorbereiten brauchst. Einschalten wirkt sofort."
+        >
+          <ToolsSection />
+        </Section>
+      );
     case 'campaign':
       return (
         <Section

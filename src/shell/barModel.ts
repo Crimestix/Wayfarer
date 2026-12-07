@@ -113,8 +113,15 @@ export interface NextPiece {
 }
 
 /** Das eine Nächste für den Kopf (aus `recapAhead`, eine Woche voraus); nichts = null. */
-export function nextPiece(data: CampaignData, days: number = RECAP_AHEAD_DAYS): NextPiece | null {
-  const next = recapAhead(data, days, 1)[0];
+export function nextPiece(
+  data: CampaignData,
+  days: number = RECAP_AHEAD_DAYS,
+  clocks = true,
+): NextPiece | null {
+  // Ohne Geschichten (Werkzeug aus) zählen Schritte von Uhren nicht (`tools.ts`).
+  const next = clocks
+    ? recapAhead(data, days, 1)[0]
+    : recapAhead(data, days, Number.MAX_SAFE_INTEGER).find((piece) => piece.kind !== 'clock');
   if (!next) return null;
   const cal = data.campaign.calendar;
   const timed = next.kind === 'event' ? (data.events[next.eventId ?? '']?.timed ?? false) : true;

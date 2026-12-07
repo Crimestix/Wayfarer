@@ -10,11 +10,12 @@ import { crossingsHere, departureText, type Crossing } from '../../domain/crossi
 import { entityName } from '../../domain/derive';
 import { CrossingDialog } from './CrossingDialog';
 import './fortbewegung.css';
+import { gated } from '../../shell/ToolOff';
 
 /** So viele Fahrten stehen in der Zeile. */
 const SHOWN = 3;
 
-export function CrossingRow() {
+function CrossingRowView() {
   const data = useData();
   const crossings = useMemo(() => crossingsHere(data), [data]);
   const [booking, setBooking] = useState<Crossing | null>(null);
@@ -61,3 +62,6 @@ export function CrossingRow() {
     </nav>
   );
 }
+
+/** Nur mit dem Werkzeug „fortbewegung“ (`shell/tools.ts`). */
+export const CrossingRow = gated('fortbewegung', CrossingRowView);

@@ -10,8 +10,9 @@ import { chargesText, rechargesDue } from '../../domain/magicItem';
 import { Button, EntityLink } from '../../ui';
 import { postponeRecharge } from '../welt/magic';
 import { RechargeDialog } from '../welt/RechargeDialog';
+import { gated } from '../../shell/ToolOff';
 
-export function RechargeOffers() {
+function RechargeOffersView() {
   const db = useDb();
   const data = useData();
   const due = useMemo(() => rechargesDue(data), [data]);
@@ -54,3 +55,6 @@ export function RechargeOffers() {
     </>
   );
 }
+
+/** Nur mit dem Werkzeug „gegenstaende“ (`shell/tools.ts`). */
+export const RechargeOffers = gated('gegenstaende', RechargeOffersView);

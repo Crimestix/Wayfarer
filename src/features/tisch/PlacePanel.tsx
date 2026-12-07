@@ -64,6 +64,7 @@ import { CastList } from './CastList';
 import { PlaceJumps } from './PlaceJumps';
 import { chooseStage } from './stageView';
 import { ArticleDialog, MapDialog } from './WikiPeek';
+import { TOOL_OF_SCENE, useTools } from '../../shell/tools';
 
 /** Wie viele Veränderungen sofort zu sehen sind; der Rest klappt auf. In niedrigen Fenstern weniger. */
 const CHANGES_SHOWN = 3;
@@ -248,17 +249,33 @@ export function PlacePanel({ place }: { place: Place }) {
 
   // Aus dem Wiki: der Artikel zum Ort und die Karten, auf denen die Gruppe steht.
   const article = articleOf(data, place);
-  const maps = useMemo(() => placeMaps(data, place), [data, place]);
-  const nets = useMemo(() => netsOfPlace(data, place.id), [data, place.id]);
+  // Was zu einem Werkzeug gehört, steht nur, wenn es an ist (`shell/tools.ts`).
+  const tools = useTools();
+  const maps = useMemo(
+    () => (tools.has('atlas') ? placeMaps(data, place) : []),
+    [data, place, tools],
+  );
+  const nets = useMemo(
+    () => (tools.has('wegenetze') ? netsOfPlace(data, place.id) : []),
+    [data, place.id, tools],
+  );
   const [reading, setReading] = useState<string | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
 
   const hasAside = Boolean(place.notes.trim() || place.secret.trim() || earlier.length);
   /** Über den Ort ist noch gar nichts eingetragen. */
-  const sceneCount = useMemo(() => scenesHere(data).length + looseEndsHere(data).length, [data]);
+  const sceneCount = useMemo(
+    () =>
+      scenesHere(data).filter((scene) => tools.has(TOOL_OF_SCENE[scene.from])).length +
+      (tools.has(TOOL_OF_SCENE.loose) ? looseEndsHere(data).length : 0),
+    [data, tools],
+  );
   // Was aus den Einträgen der Welt hier wächst und lebt – jetzt, zu dieser Jahreszeit.
-  const nature = useMemo(() => natureHere(data, place.id), [data, place.id]);
-  const shopCount = useMemo(() => shopsHere(data).length, [data]);
+  const nature = useMemo(
+    () => (tools.has('natur') ? natureHere(data, place.id) : []),
+    [data, place.id, tools],
+  );
+  const shopCount = useMemo(() => (tools.has('laden') ? shopsHere(data).length : 0), [data, tools]);
   const bare =
     cast.total === 0 &&
     !hasAside &&

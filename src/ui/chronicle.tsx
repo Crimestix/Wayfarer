@@ -39,6 +39,7 @@ import {
 } from 'lucide-react';
 import { setPromiseOutcome } from '../data/actions';
 import { openFightLog } from '../shell/commands';
+import { useTool } from '../shell/tools';
 import { endCondition, setRumorTruth } from '../data/record';
 import {
   FATE_LABEL,
@@ -504,6 +505,8 @@ export function ChronicleItem({
   const overdue = promise && !promise.done && promise.due !== null && promise.due < data.state.now;
   const conditionStart = entry.kind === 'condition' && !!entry.condition && !entry.condition.ended;
   const pinned = entry.loose === 'open';
+  // Die Nadel gehört zu „Noch offen“ (`shell/tools.ts`).
+  const pinsOn = useTool('offen');
   // Getrennte Wege: wer dabei war (`entry.party`, bei Ortswechseln `travel.who`).
   const party = whoOf(entry).length ? entryGroupMark(data, entry) : null;
 
@@ -638,7 +641,7 @@ export function ChronicleItem({
           </div>
         )}
       </div>
-      {entry.kind !== 'event' && entry.kind !== 'promise' && (
+      {pinsOn && entry.kind !== 'event' && entry.kind !== 'promise' && (
         <IconButton
           label={pinned ? 'Lösen – hängt nicht mehr offen' : 'Hängt noch offen – merken'}
           size="sm"

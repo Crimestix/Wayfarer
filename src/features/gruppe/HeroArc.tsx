@@ -20,6 +20,7 @@ import { milestoneLine } from '../chronik/model';
 import { TrackCard } from '../fortschritt/TrackCard';
 import { TrackDialog } from '../fortschritt/TrackDialog';
 import { formatShortDate } from '../welt/model';
+import { useTools } from '../../shell/tools';
 
 /** So viele Meilensteine stehen im Bogen; der Rest steht in der Chronik. */
 const MILESTONES_SHOWN = 3;
@@ -42,6 +43,10 @@ function Dated({ entry, text }: { entry: ChronicleEntry; text: string }) {
 export function HeroArcPanel({ character }: { character: Character }) {
   const data = useData();
   const [creating, setCreating] = useState(false);
+  // Geschichten und Leisten stehen nur mit ihrem Werkzeug da (`shell/tools.ts`).
+  const tools = useTools();
+  const storiesOn = tools.has('geschichten');
+  const tracksOn = tools.has('fortschritt');
   const arc = useMemo(() => heroArc(data, character.id), [data, character.id]);
   if (!arc) return null;
   const teachers = arc.mentors.filter((tie) => tie.role === 'teacher');
@@ -75,9 +80,11 @@ export function HeroArcPanel({ character }: { character: Character }) {
       className="wf-gruppe-arc"
       flush
       actions={
-        <Button size="sm" icon={<Plus />} onClick={() => setCreating(true)}>
-          Leiste
-        </Button>
+        tracksOn ? (
+          <Button size="sm" icon={<Plus />} onClick={() => setCreating(true)}>
+            Leiste
+          </Button>
+        ) : undefined
       }
     >
       <dl className="wf-gruppe-rows wf-gruppe-rows--roomy">
@@ -124,42 +131,49 @@ export function HeroArcPanel({ character }: { character: Character }) {
         )}
       </dl>
 
-      <div className="wf-gruppe-arc__head">Geschichten</div>
-      {arc.stories.map((tie) => (
-        <Link
-          key={tie.story.id}
-          href={`/geschichte/${tie.story.id}`}
-          className="wf-gruppe-tie"
-          title="Das Blatt der Geschichte öffnen"
-        >
-          <span className="wf-gruppe-tie__title">
-            {tie.story.title}
-            {tie.story.inPlay && <em>im Spiel</em>}
-          </span>
-          {tie.why && <span className="wf-gruppe-tie__why">{tie.why}</span>}
-        </Link>
-      ))}
-      {arc.stories.length === 0 && (
-        <p className="wf-gruppe-hint wf-gruppe-arc__none">
-          Noch betrifft keine Geschichte {character.name} persönlich. Auf dem Blatt einer Geschichte
-          heftest du Gefährten an – mit ihrem eigenen Grund.
-        </p>
+      {storiesOn && (
+        <>
+          <div className="wf-gruppe-arc__head">Geschichten</div>
+          {arc.stories.map((tie) => (
+            <Link
+              key={tie.story.id}
+              href={`/geschichte/${tie.story.id}`}
+              className="wf-gruppe-tie"
+              title="Das Blatt der Geschichte öffnen"
+            >
+              <span className="wf-gruppe-tie__title">
+                {tie.story.title}
+                {tie.story.inPlay && <em>im Spiel</em>}
+              </span>
+              {tie.why && <span className="wf-gruppe-tie__why">{tie.why}</span>}
+            </Link>
+          ))}
+          {arc.stories.length === 0 && (
+            <p className="wf-gruppe-hint wf-gruppe-arc__none">
+              Noch betrifft keine Geschichte {character.name} persönlich. Auf dem Blatt einer
+              Geschichte heftest du Gefährten an – mit ihrem eigenen Grund.
+            </p>
+          )}
+        </>
       )}
-
-      <div className="wf-gruppe-arc__head">
-        Fortschritt
-        <Link href="/fortschritt" className="wf-gruppe-textlink">
-          alle Leisten
-        </Link>
-      </div>
-      {arc.tracks.map((track) => (
-        <TrackCard key={track.id} track={track} />
-      ))}
-      {arc.tracks.length === 0 && (
-        <p className="wf-gruppe-hint wf-gruppe-arc__none">
-          Noch keine Leiste. Ein Ausbildungsweg, eine Schuld, eine Studie – was sich Schritt für
-          Schritt bewegt.
-        </p>
+      {tracksOn && (
+        <>
+          <div className="wf-gruppe-arc__head">
+            Fortschritt
+            <Link href="/fortschritt" className="wf-gruppe-textlink">
+              alle Leisten
+            </Link>
+          </div>
+          {arc.tracks.map((track) => (
+            <TrackCard key={track.id} track={track} />
+          ))}
+          {arc.tracks.length === 0 && (
+            <p className="wf-gruppe-hint wf-gruppe-arc__none">
+              Noch keine Leiste. Ein Ausbildungsweg, eine Schuld, eine Studie – was sich Schritt für
+              Schritt bewegt.
+            </p>
+          )}
+        </>
       )}
       {creating && <TrackDialog ownerId={character.id} onClose={() => setCreating(false)} />}
     </Panel>

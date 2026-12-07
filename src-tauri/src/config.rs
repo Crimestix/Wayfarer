@@ -36,6 +36,10 @@ pub struct AppConfig {
     /// (`src/shell/face.ts`). Fehlt es, gilt Leiten.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face: Option<String>,
+    /// Die eingeschalteten Werkzeuge (`src/shell/tools.ts`) – eine Arbeitsweise dieses Rechners,
+    /// nie im Spielstand. Fehlt die Liste, ist alles aus (und der Spieltisch weist darauf hin).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools: Option<Vec<String>>,
 }
 
 /// Höchstens so viele Zeichen hat der Name eines Rechners (`MACHINE_NAME_MAX`).
@@ -87,6 +91,7 @@ pub fn merged(
         machine_name,
         rail_wide: rail_wide.or(old.rail_wide),
         face: old.face.clone(),
+        tools: old.tools.clone(),
     }
 }
 
@@ -95,6 +100,26 @@ pub fn merged(
 pub fn with_face(mut config: AppConfig, face: Option<String>) -> AppConfig {
     if let Some(face) = face.filter(|face| face == "prep" || face == "lead") {
         config.face = Some(face);
+    }
+    config
+}
+
+/// Höchstens so viele Werkzeuge stehen in der Liste – mehr gibt es nicht.
+const TOOLS_MAX: usize = 64;
+
+/// Setzt die eingeschalteten Werkzeuge, wenn `config_set` eine Liste bringt; sonst bleibt die
+/// bisherige. Nur Wörter aus Kleinbuchstaben zählen – ob ein Werkzeug bekannt ist, entscheidet
+/// TypeScript (unbekannte einer neueren Fassung bleiben stehen).
+pub fn with_tools(mut config: AppConfig, tools: Option<Vec<String>>) -> AppConfig {
+    if let Some(tools) = tools {
+        let mut list: Vec<String> = Vec::new();
+        for tool in tools {
+            let valid = (1..=32).contains(&tool.len()) && tool.bytes().all(|b| b.is_ascii_lowercase());
+            if valid && !list.contains(&tool) && list.len() < TOOLS_MAX {
+                list.push(tool);
+            }
+        }
+        config.tools = Some(list);
     }
     config
 }
@@ -155,6 +180,7 @@ mod tests {
             machine_name: Some("Arbeitszimmer".into()),
             rail_wide: Some(true),
             face: Some("prep".into()),
+            tools: Some(vec!["kampf".into()]),
         };
         let next = merged(&old, Some("D:/Neu".into()), None, None, None, None);
         assert_eq!(next.campaign_dir.as_deref(), Some("D:/Neu"));
@@ -169,6 +195,14 @@ mod tests {
         assert_eq!(with_face(next.clone(), Some("lead".into())).face.as_deref(), Some("lead"));
         assert_eq!(with_face(next.clone(), Some("spielen".into())).face.as_deref(), Some("prep"));
         assert_eq!(with_face(next.clone(), None).face.as_deref(), Some("prep"));
+        // Die Werkzeuge bleiben ebenso; eine Liste ersetzt sie, nur Wörter aus Kleinbuchstaben.
+        assert_eq!(next.tools, Some(vec!["kampf".to_string()]));
+        assert_eq!(with_tools(next.clone(), None).tools, Some(vec!["kampf".to_string()]));
+        assert_eq!(
+            with_tools(next.clone(), Some(vec!["hexkarten".into(), "../x".into(), "hexkarten".into()])).tools,
+            Some(vec!["hexkarten".to_string()])
+        );
+        assert_eq!(with_tools(next.clone(), Some(vec![])).tools, Some(vec![]));
         // Ein leerer Name heißt Vorgabe, Ränder und doppelte Leerzeichen fallen weg.
         let named = merged(&old, None, Some("/x".into()), None, Some("  Mein   Mac \n".into()), None);
         assert_eq!(named.machine_name.as_deref(), Some("Mein Mac"));

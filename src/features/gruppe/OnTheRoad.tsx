@@ -10,6 +10,7 @@ import { formatGold } from '../../domain/loot';
 import { formatDuration } from '../../domain/time/calendar';
 import { IconButton, Panel } from '../../ui';
 import { marchIds, moveInMarch, onTheRoad, rowLabel } from './march';
+import { useTools } from '../../shell/tools';
 
 /** Gold mit Vorzeichen, wenn beim Handel mehr ausgegeben als eingenommen wurde: „−12 GM“. */
 const formatSigned = (gold: number) => (gold < 0 ? `−${formatGold(-gold)}` : formatGold(gold));
@@ -18,6 +19,9 @@ export function OnTheRoad() {
   const db = useDb();
   const data = useData();
   const road = useMemo(() => onTheRoad(data), [data]);
+  // Gold kommt aus Beute-Buch und Handel (`shell/tools.ts`).
+  const tools = useTools();
+  const goldOn = tools.has('beute') || tools.has('laden');
   const ids = marchIds(road.rows);
   const move = (id: string, step: -1 | 1) => db.setState({ march: moveInMarch(ids, id, step) });
   const now = data.state.now;
@@ -89,25 +93,29 @@ export function OnTheRoad() {
             ].join(' · ')
           )}
         </dd>
-        <dt>Gold der Gruppe</dt>
-        <dd
-          title={
-            road.totalTrade !== 0
-              ? `Beute ${formatSigned(road.totalGold - road.totalTrade)}, Handel ${formatSigned(road.totalTrade)}`
-              : undefined
-          }
-        >
-          {road.groupGold !== 0 ? formatSigned(road.groupGold) : '–'}
-          {road.groupGold < 0 && (
-            <span className="wf-mute"> – mehr ausgegeben, als im Beute-Buch steht</span>
-          )}
-          {road.totalGold !== road.groupGold && (
-            <span className="wf-mute"> · alles zusammen {formatSigned(road.totalGold)}</span>
-          )}{' '}
-          <Link href="/beute" className="wf-gruppe-textlink">
-            Beute-Buch
-          </Link>
-        </dd>
+        {goldOn && (
+          <>
+            <dt>Gold der Gruppe</dt>
+            <dd
+              title={
+                road.totalTrade !== 0
+                  ? `Beute ${formatSigned(road.totalGold - road.totalTrade)}, Handel ${formatSigned(road.totalTrade)}`
+                  : undefined
+              }
+            >
+              {road.groupGold !== 0 ? formatSigned(road.groupGold) : '–'}
+              {road.groupGold < 0 && (
+                <span className="wf-mute"> – mehr ausgegeben, als im Beute-Buch steht</span>
+              )}
+              {road.totalGold !== road.groupGold && (
+                <span className="wf-mute"> · alles zusammen {formatSigned(road.totalGold)}</span>
+              )}{' '}
+              <Link href="/beute" className="wf-gruppe-textlink">
+                Beute-Buch
+              </Link>
+            </dd>
+          </>
+        )}
       </dl>
     </Panel>
   );

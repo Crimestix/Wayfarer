@@ -103,6 +103,7 @@ import {
   type WorldEntity,
   type WorldKind,
 } from './model';
+import { useTool } from '../../shell/tools';
 
 /** Merkt sich Suche, aufgeklappte Orte und zugeklappte Gruppen, solange die App läuft. */
 const memory: {
@@ -188,6 +189,7 @@ export function Sidebar({
   // Vier Blicke auf dieselbe Welt: nach Art, in den Ordnern, in denen geschrieben wird, als Netz der
   // Fraktionen – oder was im Wiki noch zu schreiben ist (beides steht groß rechts auf der Bühne).
   const layout = useWorldLayout();
+  const netOn = useTool('netz');
   const setLayout = setWorldLayout;
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
@@ -800,15 +802,17 @@ export function Sidebar({
           >
             Ordner
           </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={layout === 'net'}
-            title="Fraktionen, Familien und ihre Leute als Netz – wer mit wem verbündet oder verfeindet ist"
-            onClick={() => setLayout('net')}
-          >
-            Netz
-          </button>
+          {netOn && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={layout === 'net'}
+              title="Fraktionen, Familien und ihre Leute als Netz – wer mit wem verbündet oder verfeindet ist"
+              onClick={() => setLayout('net')}
+            >
+              Netz
+            </button>
+          )}
           <button
             type="button"
             role="tab"

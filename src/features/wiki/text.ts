@@ -308,3 +308,44 @@ export function withFirstWords(text: string, typed: string): string {
   if (!typed) return text;
   return before ? `${before}\n\n${typed}` : typed;
 }
+
+/** Englische Vorgabenamen eines Seitenteils aus LegendKeeper – keine Überschrift des Spielleiters. */
+const DEFAULT_ASIDE_TITLES = new Set(['properties']);
+
+const isDefaultTitle = (title: string | undefined): boolean =>
+  title !== undefined && DEFAULT_ASIDE_TITLES.has(title.trim().toLocaleLowerCase('de'));
+
+/**
+ * Der Steckbrief neben dem Text in Vorbereiten (schlank): Zeigt die Seite schon ein Bild
+ * (`picture`), stehen Bilder des Steckbriefs nicht noch einmal da; der englische Vorgabename
+ * „Properties“ aus LegendKeeper steht nie als Überschrift da. Felder bleiben. Nur Anzeige – der
+ * Text bleibt, wie er ist.
+ */
+export function slimAside(nodes: ArticleNode[], options: { picture: boolean }): ArticleNode[] {
+  const clean = (list: ArticleNode[]): ArticleNode[] =>
+    list.flatMap((node): ArticleNode[] => {
+      switch (node.type) {
+        case 'image': {
+          if (options.picture) return [];
+          if (!isDefaultTitle(node.caption)) return [node];
+          return [{ type: 'image', url: node.url, alt: isDefaultTitle(node.alt) ? '' : node.alt }];
+        }
+        case 'group': {
+          const children = clean(node.children);
+          const title = isDefaultTitle(node.title) ? undefined : node.title;
+          if (!children.length && !title) return [];
+          return [{ ...node, title, children }];
+        }
+        case 'facts':
+        case 'links':
+          return [isDefaultTitle(node.title) ? { ...node, title: undefined } : node];
+        case 'infobox': {
+          const children = clean(node.children);
+          return children.length ? [{ ...node, children }] : [];
+        }
+        default:
+          return [node];
+      }
+    });
+  return clean(nodes);
+}

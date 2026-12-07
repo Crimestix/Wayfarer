@@ -27,6 +27,13 @@ import {
 import { offerResume, routeMemory, setRouteMemory } from './shell/resume';
 import { loadRailMode, railMemory, railModeOfConfig } from './shell/railView';
 import { faceMemory, faceOfConfig, loadFace, useFace } from './shell/face';
+import {
+  NO_TOOLS,
+  loadTools,
+  toolsChosenInConfig,
+  toolsMemory,
+  toolsOfConfig,
+} from './shell/tools';
 import { PrepShell } from './features/vorbereiten/PrepShell';
 import { elarisCampaign } from './data/seed';
 import { BrowserStore } from './data/store';
@@ -63,11 +70,17 @@ const bootOnce = () => (booting ??= boot());
 
 async function boot(): Promise<Phase> {
   if (isDesktopApp()) {
-    const { campaignDir, lastRoute, railWide, face } = await getConfig();
+    const { campaignDir, lastRoute, railWide, face, tools } = await getConfig();
     // Die Breite der Leiste links ist eine Ansicht dieses Rechners (Konfiguration, nie Spielstand).
     loadRailMode(railModeOfConfig(railWide), railMemory({ get: getConfig, set: setConfig }));
     // Ebenso das Gesicht der App: Vorbereiten oder Leiten – beim Öffnen das zuletzt gewählte.
     loadFace(faceOfConfig(face), faceMemory({ get: getConfig, set: setConfig }));
+    // Welche Werkzeuge an sind – ebenso je Rechner; ohne Eintrag ist alles aus (`shell/tools.ts`).
+    loadTools(
+      toolsOfConfig(tools),
+      toolsChosenInConfig(tools),
+      toolsMemory({ get: getConfig, set: setConfig }),
+    );
     if (!campaignDir) return { kind: 'welcome' };
     try {
       const db = await openCampaign(campaignDir);
@@ -83,6 +96,8 @@ async function boot(): Promise<Phase> {
       return { kind: 'welcome', error: why.text };
     }
   }
+  // Im Browser gelten die Werkzeuge nur im Arbeitsspeicher – beim Laden ist alles aus.
+  loadTools(NO_TOOLS, false);
   const params = new URLSearchParams(location.search);
   if (import.meta.env.DEV && params.has('abgleich')) {
     const { startProbe } = await import('./features/abgleich/probe');

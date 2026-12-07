@@ -22,6 +22,7 @@ import { partyTravel, travelNotes } from '../../domain/mounts';
 import type { TravelPath } from '../../domain/schema';
 import { formatWayTime, wayNotes, waysAround, type Way } from '../../domain/ways';
 import { openJourney, openMoveParty } from '../../shell/commands';
+import { useTool } from '../../shell/tools';
 import { walkAndReport } from '../../shell/dialogs';
 import { MenuItem, Popover } from '../../ui';
 import { TravelIcon } from '../fortbewegung/parts';
@@ -41,6 +42,9 @@ const SHOWN = 5;
 export function WayRow({ placeId }: { placeId: string }) {
   const db = useDb();
   const data = useData();
+  // Ohne „Reisen unterwegs“ ist auch ein langer Weg ein Ortswechsel (`shell/tools.ts`).
+  const journeys = useTool('reisen');
+  const asJourney = (way: Way) => journeys && isJourney(way);
   const travel = useMemo(() => partyTravel(data), [data]);
   const around = useMemo(() => waysAround(data, placeId, travel), [data, placeId, travel]);
   const more = useRef<HTMLButtonElement>(null);
@@ -55,7 +59,7 @@ export function WayRow({ placeId }: { placeId: string }) {
   const go = (way: Way) => {
     // Ein Weg über einen Reisetag und mehr ist eine Reise: Tag für Tag, mit Halten unterwegs –
     // statt die ganze Zeit auf einmal vergehen zu lassen. Ob Reise oder Gang, sagt die Dauer.
-    if (isJourney(way)) {
+    if (asJourney(way)) {
       openJourney(way.toId);
       return;
     }
@@ -85,7 +89,7 @@ export function WayRow({ placeId }: { placeId: string }) {
       }`,
       way.barred
         ? 'Der Weg ist gerade nicht passierbar.'
-        : isJourney(way)
+        : asJourney(way)
           ? `Eine Reise von ${formatWayTime(way.minutes ?? 0)}: Tag für Tag, mit Halten unterwegs.`
           : way.minutes === null
             ? 'Dauer unbekannt: Die Zeit bleibt stehen.'
@@ -117,7 +121,7 @@ export function WayRow({ placeId }: { placeId: string }) {
               onClick={() => go(way)}
               title={hint(way)}
             >
-              {isJourney(way) ? <Compass aria-hidden /> : <TravelIcon by={way.by} />}
+              {asJourney(way) ? <Compass aria-hidden /> : <TravelIcon by={way.by} />}
               <span className="wf-clamp-1">{label(way)}</span>
               <span className="wf-tisch-way__time">
                 {way.minutes === null ? '?' : formatWayTime(way.minutes)}
@@ -204,15 +208,17 @@ export function WayRow({ placeId }: { placeId: string }) {
         >
           Neuen Weg anlegen …
         </MenuItem>
-        <MenuItem
-          icon={<Compass />}
-          onClick={() => {
-            setOpen(false);
-            openJourney();
-          }}
-        >
-          Reise antreten, Tag für Tag …
-        </MenuItem>
+        {journeys && (
+          <MenuItem
+            icon={<Compass />}
+            onClick={() => {
+              setOpen(false);
+              openJourney();
+            }}
+          >
+            Reise antreten, Tag für Tag …
+          </MenuItem>
+        )}
       </Popover>
       {editing && (
         <WayDialog

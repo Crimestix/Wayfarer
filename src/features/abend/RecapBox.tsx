@@ -11,8 +11,9 @@ import type { Recap } from '../../domain/recap';
 import { IconButton, cx, entityHref } from '../../ui';
 import { recapView } from './model';
 import './abend.css';
+import { gated } from '../../shell/ToolOff';
 
-export function RecapBox({
+function RecapBoxView({
   recap,
   onDismiss,
   className,
@@ -121,3 +122,6 @@ export function RecapBox({
     </section>
   );
 }
+
+/** Nur mit dem Werkzeug „abend“ (`shell/tools.ts`). */
+export const RecapBox = gated('abend', RecapBoxView);

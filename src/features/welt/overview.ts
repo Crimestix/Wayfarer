@@ -6,6 +6,7 @@ import { useSyncExternalStore } from 'react';
 import type { NetMode } from '../../domain/factionNet';
 import type { KindFilter } from './model';
 import type { WorldView } from './scope';
+import { useTool } from '../../shell/tools';
 
 let current: KindFilter = 'all';
 /** Zeigt die Übersicht nur eine eigene Kategorie des Spielleiters (`domain/ownKind.ts`)? */
@@ -81,13 +82,16 @@ export function setWorldLayout(next: WorldLayout) {
 }
 
 export function useWorldLayout(): WorldLayout {
-  return useSyncExternalStore(
+  const own = useSyncExternalStore(
     (l) => {
       listeners.add(l);
       return () => listeners.delete(l);
     },
     () => layout,
   );
+  // Das Netz gehört zum Werkzeug „Stammbaum und Fraktionsnetz“ (`shell/tools.ts`).
+  const net = useTool('netz');
+  return own === 'net' && !net ? 'kinds' : own;
 }
 
 /** Das Fraktionsnetz: welche Sicht, was hervorgehoben ist (aus der Liste links) und die Suche. */

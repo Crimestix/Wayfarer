@@ -65,6 +65,7 @@ import {
 } from './quick';
 import { fightLineIn } from '../kampf/actions';
 import { useStartFight } from '../kampf/useStartFight';
+import { quickAllowed, useTools } from '../../shell/tools';
 
 // ── Eingabezeile mit @-Verweisen ───────────────────────────────────────────
 
@@ -87,17 +88,24 @@ export type QuickAction =
 function useRecognizedLater(data: CampaignData, text: string, refs: string[]): Recognized[] {
   const [found, setFound] = useState<Recognized[]>([]);
   const key = refs.join(',');
+  // Arten ausgeschalteter Werkzeuge stehen nicht als Knopf darunter (`shell/tools.ts`).
+  const tools = useTools();
   useEffect(() => {
     if (!text.trim()) {
       setFound([]);
       return;
     }
     const timer = setTimeout(
-      () => setFound(quickSuggestions(data, text, key ? key.split(',') : [])),
+      () =>
+        setFound(
+          quickSuggestions(data, text, key ? key.split(',') : []).filter((item) =>
+            quickAllowed(tools, item.kind),
+          ),
+        ),
       RECOGNIZE_DELAY,
     );
     return () => clearTimeout(timer);
-  }, [data, text, key]);
+  }, [data, text, key, tools]);
   return found;
 }
 
@@ -165,6 +173,8 @@ export function MentionInput({
   draftKey?: string;
 }) {
   const data = useData();
+  const tools = useTools();
+  const allowQuick = (choice: QuickChoice) => quickAllowed(tools, choice);
   const box = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const draft = draftKey ? drafts.get(draftKey) : undefined;
@@ -204,8 +214,11 @@ export function MentionInput({
   const slashTyping = slash?.typing ?? false;
   const slashQuery = slash?.query ?? '';
   const options = useMemo(
-    () => (slashTyping && !slashClosed ? quickMatches(slashQuery).slice(0, SLASH_SHOWN) : []),
-    [slashTyping, slashQuery, slashClosed],
+    () =>
+      slashTyping && !slashClosed
+        ? quickMatches(slashQuery, (choice) => quickAllowed(tools, choice)).slice(0, SLASH_SHOWN)
+        : [],
+    [slashTyping, slashQuery, slashClosed, tools],
   );
   const slashOpen = options.length > 0;
   const markedIndex = Math.min(marked, Math.max(0, options.length - 1));
@@ -271,7 +284,7 @@ export function MentionInput({
       return;
     }
     // „/ort Menzoberranzan“ in einem Zug getippt: Die Art gilt wie gewählt.
-    const typed = slash && !slash.typing ? quickChoiceOf(slash.query) : null;
+    const typed = slash && !slash.typing ? quickChoiceOf(slash.query, allowQuick) : null;
     if (onQuick && typed && slash) {
       onQuick({ type: 'choice', option: typed, text: slash.rest.trim(), refs }, clear, keep);
       return;

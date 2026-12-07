@@ -10,8 +10,9 @@ import { Button, EntityLink, IconButton, Panel, cx, entityHref, toast } from '..
 import { moveTrack, setTrackDone } from './actions';
 import { TrackDialog } from './TrackDialog';
 import './fortschritt.css';
+import { gated } from '../../shell/ToolOff';
 
-export function TrackCard({ track, showOwner }: { track: Track; showOwner?: boolean }) {
+function TrackCardView({ track, showOwner }: { track: Track; showOwner?: boolean }) {
   const db = useDb();
   const data = useData();
   const [editing, setEditing] = useState(false);
@@ -142,3 +143,6 @@ export function TracksPanel({
     </Panel>
   );
 }
+
+/** Nur mit dem Werkzeug „fortschritt“ (`shell/tools.ts`). */
+export const TrackCard = gated('fortschritt', TrackCardView);

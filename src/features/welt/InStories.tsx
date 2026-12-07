@@ -9,11 +9,12 @@ import { useData } from '../../data/hooks';
 import { storiesOf } from '../../domain/storySheet';
 import type { WorldEntity } from './model';
 import { Section } from './parts';
+import { gated } from '../../shell/ToolOff';
 
 /** Arten, auf deren Seite „Vorhaben“ steht (`Schemes`). */
 const WITH_SCHEMES = new Set(['person', 'faction', 'family']);
 
-export function InStories({ entity }: { entity: WorldEntity }) {
+function InStoriesView({ entity }: { entity: WorldEntity }) {
   const data = useData();
   const rows = storiesOf(data, entity.id).filter(
     (row) => !(row.driver && WITH_SCHEMES.has(entity.kind)),
@@ -37,3 +38,6 @@ export function InStories({ entity }: { entity: WorldEntity }) {
     </Section>
   );
 }
+
+/** Nur mit dem Werkzeug „geschichten“ (`shell/tools.ts`). */
+export const InStories = gated('geschichten', InStoriesView);

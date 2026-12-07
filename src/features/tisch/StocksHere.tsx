@@ -7,8 +7,9 @@ import { useLocation } from 'wouter';
 import { Tent } from 'lucide-react';
 import { useData } from '../../data/hooks';
 import { stockSummary, stocksHere } from '../../domain/stock';
+import { gated } from '../../shell/ToolOff';
 
-export function StocksHere() {
+function StocksHereView() {
   const data = useData();
   const [, navigate] = useLocation();
   const stocks = useMemo(() => stocksHere(data), [data]);
@@ -41,3 +42,6 @@ export function StocksHere() {
     </section>
   );
 }
+
+/** Nur mit dem Werkzeug „bestiarium“ (`shell/tools.ts`). */
+export const StocksHere = gated('bestiarium', StocksHereView);

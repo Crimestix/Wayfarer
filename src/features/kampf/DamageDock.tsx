@@ -29,10 +29,11 @@ import {
   type UntrackedHead,
 } from './model';
 import { report } from './report';
+import { gated } from '../../shell/ToolOff';
 
 const FACTOR_WORD = { 0.5: '½', 1: 'voll', 2: '×2' } as const;
 
-export function DamageDock({
+function DamageDockView({
   fight,
   targets,
   onTargets,
@@ -426,3 +427,6 @@ function HoldHpDialog({
     </Dialog>
   );
 }
+
+/** Nur mit dem Werkzeug „kampf“ (`shell/tools.ts`). */
+export const DamageDock = gated('kampf', DamageDockView);

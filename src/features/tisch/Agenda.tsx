@@ -24,6 +24,7 @@ import { settleAgendaItem } from './commands';
 import { AGENDA_DAYS, sideAgenda } from './folds';
 import type { AgendaItem, AgendaMark } from './model';
 import { RechargeOffers } from './RechargeOffers';
+import { useTools } from '../../shell/tools';
 
 const MARKS: Record<AgendaMark, LucideIcon> = {
   deadline: Flag,
@@ -111,8 +112,9 @@ function AgendaRow({ item }: { item: AgendaItem }) {
 /** Das Fach „Sonst noch“ der rechten Spalte. */
 export function AgendaList() {
   const data = useData();
+  const tools = useTools();
   // Was bei einer Geschichte im Spiel steht, steht hier nicht noch einmal (`sideAgenda`).
-  const items = useMemo(() => sideAgenda(data), [data]);
+  const items = useMemo(() => sideAgenda(data, tools), [data, tools]);
   return (
     <div className="wf-tisch-agenda">
       <RechargeOffers />

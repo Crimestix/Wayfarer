@@ -16,8 +16,9 @@ import {
   shopsHereTitle,
 } from '../../domain/shop';
 import { openShop } from '../../shell/commands';
+import { gated } from '../../shell/ToolOff';
 
-export function ShopsHere() {
+function ShopsHereView() {
   const data = useData();
   const shops = useMemo(() => shopsHere(data), [data]);
   if (!shops.length) return null;
@@ -68,3 +69,6 @@ export function ShopsHere() {
     </section>
   );
 }
+
+/** Nur mit dem Werkzeug „laden“ (`shell/tools.ts`). */
+export const ShopsHere = gated('laden', ShopsHereView);

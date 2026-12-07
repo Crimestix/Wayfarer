@@ -50,6 +50,7 @@ import { LightIcon, UndergroundPanel, useBelowLine } from '../unterreich/Undergr
 import { Button, Checkbox, Field, Input, Popover, Select, cx, toast } from '../../ui';
 import { clearManualWeather, setManualWeather, setPlaceClimate } from './actions';
 import './wetter.css';
+import { gated } from '../../shell/ToolOff';
 
 type Glance = Pick<WeatherNow, 'precipitation' | 'kind' | 'wind' | 'fog' | 'sky' | 'sheltered'>;
 
@@ -242,7 +243,7 @@ function ClimateForm({
   );
 }
 
-export function WeatherChip() {
+function WeatherChipView() {
   const db = useDb();
   const data = useData();
   const anchor = useRef<HTMLButtonElement>(null);
@@ -446,3 +447,6 @@ export function WeatherChip() {
     </>
   );
 }
+
+/** Nur mit dem Werkzeug „wetter“ (`shell/tools.ts`). */
+export const WeatherChip = gated('wetter', WeatherChipView);

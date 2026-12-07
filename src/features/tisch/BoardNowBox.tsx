@@ -13,8 +13,9 @@ import { boardNowViews, type BoardNowView, type BoardPiece } from '../../domain/
 import { focusOn } from '../../shell/focus';
 import { cx, toast } from '../../ui';
 import { moveBoardNow } from '../faeden/actions';
+import { gated } from '../../shell/ToolOff';
 
-export function BoardNowBox() {
+function BoardNowBoxView() {
   const data = useData();
   const views = useMemo(() => boardNowViews(data), [data]);
   const [open, setOpen] = useState(true);
@@ -113,3 +114,6 @@ function BoardNowPart({ view }: { view: BoardNowView }) {
     </div>
   );
 }
+
+/** Nur mit dem Werkzeug „geschichten“ (`shell/tools.ts`). */
+export const BoardNowBox = gated('geschichten', BoardNowBoxView);

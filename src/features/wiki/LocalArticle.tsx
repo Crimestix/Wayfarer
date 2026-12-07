@@ -45,6 +45,7 @@ import {
   shownDocs,
   splitPage,
 } from './model';
+import { slimAside } from './text';
 
 // Der Editor ist groß und wird erst geladen, wenn geschrieben wird.
 const PageEditor = lazy(() => import('./PageEditor'));
@@ -166,6 +167,7 @@ export function LocalArticle({
   embedded = false,
   slim = false,
   picture,
+  pictureShown = false,
   onWrite,
 }: {
   article: Article;
@@ -189,6 +191,8 @@ export function LocalArticle({
   slim?: boolean;
   /** Das Bild der Seite (nur `slim`): steht rechts, über dem Steckbrief – auch beim Schreiben. */
   picture?: ReactNode;
+  /** Zeigt `picture` ein Bild? Dann stehen Bilder des Steckbriefs nicht noch einmal da. */
+  pictureShown?: boolean;
   /**
    * Zum Schreiben wechseln – aus der leeren Seite mit dem ersten Getippten, aus dem gesetzten
    * Text mit einem Doppelklick.
@@ -201,10 +205,11 @@ export function LocalArticle({
   const docs = useMemo(() => shownDocs(article), [article]);
   const [chosen, setChosen] = useState<string | null>(null);
   const doc = docs.find((entry) => entry.id === chosen) ?? docs[0];
-  const { side, body, outline } = useMemo(
-    () => splitPage(data.articles, article, doc, { boxShownAbove: embedded }),
-    [data.articles, article, doc, embedded],
-  );
+  const { side, body, outline } = useMemo(() => {
+    const page = splitPage(data.articles, article, doc, { boxShownAbove: embedded });
+    // Vorbereiten: das Bild nur einmal, ohne den englischen Vorgabenamen „Properties“.
+    return slim ? { ...page, side: slimAside(page.side, { picture: pictureShown }) } : page;
+  }, [data.articles, article, doc, embedded, slim, pictureShown]);
   const [bannerBroken, setBannerBroken] = useState(false);
   const src = useMediaSrc();
   const mentionedIn = useBacklinks(data.articles, article.id);

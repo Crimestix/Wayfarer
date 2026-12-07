@@ -14,8 +14,9 @@ import { Button, cx } from '../../ui';
 import { newScheme, storyFromClock } from '../faeden/actions';
 import { formatShortDate, type WorldEntity } from './model';
 import { Hint, Section } from './parts';
+import { gated } from '../../shell/ToolOff';
 
-export function Schemes({ entity, quiet = false }: { entity: WorldEntity; quiet?: boolean }) {
+function SchemesView({ entity, quiet = false }: { entity: WorldEntity; quiet?: boolean }) {
   const db = useDb();
   const data = useData();
   const [, navigate] = useLocation();
@@ -140,3 +141,6 @@ function SchemeRow({ scheme }: { scheme: Scheme }) {
     </li>
   );
 }
+
+/** Nur mit dem Werkzeug „geschichten“ (`shell/tools.ts`). */
+export const Schemes = gated('geschichten', SchemesView);

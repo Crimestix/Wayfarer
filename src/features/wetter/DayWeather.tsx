@@ -14,6 +14,7 @@ import type { WeatherZone } from '../../domain/weatherZone';
 import { cx } from '../../ui';
 import { WeatherIcon } from './WeatherChip';
 import './wetter.css';
+import { gated } from '../../shell/ToolOff';
 
 /** „Starker Regen, windig · 4 bis 11 °C“ */
 export function dayWeatherLine(weather: DayWeather): string {
@@ -22,7 +23,7 @@ export function dayWeatherLine(weather: DayWeather): string {
 }
 
 /** Das Zeichen im Tagesfeld des Monats. Auffällig, wenn das Wetter Folgen nach den Regeln hat. */
-export function DayWeatherMark({ weather }: { weather: DayWeather }) {
+function DayWeatherMarkView({ weather }: { weather: DayWeather }) {
   if (weather.sheltered) return null;
   const effects = dayEffects(weather);
   return (
@@ -36,7 +37,7 @@ export function DayWeatherMark({ weather }: { weather: DayWeather }) {
 }
 
 /** Der Abschnitt „Wetter“ in der Tagesansicht. */
-export function DayWeatherBlock({ weather, zone }: { weather: DayWeather; zone: WeatherZone }) {
+function DayWeatherBlockView({ weather, zone }: { weather: DayWeather; zone: WeatherZone }) {
   const effects = dayEffects(weather);
   const where = zone.from?.name;
   return (
@@ -82,3 +83,9 @@ export function DayWeatherBlock({ weather, zone }: { weather: DayWeather; zone: 
     </div>
   );
 }
+
+/** Nur mit dem Werkzeug „wetter“ (`shell/tools.ts`). */
+export const DayWeatherMark = gated('wetter', DayWeatherMarkView);
+
+/** Nur mit dem Werkzeug „wetter“ (`shell/tools.ts`). */
+export const DayWeatherBlock = gated('wetter', DayWeatherBlockView);

@@ -14,6 +14,7 @@ import { Verlauf } from './Verlauf';
 import { onChroniclePreset, remembered, type ChronikView } from './link';
 import { sanitizeFilter, sessionBackfillTime } from './model';
 import './chronik.css';
+import { useTool } from '../../shell/tools';
 
 type View = ChronikView;
 
@@ -31,6 +32,8 @@ export default function ChronikPage() {
   const [dialog, setDialog] = useState<(EntryDialogRequest & { key: number }) | null>(null);
   /** Der Abend, dessen Blatt zum Nachlesen offen ist. */
   const [sheetOf, setSheetOf] = useState<string | null>(null);
+  // Das Blatt eines Abends gehört zu „Abend vorbereiten“ (`shell/tools.ts`).
+  const prepOn = useTool('abend');
   const [cleanup, setCleanup] = useState(false);
   const settings = useMemo(() => attitudeSettings(data).length, [data]);
   // Die Suche hat eine Zeile auf dem Blatt eines früheren Abends gefunden – oder eine Stelle im
@@ -135,7 +138,9 @@ export default function ChronikPage() {
       </div>
       {dialog && <EntryDialog key={dialog.key} request={dialog} onClose={() => setDialog(null)} />}
       {cleanup && <AttitudeCleanupDialog onClose={() => setCleanup(false)} />}
-      {sheetOf && <PrepSheetDialog sessionId={sheetOf} onClose={() => setSheetOf(null)} />}
+      {sheetOf && prepOn && (
+        <PrepSheetDialog sessionId={sheetOf} onClose={() => setSheetOf(null)} />
+      )}
     </div>
   );
 }

@@ -12,8 +12,9 @@ import { dungeonsOfPlace, hexSpotLine, hexSpotsOf } from '../../domain/hexSpots'
 import type { Place } from '../../domain/schema';
 import { focusOn } from '../../shell/focus';
 import { Section } from './parts';
+import { gated } from '../../shell/ToolOff';
 
-export function OnHexMaps({ place }: { place: Place }) {
+function OnHexMapsView({ place }: { place: Place }) {
   const data = useData();
   const [, navigate] = useLocation();
   const spots = hexSpotsOf(data, place.id);
@@ -49,3 +50,6 @@ export function OnHexMaps({ place }: { place: Place }) {
     </Section>
   );
 }
+
+/** Nur mit dem Werkzeug „hexkarten“ (`shell/tools.ts`). */
+export const OnHexMaps = gated('hexkarten', OnHexMapsView);

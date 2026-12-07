@@ -15,13 +15,22 @@ import { chronicleEntryLabel, toast } from '../../ui';
 import { setSceneDone } from '../abend/actions';
 import { entryHeadline } from '../chronik/model';
 import { StartFightLink } from '../kampf/useStartFight';
+import { TOOL_OF_SCENE, useTools } from '../../shell/tools';
 
 export function ScenesHere() {
   const db = useDb();
   const data = useData();
   const [, navigate] = useLocation();
-  const scenes = useMemo(() => scenesHere(data), [data]);
-  const loose = useMemo(() => looseEndsHere(data), [data]);
+  // Szenen vom Blatt des Abends, aus Geschichten und Offenes – je nach Werkzeug (`shell/tools.ts`).
+  const tools = useTools();
+  const scenes = useMemo(
+    () => scenesHere(data).filter((scene) => tools.has(TOOL_OF_SCENE[scene.from])),
+    [data, tools],
+  );
+  const loose = useMemo(
+    () => (tools.has(TOOL_OF_SCENE.loose) ? looseEndsHere(data) : []),
+    [data, tools],
+  );
   if (!scenes.length && !loose.length) return null;
   const played = (sceneId: string, text: string) => {
     setSceneDone(db, sceneId, true);

@@ -27,6 +27,7 @@ import {
   type ThreadSort,
 } from './reader';
 import './ki.css';
+import { gated } from '../../shell/ToolOff';
 
 // ── Ist ein Key hinterlegt? Einmal gefragt, für alle Stellen gemerkt. ────────
 
@@ -310,7 +311,7 @@ export function HintRow({ article, hint }: { article: Article; hint: AiHint }) {
   );
 }
 
-export function AiPanel({ article }: { article: Article }) {
+function AiPanelView({ article }: { article: Article }) {
   const db = useDb();
   const key = useAiKey();
   const [busy, setBusy] = useState(false);
@@ -397,3 +398,6 @@ export function AiPanel({ article }: { article: Article }) {
     </div>
   );
 }
+
+/** Nur mit dem Werkzeug „ki“ (`shell/tools.ts`). */
+export const AiPanel = gated('ki', AiPanelView);

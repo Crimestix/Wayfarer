@@ -11,8 +11,9 @@ import { foundAt, knownBy, type BoardFact } from '../../domain/boardFacts';
 import { placeCast, personPlace } from '../../domain/derive';
 import { boardPiece, thingFace } from '../../domain/whiteboard';
 import { focusOn } from '../../shell/focus';
+import { gated } from '../../shell/ToolOff';
 
-export function BoardHere({ placeId }: { placeId: string }) {
+function BoardHereView({ placeId }: { placeId: string }) {
   const data = useData();
   const [, navigate] = useLocation();
   const found = useMemo(() => foundAt(data, placeId), [data, placeId]);
@@ -61,3 +62,6 @@ export function BoardHere({ placeId }: { placeId: string }) {
     </section>
   );
 }
+
+/** Nur mit dem Werkzeug „geschichten“ (`shell/tools.ts`). */
+export const BoardHere = gated('geschichten', BoardHereView);

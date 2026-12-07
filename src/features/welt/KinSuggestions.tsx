@@ -6,8 +6,9 @@ import { useData, useDb } from '../../data/hooks';
 import type { KinSuggestion } from '../../domain/kin';
 import { toast } from '../../ui';
 import { setKin, skipKinSuggestion } from './kin';
+import { gated } from '../../shell/ToolOff';
 
-export function KinSuggestions({ suggestions }: { suggestions: KinSuggestion[] }) {
+function KinSuggestionsView({ suggestions }: { suggestions: KinSuggestion[] }) {
   const db = useDb();
   const data = useData();
   if (!suggestions.length) return null;
@@ -61,3 +62,6 @@ export function KinSuggestions({ suggestions }: { suggestions: KinSuggestion[] }
     </div>
   );
 }
+
+/** Nur mit dem Werkzeug „netz“ (`shell/tools.ts`). */
+export const KinSuggestions = gated('netz', KinSuggestionsView);

@@ -8,10 +8,12 @@ import { MapPin } from 'lucide-react';
 import { useData } from '../../data/hooks';
 import { hereSummary } from './stagePlan';
 import { openFold } from './foldView';
+import { useTools } from '../../shell/tools';
 
 export function StageHere() {
   const data = useData();
-  const here = useMemo(() => hereSummary(data), [data]);
+  const tools = useTools();
+  const here = useMemo(() => hereSummary(data, tools), [data, tools]);
   if (!here) return null;
   return (
     <button

@@ -14,10 +14,11 @@ import { GuessDialog } from '../spielerbuch/GuessDialog';
 import { GuessRow } from '../spielerbuch/GuessRow';
 import { bookLine } from '../spielerbuch/model';
 import { Section } from './parts';
+import { gated } from '../../shell/ToolOff';
 
 type OpenDialog = { guess?: Guess } | null;
 
-export function GroupKnows({ entity }: { entity: Entity }) {
+function GroupKnowsView({ entity }: { entity: Entity }) {
   const data = useData();
   const [dialog, setDialog] = useState<OpenDialog>(null);
   const k = useMemo(() => knowledgeOf(data, entity.id), [data, entity.id]);
@@ -156,3 +157,6 @@ export function GroupKnows({ entity }: { entity: Entity }) {
     </Section>
   );
 }
+
+/** Nur mit dem Werkzeug „spielerbuch“ (`shell/tools.ts`). */
+export const GroupKnows = gated('spielerbuch', GroupKnowsView);

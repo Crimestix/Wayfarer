@@ -21,6 +21,14 @@ import {
 import type { CampaignData } from '../../domain/schema';
 import { buildAgenda, journal, type AgendaItem } from './model';
 import { hereSummary, type StageKey, type StagePlan } from './stagePlan';
+import {
+  ALL_TOOLS,
+  TOOL_OF_AGENDA,
+  TOOL_OF_FOLD,
+  allows,
+  foldsOff,
+  type ToolSet,
+} from '../../shell/tools';
 
 export const FOLD_KEYS = ['fight', 'play', 'here', 'evening', 'agenda', 'log'] as const;
 export type FoldKey = (typeof FOLD_KEYS)[number];
@@ -64,6 +72,8 @@ export interface FoldInput {
   evening: { blank: boolean; started: boolean; line: string };
   agenda: { count: number; overdue: number; first: string | null };
   log: { count: number; session: number | null };
+  /** Fächer ausgeschalteter Werkzeuge (`shell/tools.ts`) – sie stehen nicht da. */
+  off?: readonly FoldKey[];
 }
 
 export interface FoldHead {
@@ -123,13 +133,16 @@ export function foldLines(input: FoldInput): FoldHead[] {
     agenda: agenda.count || null,
     log: log.count || null,
   };
-  return FOLD_KEYS.filter((key) => key !== 'fight' || fight !== null).map((key) => ({
-    key,
-    label: FOLD_LABEL[key],
-    line: line[key],
-    count: count[key],
-    overdue: key === 'agenda' && agenda.overdue > 0,
-  }));
+  const off = input.off ?? [];
+  return FOLD_KEYS.filter((key) => (key !== 'fight' || fight !== null) && !off.includes(key)).map(
+    (key) => ({
+      key,
+      label: FOLD_LABEL[key],
+      line: line[key],
+      count: count[key],
+      overdue: key === 'agenda' && agenda.overdue > 0,
+    }),
+  );
 }
 
 /**
@@ -138,9 +151,10 @@ export function foldLines(input: FoldInput): FoldHead[] {
  * zeigt (nicht auf der Bühne, nicht unterwegs); sonst der Verlauf.
  */
 export function defaultFold(input: FoldInput): FoldKey {
-  if (input.fight) return 'fight';
-  if (input.play.count > 0) return 'play';
-  if (!input.evening.blank && !input.evening.started) return 'evening';
+  const on = (key: FoldKey) => !(input.off ?? []).includes(key);
+  if (input.fight && on('fight')) return 'fight';
+  if (input.play.count > 0 && on('play')) return 'play';
+  if (!input.evening.blank && !input.evening.started && on('evening')) return 'evening';
   if (input.here && input.hereMode === 'place') return 'here';
   return 'log';
 }
@@ -158,6 +172,7 @@ export const foldAfterStart = (open: FoldKey | null | undefined): FoldKey | null
  */
 export function shownFold(open: FoldKey | null | undefined, input: FoldInput): FoldKey | null {
   if (open === undefined || (open === 'fight' && !input.fight)) return defaultFold(input);
+  if (open && (input.off ?? []).includes(open)) return defaultFold(input);
   return open;
 }
 
@@ -166,9 +181,14 @@ export const toggleFold = (open: FoldKey | null, key: FoldKey): FoldKey | null =
   open === key ? null : key;
 
 /** Was in „Sonst noch“ steht: alles, was ansteht – außer dem, was bei einer Geschichte im Spiel steht. */
-export function sideAgenda(data: CampaignData): AgendaItem[] {
-  const claimed = playClaims(playView(data));
-  return buildAgenda(data, AGENDA_DAYS).filter((item) => !claimed.has(`${item.source}:${item.id}`));
+export function sideAgenda(data: CampaignData, tools: ToolSet = ALL_TOOLS): AgendaItem[] {
+  // Ohne „Im Spiel“ (Werkzeug Geschichten aus) beansprucht keine Geschichte etwas; Schritte von
+  // Uhren und Züge der Bastion stehen nur mit ihrem Werkzeug da (`shell/tools.ts`).
+  const claimed = allows(tools, TOOL_OF_FOLD.play) ? playClaims(playView(data)) : new Set<string>();
+  return buildAgenda(data, AGENDA_DAYS).filter(
+    (item) =>
+      !claimed.has(`${item.source}:${item.id}`) && allows(tools, TOOL_OF_AGENDA[item.source]),
+  );
 }
 
 /** „Dieser Abend“ in einer Zeile – und ob auf dem Blatt überhaupt etwas liegt. */
@@ -204,13 +224,19 @@ export function eveningSummary(data: CampaignData): {
 }
 
 /** Die Eingaben der Kopfzeilen aus dem Spielstand. */
-export function foldInput(data: CampaignData, mode: HereMode): FoldInput {
+export function foldInput(
+  data: CampaignData,
+  mode: HereMode,
+  tools: ToolSet = ALL_TOOLS,
+): FoldInput {
+  const off = foldsOff(tools);
   const view = playView(data);
   const lead = view.cards[0];
-  const agenda = sideAgenda(data);
+  const agenda = sideAgenda(data, tools);
   const log = journal(data, 1);
-  const fight = runningFight(data);
+  const fight = off.includes('fight') ? null : runningFight(data);
   return {
+    off,
     fight: fight
       ? {
           round: fight.round,
@@ -223,7 +249,7 @@ export function foldInput(data: CampaignData, mode: HereMode): FoldInput {
       lead: lead ? lead.card.title : null,
       next: lead ? (nextUp(lead, data.state.now, data.encounters)?.text ?? null) : null,
     },
-    here: mode === 'place' ? hereSummary(data) : null,
+    here: mode === 'place' ? hereSummary(data, tools) : null,
     hereMode: mode,
     evening: eveningSummary(data),
     agenda: {

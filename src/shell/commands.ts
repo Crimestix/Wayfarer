@@ -7,6 +7,7 @@ import type { RestMode } from '../domain/rest';
 import type { ChronicleKind, ChroniclePrecision } from '../domain/schema';
 import type { WorldTime } from '../domain/time/calendar';
 import type { RecordPart } from '../features/chronik/recordDraft';
+import { allows, currentTools, toolOfRequest } from './tools';
 
 export interface QuickLogRequest {
   kind?: Extract<ChronicleKind, 'note' | 'promise' | 'change'>;
@@ -70,6 +71,8 @@ let current: ShellRequest = null;
 const listeners = new Set<() => void>();
 
 function set(next: ShellRequest) {
+  // Ein Fenster eines ausgeschalteten Werkzeugs öffnet sich nie – auch nicht über ein Kürzel.
+  if (!allows(currentTools(), toolOfRequest(next))) return;
   current = next;
   listeners.forEach((l) => l());
 }

@@ -24,6 +24,7 @@ import {
 } from '../../ui';
 import { DurationField } from '../wege/DurationField';
 import { catchUpOffers, shortWhen, standingText } from './model';
+import { gated } from '../../shell/ToolOff';
 
 /**
  * Der Umschalter der Teilgruppen: je Teilgruppe Mitglieder, Ort und Stand – ein Klick leitet sie.
@@ -144,7 +145,7 @@ export function PartyGroupBar({
 }
 
 /** Der Knopf in der Leiste, solange die Gruppe zusammen ist. */
-export function SplitButton({
+function SplitButtonView({
   iconOnly = false,
 }: {
   /** Nur das Zeichen (Kopf am Spieltisch) – die Worte stehen im Titel. */ iconOnly?: boolean;
@@ -461,3 +462,6 @@ export function GroupsButton() {
     </>
   );
 }
+
+/** Nur mit dem Werkzeug „getrennt“ (`shell/tools.ts`). */
+export const SplitButton = gated('getrennt', SplitButtonView);

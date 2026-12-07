@@ -19,6 +19,7 @@ import { Button, Checkbox, Dialog, Input, Select, toast } from '../../ui';
 import { fairDie } from '../bestiarium/model';
 import { runTurn } from './actions';
 import { pinTextToBoard } from '../faeden/actions';
+import { useTool } from '../../shell/tools';
 
 export function TurnDialog({ bastion, onClose }: { bastion: Bastion; onClose: () => void }) {
   const db = useDb();
@@ -29,6 +30,8 @@ export function TurnDialog({ bastion, onClose }: { bastion: Bastion; onClose: ()
   const [roll, setRoll] = useState<number | null>(null);
   /** Das Ereignis, das schon als Karte aufs Fadenbrett gelegt wurde. */
   const [pinned, setPinned] = useState('');
+  // Aufs Brett nur mit dem Werkzeug „Fadenbrett und Geschichten“ (`shell/tools.ts`).
+  const boardOn = useTool('geschichten');
   const turnAt = (bastion.lastTurnAt ?? data.state.now) + bastion.turnDays * MINUTES_PER_DAY;
   const set = (id: string, change: Partial<TurnChoice>) =>
     setChoices((all) => all.map((c) => (c.facilityId === id ? { ...c, ...change } : c)));
@@ -159,31 +162,33 @@ export function TurnDialog({ bastion, onClose }: { bastion: Bastion; onClose: ()
             placeholder="Was geschieht – gewürfelt oder selbst eingetragen"
             onChange={(e) => setEvent(e.target.value)}
           />
-          <Button
-            size="sm"
-            icon={<Pin />}
-            disabled={!event.trim() || pinned === event.trim()}
-            title="Ein Ereignis kann der Einstieg in eine Geschichte sein: als Karte aufs Fadenbrett"
-            onClick={() => {
-              const made = pinTextToBoard(db, {
-                text: event,
-                fromId: bastion.placeId,
-                word: 'Bastion',
-                known: false,
-              });
-              if (!made) return;
-              setPinned(event.trim());
-              toast({
-                title: 'Aufs Fadenbrett gelegt',
-                body: bastion.placeId
-                  ? 'Als Karte mit Faden zum Ort der Bastion.'
-                  : 'Als Karte auf dem Fadenbrett.',
-                action: { label: 'Rückgängig', run: made.undo },
-              });
-            }}
-          >
-            {pinned === event.trim() && event.trim() ? 'Liegt auf dem Brett' : 'Aufs Brett'}
-          </Button>
+          {boardOn && (
+            <Button
+              size="sm"
+              icon={<Pin />}
+              disabled={!event.trim() || pinned === event.trim()}
+              title="Ein Ereignis kann der Einstieg in eine Geschichte sein: als Karte aufs Fadenbrett"
+              onClick={() => {
+                const made = pinTextToBoard(db, {
+                  text: event,
+                  fromId: bastion.placeId,
+                  word: 'Bastion',
+                  known: false,
+                });
+                if (!made) return;
+                setPinned(event.trim());
+                toast({
+                  title: 'Aufs Fadenbrett gelegt',
+                  body: bastion.placeId
+                    ? 'Als Karte mit Faden zum Ort der Bastion.'
+                    : 'Als Karte auf dem Fadenbrett.',
+                  action: { label: 'Rückgängig', run: made.undo },
+                });
+              }}
+            >
+              {pinned === event.trim() && event.trim() ? 'Liegt auf dem Brett' : 'Aufs Brett'}
+            </Button>
+          )}
         </div>
       )}
     </Dialog>

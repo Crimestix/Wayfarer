@@ -1,6 +1,6 @@
 /** Gerüst der App: Navigation, Kopf und die Arbeitsfläche mit den Bereichen. */
 import { areaKeyLabel, handleAreaKey, isMacAgent, shortcutOwner } from './shortcuts';
-import { Fragment, useEffect, type ComponentType } from 'react';
+import { Fragment, useEffect, useMemo, type ComponentType } from 'react';
 import { Link, Route, Switch, useLocation } from 'wouter';
 import { PanelLeftClose, PanelLeftOpen, Settings } from 'lucide-react';
 import { useData, useDb, useSaveStatus } from '../data/hooks';
@@ -63,6 +63,8 @@ import { ArticlePeekHost } from '../features/tisch/WikiPeek';
 import { ConfirmHost, Toaster } from '../ui';
 import { openQuickLog, openSearch, shortcutMayOpen } from './commands';
 import { ErrorBoundary } from './ErrorBoundary';
+import { toolPage } from './ToolOff';
+import { useTools, visibleAreas } from './tools';
 import { ShellDialogs } from './dialogs';
 import emblem from '../ui/assets/emblem.webp';
 import './shell.css';
@@ -107,32 +109,34 @@ const groupPage = (Page: ComponentType) => () => (
   </AreaTabs>
 );
 const GruppeGefaehrten = groupPage(GruppePage);
-const GruppeBeute = groupPage(BeutePage);
-const GruppeFortschritt = groupPage(FortschrittPage);
-const GruppeBastion = groupPage(BastionPage);
-const GruppeSpielerbuch = groupPage(SpielerbuchPage);
-const GeschichtenBrett = storyPage(FaedenPage);
-const GeschichtenBlatt = storyPage(StoryPage);
+const GruppeBeute = groupPage(toolPage('beute', BeutePage));
+const GruppeFortschritt = groupPage(toolPage('fortschritt', FortschrittPage));
+const GruppeBastion = groupPage(toolPage('bastion', BastionPage));
+const GruppeSpielerbuch = groupPage(toolPage('spielerbuch', SpielerbuchPage));
+const GeschichtenBrett = storyPage(toolPage('geschichten', FaedenPage));
+const GeschichtenBlatt = storyPage(toolPage('geschichten', StoryPage));
 const LeitenTisch = leadPage(TischPage);
-const LeitenAbend = leadPage(AbendPage);
-const LeitenHandouts = leadPage(HandoutsPage);
-const LeitenOffen = leadPage(OffenPage);
+const LeitenAbend = leadPage(toolPage('abend', AbendPage));
+const LeitenHandouts = leadPage(toolPage('abend', HandoutsPage));
+const LeitenOffen = leadPage(toolPage('offen', OffenPage));
 const LeitenChronik = leadPage(ChronikPage);
-const BestiariumWesen = beastPage(BestiariumPage);
-const BestiariumBearbeiten = beastPage(CreatureEditorPage);
-const BestiariumBegegnungen = beastPage(EncountersPage);
-const BestiariumBestaende = beastPage(StocksPage);
+const BestiariumWesen = beastPage(toolPage('bestiarium', BestiariumPage));
+const BestiariumBearbeiten = beastPage(toolPage('bestiarium', CreatureEditorPage));
+const BestiariumBegegnungen = beastPage(toolPage('bestiarium', EncountersPage));
+const BestiariumBestaende = beastPage(toolPage('bestiarium', StocksPage));
 const ZeitKalender = timePage(KalenderPage);
-const ZeitGeschehen = timePage(GeschehenPage);
-const ZeitNachtragen = timePage(NachtragenPage);
-const ZeitZeitleiste = timePage(ZeitleistePage);
-const ZeitDamals = timePage(WorldAtPage);
+const ZeitGeschehen = timePage(toolPage('weltgeschehen', GeschehenPage));
+const ZeitNachtragen = timePage(toolPage('nachtragen', NachtragenPage));
+const ZeitZeitleiste = timePage(toolPage('zeitleiste', ZeitleistePage));
+const ZeitDamals = timePage(toolPage('zeitleiste', WorldAtPage));
 const WeltSeite = worldPage(WeltPage);
 const WeltWiki = worldPage(WikiRoute);
-const KartenAtlas = worldPage(AtlasPage);
-const KartenKarten = worldPage(KartenPage);
-const KartenHex = worldPage(ErkundungPage);
-const GeschichtenNetze = storyPage(WegenetzPage);
+const KartenAtlas = worldPage(toolPage('atlas', AtlasPage));
+const KartenKarten = worldPage(toolPage('atlas', KartenPage));
+const KartenHex = worldPage(toolPage('hexkarten', ErkundungPage));
+const GeschichtenNetze = storyPage(toolPage('wegenetze', WegenetzPage));
+
+const DungeonsGated = toolPage('dungeons', DungeonsPage);
 
 const SAVE_LABEL: Record<string, string> = {
   saved: 'Gespeichert',
@@ -146,6 +150,9 @@ function NavRail({ narrow }: { narrow: boolean }) {
   const db = useDb();
   const saveLabel = SAVE_LABEL[status] ?? 'Speichern fehlgeschlagen';
   const saveWhere = error || db.store.location;
+  // Nur, was eingeschaltet ist (`tools.ts`): ein Bereich ohne sichtbaren Reiter fällt weg.
+  const tools = useTools();
+  const areas = useMemo(() => visibleAreas(AREAS, tools), [tools]);
   return (
     <nav className="wf-rail" aria-label="Bereiche">
       <div className="wf-brand" title={narrow ? `Wayfarer · ${data.campaign.name}` : undefined}>
@@ -158,13 +165,13 @@ function NavRail({ narrow }: { narrow: boolean }) {
         )}
       </div>
       <div className="wf-nav">
-        {AREAS.map((area, i) => {
+        {areas.map((area, i) => {
           const here = inArea(location, area);
           const key = areaKeyLabel(i + 1, ON_MAC);
           return (
             <Fragment key={area.path}>
               <Link
-                data-after-cores={!area.core && AREAS[i - 1]?.core ? true : undefined}
+                data-after-cores={!area.core && areas[i - 1]?.core ? true : undefined}
                 href={area.path}
                 className="wf-nav__item"
                 aria-current={here ? 'page' : undefined}
@@ -258,11 +265,12 @@ function NavRail({ narrow }: { narrow: boolean }) {
 }
 
 const ON_MAC = typeof navigator !== 'undefined' && isMacAgent(navigator.userAgent);
-const AREA_PATHS = AREAS.map((area) => area.path);
-
 function useShortcuts() {
   const [, navigate] = useLocation();
+  const tools = useTools();
   useEffect(() => {
+    // Alt+Ziffer zählt nur, was in der Leiste steht.
+    const areaPaths = visibleAreas(AREAS, tools).map((area) => area.path);
     const onKey = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === 'k') {
@@ -276,12 +284,12 @@ function useShortcuts() {
         (shortcutOwner('e') ?? openQuickLog)();
       } else {
         // Seitenwechsel: Alt+Ziffer, am Mac Ctrl+Ziffer – nie aus einem Textfeld heraus (5.1).
-        handleAreaKey(e, ON_MAC, AREA_PATHS, navigate);
+        handleAreaKey(e, ON_MAC, areaPaths, navigate);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [navigate]);
+  }, [navigate, tools]);
 }
 
 export function AppShell() {
@@ -322,7 +330,7 @@ export function AppShell() {
             <Route path="/bastion" component={GruppeBastion} />
             <Route path="/spielerbuch" component={GruppeSpielerbuch} />
             <Route path="/erkundung/:id?" component={KartenHex} />
-            <Route path="/dungeons/:id?" component={DungeonsPage} />
+            <Route path="/dungeons/:id?" component={DungeonsGated} />
             <Route path="/atlas/:id?" component={KartenAtlas} />
             <Route path="/karten/:id?" component={KartenKarten} />
             <Route path="/wegenetze/:id?" component={GeschichtenNetze} />

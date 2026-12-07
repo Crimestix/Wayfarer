@@ -15,6 +15,7 @@ import { writtenNames } from '../../domain/written';
 import { focusOn } from '../../shell/focus';
 import { KindIcon, Panel, Written, entityHref, toast } from '../../ui';
 import { pinTextToBoard } from '../faeden/actions';
+import { useTool } from '../../shell/tools';
 
 export function BackstoryPanel({ character }: { character: Character }) {
   const db = useDb();
@@ -26,6 +27,8 @@ export function BackstoryPanel({ character }: { character: Character }) {
     () => writtenNames(data, [text], [character.id]).known.slice(0, 12),
     [data, text, character.id],
   );
+  // Aufs Brett nur mit dem Werkzeug „Fadenbrett und Geschichten“ (`shell/tools.ts`).
+  const boardOn = useTool('geschichten');
   // Was schon als Karte auf dem Brett liegt, sagt der Knopf.
   const onBoard = useMemo(() => {
     const titles = new Set(
@@ -81,7 +84,7 @@ export function BackstoryPanel({ character }: { character: Character }) {
           ))}
         </div>
       )}
-      {parts.length > 0 && (
+      {parts.length > 0 && boardOn && (
         <div className="wf-gruppe-backstory__parts">
           <span className="wf-mute">
             Ein Absatz ist ein Haken für eine Geschichte? Hol ihn aufs Fadenbrett.
@@ -113,8 +116,9 @@ export function BackstoryPanel({ character }: { character: Character }) {
 /** Die Einrichtungen der Bastion, die diesem Gefährten gehören. */
 export function FacilitiesPanel({ character }: { character: Character }) {
   const data = useData();
+  const bastionOn = useTool('bastion');
   const rows = facilitiesOf(data, character.id);
-  if (!rows.length) return null;
+  if (!rows.length || !bastionOn) return null;
   return (
     <Panel
       title="Bastion"

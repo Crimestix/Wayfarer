@@ -454,6 +454,7 @@ export function ArticlePage({
   embedded = false,
   slim = false,
   picture,
+  pictureShown = false,
   onMissing,
 }: {
   article: Article;
@@ -465,6 +466,8 @@ export function ArticlePage({
   slim?: boolean;
   /** Das Bild der Seite (nur `slim`). */
   picture?: ReactNode;
+  /** Zeigt `picture` ein Bild? Dann nicht noch einmal im Steckbrief. */
+  pictureShown?: boolean;
   /**
    * Ein Verweis ins Leere: Gibt die Seite ihn selbst weiter (etwa zu einem Eintrag ohne Artikel),
    * liefert sie true – sonst bietet der Artikel an, ihn anzulegen.
@@ -523,6 +526,7 @@ export function ArticlePage({
         embedded={embedded}
         slim={slim}
         picture={picture}
+        pictureShown={pictureShown}
         onWrite={
           article.template
             ? undefined

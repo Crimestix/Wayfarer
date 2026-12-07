@@ -9,11 +9,12 @@ import { ChevronDown, ChevronUp, Leaf } from 'lucide-react';
 import { RARITY_LABEL, natureOf, type NatureHit } from '../../domain/nature';
 import { KindIcon } from '../../ui';
 import './nature.css';
+import { gated } from '../../shell/ToolOff';
 
 /** Je Stelle, ob der Abschnitt offen ist – solange die App läuft. */
 const opened = new Set<string>();
 
-export function NatureFold({
+function NatureFoldView({
   hits,
   spot,
   title = 'Was hier wächst und lebt',
@@ -77,3 +78,6 @@ export function NatureList({ hits }: { hits: NatureHit[] }) {
     </ul>
   );
 }
+
+/** Nur mit dem Werkzeug „natur“ (`shell/tools.ts`). */
+export const NatureFold = gated('natur', NatureFoldView);

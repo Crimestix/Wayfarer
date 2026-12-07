@@ -21,6 +21,7 @@ import { looseEndsHere } from '../../domain/looseEnds';
 import { scenesHere } from '../../domain/scenesHere';
 import { waysFrom } from '../../domain/ways';
 import { castHereCount, castView } from './model';
+import { ALL_TOOLS, TOOL_OF_SCENE, type ToolSet } from '../../shell/tools';
 
 export const STAGE_KEYS = ['place', 'hex', 'net', 'board', 'dungeon', 'fight'] as const;
 export type StageKey = (typeof STAGE_KEYS)[number];
@@ -49,6 +50,8 @@ export interface StagePlan {
   dungeon: { dungeonId: string; name: string; minutes: number } | null;
   /** Der laufende Kampf (`runningFight`) – solange er läuft, liegt er vorn. */
   fight: { fightId: string; name: string; round: number; minutes: number } | null;
+  /** Reiter ausgeschalteter Werkzeuge (`shell/tools.ts`) – sie stehen nicht da, nie vorn. */
+  off: readonly StageKey[];
 }
 
 const underground = (area: Area) => area.hexes.some(isUnderground);
@@ -120,12 +123,23 @@ export function stagePlan(data: CampaignData): StagePlan {
           minutes: unsyncedFightMinutes(fight),
         }
       : null,
+    off: [],
   };
 }
 
+/** Der Plan ohne die Reiter ausgeschalteter Werkzeuge. */
+export const withStagesOff = (plan: StagePlan, off: readonly StageKey[]): StagePlan =>
+  off.length ? { ...plan, off } : plan;
+
 /** Steht dieser Reiter gerade da? Alle außer Dungeon und Kampf stehen immer da. */
 export const stageAvailable = (plan: StagePlan, key: StageKey): boolean =>
-  key === 'dungeon' ? plan.dungeon !== null : key === 'fight' ? plan.fight !== null : true;
+  plan.off.includes(key)
+    ? false
+    : key === 'dungeon'
+      ? plan.dungeon !== null
+      : key === 'fight'
+        ? plan.fight !== null
+        : true;
 
 /**
  * Was von selbst vorn liegt: ein laufender Kampf, sonst ein Dungeon, solange darin Zeit offen ist
@@ -134,9 +148,10 @@ export const stageAvailable = (plan: StagePlan, key: StageKey): boolean =>
  * nach dem Spielen stehen – er allein holt den Dungeon nie nach vorn, sonst verdeckte er den Ort.
  */
 export function stageFront(plan: StagePlan): StageKey {
-  if (plan.fight) return 'fight';
-  if (plan.dungeon && plan.dungeon.minutes >= 1) return 'dungeon';
-  if (plan.hex?.onIt) return 'hex';
+  const on = (key: StageKey) => !plan.off.includes(key);
+  if (plan.fight && on('fight')) return 'fight';
+  if (plan.dungeon && plan.dungeon.minutes >= 1 && on('dungeon')) return 'dungeon';
+  if (plan.hex?.onIt && on('hex')) return 'hex';
   return 'place';
 }
 
@@ -205,7 +220,7 @@ export function stageTabs(data: CampaignData, plan: StagePlan): StageTab[] {
       label: plan.fight.round > 0 ? `Kampf · Runde ${plan.fight.round}` : 'Kampf',
       sub: plan.fight.round > 0 ? plan.fight.name : `Initiative festlegen · ${plan.fight.name}`,
     });
-  return tabs;
+  return tabs.filter((tab) => !plan.off.includes(tab.key));
 }
 
 /** Was am Ort der Gruppe ist – gezählt, für das Schild „hier“ über Karte, Netz und Brett. */
@@ -223,15 +238,16 @@ const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one 
  * `state.placeId` der Ort, von dem sie aufbrach, bis der erste Abschnitt endet; dort ist sie nicht
  * mehr). Nichts wird neu gerechnet, nur gezählt.
  */
-export function hereSummary(data: CampaignData): HereSummary | null {
+export function hereSummary(data: CampaignData, tools: ToolSet = ALL_TOOLS): HereSummary | null {
   const placeId = data.state.placeId;
   if (!placeId || !data.entities[placeId] || journeyUnderway(data)) return null;
   const cast = castView(data, placeId);
   const people = castHereCount(cast);
-  const scenes = scenesHere(data).length;
-  const open = looseEndsHere(data).length;
+  // Gezählt wird nur, was mit eingeschalteten Werkzeugen dasteht (`shell/tools.ts`).
+  const scenes = scenesHere(data).filter((scene) => tools.has(TOOL_OF_SCENE[scene.from])).length;
+  const open = tools.has(TOOL_OF_SCENE.loose) ? looseEndsHere(data).length : 0;
   const ways = waysFrom(data, placeId).length;
-  const board = foundAt(data, placeId).length;
+  const board = tools.has('geschichten') ? foundAt(data, placeId).length : 0;
   const lines = [
     people ? counted(people, 'Person hier', 'Personen hier') : 'niemand eingetragen',
     [scenes ? counted(scenes, 'Szene', 'Szenen') : '', open ? `${open} offen` : '']

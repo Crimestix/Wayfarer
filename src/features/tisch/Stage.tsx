@@ -43,7 +43,24 @@ import { partyPlace } from './model';
 import { closePeek, usePeek } from './peek';
 import { PeekPanel } from './PeekPanel';
 import { NoPlace, PlacePanel } from './PlacePanel';
-import { stagePlan, stageShown, stageTabs, type StageKey, type StagePlan } from './stagePlan';
+import {
+  stagePlan,
+  stageShown,
+  stageTabs,
+  withStagesOff,
+  type StageKey,
+  type StagePlan,
+} from './stagePlan';
+import { focusOn } from '../../shell/focus';
+import { ToolOff } from '../../shell/ToolOff';
+import {
+  keepTools,
+  pathAllowed,
+  stagesOff,
+  useTool,
+  useTools,
+  useToolsChosen,
+} from '../../shell/tools';
 import { StageHere } from './StageHere';
 import { chooseStage, settleStage, useHexPick, useStageMemo } from './stageView';
 
@@ -58,7 +75,9 @@ const TAB_ICON: Record<StageKey, typeof MapPin> = {
 
 export function Stage() {
   const data = useData();
-  const plan = useMemo(() => stagePlan(data), [data]);
+  const tools = useTools();
+  // Reiter ausgeschalteter Werkzeuge stehen nicht da (`shell/tools.ts`).
+  const plan = useMemo(() => withStagesOff(stagePlan(data), stagesOff(tools)), [data, tools]);
   const memo = useStageMemo();
   const { shown, memo: next } = stageShown(plan, memo);
   // Die neue Front einmal merken – nach dem Zeichnen, nie währenddessen.
@@ -98,6 +117,7 @@ export function Stage() {
           })}
         </div>
         <div className="wf-tisch-stage__aside">
+          <ToolsHint />
           <ResumeLine />
           <DungeonLine />
           {/* Am Ort steht „Weiterziehen“ schon in seinem Kopf. */}
@@ -159,9 +179,17 @@ function PlaceStage() {
   const data = useData();
   const place = partyPlace(data);
   const journey = journeyUnderway(data);
+  const travels = useTool('reisen');
   return (
     <div className="wf-tisch-stage__place">
-      {journey ? (
+      {journey && !travels ? (
+        // Eine Reise läuft, das Werkzeug ist aus: nie still verstecken, was Ort und Zeit bestimmt.
+        <div className="wf-tisch-stage__blank">
+          <ToolOff tool="reisen">
+            Eine Reise läuft. Sie wartet, bis du das Werkzeug einschaltest.
+          </ToolOff>
+        </div>
+      ) : journey ? (
         <TravelPanel journey={journey} />
       ) : place ? (
         <PlacePanel key={place.id} place={place} />
@@ -338,8 +366,10 @@ function DungeonStage({ plan }: { plan: StagePlan }) {
  */
 function ResumeLine() {
   const data = useData();
+  const tools = useTools();
   const line = resumeLine(data, useResumeOffer());
-  if (!line) return null;
+  // Eine Seite eines ausgeschalteten Werkzeugs bietet Wayfarer nicht an.
+  if (!line || !pathAllowed(tools, line.href)) return null;
   const said = `Weiterarbeiten: ${line.label}`;
   return (
     <div className="wf-tisch-resume wf-tisch-resume--sign">
@@ -359,10 +389,39 @@ function ResumeLine() {
   );
 }
 
+/**
+ * Beim ersten Start ist jedes Werkzeug aus – einmal leise der Weg dorthin. Weggeklickt gilt die
+ * Wahl „nichts“ als getroffen (`keepTools`).
+ */
+function ToolsHint() {
+  const chosen = useToolsChosen();
+  const [, navigate] = useLocation();
+  if (chosen) return null;
+  return (
+    <div className="wf-tisch-resume">
+      <button
+        type="button"
+        className="wf-tisch-resume__go"
+        onClick={() => {
+          focusOn({ type: 'settings', section: 'tools' });
+          navigate('/einstellungen');
+        }}
+        title="Fadenbrett, Hexkarten, Kampf … – schalte ein, was du brauchst"
+      >
+        Werkzeuge einschalten <ArrowRight aria-hidden />
+      </button>
+      <IconButton label="Hinweis ausblenden" variant="ghost" onClick={keepTools}>
+        <X aria-hidden />
+      </IconButton>
+    </div>
+  );
+}
+
 /** Ruhig: Im Dungeon ist Zeit vergangen, die noch nicht in der Weltzeit steht. */
 function DungeonLine() {
   const data = useData();
-  const rows = unsyncedDungeons(data);
+  const dungeons = useTool('dungeons');
+  const rows = dungeons ? unsyncedDungeons(data) : [];
   if (!rows.length) return null;
   return (
     <div className="wf-tisch-resume">
