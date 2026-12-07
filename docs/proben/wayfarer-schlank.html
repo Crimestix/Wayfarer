@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wayfarer schlank</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600&family=Cormorant+Garamond:wght@500;600;700&family=Crimson+Pro:ital,wght@0,400;0,500;0,600;1,400&display=swap">
+<style>
+  :root {
+    --bg-0:#0c0a09; --bg-1:#131010; --bg-2:#1a1614; --bg-3:#241e1a; --bg-inset:#0a0808;
+    --line-faint:#2b231d; --line:#43362a; --ink:#e9dfc9; --ink-soft:#c8bca3; --ink-mute:#a09278; --ink-faint:#928571;
+    --gold:#c9a35b; --gold-bright:#efd497; --gold-deep:#8b6c34; --gold-glow:rgba(201,163,91,.16);
+    --display:'Cormorant Garamond', Georgia, serif; --caps:'Cinzel', Georgia, serif; --body:'Crimson Pro', Georgia, serif;
+    color-scheme: dark;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#050404; color:var(--ink); font-family:var(--body); padding:24px 16px 40px; }
+  h2.cap { max-width:1440px; margin:28px auto 10px; font-family:var(--caps); font-size:13px; letter-spacing:.16em; color:var(--gold); font-weight:600; }
+  .note { max-width:1440px; margin:0 auto 6px; color:var(--ink-mute); font-size:15.5px; line-height:1.5; }
+  .note b { color:var(--gold-bright); }
+  .wrap { overflow-x:auto; }
+  .screen { width:1440px; height:900px; margin:0 auto; background:var(--bg-0); border:1px solid var(--line); display:flex; flex-direction:column; }
+  .bar { height:60px; display:flex; align-items:center; gap:20px; padding:0 20px; border-bottom:1px solid var(--line-faint); background:linear-gradient(#18130f,#120e0c); }
+  .logo { font-family:var(--display); font-size:22px; color:var(--gold); }
+  .mode { margin:0 auto; display:flex; border:1px solid var(--line); }
+  .mode span { font-family:var(--caps); font-size:13px; letter-spacing:.16em; padding:9px 26px; color:var(--ink-faint); }
+  .mode span.on { background:var(--gold-glow); color:var(--gold-bright); box-shadow:inset 0 -2px var(--gold); }
+  .search { width:240px; border:1px solid var(--line); background:var(--bg-inset); padding:7px 12px; color:var(--ink-faint); font-size:15px; }
+  .btn { font-size:15px; color:var(--ink); background:var(--bg-2); border:1px solid var(--line); padding:6px 12px; white-space:nowrap; }
+  .btn.primary { background:linear-gradient(#c9a35b,#8b6c34); color:#1a1208; border-color:var(--gold-bright); font-weight:600; }
+  .prep { flex:1; display:grid; grid-template-columns:300px 1fr; min-height:0; }
+  .tree { border-right:1px solid var(--line-faint); background:var(--bg-1); padding:14px 0; font-size:16px; overflow:hidden; }
+  .tree .new { margin:0 14px 12px; display:block; text-align:center; }
+  .tree div { padding:5px 18px; color:var(--ink-soft); white-space:nowrap; }
+  .tree div.f { color:var(--ink-mute); }
+  .tree div.in { padding-left:36px; } .tree div.in2 { padding-left:54px; }
+  .tree div.on { background:var(--gold-glow); color:var(--gold-bright); box-shadow:inset 3px 0 var(--gold); }
+  .page { overflow:hidden; padding:28px 0 0; }
+  .page .inner { max-width:780px; margin:0 auto; }
+  .crumb { font-size:14.5px; color:var(--ink-faint); }
+  .page h1 { font-family:var(--display); font-size:44px; font-weight:600; margin:4px 0 16px; }
+  .pic { float:right; width:230px; height:290px; margin:4px 0 14px 24px; border:1px solid var(--line); background:repeating-linear-gradient(135deg,#1a1614 0 12px,#161210 12px 24px); display:grid; place-items:center; color:var(--ink-faint); font-size:14px; text-align:center; }
+  .facts { float:right; clear:right; width:230px; margin:0 0 14px 24px; border:1px solid var(--line-faint); padding:8px 12px; font-size:15px; color:var(--ink-soft); line-height:1.6; }
+  .facts b { font-family:var(--caps); font-size:11px; letter-spacing:.12em; color:var(--ink-faint); font-weight:600; margin-right:8px; }
+  .page h3 { font-family:var(--display); font-size:25px; font-weight:600; margin:18px 0 6px; }
+  .page p { font-size:17.5px; line-height:1.6; color:var(--ink-soft); margin:0 0 10px; }
+  .page a { color:var(--gold-bright); border-bottom:1px solid rgba(201,163,91,.35); }
+  .table { flex:1; display:grid; grid-template-columns:380px 1fr 340px; min-height:0; }
+  .col { border-right:1px solid var(--line-faint); padding:18px 20px; overflow:hidden; }
+  .col:last-child { border-right:0; background:var(--bg-1); }
+  .lbl { font-family:var(--caps); font-size:12px; letter-spacing:.16em; color:var(--gold); font-weight:600; margin:0 0 8px; }
+  .place h1 { font-family:var(--display); font-size:40px; font-weight:600; margin:0; }
+  .place .sub { color:var(--ink-faint); font-size:15px; margin-bottom:18px; }
+  .row { display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--line-faint); font-size:16.5px; color:var(--ink-soft); }
+  .row b { color:var(--ink); font-weight:500; }
+  .row .sp { flex:1; }
+  .row small { color:var(--ink-faint); font-size:14px; }
+  .gap { height:18px; }
+  .journal .in { border:1px solid var(--gold-deep); background:var(--bg-inset); padding:14px 16px; font-size:18px; color:var(--ink-faint); font-style:italic; min-height:70px; }
+  .entry { padding:12px 0; border-bottom:1px solid var(--line-faint); }
+  .entry small { font-family:var(--caps); font-size:11.5px; letter-spacing:.1em; color:var(--ink-faint); }
+  .entry div { font-size:17px; line-height:1.5; color:var(--ink-soft); margin-top:3px; }
+  .big { font-family:var(--display); font-size:54px; line-height:1; }
+  .date { font-family:var(--display); font-size:21px; color:var(--ink-soft); margin:4px 0 2px; }
+  .date small { display:block; font-family:var(--body); font-size:14.5px; color:var(--ink-faint); }
+  .timebtns { display:flex; gap:6px; margin:12px 0 22px; flex-wrap:wrap; }
+  .event { padding:9px 0; border-bottom:1px solid var(--line-faint); font-size:16.5px; color:var(--ink-soft); }
+  .event small { display:block; color:var(--ink-faint); font-size:14px; }
+  .mates { height:70px; border-top:1px solid var(--line-faint); display:flex; background:var(--bg-1); }
+  .mate { flex:1; border-right:1px solid var(--line-faint); display:flex; align-items:center; gap:10px; padding:0 14px; font-size:16.5px; }
+  .mate i { width:34px; height:34px; border-radius:50%; border:1px solid var(--gold-deep); background:var(--bg-3); display:inline-block; }
+  .mate small { display:block; font-size:13.5px; color:var(--ink-faint); }
+  .callouts { max-width:1440px; margin:16px auto 0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+  .callouts div { border:1px solid var(--line); background:var(--bg-1); padding:14px 16px; font-size:15.5px; line-height:1.5; color:var(--ink-soft); }
+  .callouts h5 { margin:0 0 6px; font-family:var(--caps); font-size:12px; letter-spacing:.14em; color:var(--gold); font-weight:600; }
+  @media (max-width:900px) { .callouts { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<p class="note"><b>Probe, nicht eingebaut.</b> Ein Programm mit zwei Gesichtern: oben in der Mitte „Vorbereiten | Leiten“. Mit deinem Spielstand, in MacBook-Größe. Alles Weitere (Fadenbrett, Kampf, Hexkarten …) ist ausgeschaltet und erscheint erst, wenn du es unter Einstellungen → Werkzeuge einschaltest.</p>
+
+<h2 class="cap">Vorbereiten – schreiben wie in LegendKeeper</h2>
+<div class="wrap"><div class="screen">
+  <div class="bar">
+    <span class="logo">Wayfarer</span>
+    <span class="mode"><span class="on">Vorbereiten</span><span>Leiten</span></span>
+    <span class="search">Suchen …</span>
+  </div>
+  <div class="prep">
+    <nav class="tree">
+      <span class="btn new">+ Neue Seite</span>
+      <div class="f">▾ Personen</div>
+      <div class="in">Belthara Orvyndra</div>
+      <div class="in">Gaius</div>
+      <div class="in on">Mordecai Duskryn</div>
+      <div class="in">Quenthel Orvyndra</div>
+      <div class="in">Thiala Zau</div>
+      <div class="f">▾ Orte</div>
+      <div class="in">▾ Unterreich</div>
+      <div class="in2">Gracklstugh</div>
+      <div class="in2">Menzoberranzan</div>
+      <div class="in2">Slubdoolbub</div>
+      <div class="in">Segenbruch</div>
+      <div class="f">▸ Fraktionen</div>
+      <div class="f">▸ Gegenstände</div>
+      <div class="f">▸ Geschichten</div>
+    </nav>
+    <main class="page"><div class="inner">
+      <div class="crumb">Personen</div>
+      <h1>Mordecai Duskryn</h1>
+      <div class="pic">Bild<br>(hineinziehen)</div>
+      <div class="facts"><b>Status</b>tot<br><b>Haus</b><a>Haus Duskryn</a></div>
+      <p>Mordecai ist der Kopf von <a>Haus Duskryn</a>, ein Halb-Dunkelelf mit menschlicher Abstammung. Er besitzt das <a>Zehnsternauge</a>, das er unter einer Augenklappe in seinem rechten Auge trägt.</p>
+      <h3>Erscheinungsbild</h3>
+      <p>Mordecai kleidet sich in feine, dunkle Anzüge. Er schmückt sich mit typischem Duskryn-Schmuck und hält sein Auftreten knapp. Seine Augenklappe ist aus schwarzem Leder und seine weißen Haare sind in einem Undercut nach hinten gekämmt.</p>
+      <h3>Persönlichkeit</h3>
+      <p>Er behandelt Verschleppung als Geschäft, setzt Drohungen gezielt ein und erwartet Gehorsam. Sein Besitzdenken ist wichtiger als seine Bereitschaft zu einem heldenhaften letzten Gefecht.</p>
+      <h3>Was er jetzt will</h3>
+      <p>Die Lieferung abschließen; Gefangene und Informationen behalten; seinen Geschäftsbetrieb schützen. Die persönliche Rechnung mit <a>Naelmira</a> ist beglichen.</p>
+    </div></main>
+  </div>
+</div></div>
+
+<h2 class="cap">Leiten – Ort, Mitschrift, Zeit</h2>
+<div class="wrap"><div class="screen">
+  <div class="bar">
+    <span class="logo">Wayfarer</span>
+    <span class="mode"><span>Vorbereiten</span><span class="on">Leiten</span></span>
+    <span class="search">Suchen …</span>
+    <span class="btn primary">Festhalten</span>
+  </div>
+  <div class="table">
+    <section class="col place">
+      <div class="lbl">Hier</div>
+      <h1>Gracklstugh</h1>
+      <div class="sub">Unterreich · dunkel</div>
+      <div class="lbl">Wer hier ist</div>
+      <div class="row"><b>Hemeth</b><span class="sp"></span><small>Schmied</small></div>
+      <div class="row"><b>Duergar-Wache</b><span class="sp"></span><small>misstrauisch</small></div>
+      <div class="gap"></div>
+      <div class="lbl">Wege von hier</div>
+      <div class="row"><b>Slubdoolbub</b><span class="sp"></span><small>2 Std.</small><span class="btn">Hingehen</span></div>
+      <div class="row"><b>Der alte Anleger</b><span class="sp"></span><small>5 Std.</small><span class="btn">Hingehen</span></div>
+      <div class="row"><b>Markt der Grauen</b><span class="sp"></span><small>20 Min.</small><span class="btn">Hingehen</span></div>
+      <div class="row" style="border:0"><span class="btn">Anderswohin …</span></div>
+    </section>
+    <section class="col journal">
+      <div class="lbl">Mitschrift</div>
+      <div class="in">Was passiert gerade?</div>
+      <div class="entry"><small>13:00 · Gracklstugh</small><div>Gruppe wurde von 2 Truppen von jeweils 8 Duergar und 2 Basilisken in Gracklstugh begrüßt, die eine größere Stadt als Menzoberranzan ist.</div></div>
+      <div class="entry"><small>13:00 · Ortswechsel</small><div>Ankunft in Gracklstugh, von Slubdoolbub.</div></div>
+      <div class="entry"><small>11:00 · Slubdoolbub</small><div>Lange Rast abgeschlossen.</div></div>
+      <div class="entry"><small>03:00 · Slubdoolbub</small><div>Hemeth Schmiedewerkzeug gegeben und gemerkt, dass er ein verdammt guter Schmied ist.</div></div>
+    </section>
+    <section class="col">
+      <div class="lbl">Zeit</div>
+      <div class="big">13:00</div>
+      <div class="date">23. Tauwind 701 AD<small>Schwerttag</small></div>
+      <div class="timebtns"><span class="btn">+10 Min.</span><span class="btn">+1 Std.</span><span class="btn">Rast …</span><span class="btn">Zurück</span></div>
+      <div class="lbl">Steht an</div>
+      <div class="event">Soldaten erreichen Fennmark<small>in 2 Tagen · 25. Tauwind</small></div>
+      <div class="event">Vollmond Caldus<small>in 5 Tagen</small></div>
+      <div class="event"><span class="btn">+ Termin</span></div>
+    </section>
+  </div>
+  <div class="mates">
+    <div class="mate"><i></i><div>Corrin<small>15</small></div></div>
+    <div class="mate"><i></i><div>Naelmira<small>13</small></div></div>
+    <div class="mate"><i></i><div>Neil<small>–</small></div></div>
+    <div class="mate"><i></i><div>Nex<small>–</small></div></div>
+    <div class="mate"><i></i><div>Tomlin<small>14</small></div></div>
+    <div class="mate"><i></i><div>Veres<small>14</small></div></div>
+  </div>
+</div></div>
+
+<div class="callouts">
+  <div><h5>Zwei Gesichter, ein Programm</h5>Vorbereiten zeigt nur die Welt zum Schreiben, Leiten nur den Tisch. Dieselben Daten, kein Abgleich zwischen zwei Programmen nötig.</div>
+  <div><h5>Schreiben wie gewohnt</h5>Baum links, Seite rechts: Titel, Bild, Text. Namen im Text werden von selbst zu Verweisen. Der Steckbrief ist ein kleiner Kasten neben dem Bild – nur, wenn du einen schreibst.</div>
+  <div><h5>Am Tisch nur drei Dinge</h5>Wo ihr seid und wohin es geht, was passiert, wie spät es ist und was ansteht. Hingehen lässt die Zeit des Weges vergehen.</div>
+</div>
+</body>
+</html>
