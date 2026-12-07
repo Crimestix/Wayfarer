@@ -11,7 +11,17 @@ import { openDecide, showSyncSettings, useSurface } from './open';
 import './abgleich.css';
 
 /** `compact`: nur der Punkt, die Worte im Titel (schmale Leiste). */
-export function SyncSign({ compact = false }: { compact?: boolean }) {
+/**
+ * `toSettings`: läuft, bevor ein Klick zu den Einstellungen führt (Vorbereiten wechselt dann nach
+ * Leiten). Abgleichen und Entscheiden bleiben, wo man ist.
+ */
+export function SyncSign({
+  compact = false,
+  toSettings,
+}: {
+  compact?: boolean;
+  toSettings?: () => void;
+}) {
   const view = useSync();
   const surface = useSurface();
   const [, navigate] = useLocation();
@@ -24,7 +34,10 @@ export function SyncSign({ compact = false }: { compact?: boolean }) {
     if (idle) return;
     if (sign.click === 'sync') void activeSync()?.engine.syncNow();
     else if (sign.click === 'decide') void openDecide();
-    else showSyncSettings(navigate);
+    else {
+      toSettings?.();
+      showSyncSettings(navigate);
+    }
   };
   return (
     <button

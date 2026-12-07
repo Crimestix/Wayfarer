@@ -43,7 +43,7 @@
 
 .wf-vorbereiten-body {
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
+  grid-template-columns: clamp(320px, 26vw, 400px) minmax(0, 1fr);
   min-height: 0;
 }
 
@@ -77,6 +77,23 @@
   overflow-y: auto;
   padding-bottom: var(--s-4);
   font-size: var(--text-md);
+}
+/* Der Baum ist hier die ganze Navigation: lange Namen brechen um, statt abgeschnitten zu werden,
+   und die Zeile wächst mit. */
+.wf-vorbereiten-tree .wf-wiki-row {
+  align-items: flex-start;
+}
+.wf-vorbereiten-tree .wf-wiki-row__link {
+  align-items: flex-start;
+  line-height: 1.3;
+}
+.wf-vorbereiten-tree .wf-wiki-row__link > svg:first-child {
+  margin-top: 0.2em;
+}
+.wf-vorbereiten-tree .wf-wiki-row__title {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .wf-vorbereiten-tree__none {
   padding: var(--s-3) var(--s-4);

@@ -258,6 +258,9 @@ export function LocalArticle({
   const map = doc?.kind === 'map' && doc.mapId ? data.maps[doc.mapId] : undefined;
   const hasAside = side.length > 0;
   const showJumps = !editing && jumps.length > 2;
+  // Schlank (Vorbereiten): keine Reiter zum Anlegen und Entfernen von Seiten – nur die Seiten
+  // selbst, wenn der Artikel mehrere hat (etwa eine Karte); sie sind Inhalt.
+  const pageTools = editing && !slim && docs.length > 0;
 
   const newPage = () => {
     flushEdits();
@@ -395,9 +398,9 @@ export function LocalArticle({
         {actions && <div className="wf-lk-head__actions">{actions}</div>}
       </header>
 
-      {(docs.length > 1 || showJumps || (editing && docs.length > 0)) && (
+      {(docs.length > 1 || showJumps || pageTools) && (
         <div className="wf-lk-nav">
-          {(docs.length > 1 || editing) && (
+          {(docs.length > 1 || pageTools) && (
             <div className="wf-lk-pages" role="tablist" aria-label="Seiten dieses Artikels">
               {docs.map((entry, index) => (
                 <button
@@ -413,7 +416,7 @@ export function LocalArticle({
                   {docTitle(entry, index)}
                 </button>
               ))}
-              {editing && doc && (
+              {pageTools && doc && (
                 <PageTools
                   article={article}
                   doc={doc}
@@ -485,7 +488,7 @@ export function LocalArticle({
       {!slim && <ArticleList label="Wird erwähnt in" articles={mentionedIn} ctx={ctx} />}
       {!slim && <ArticleList label="Oft zusammen genannt mit" articles={together} ctx={ctx} />}
 
-      {others.length > 0 && (
+      {!slim && others.length > 0 && (
         <footer className="wf-lk-foot">
           <span className="wf-lk-foot__others">
             Noch nicht übernommen:{' '}

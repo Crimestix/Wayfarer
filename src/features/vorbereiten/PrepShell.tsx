@@ -159,6 +159,25 @@ function PageTree({ current }: { current: string | undefined }) {
   const [creating, setCreating] = useState(false);
   const hits = useArticleHits(query);
   const parent = current ? (data.articles[current] ?? null) : null;
+  // Die offene Seite ganz ins Bild holen – nach dem Aufklappen des Baums (`ArticleTree`): Steht sie
+  // am Rand oder halb darüber hinaus, rückt sie in die Mitte.
+  const searching = hits !== null;
+  useEffect(() => {
+    if (!current || searching) return;
+    const timer = setTimeout(() => {
+      const row = document.querySelector<HTMLElement>(
+        '.wf-vorbereiten-tree .wf-wiki-row[data-current="true"]',
+      );
+      const list = row?.closest<HTMLElement>('.wf-vorbereiten-tree__list');
+      if (!row || !list) return;
+      const box = row.getBoundingClientRect();
+      const view = list.getBoundingClientRect();
+      const margin = box.height * 2;
+      if (box.top < view.top + margin || box.bottom > view.bottom - margin)
+        row.scrollIntoView({ block: 'center' });
+    }, 120);
+    return () => clearTimeout(timer);
+  }, [current, searching]);
   return (
     <nav className="wf-vorbereiten-tree" aria-label="Seiten">
       <div className="wf-vorbereiten-tree__head">
@@ -219,6 +238,8 @@ function PageTree({ current }: { current: string | undefined }) {
   );
 }
 
+const toLead = () => setFace('lead');
+
 export function PrepShell() {
   usePrepShortcuts();
   const data = useData();
@@ -268,21 +289,26 @@ export function PrepShell() {
       <div className="wf-vorbereiten-body">
         <div className="wf-vorbereiten-side">
           <PageTree current={current} />
-          {/* Ruhig wie in der Leiste: gespeichert, Abgleich, Testmodus. Ein Klick auf ein Zeichen
-              führt zu seinen Einzelheiten – die stehen in Leiten. */}
+          {/* Ruhig wie in der Leiste: gespeichert, Abgleich, Testmodus. Nur ein Klick, der zu den
+              Einstellungen führt, wechselt nach Leiten; Abgleichen und Entscheiden bleiben hier. */}
           <div className="wf-vorbereiten-foot">
             <div className="wf-save" data-status={status} title={error || undefined}>
               <i />
               {saveLabel}
             </div>
-            <div className="wf-vorbereiten-foot__signs" onClickCapture={() => setFace('lead')}>
-              <SyncSign compact />
-              <TestModeSign compact />
+            <div className="wf-vorbereiten-foot__signs">
+              <SyncSign compact toSettings={toLead} />
+              <TestModeSign compact toSettings={toLead} />
             </div>
           </div>
         </div>
         <main className="wf-vorbereiten-page">
-          <ErrorBoundary resetKey={location} homeKey="/wiki" onLeave={() => navigate('/wiki')}>
+          <ErrorBoundary
+            resetKey={location}
+            homeKey="/wiki"
+            leaveLabel="Zu den Seiten"
+            onLeave={() => navigate('/wiki')}
+          >
             <Switch>
               <Route path="/wiki/:id" component={PrepArticleRoute} />
               <Route path="/welt/:id" component={PrepEntityRoute} />

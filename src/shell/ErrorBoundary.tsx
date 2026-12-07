@@ -15,6 +15,8 @@ interface Props {
   onLeave: () => void;
   /** Wohin `onLeave` führt (der Wert von `resetKey` dort). */
   homeKey: string;
+  /** Beschriftung des Knopfs, der `onLeave` auslöst (Vorgabe: „Zum Spieltisch“). */
+  leaveLabel?: string;
   children: ReactNode;
 }
 
@@ -79,7 +81,9 @@ export class ErrorBoundary extends Component<Props, State> {
                 {loading ? 'Wayfarer neu laden' : 'Noch einmal versuchen'}
               </Button>
               {offersLeave(this.state.at, this.props.homeKey) && (
-                <Button onClick={this.props.onLeave}>Zum Spieltisch</Button>
+                <Button onClick={this.props.onLeave}>
+                  {this.props.leaveLabel ?? 'Zum Spieltisch'}
+                </Button>
               )}
             </div>
           }

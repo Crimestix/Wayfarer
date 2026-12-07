@@ -130,7 +130,11 @@ nicht übernommen.
   (`/welt/<id>`, `prepTarget`, `prepLinkTarget`), das erste Wort legt den Artikel an
   (`startEntityPage`). Vorbereiten fragt nie nach Kategorien – Einträge entstehen still über
   `linkTwins` und den Steckbrief. Der frühere Umschalter „Vorbereiten | Spielen“ steht nur noch
-  lokal auf Hexkarten und Dungeons (`workView.ts` bleibt ihre Vorgabe).
+  lokal auf Hexkarten und Dungeons (`workView.ts` bleibt ihre Vorgabe). In der Stufe `slim`
+  stehen Seiten-Reiter nur, wenn ein Artikel mehrere Seiten hat (Inhalt, etwa eine Karte) – nie
+  „+ Seite“ oder „Noch nicht übernommen“. Die Zeichen unten links wechseln nur nach Leiten, wenn
+  ein Klick zu den Einstellungen führt (`toSettings` an `SyncSign`/`TestModeSign`); der Baum
+  bricht lange Namen um und holt die offene Seite ganz ins Bild.
 - **Navigation** (`features/registry.ts`) folgt den **drei Kernen** (Konzeptbesprechung 16. 11.,
   `docs/KONZEPT-BESPRECHUNG-16-11.md`): oben Spieltisch (Leiten), Fadenbrett (Storyboarding), Welt
   (Worldbuilding); abgesetzt darunter, was sie füttert: Gefährten, Zeit, Bestiarium. Verwandte
