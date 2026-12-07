@@ -31,6 +31,11 @@ pub struct AppConfig {
     /// nie im Spielstand (`src/shell/railView.ts`). Fehlt sie, gilt schmal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rail_wide: Option<bool>,
+    /// Das Gesicht der App: „prep“ (Vorbereiten, die schlanke Schreib-Ansicht) oder „lead“
+    /// (Leiten, das ganze Wayfarer) – eine Ansicht dieses Rechners, nie im Spielstand
+    /// (`src/shell/face.ts`). Fehlt es, gilt Leiten.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face: Option<String>,
 }
 
 /// Höchstens so viele Zeichen hat der Name eines Rechners (`MACHINE_NAME_MAX`).
@@ -81,7 +86,17 @@ pub fn merged(
         machine_id,
         machine_name,
         rail_wide: rail_wide.or(old.rail_wide),
+        face: old.face.clone(),
     }
+}
+
+/// Setzt das Gesicht der App, wenn `config_set` eines bringt; sonst bleibt das bisherige.
+/// Nur „prep“ und „lead“ zählen.
+pub fn with_face(mut config: AppConfig, face: Option<String>) -> AppConfig {
+    if let Some(face) = face.filter(|face| face == "prep" || face == "lead") {
+        config.face = Some(face);
+    }
+    config
 }
 
 /// Liest die Einstellungen. Fehlt die Datei oder ist sie unlesbar, gelten die Vorgaben.
@@ -139,6 +154,7 @@ mod tests {
             machine_id: Some("ab12cd34ef56".into()),
             machine_name: Some("Arbeitszimmer".into()),
             rail_wide: Some(true),
+            face: Some("prep".into()),
         };
         let next = merged(&old, Some("D:/Neu".into()), None, None, None, None);
         assert_eq!(next.campaign_dir.as_deref(), Some("D:/Neu"));
@@ -148,6 +164,11 @@ mod tests {
         // Die Breite der Leiste bleibt beim Merken eines Ordners, ändert sich nur auf Wunsch.
         assert_eq!(next.rail_wide, Some(true));
         assert_eq!(merged(&old, None, None, None, None, Some(false)).rail_wide, Some(false));
+        // Das Gesicht der App bleibt ebenso; nur ein gültiges ersetzt es.
+        assert_eq!(next.face.as_deref(), Some("prep"));
+        assert_eq!(with_face(next.clone(), Some("lead".into())).face.as_deref(), Some("lead"));
+        assert_eq!(with_face(next.clone(), Some("spielen".into())).face.as_deref(), Some("prep"));
+        assert_eq!(with_face(next.clone(), None).face.as_deref(), Some("prep"));
         // Ein leerer Name heißt Vorgabe, Ränder und doppelte Leerzeichen fallen weg.
         let named = merged(&old, None, Some("/x".into()), None, Some("  Mein   Mac \n".into()), None);
         assert_eq!(named.machine_name.as_deref(), Some("Mein Mac"));

@@ -1,10 +1,9 @@
 /**
  * Die Arbeitsansicht: Vorbereiten oder Spielen (F06). Sie ist reine Ansicht – ein Wechsel ändert
  * nichts an der Kampagne: keine Session beginnt, keine Zeit vergeht, nichts wird aufgedeckt oder
- * versetzt. Der Kopf zeigt Zeit, Ort, Session und Wetter immer (30. 11. 2026); spürbar wird die
- * Wahl auf Hexkarten und Dungeons, die in der passenden lokalen Ansicht beginnen (F13) –
- * umschalten lässt sich dort jederzeit. Auf anderen Seiten wirkt der Umschalter nicht sichtbar;
- * das sagt sein Titel.
+ * versetzt. Spürbar wird sie auf Hexkarten und Dungeons, die in der passenden lokalen Ansicht
+ * beginnen (F13) – umgeschaltet wird nur dort. Im Kopf steht seit 7. 12. 2026 kein Umschalter
+ * mehr dafür: Dort steht „Vorbereiten | Leiten“ (`face.ts`), das Gesicht der ganzen App.
  *
  * Gespeichert wird sie nicht: Ohne eigene Wahl folgt sie dem Abend – läuft eine Session, wird
  * gespielt, sonst vorbereitet (`defaultWorkView`). Eine Wahl gilt bis zum Neustart.

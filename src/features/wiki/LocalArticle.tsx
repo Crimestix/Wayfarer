@@ -164,6 +164,8 @@ export function LocalArticle({
   below,
   mode = 'read',
   embedded = false,
+  slim = false,
+  picture,
   onWrite,
 }: {
   article: Article;
@@ -180,6 +182,13 @@ export function LocalArticle({
    * noch einmal.
    */
   embedded?: boolean;
+  /**
+   * Vorbereiten (schlank, `features/vorbereiten`): nur Pfad, Titel, Text, Bild und Steckbrief –
+   * kein Kurzblick, keine Daten zum Anklicken, keine Listen außer „Darunter“.
+   */
+  slim?: boolean;
+  /** Das Bild der Seite (nur `slim`): steht rechts, über dem Steckbrief – auch beim Schreiben. */
+  picture?: ReactNode;
   /**
    * Zum Schreiben wechseln – aus der leeren Seite mit dem ersten Getippten, aus dem gesetzten
    * Text mit einem Doppelklick.
@@ -214,25 +223,29 @@ export function LocalArticle({
       titleOf: (id) => articles[id]?.title ?? null,
       local: true,
       // Kurzblick über einem Verweis auf ein Ding der Welt – derselbe wie am Spieltisch.
-      hover: (target) => {
-        const owner = Object.values(entities).find(
-          (entity) => entity.lk?.resourceId === target.resourceId,
-        );
-        return owner ? <PeekCard id={owner.id} /> : null;
-      },
-      // Daten des Kalenders im Text: anklickbar, mit Wochentag und Abstand zu heute.
-      dates: (text) =>
-        findDates(calendar, text, now).map((date) => ({
-          from: date.from,
-          to: date.to,
-          title: describeDate(calendar, now, date),
-          open: () => {
-            focusCalendarOn(dayIndexOf(date.time));
-            navigate('/kalender');
+      hover: slim
+        ? undefined
+        : (target) => {
+            const owner = Object.values(entities).find(
+              (entity) => entity.lk?.resourceId === target.resourceId,
+            );
+            return owner ? <PeekCard id={owner.id} /> : null;
           },
-        })),
+      // Daten des Kalenders im Text: anklickbar, mit Wochentag und Abstand zu heute.
+      dates: slim
+        ? undefined
+        : (text) =>
+            findDates(calendar, text, now).map((date) => ({
+              from: date.from,
+              to: date.to,
+              title: describeDate(calendar, now, date),
+              open: () => {
+                focusCalendarOn(dayIndexOf(date.time));
+                navigate('/kalender');
+              },
+            })),
     }),
-    [onOpen, articles, entities, calendar, now, navigate],
+    [onOpen, articles, entities, calendar, now, navigate, slim],
   );
   const asideRef = useRef<HTMLElement>(null);
 
@@ -252,9 +265,67 @@ export function LocalArticle({
     if (id) setChosen(id);
   };
 
+  const editorPart = map ? (
+    <MapView key={map.id} map={map} />
+  ) : doc?.kind === 'page' ? (
+    <Suspense fallback={<p className="wf-lk-blank">Der Editor wird geladen …</p>}>
+      <PageEditor
+        key={`${article.id}:${doc.id}`}
+        article={article}
+        doc={doc}
+        mode={mode === 'source' ? 'source' : 'live'}
+        onOpen={onOpen}
+      />
+    </Suspense>
+  ) : (
+    <div className="wf-wiki-nopage">
+      <p className="wf-lk-blank">Dieser Artikel hat noch keine Textseite.</p>
+      <Button icon={<FilePlus2 />} onClick={newPage}>
+        Textseite anlegen
+      </Button>
+    </div>
+  );
+  /** Karte, Editor oder „noch keine Textseite“ statt des gesetzten Textes. */
+  const showEditor = !!map || (editing && (doc?.kind === 'page' || !doc));
+  const readPart = (
+    <div
+      className="wf-lk-main wf-lk-flow"
+      title={onWrite && body.length > 0 ? 'Doppelklick: schreiben' : undefined}
+      onDoubleClick={(event) => {
+        // Ein Doppelklick in den Text schreibt – auf einem Verweis bleibt es beim Öffnen.
+        if (!onWrite || body.length === 0) return;
+        if ((event.target as HTMLElement).closest('a, button, .wf-lk-mention')) return;
+        onWrite();
+      }}
+    >
+      {body.length > 0 ? (
+        <ArticleNodes nodes={body} ctx={ctx} />
+      ) : onWrite && (embedded || (children.length === 0 && !hasAside)) ? (
+        <BlankPage
+          label={`Text zu ${article.title}`}
+          placeholder={
+            embedded
+              ? 'Hier beginnt der Text. Einfach lostippen – mit [[ oder @ verweist du auf andere Dinge.'
+              : 'Einfach lostippen – mit [[ oder @ verweist du auf andere Dinge.'
+          }
+          onFocus={preloadPageEditor}
+          onStart={(typed) => onWrite(typed)}
+        />
+      ) : (
+        <p className="wf-lk-blank">
+          {children.length > 0
+            ? 'Dieser Artikel hat keinen eigenen Text – er ordnet die Artikel darunter.'
+            : hasAside
+              ? 'Dieser Artikel hat keinen Fließtext – nur die Angaben daneben.'
+              : 'Dieser Artikel ist noch leer.'}
+        </p>
+      )}
+    </div>
+  );
+
   return (
     <article className="wf-lk-article">
-      {article.banner && !bannerBroken && (
+      {!slim && article.banner && !bannerBroken && (
         <div className="wf-lk-banner" aria-hidden>
           <img src={src(article.banner)} alt="" onError={() => setBannerBroken(true)} />
         </div>
@@ -268,7 +339,7 @@ export function LocalArticle({
               aria-label="Platz in den Ordnern"
               title={[...path.map((step) => step.title), article.title].join(' › ')}
             >
-              <span className="wf-lk-path__source">Artikel</span>
+              <span className="wf-lk-path__source">{slim ? 'Seiten' : 'Artikel'}</span>
               {path.length > steps.length && (
                 <>
                   <span className="wf-lk-path__sep" aria-hidden>
@@ -381,25 +452,22 @@ export function LocalArticle({
         </div>
       )}
 
-      {map ? (
-        <MapView key={map.id} map={map} />
-      ) : editing && doc?.kind === 'page' ? (
-        <Suspense fallback={<p className="wf-lk-blank">Der Editor wird geladen …</p>}>
-          <PageEditor
-            key={`${article.id}:${doc.id}`}
-            article={article}
-            doc={doc}
-            mode={mode === 'source' ? 'source' : 'live'}
-            onOpen={onOpen}
-          />
-        </Suspense>
-      ) : editing && !doc ? (
-        <div className="wf-wiki-nopage">
-          <p className="wf-lk-blank">Dieser Artikel hat noch keine Textseite.</p>
-          <Button icon={<FilePlus2 />} onClick={newPage}>
-            Textseite anlegen
-          </Button>
+      {slim ? (
+        <div className="wf-lk-slim">
+          <div className="wf-lk-slim__main">{showEditor ? editorPart : readPart}</div>
+          {(picture || (!editing && hasAside)) && (
+            <aside className="wf-lk-slim__aside" aria-label="Bild und Steckbrief">
+              {picture}
+              {!editing && hasAside && (
+                <div className="wf-lk-slim__facts">
+                  <ArticleNodes nodes={side} ctx={ctx} />
+                </div>
+              )}
+            </aside>
+          )}
         </div>
+      ) : showEditor ? (
+        editorPart
       ) : (
         <div className={cx('wf-lk-layout', !hasAside && 'wf-lk-layout--single')}>
           {hasAside && (
@@ -409,45 +477,13 @@ export function LocalArticle({
               </div>
             </aside>
           )}
-          <div
-            className="wf-lk-main wf-lk-flow"
-            title={onWrite && body.length > 0 ? 'Doppelklick: schreiben' : undefined}
-            onDoubleClick={(event) => {
-              // Ein Doppelklick in den Text schreibt – auf einem Verweis bleibt es beim Öffnen.
-              if (!onWrite || body.length === 0) return;
-              if ((event.target as HTMLElement).closest('a, button, .wf-lk-mention')) return;
-              onWrite();
-            }}
-          >
-            {body.length > 0 ? (
-              <ArticleNodes nodes={body} ctx={ctx} />
-            ) : onWrite && (embedded || (children.length === 0 && !hasAside)) ? (
-              <BlankPage
-                label={`Text zu ${article.title}`}
-                placeholder={
-                  embedded
-                    ? 'Hier beginnt der Text. Einfach lostippen – mit [[ oder @ verweist du auf andere Dinge.'
-                    : 'Einfach lostippen – mit [[ oder @ verweist du auf andere Dinge.'
-                }
-                onFocus={preloadPageEditor}
-                onStart={(typed) => onWrite(typed)}
-              />
-            ) : (
-              <p className="wf-lk-blank">
-                {children.length > 0
-                  ? 'Dieser Artikel hat keinen eigenen Text – er ordnet die Artikel darunter.'
-                  : hasAside
-                    ? 'Dieser Artikel hat keinen Fließtext – nur die Angaben daneben.'
-                    : 'Dieser Artikel ist noch leer.'}
-              </p>
-            )}
-          </div>
+          {readPart}
         </div>
       )}
 
       <ArticleList label="Darunter" articles={children} ctx={ctx} />
-      <ArticleList label="Wird erwähnt in" articles={mentionedIn} ctx={ctx} />
-      <ArticleList label="Oft zusammen genannt mit" articles={together} ctx={ctx} />
+      {!slim && <ArticleList label="Wird erwähnt in" articles={mentionedIn} ctx={ctx} />}
+      {!slim && <ArticleList label="Oft zusammen genannt mit" articles={together} ctx={ctx} />}
 
       {others.length > 0 && (
         <footer className="wf-lk-foot">

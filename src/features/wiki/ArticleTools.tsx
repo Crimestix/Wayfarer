@@ -67,6 +67,7 @@ export function NewArticleDialog({
   kind: initialKind = null,
   entity,
   suggestParent,
+  askKind = true,
   onClose,
   onCreated,
 }: {
@@ -79,6 +80,8 @@ export function NewArticleDialog({
   entity?: Entity;
   /** Wo ein Artikel dieser Art hingehört – ändert sich mit der gewählten Art. */
   suggestParent?: (kind: EntityKind | null) => Article | null;
+  /** Nach der Art fragen? Vorbereiten fragt nie – Einträge entstehen dort still über den Titel. */
+  askKind?: boolean;
   onClose: () => void;
   onCreated: (article: Article) => void;
 }) {
@@ -115,7 +118,7 @@ export function NewArticleDialog({
     <Dialog
       open
       onClose={onClose}
-      title={entity ? `Artikel zu „${entity.name}“` : 'Neuer Artikel'}
+      title={entity ? `Artikel zu „${entity.name}“` : askKind ? 'Neuer Artikel' : 'Neue Seite'}
       width={520}
       footer={
         <>
@@ -148,7 +151,7 @@ export function NewArticleDialog({
           <p className="wf-mute">
             Der Artikel wird der Text des Eintrags „{entity.name}“ ({KIND_LABEL[entity.kind]}).
           </p>
-        ) : (
+        ) : !askKind ? null : (
           <Field label="Art" hint={kindHint}>
             <Select
               value={kind ?? ''}

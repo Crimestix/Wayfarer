@@ -113,6 +113,24 @@ nicht übernommen.
   `routeMemory`), nie im Spielstand; der Spieltisch bietet sie nach dem Start als ruhige Zeile an
   (`resumeLine`), bis man woanders hingeht. „Weiterarbeiten“ (`recentWork`) kennt auch das offene
   Abend-Blatt und Handouts – angeheftet werden die nicht (`materialChoices`).
+- **Vorbereiten (schlank)** (Entscheidung des Spielleiters, 7. 12. 2026: „Leiten bleibt das
+  Wayfarer, wie es gerade ist. Vorbereiten wird die ganz schlanke Version.“ – vorher in
+  LegendKeeper: „Ich brauchte Text und ein Bild maximal.“; Bauplan `docs/VORBEREITEN-SCHLANK.md`).
+  Oben der große Umschalter **„Vorbereiten | Leiten“** (`shell/FaceToggle`, Gesicht der App in
+  `shell/face.ts`: `useFace`, `setFace` – gibt vorher offene Editoren und Felder ab; gemerkt je
+  Rechner in der Konfiguration `face`, nie im Spielstand; Vorgabe Leiten). `App.tsx` wählt die
+  Hülle: **Leiten** = `AppShell`, unverändert; **Vorbereiten** = `features/vorbereiten/PrepShell`:
+  links der Baum der Seiten (`ArticleTree`, Suche über `useArticleHits`, „+ Neue Seite“ =
+  `NewArticleDialog askKind={false}`), rechts die Seite (`PrepPage`: `ArticlePage slim` – Pfad,
+  Titel, Text im vorhandenen Editor, Steckbrief nur als kleiner Kasten, das eine Bild
+  `PrepImage`). Nichts sonst: keine Leiste, kein Kopf mit Zeit/Ort/Session, keine Fenster des
+  Spieltischs (`PrepRequests` lässt nur die Suche nach Seiten zu), Kürzel nur Strg+K und Strg+E.
+  Das Bild ist das des Eintrags, sonst das Titelbild des Artikels (`pageImage`, `setPageImage` in
+  `vorbereiten/model.ts`); ein Verweis auf einen Eintrag ohne Artikel öffnet dessen leere Seite
+  (`/welt/<id>`, `prepTarget`, `prepLinkTarget`), das erste Wort legt den Artikel an
+  (`startEntityPage`). Vorbereiten fragt nie nach Kategorien – Einträge entstehen still über
+  `linkTwins` und den Steckbrief. Der frühere Umschalter „Vorbereiten | Spielen“ steht nur noch
+  lokal auf Hexkarten und Dungeons (`workView.ts` bleibt ihre Vorgabe).
 - **Navigation** (`features/registry.ts`) folgt den **drei Kernen** (Konzeptbesprechung 16. 11.,
   `docs/KONZEPT-BESPRECHUNG-16-11.md`): oben Spieltisch (Leiten), Fadenbrett (Storyboarding), Welt
   (Worldbuilding); abgesetzt darunter, was sie füttert: Gefährten, Zeit, Bestiarium. Verwandte

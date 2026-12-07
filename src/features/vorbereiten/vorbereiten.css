@@ -1,0 +1,187 @@
+/* Vorbereiten (schlank): oben eine Zeile mit dem großen Umschalter, links der Baum der Seiten,
+   rechts die Seite. Dieselben Werkstoffe wie Leiten – Holz als Gerüst. */
+.wf-vorbereiten {
+  display: grid;
+  grid-template-rows: var(--bar-height) minmax(0, 1fr);
+  height: 100%;
+  background:
+    radial-gradient(1100px 620px at 62% -8%, rgba(201, 163, 91, 0.08), transparent 60%),
+    linear-gradient(rgba(12, 10, 9, 0.8), rgba(12, 10, 9, 0.88)),
+    url('../../ui/assets/tex-holz.webp') 0 0 / 620px,
+    var(--bg-0);
+}
+.wf-vorbereiten[data-testmode] {
+  box-shadow: inset 0 2px 0 var(--gold);
+}
+
+.wf-vorbereiten-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: var(--s-4);
+  padding: 0 var(--s-5);
+  border-bottom: 1px solid var(--line-faint);
+  background: var(--bg-1);
+}
+.wf-vorbereiten-bar__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  color: var(--gold);
+}
+.wf-vorbereiten-bar__brand img {
+  width: 34px;
+  height: 34px;
+}
+.wf-vorbereiten-bar__end {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s-2);
+}
+
+.wf-vorbereiten-body {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  min-height: 0;
+}
+
+.wf-vorbereiten-side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--line-faint);
+  background: var(--bg-1);
+}
+.wf-vorbereiten-tree {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.wf-vorbereiten-tree__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-4) var(--s-4) var(--s-3);
+}
+.wf-vorbereiten-tree__head .wf-input,
+.wf-vorbereiten-tree__head .wf-btn {
+  width: 100%;
+  font-size: var(--text-md);
+}
+.wf-vorbereiten-tree__list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: var(--s-4);
+  font-size: var(--text-md);
+}
+.wf-vorbereiten-tree__none {
+  padding: var(--s-3) var(--s-4);
+  color: var(--ink-mute);
+}
+.wf-vorbereiten-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--s-2) 0 var(--s-3);
+  border-top: 1px solid var(--line-faint);
+}
+
+.wf-vorbereiten-page {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+.wf-vorbereiten-sheet {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: var(--s-6) var(--s-6) var(--s-7);
+}
+/* Der Titel groß wie eine Seite in einem Buch. */
+.wf-vorbereiten-sheet .wf-lk-title {
+  font-size: var(--text-3xl);
+  line-height: 1.1;
+}
+.wf-vorbereiten-sheet .wf-lk-path {
+  font-size: var(--text-md);
+}
+.wf-vorbereiten-start {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: var(--s-7);
+}
+
+/* Das eine Bild: rechts, über dem Steckbrief. Leer nur ein ruhiges Feld zum Hineinziehen. */
+.wf-vorbereiten-pic {
+  position: relative;
+  margin: 0;
+  border: 1px solid var(--line);
+  background: var(--bg-inset);
+}
+.wf-vorbereiten-pic img {
+  display: block;
+  width: 100%;
+  max-height: 360px;
+  object-fit: cover;
+  object-position: 50% 25%;
+}
+.wf-vorbereiten-pic--empty {
+  border-style: dashed;
+  background: transparent;
+}
+.wf-vorbereiten-pic[data-over] {
+  border-color: var(--gold);
+  background: var(--gold-glow);
+}
+.wf-vorbereiten-pic__add {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  width: 100%;
+  min-height: 120px;
+  padding: var(--s-4);
+  border: 0;
+  background: none;
+  color: var(--ink-mute);
+  font: inherit;
+  font-size: var(--text-md);
+  cursor: pointer;
+}
+.wf-vorbereiten-pic__add:hover {
+  color: var(--gold-bright);
+}
+.wf-vorbereiten-pic__add svg {
+  width: 22px;
+  height: 22px;
+}
+.wf-vorbereiten-pic__tools {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-2);
+  padding: var(--s-1) var(--s-2);
+  border-top: 1px solid var(--line-faint);
+}
+.wf-vorbereiten-pic__tools button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  background: none;
+  color: var(--ink-mute);
+  font: inherit;
+  font-size: var(--text-md);
+  cursor: pointer;
+}
+.wf-vorbereiten-pic__tools button:hover {
+  color: var(--gold-bright);
+}
+.wf-vorbereiten-pic__tools svg {
+  width: 15px;
+  height: 15px;
+}

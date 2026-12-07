@@ -1022,3 +1022,42 @@ button.wf-wiki-row__toggle:hover {
   color: var(--ink-mute);
   font-size: var(--text-sm);
 }
+
+/* Vorbereiten (schlank, `ArticlePage slim`): der Text links, rechts schmal das Bild und – wenn
+   einer im Text steht – der Steckbrief als kleiner Kasten. Auch beim Schreiben bleibt das Bild. */
+.wf-lk-slim {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: var(--s-6);
+  align-items: start;
+}
+.wf-lk-slim__main {
+  min-width: 0;
+  max-width: 74ch;
+}
+.wf-lk-slim__aside {
+  position: sticky;
+  top: var(--s-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  min-width: 0;
+}
+/* Der Steckbrief bringt seinen eigenen Kasten mit – hier kein zweiter Rahmen. */
+.wf-lk-slim__facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  font-size: var(--text-md);
+}
+.wf-lk-slim__facts .wf-lk-figure img {
+  width: 100%;
+  max-height: 260px;
+  object-fit: cover;
+}
+@media (max-width: 1360px) {
+  .wf-lk-slim {
+    grid-template-columns: minmax(0, 1fr) 220px;
+    gap: var(--s-5);
+  }
+}

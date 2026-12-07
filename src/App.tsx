@@ -26,6 +26,8 @@ import {
 } from './data/platform';
 import { offerResume, routeMemory, setRouteMemory } from './shell/resume';
 import { loadRailMode, railMemory, railModeOfConfig } from './shell/railView';
+import { faceMemory, faceOfConfig, loadFace, useFace } from './shell/face';
+import { PrepShell } from './features/vorbereiten/PrepShell';
 import { elarisCampaign } from './data/seed';
 import { BrowserStore } from './data/store';
 import { detectTestMode, useTestMode } from './data/testMode';
@@ -61,9 +63,11 @@ const bootOnce = () => (booting ??= boot());
 
 async function boot(): Promise<Phase> {
   if (isDesktopApp()) {
-    const { campaignDir, lastRoute, railWide } = await getConfig();
+    const { campaignDir, lastRoute, railWide, face } = await getConfig();
     // Die Breite der Leiste links ist eine Ansicht dieses Rechners (Konfiguration, nie Spielstand).
     loadRailMode(railModeOfConfig(railWide), railMemory({ get: getConfig, set: setConfig }));
+    // Ebenso das Gesicht der App: Vorbereiten oder Leiten – beim Öffnen das zuletzt gewählte.
+    loadFace(faceOfConfig(face), faceMemory({ get: getConfig, set: setConfig }));
     if (!campaignDir) return { kind: 'welcome' };
     try {
       const db = await openCampaign(campaignDir);
@@ -99,6 +103,8 @@ async function boot(): Promise<Phase> {
 
 export function App() {
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
+  // Vorbereiten (schlank) oder Leiten (das ganze Wayfarer) – dieselbe Kampagne, zwei Hüllen.
+  const face = useFace();
 
   useEffect(() => {
     let cancelled = false;
@@ -239,7 +245,7 @@ export function App() {
   return (
     <DbContext.Provider value={phase.db}>
       <Router hook={useHashLocation}>
-        <AppShell />
+        {face === 'prep' ? <PrepShell /> : <AppShell />}
         {ProbePanel && <ProbePanel />}
       </Router>
     </DbContext.Provider>

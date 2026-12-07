@@ -10,13 +10,13 @@
  *   Monde stehen klein unter dem Datum – dort fallen sie nie weg. Jedes Stück führt dorthin, wo
  *   man es ändert. Was dasteht, rechnet `barModel.ts`; was
  *   zurücktritt, wenn es eng wird, entscheidet die Breite der Mitte (`@container` in `shell.css`).
- * - rechts der Umschalter „Vorbereiten | Spielen“, die Suche und „Festhalten“ – Messing nur am
- *   Spieltisch.
+ * - rechts der große Umschalter „Vorbereiten | Leiten“ (`FaceToggle`, Gesicht der App), die
+ *   Suche und „Festhalten“ – Messing nur am Spieltisch. Der frühere Umschalter „Vorbereiten |
+ *   Spielen“ steht nur noch auf Hexkarten und Dungeons (lokal, 7. 12. 2026).
  */
-import { CalendarDays, Clock3, Dices, Feather, NotebookPen, Search } from 'lucide-react';
+import { CalendarDays, Clock3, Feather, Search } from 'lucide-react';
 import { useLocation } from 'wouter';
 import { useData } from '../data/hooks';
-import { currentSession } from '../domain/derive';
 import { formatClock, formatDate } from '../domain/time/calendar';
 import { WeatherChip } from '../features/wetter';
 import { Button, IconButton, MoonGlyph } from '../ui';
@@ -26,33 +26,7 @@ import { focusOn } from './focus';
 import { PartyPlace } from './PartyPlace';
 import { SessionMenu } from './SessionMenu';
 import { TimeMenu } from './TimeMenu';
-import { WORK_VIEW_LABEL, setWorkView, useWorkView } from './workView';
-
-const WORK_VIEW_TITLE = {
-  prep: 'Vorbereiten: Hexkarten und Dungeons öffnen sich zum Bearbeiten. Ändert nichts an der Kampagne.',
-  play: 'Spielen: Hexkarten und Dungeons öffnen sich zum Spielen, wenn dort eine Gruppe steht. Ändert nichts an der Kampagne.',
-} as const;
-
-/** Vorbereiten oder Spielen – reine Ansicht (F06), beschriftet im Kopf. */
-function WorkViewToggle() {
-  const data = useData();
-  const work = useWorkView(currentSession(data) !== null);
-  return (
-    <div className="wf-btn-group wf-appbar__work" role="group" aria-label="Arbeitsansicht">
-      {(['prep', 'play'] as const).map((view) => (
-        <Button
-          key={view}
-          aria-pressed={work === view}
-          icon={view === 'prep' ? <NotebookPen /> : <Dices />}
-          onClick={() => setWorkView(view)}
-          title={WORK_VIEW_TITLE[view]}
-        >
-          {WORK_VIEW_LABEL[view]}
-        </Button>
-      ))}
-    </div>
-  );
-}
+import { FaceToggle } from './FaceToggle';
 
 /** Das Nächste, was ansteht: ein Termin ohne Alltag oder der nächste Schritt einer laufenden Uhr. */
 function NextUp() {
@@ -133,7 +107,7 @@ export function AppBar({
         </div>
       </div>
       <div className="wf-appbar__end">
-        <WorkViewToggle />
+        <FaceToggle />
         <IconButton label="Suchen (Strg+K)" onClick={openSearch}>
           <Search />
         </IconButton>

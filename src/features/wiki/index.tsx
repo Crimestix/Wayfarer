@@ -452,9 +452,24 @@ export function ArticleTree({ current }: { current: string | undefined }) {
 export function ArticlePage({
   article,
   embedded = false,
+  slim = false,
+  picture,
+  onMissing,
 }: {
   article: Article;
   embedded?: boolean;
+  /**
+   * Vorbereiten (schlank, `features/vorbereiten`): nur Pfad, Titel, Bild, Text und Steckbrief –
+   * ohne „Art festlegen“, Breite, „In der Welt“, Hinweise, Material und KI-Leser.
+   */
+  slim?: boolean;
+  /** Das Bild der Seite (nur `slim`). */
+  picture?: ReactNode;
+  /**
+   * Ein Verweis ins Leere: Gibt die Seite ihn selbst weiter (etwa zu einem Eintrag ohne Artikel),
+   * liefert sie true – sonst bietet der Artikel an, ihn anzulegen.
+   */
+  onMissing?: (title: string) => boolean;
 }) {
   const db = useDb();
   const data = useData();
@@ -481,19 +496,20 @@ export function ArticlePage({
   const onOpen = useCallback(
     (target: OpenTarget) => {
       if (articles[target.resourceId]) navigate(`/wiki/${target.resourceId}`);
-      else if (!target.resourceId && (target.wanted ?? target.title))
+      else if (!target.resourceId && (target.wanted ?? target.title)) {
+        if (onMissing?.(target.wanted ?? target.title)) return;
         // Ein Verweis auf etwas, das noch keinen Artikel hat: anbieten, ihn anzulegen.
         setCreating({
           parent: article.template ? null : article,
           title: target.wanted ?? target.title,
         });
-      else
+      } else
         toast({
           title: `„${target.title || 'Dieser Artikel'}“ gibt es nicht`,
           body: 'Der Verweis führt zu einem Artikel, der gelöscht wurde.',
         });
     },
-    [articles, article, navigate],
+    [articles, article, navigate, onMissing],
   );
   const owners = entitiesOfArticle(data, article.id);
 
@@ -505,6 +521,8 @@ export function ArticlePage({
         onOpen={onOpen}
         mode={mode}
         embedded={embedded}
+        slim={slim}
+        picture={picture}
         onWrite={
           article.template
             ? undefined
@@ -523,8 +541,8 @@ export function ArticlePage({
                 setMode(next);
               }}
             />
-            {!article.template && owners.length === 0 && <AdoptButton article={article} />}
-            {!embedded && <WideToggle />}
+            {!slim && !article.template && owners.length === 0 && <AdoptButton article={article} />}
+            {!embedded && !slim && <WideToggle />}
             <ArticleMenu
               article={article}
               onNewChild={() => setCreating({ parent: article, title: '' })}
@@ -532,27 +550,30 @@ export function ArticlePage({
           </>
         }
         below={
-          <>
-            {!embedded && owners.length > 0 && (
-              <div className="wf-wiki-owners">
-                In der Welt:
-                {owners.map((owner) => (
-                  <EntityLink key={owner.id} id={owner.id} />
-                ))}
-              </div>
-            )}
-            {/* Auf der Seite eines Dings stehen Gerüst und Steckbrief im Kasten oben. */}
-            {!embedded && <ScaffoldHint article={article} />}
-            {!embedded && <FactsHint article={article} />}
-            {!article.template && <MaterialBox owner={{ type: 'article', id: article.id }} />}
-            <AiPanel article={article} />
-          </>
+          slim ? undefined : (
+            <>
+              {!embedded && owners.length > 0 && (
+                <div className="wf-wiki-owners">
+                  In der Welt:
+                  {owners.map((owner) => (
+                    <EntityLink key={owner.id} id={owner.id} />
+                  ))}
+                </div>
+              )}
+              {/* Auf der Seite eines Dings stehen Gerüst und Steckbrief im Kasten oben. */}
+              {!embedded && <ScaffoldHint article={article} />}
+              {!embedded && <FactsHint article={article} />}
+              {!article.template && <MaterialBox owner={{ type: 'article', id: article.id }} />}
+              <AiPanel article={article} />
+            </>
+          )
         }
       />
       {creating && (
         <NewArticleDialog
           parent={creating.parent}
           initialTitle={creating.title}
+          askKind={!slim}
           onClose={() => setCreating(null)}
           onCreated={(created) => {
             setCreating(null);

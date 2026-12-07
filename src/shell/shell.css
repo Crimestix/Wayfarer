@@ -1200,3 +1200,17 @@
   font-weight: 400;
   color: var(--ink-mute);
 }
+
+/* Der große Umschalter „Vorbereiten | Leiten“ (`FaceToggle`) – in beiden Gesichtern oben. */
+.wf-face {
+  flex: none;
+}
+.wf-face__btn {
+  height: 38px;
+  padding: 0 var(--s-5);
+  font-family: var(--font-caps);
+  font-size: var(--text-sm);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-mute);
+}
