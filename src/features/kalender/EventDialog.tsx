@@ -3,12 +3,7 @@ import { useMemo, useState, type KeyboardEvent } from 'react';
 import { Trash2 } from 'lucide-react';
 import { skipOccurrence } from '../../data/actions';
 import { useData, useDb } from '../../data/hooks';
-import {
-  EVENT_KINDS,
-  createEvent,
-  type CalendarEvent,
-  type EntityKind,
-} from '../../domain/schema';
+import { EVENT_KINDS, createEvent, type CalendarEvent, type EntityKind } from '../../domain/schema';
 import {
   MINUTES_PER_DAY,
   formatDate,
@@ -37,6 +32,7 @@ import type { EventWeightChoice } from '../../domain/schema';
 import { threadsInOrder } from '../../domain/looseThreads';
 import { threadLive } from '../../domain/story';
 import { weightReason } from '../../domain/weight';
+import { useTool } from '../../shell/tools';
 import {
   EVENT_DONE_LABEL,
   EVENT_KIND_HINT,
@@ -89,6 +85,8 @@ export interface EventDialogProps {
 export function EventDialog({ event, day, onClose, onSaved }: EventDialogProps) {
   const db = useDb();
   const data = useData();
+  // Fäden gehören zu „Fadenbrett und Geschichten“ (`shell/tools.ts`).
+  const threadsOn = useTool('geschichten');
   const cal = data.campaign.calendar;
   // Der gespeicherte Stand, nicht der beim Öffnen: Ausnahmen ändern sich, während der Dialog offen ist.
   const stored = event ? data.events[event.id] : undefined;
@@ -350,7 +348,7 @@ export function EventDialog({ event, day, onClose, onSaved }: EventDialogProps) 
             <option value="everyday">Alltag – führen, aber nicht zeigen</option>
           </Select>
         </Field>
-        {threads.length > 0 && (
+        {threadsOn && threads.length > 0 && (
           <Field
             label="Gehört zum Faden"
             hint="Was an einem offenen Faden hängt, steht immer im Kalender."

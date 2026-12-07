@@ -39,16 +39,23 @@ export function sameRef(a: MaterialRef, b: MaterialRef): boolean {
  * Alles, was sich anheften lässt, zuletzt Bearbeitetes zuerst – dieselbe Liste wie
  * „Weiterarbeiten“ (`recentWork`). Ein Text, der einem Eintrag gehört, steht als dieser Eintrag da.
  */
-export function materialChoices(data: CampaignData): MaterialItem[] {
+export function materialChoices(
+  data: CampaignData,
+  /** Nur Adressen, die gerade zu sehen sind (Werkzeuge: `pathAllowed`). */
+  shown: (href: string) => boolean = () => true,
+): MaterialItem[] {
   // Abend-Blatt und Handouts stehen unter „Weiterarbeiten“, angeheftet werden sie nicht.
-  return recentWork(data, Number.MAX_SAFE_INTEGER)
+  return recentWork(data, Number.MAX_SAFE_INTEGER, shown)
     .filter((work) => work.entity || work.label in TYPE_OF_LABEL)
     .map((work) => ({
-    ref: { type: work.entity ? 'entity' : (TYPE_OF_LABEL[work.label] ?? 'article'), id: work.key },
-    title: work.title,
-    label: work.label,
-    href: work.href,
-  }));
+      ref: {
+        type: work.entity ? 'entity' : (TYPE_OF_LABEL[work.label] ?? 'article'),
+        id: work.key,
+      },
+      title: work.title,
+      label: work.label,
+      href: work.href,
+    }));
 }
 
 /**
@@ -98,8 +105,12 @@ function listOf(data: CampaignData, owner: MaterialOwner): MaterialRef[] {
 }
 
 /** Die Mappe eines Textes oder einer Geschichte, in ihrer Reihenfolge; Verschwundenes fällt weg. */
-export function materialOf(data: CampaignData, owner: MaterialOwner): MaterialItem[] {
-  const choices = materialChoices(data);
+export function materialOf(
+  data: CampaignData,
+  owner: MaterialOwner,
+  shown: (href: string) => boolean = () => true,
+): MaterialItem[] {
+  const choices = materialChoices(data, shown);
   return listOf(data, owner)
     .map((ref) => choices.find((item) => sameRef(item.ref, ref)))
     .filter((item): item is MaterialItem => !!item);
@@ -111,7 +122,11 @@ export function ownerRef(data: CampaignData, owner: MaterialOwner): MaterialRef 
 }
 
 /** In wessen Mappen etwas liegt – für den Rückweg auf dem Material. */
-export function pinnedIn(data: CampaignData, ref: MaterialRef): MaterialItem[] {
+export function pinnedIn(
+  data: CampaignData,
+  ref: MaterialRef,
+  shown: (href: string) => boolean = () => true,
+): MaterialItem[] {
   const normal = normalizer(data);
   const target = normal(ref);
   const owners: MaterialOwner[] = [
@@ -123,7 +138,7 @@ export function pinnedIn(data: CampaignData, ref: MaterialRef): MaterialItem[] {
       .map((s) => ({ type: 'story' as const, id: s.id })),
   ];
   if (!owners.length) return [];
-  const choices = materialChoices(data);
+  const choices = materialChoices(data, shown);
   return owners
     .map((owner) => choices.find((item) => sameRef(item.ref, normal(owner))))
     .filter((item): item is MaterialItem => !!item);

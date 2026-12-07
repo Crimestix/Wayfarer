@@ -413,7 +413,8 @@ export const TOOL_OF_MAIN: Readonly<Record<MainBlock, ToolKey | null>> = {
 
 export const TOOL_OF_SIDE: Readonly<Record<SideBlock, ToolKey | null>> = {
   party: null,
-  hexmaps: 'hexkarten',
+  // Felder und Dungeons eines Ortes: der Abschnitt fragt beide Werkzeuge selbst.
+  hexmaps: null,
   changes: null,
   cast: null,
   whereabouts: null,

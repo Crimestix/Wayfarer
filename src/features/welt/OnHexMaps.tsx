@@ -12,16 +12,22 @@ import { dungeonsOfPlace, hexSpotLine, hexSpotsOf } from '../../domain/hexSpots'
 import type { Place } from '../../domain/schema';
 import { focusOn } from '../../shell/focus';
 import { Section } from './parts';
-import { gated } from '../../shell/ToolOff';
+import { useTool } from '../../shell/tools';
 
-function OnHexMapsView({ place }: { place: Place }) {
+/** Felder nur mit „Hexkarten“, Dungeons nur mit „Dungeons“ (`shell/tools.ts`). */
+export function OnHexMaps({ place }: { place: Place }) {
   const data = useData();
   const [, navigate] = useLocation();
-  const spots = hexSpotsOf(data, place.id);
-  const dungeons = dungeonsOfPlace(data, place.id);
+  const hexOn = useTool('hexkarten');
+  const dungeonsOn = useTool('dungeons');
+  const spots = hexOn ? hexSpotsOf(data, place.id) : [];
+  const dungeons = dungeonsOn ? dungeonsOfPlace(data, place.id) : [];
   if (!spots.length && !dungeons.length) return null;
   return (
-    <Section title="Auf der Hexkarte" count={spots.length + dungeons.length}>
+    <Section
+      title={spots.length ? 'Auf der Hexkarte' : 'Als Dungeon'}
+      count={spots.length + dungeons.length}
+    >
       <ul className="wf-welt-schemes">
         {spots.map((spot) => (
           <li key={`${spot.areaId},${spot.as},${spot.at.q},${spot.at.r},${spot.at.level}`}>
@@ -50,6 +56,3 @@ function OnHexMapsView({ place }: { place: Place }) {
     </Section>
   );
 }
-
-/** Nur mit dem Werkzeug „hexkarten“ (`shell/tools.ts`). */
-export const OnHexMaps = gated('hexkarten', OnHexMapsView);

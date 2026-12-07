@@ -23,6 +23,7 @@ import { PACE_LABEL, STAGE_LABEL, boardCards, untilText } from '../../domain/sto
 import { storyHangs } from '../../domain/storySheet';
 import { formatDayMonth } from '../../domain/time/calendar';
 import { focusOn } from '../../shell/focus';
+import { pathAllowed, useTools } from '../../shell/tools';
 import { materialOf } from '../welt/material';
 import { Button, IconButton, Select, cx, toast } from '../../ui';
 import {
@@ -106,9 +107,13 @@ function StoryCard({
   const { which, content, patch } = useSheet();
   const { story, next } = card;
   const [, navigate] = useLocation();
+  const tools = useTools();
   const material = useMemo(
-    () => (open ? materialOf(data, { type: 'story', id: story.id }) : []),
-    [data, open, story.id],
+    () =>
+      open
+        ? materialOf(data, { type: 'story', id: story.id }, (href) => pathAllowed(tools, href))
+        : [],
+    [data, open, story.id, tools],
   );
   const handouts = useMemo(
     () => (open ? storyHangs(data, story).handouts : []),

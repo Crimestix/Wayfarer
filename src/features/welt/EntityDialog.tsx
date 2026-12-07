@@ -68,6 +68,7 @@ import {
   type WorldKind,
 } from './model';
 import { hasStance } from '../../domain/known';
+import { useTool } from '../../shell/tools';
 
 /**
  * Je Art ein Satz, der keinen Zweifel lässt. Faustregel: gewachsen = Pflanze, lebt = Tier, aus dem
@@ -135,6 +136,10 @@ export function EntityDialogHost() {
 function EntityDialog({ request }: { request: EntityDialogRequest }) {
   const db = useDb();
   const data = useData();
+  // Felder, die zu einem ausgeschalteten Werkzeug gehören, stehen nicht da (`shell/tools.ts`).
+  const magicOn = useTool('gegenstaende');
+  const natureOn = useTool('natur');
+  const bestiaryOn = useTool('bestiarium');
   const [, navigate] = useLocation();
   const stored = request.mode === 'edit' ? data.entities[request.id] : undefined;
   const existing = isWorldEntity(stored) ? stored : undefined;
@@ -469,9 +474,7 @@ function EntityDialog({ request }: { request: EntityDialogRequest }) {
                       <button
                         type="button"
                         className="wf-welt-form__link"
-                        onClick={() =>
-                          set({ speciesId: createDraftSpecies(draft.species) })
-                        }
+                        onClick={() => set({ speciesId: createDraftSpecies(draft.species) })}
                       >
                         Als Spezies übernehmen
                       </button>
@@ -696,7 +699,7 @@ function EntityDialog({ request }: { request: EntityDialogRequest }) {
               />
             </Field>
           )}
-          {draft.kind === 'item' && !existing && (
+          {draft.kind === 'item' && !existing && magicOn && (
             <Field label="Magie" hint="Seltenheit, Einstimmung und Ladungen dann auf seiner Seite.">
               <Checkbox checked={draft.magic} onChange={(magic) => set({ magic })}>
                 magisch
@@ -736,57 +739,61 @@ function EntityDialog({ request }: { request: EntityDialogRequest }) {
           )}
           {isNatureKind(draft.kind) && (
             <>
-              <Field label="Seltenheit">
-                <Select
-                  value={draft.rarity}
-                  onChange={(e) => set({ rarity: e.target.value as Rarity | '' })}
-                >
-                  <option value="">nicht angegeben</option>
-                  {RARITIES.map((rarity) => (
-                    <option key={rarity} value={rarity}>
-                      {RARITY_LABEL[rarity]}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field
-                label="Lebensraum"
-                className="wf-span-2"
-                hint="Wörter wie Wald, Sumpf, Höhle – daran erkennt Wayfarer, wo es vorkommt."
-              >
-                <WordChips
-                  value={draft.habitat}
-                  onChange={(habitat) => set({ habitat })}
-                  suggestions={habitats}
-                  placeholder="Wald, Sumpf, Höhle …"
-                  label="Lebensraum hinzufügen"
-                />
-              </Field>
-              <Field
-                label="Vorkommen"
-                className="wf-span-2"
-                hint="Orte und Gegenden, mit allem darunter. Dann nur dort – leer: überall, wo der Lebensraum passt."
-              >
-                <EntityRefsEditor
-                  value={draft.regionIds}
-                  onChange={(regionIds) => set({ regionIds })}
-                  kinds={['place']}
-                  placeholder="Gegend hinzufügen …"
-                  create={draftCreate}
-                />
-              </Field>
-              <Field
-                label="Wann"
-                hint="Jahreszeiten oder Monate, auch „Blüthain bis Erntfall“. Leer: das ganze Jahr."
-              >
-                <WordChips
-                  value={draft.seasons}
-                  onChange={(seasons) => set({ seasons })}
-                  suggestions={seasons}
-                  placeholder="Frühling, Herbst …"
-                  label="Jahreszeit oder Monat hinzufügen"
-                />
-              </Field>
+              {natureOn && (
+                <>
+                  <Field label="Seltenheit">
+                    <Select
+                      value={draft.rarity}
+                      onChange={(e) => set({ rarity: e.target.value as Rarity | '' })}
+                    >
+                      <option value="">nicht angegeben</option>
+                      {RARITIES.map((rarity) => (
+                        <option key={rarity} value={rarity}>
+                          {RARITY_LABEL[rarity]}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                  <Field
+                    label="Lebensraum"
+                    className="wf-span-2"
+                    hint="Wörter wie Wald, Sumpf, Höhle – daran erkennt Wayfarer, wo es vorkommt."
+                  >
+                    <WordChips
+                      value={draft.habitat}
+                      onChange={(habitat) => set({ habitat })}
+                      suggestions={habitats}
+                      placeholder="Wald, Sumpf, Höhle …"
+                      label="Lebensraum hinzufügen"
+                    />
+                  </Field>
+                  <Field
+                    label="Vorkommen"
+                    className="wf-span-2"
+                    hint="Orte und Gegenden, mit allem darunter. Dann nur dort – leer: überall, wo der Lebensraum passt."
+                  >
+                    <EntityRefsEditor
+                      value={draft.regionIds}
+                      onChange={(regionIds) => set({ regionIds })}
+                      kinds={['place']}
+                      placeholder="Gegend hinzufügen …"
+                      create={draftCreate}
+                    />
+                  </Field>
+                  <Field
+                    label="Wann"
+                    hint="Jahreszeiten oder Monate, auch „Blüthain bis Erntfall“. Leer: das ganze Jahr."
+                  >
+                    <WordChips
+                      value={draft.seasons}
+                      onChange={(seasons) => set({ seasons })}
+                      suggestions={seasons}
+                      placeholder="Frühling, Herbst …"
+                      label="Jahreszeit oder Monat hinzufügen"
+                    />
+                  </Field>
+                </>
+              )}
               <Field label="Wert" hint="In Gold – „2,5“, „12 GM“ oder „5 Silber“.">
                 <Input
                   value={draft.price}
@@ -796,7 +803,7 @@ function EntityDialog({ request }: { request: EntityDialogRequest }) {
               </Field>
             </>
           )}
-          {draft.kind === 'animal' && (
+          {draft.kind === 'animal' && bestiaryOn && (
             <Field
               label="Kampfwerte"
               hint={
@@ -818,7 +825,7 @@ function EntityDialog({ request }: { request: EntityDialogRequest }) {
               </Select>
             </Field>
           )}
-          {draft.kind === 'profession' && (
+          {draft.kind === 'profession' && natureOn && (
             <Field label="Werkzeug" hint="Nach den Regeln, z. B. „Schmiedewerkzeug“.">
               <Input value={draft.tool} onChange={(e) => set({ tool: e.target.value })} />
             </Field>

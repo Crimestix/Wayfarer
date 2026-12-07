@@ -7,6 +7,8 @@ import { createEntity } from '../../domain/schema';
 import { gapCount, wikiGaps } from '../wiki/gaps';
 import { patchPrep } from '../abend/actions';
 import { saveHandout } from '../handouts/actions';
+import { newDungeon } from '../dungeons/actions';
+import { NO_TOOLS, pathAllowed } from '../../shell/tools';
 import { materialChoices } from './material';
 import { importedWithoutEntry, recentWork, textsWithoutEntry } from './model';
 import { draftTitle, startFreeText } from './writing';
@@ -78,5 +80,19 @@ describe('F04: Weiterarbeiten', () => {
     const pinnable = materialChoices(data()).map((c) => c.label);
     expect(pinnable).not.toContain('Abend-Blatt');
     expect(pinnable).not.toContain('Handout');
+  });
+
+  it('lässt weg, was zu einem ausgeschalteten Werkzeug gehört', async () => {
+    const { db, data } = await setup();
+    const keller = newDungeon(db, 'Alter Keller')!;
+    const letter = saveHandout(db, { title: 'Brief an Varek', text: 'Kommt allein.' });
+    startFreeText(db, 'Reise nach Norden');
+    const shown = (href: string) => pathAllowed(NO_TOOLS, href);
+    const keys = recentWork(data(), 20, shown).map((w) => w.key);
+    expect(keys).not.toContain(keller.id);
+    expect(keys).not.toContain(letter.id);
+    expect(recentWork(data(), 20, shown).map((w) => w.title)).toContain('Reise nach Norden');
+    expect(materialChoices(data(), shown).map((c) => c.ref.id)).not.toContain(keller.id);
+    expect(materialChoices(data()).map((c) => c.ref.id)).toContain(keller.id);
   });
 });

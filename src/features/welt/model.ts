@@ -289,7 +289,12 @@ export interface RecentWork {
  * Ein Eintrag zählt mit der letzten Änderung an ihm oder seinem Artikel. Vorlagen und Texte von
  * Räumen fehlen.
  */
-export function recentWork(data: CampaignData, limit = 8): RecentWork[] {
+export function recentWork(
+  data: CampaignData,
+  limit = 8,
+  /** Nur Adressen, die gerade zu sehen sind (Werkzeuge: `pathAllowed`). */
+  shown: (href: string) => boolean = () => true,
+): RecentWork[] {
   const items: RecentWork[] = [];
   const owned = new Map<string, WorldEntity>();
   for (const entity of Object.values(data.entities)) {
@@ -361,6 +366,7 @@ export function recentWork(data: CampaignData, limit = 8): RecentWork[] {
       focus: { type: 'handout', id: handout.id },
     });
   return items
+    .filter((item) => shown(item.href))
     .sort((a, b) => b.updated.localeCompare(a.updated) || a.title.localeCompare(b.title, 'de'))
     .slice(0, limit);
 }
@@ -783,9 +789,9 @@ export function upcomingFor(
       ({ event }) =>
         !isEveryday(data, event) &&
         (event.refs.includes(entityId) ||
-        (placeIds !== null &&
-          ((event.placeId !== null && placeIds.has(event.placeId)) ||
-            event.refs.some((ref) => placeIds.has(ref))))),
+          (placeIds !== null &&
+            ((event.placeId !== null && placeIds.has(event.placeId)) ||
+              event.refs.some((ref) => placeIds.has(ref))))),
     )
     .slice(0, limit);
 }

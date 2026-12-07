@@ -149,7 +149,10 @@ nicht übernommen.
   `TOOL_OF_AGENDA`, `TOOL_OF_SCENE`, `TOOL_OF_MAIN`/`SIDE`/`ADD` mit `planWithTools`,
   `TOOL_OF_QUICK`, `TOOL_OF_SORT`/`hitsWithTools`, `TOOL_OF_GRIP`/`gripAllowed`,
   `TOOL_OF_SETTINGS`, `toolOfRequest` – Fenster eines ausgeschalteten Werkzeugs öffnen sich nie,
-  `commands.ts`). Gemerkt je Rechner in der Konfiguration (`tools`, neben `face`, `railWide`; eine
+  `commands.ts`; kommt doch ein Aufruf an, sagt ein Satz es mit „Werkzeug einschalten“).
+  Listen mit Adressen („Weiterarbeiten“ `recentWork`, die Mappe `materialChoices`/`materialOf`/
+  `pinnedIn`) filtern über `pathAllowed`; Knöpfe und Felder, die zu einem Werkzeug gehören, auch
+  in Fenstern (Bearbeiten, Termin), fragen `useTool` – nie ein Knopf, der still nichts tut. Gemerkt je Rechner in der Konfiguration (`tools`, neben `face`, `railWide`; eine
   Arbeitsweise, nie im Spielstand, kein Abgleich); ohne Eintrag ist alles aus, dann steht am
   Spieltisch leise „Werkzeuge einschalten“. Ausgeschaltet heißt **nirgends** in der Oberfläche –
   Daten und Rechnungen bleiben (Wege, Zeit, Lichter, Wetter für den Zustand der Wege, Uhren treten

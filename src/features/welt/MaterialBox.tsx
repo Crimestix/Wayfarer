@@ -29,7 +29,7 @@ import {
   type MaterialOwner,
 } from './material';
 import './material.css';
-import { useTool } from '../../shell/tools';
+import { pathAllowed, useTool, useTools } from '../../shell/tools';
 
 const SHOWN_CHOICES = 12;
 
@@ -39,7 +39,12 @@ export function MaterialBox({ owner: given }: { owner: MaterialOwner }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const owner = useMemo(() => given, [given.type, given.id]);
   const db = useDb();
-  const items = useMemo(() => materialOf(data, owner), [data, owner]);
+  // Was zu einem ausgeschalteten Werkzeug gehört, steht nicht da (`shell/tools.ts`).
+  const tools = useTools();
+  const shown = useMemo(() => (href: string) => pathAllowed(tools, href), [tools]);
+  const hexOn = tools.has('hexkarten');
+  const dungeonsOn = tools.has('dungeons');
+  const items = useMemo(() => materialOf(data, owner, shown), [data, owner, shown]);
   // Handouts gehören zu „Abend vorbereiten und Handouts“ (`shell/tools.ts`).
   const handoutsOn = useTool('abend');
   const handouts = useMemo(
@@ -49,7 +54,7 @@ export function MaterialBox({ owner: given }: { owner: MaterialOwner }) {
   const [, navigate] = useLocation();
   /** Das Fenster „Neue Hexkarte“ ist offen – die Karte kommt danach in die Mappe. */
   const [newMap, setNewMap] = useState(false);
-  const back = useMemo(() => pinnedIn(data, ownerRef(data, owner)), [data, owner]);
+  const back = useMemo(() => pinnedIn(data, ownerRef(data, owner), shown), [data, owner, shown]);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const anchor = useRef<HTMLButtonElement>(null);
@@ -58,10 +63,10 @@ export function MaterialBox({ owner: given }: { owner: MaterialOwner }) {
   const candidates = useMemo(() => {
     if (!open) return [];
     const self = ownerRef(data, owner);
-    return materialChoices(data).filter(
+    return materialChoices(data, shown).filter(
       (c) => !sameRef(c.ref, self) && !items.some((i) => sameRef(i.ref, c.ref)),
     );
-  }, [open, data, owner, items]);
+  }, [open, data, owner, items, shown]);
   const choices = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return candidates
@@ -215,36 +220,42 @@ export function MaterialBox({ owner: given }: { owner: MaterialOwner }) {
             </MenuItem>
           ))}
           {choices.length === 0 && <p className="wf-welt-material__none">Nichts gefunden.</p>}
-          <div className="wf-welt-material__new" aria-label="Neu anlegen">
-            <MenuItem
-              onClick={() => {
-                setOpen(false);
-                setNewMap(true);
-              }}
-            >
-              + Neue Hexkarte
-            </MenuItem>
-            <MenuItem onClick={() => made(newDungeonIn(db, owner, query), 'Dungeon')}>
-              + Neuer Dungeon{query.trim() ? ` „${query.trim()}“` : ''}
-            </MenuItem>
-            {owner.type === 'story' && (
-              <MenuItem
-                onClick={() => {
-                  const result = newHandoutIn(db, owner, query);
-                  made(
-                    result,
-                    'Handout',
-                    result ? () => focusOn({ type: 'handout', id: result.id }) : undefined,
-                  );
-                }}
-              >
-                + Neues Handout{query.trim() ? ` „${query.trim()}“` : ''}
-              </MenuItem>
-            )}
-          </div>
+          {(hexOn || dungeonsOn || (owner.type === 'story' && handoutsOn)) && (
+            <div className="wf-welt-material__new" aria-label="Neu anlegen">
+              {hexOn && (
+                <MenuItem
+                  onClick={() => {
+                    setOpen(false);
+                    setNewMap(true);
+                  }}
+                >
+                  + Neue Hexkarte
+                </MenuItem>
+              )}
+              {dungeonsOn && (
+                <MenuItem onClick={() => made(newDungeonIn(db, owner, query), 'Dungeon')}>
+                  + Neuer Dungeon{query.trim() ? ` „${query.trim()}“` : ''}
+                </MenuItem>
+              )}
+              {owner.type === 'story' && handoutsOn && (
+                <MenuItem
+                  onClick={() => {
+                    const result = newHandoutIn(db, owner, query);
+                    made(
+                      result,
+                      'Handout',
+                      result ? () => focusOn({ type: 'handout', id: result.id }) : undefined,
+                    );
+                  }}
+                >
+                  + Neues Handout{query.trim() ? ` „${query.trim()}“` : ''}
+                </MenuItem>
+              )}
+            </div>
+          )}
         </div>
       </Popover>
-      {newMap && (
+      {newMap && hexOn && (
         <NewHexMapDialog
           onClose={() => setNewMap(false)}
           onCreated={(areaId) => {
@@ -261,7 +272,11 @@ export function MaterialBox({ owner: given }: { owner: MaterialOwner }) {
 export function MaterialBack({ refTo }: { refTo: MaterialRef }) {
   const data = useData();
   const { type, id } = refTo;
-  const back = useMemo(() => pinnedIn(data, { type, id }), [data, type, id]);
+  const tools = useTools();
+  const back = useMemo(
+    () => pinnedIn(data, { type, id }, (href) => pathAllowed(tools, href)),
+    [data, type, id, tools],
+  );
   if (!back.length) return null;
   return (
     <span className="wf-welt-material__back">

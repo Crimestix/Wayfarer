@@ -43,6 +43,7 @@ import {
 import { BookPaper } from './BookPaper';
 import { BookTopics } from './BookTopics';
 import { Hint, Picker, Section, useInlineText } from './parts';
+import { useTool } from '../../shell/tools';
 import './book.css';
 
 /** So viele Seiten stehen zuerst in der Liste; der Rest auf Wunsch. */
@@ -266,6 +267,8 @@ function summary(view: BookView): string {
 
 function PageRow({ item, view, page }: { item: Item; view: BookView; page: BookPageView }) {
   const db = useDb();
+  // Handouts gehören zu „Abend vorbereiten und Handouts“ (`shell/tools.ts`).
+  const handoutsOn = useTool('abend');
   const [, navigate] = useLocation();
   const written = item.item.book?.pages[page.entityId]?.text ?? '';
   const { editing, start, editor } = useInlineText(
@@ -330,7 +333,7 @@ function PageRow({ item, view, page }: { item: Item; view: BookView; page: BookP
             <RotateCcw />
           </IconButton>
         )}
-        {isReadable(page) && (
+        {handoutsOn && isReadable(page) && (
           <IconButton label="Als Handout übernehmen" size="sm" variant="ghost" onClick={toHandout}>
             <ScrollText />
           </IconButton>

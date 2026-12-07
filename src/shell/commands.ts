@@ -7,7 +7,8 @@ import type { RestMode } from '../domain/rest';
 import type { ChronicleKind, ChroniclePrecision } from '../domain/schema';
 import type { WorldTime } from '../domain/time/calendar';
 import type { RecordPart } from '../features/chronik/recordDraft';
-import { allows, currentTools, toolOfRequest } from './tools';
+import { toast } from '../ui/components';
+import { allows, currentTools, setTool, toolInfo, toolOfRequest } from './tools';
 
 export interface QuickLogRequest {
   kind?: Extract<ChronicleKind, 'note' | 'promise' | 'change'>;
@@ -72,7 +73,23 @@ const listeners = new Set<() => void>();
 
 function set(next: ShellRequest) {
   // Ein Fenster eines ausgeschalteten Werkzeugs öffnet sich nie – auch nicht über ein Kürzel.
-  if (!allows(currentTools(), toolOfRequest(next))) return;
+  // Kommt doch ein Aufruf durch, sagt ein ruhiger Satz, warum, mit dem Weg zum Einschalten.
+  const tool = toolOfRequest(next);
+  if (!allows(currentTools(), tool)) {
+    if (tool)
+      toast({
+        title: `„${toolInfo(tool).label}“ ist ausgeschaltet`,
+        action: {
+          label: 'Werkzeug einschalten',
+          run: () => {
+            setTool(tool, true);
+            set(next);
+          },
+        },
+        slot: 'tool-off',
+      });
+    return;
+  }
   current = next;
   listeners.forEach((l) => l());
 }

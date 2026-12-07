@@ -507,6 +507,8 @@ export function ChronicleItem({
   const pinned = entry.loose === 'open';
   // Die Nadel gehört zu „Noch offen“ (`shell/tools.ts`).
   const pinsOn = useTool('offen');
+  // Das Logbuch eines Kampfes gehört zu „Kampf“.
+  const fightOn = useTool('kampf');
   // Getrennte Wege: wer dabei war (`entry.party`, bei Ortswechseln `travel.who`).
   const party = whoOf(entry).length ? entryGroupMark(data, entry) : null;
 
@@ -568,6 +570,7 @@ export function ChronicleItem({
         )}
         {entry.kind === 'rumor' && <RumorTruthSwitch entry={entry} />}
         {entry.kind === 'fight' &&
+          fightOn &&
           entry.fight?.fightId &&
           data.fights[entry.fight.fightId] &&
           data.fights[entry.fight.fightId]!.log.length > 0 && (

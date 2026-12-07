@@ -105,14 +105,23 @@ export function OnTheRoad() {
             >
               {road.groupGold !== 0 ? formatSigned(road.groupGold) : '–'}
               {road.groupGold < 0 && (
-                <span className="wf-mute"> – mehr ausgegeben, als im Beute-Buch steht</span>
+                <span className="wf-mute">
+                  {tools.has('beute')
+                    ? ' – mehr ausgegeben, als im Beute-Buch steht'
+                    : ' – mehr ausgegeben als eingenommen'}
+                </span>
               )}
               {road.totalGold !== road.groupGold && (
                 <span className="wf-mute"> · alles zusammen {formatSigned(road.totalGold)}</span>
-              )}{' '}
-              <Link href="/beute" className="wf-gruppe-textlink">
-                Beute-Buch
-              </Link>
+              )}
+              {tools.has('beute') && (
+                <>
+                  {' '}
+                  <Link href="/beute" className="wf-gruppe-textlink">
+                    Beute-Buch
+                  </Link>
+                </>
+              )}
             </dd>
           </>
         )}

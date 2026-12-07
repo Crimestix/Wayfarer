@@ -187,13 +187,17 @@ import {
 import { openNew } from '../features/welt/editor';
 import { newStory } from '../features/faeden/actions';
 
+/**
+ * Was die Meldung „währenddessen“ nennen darf: Schritte von Uhren nur mit „Fadenbrett und
+ * Geschichten“ (`tools.ts`). Titel, Körper und Dauer rechnen alle damit.
+ */
+function shownAdvance(result: TimeAdvanceResult): TimeAdvanceResult {
+  return currentTools().has('geschichten') ? result : { ...result, steps: [], blocked: [] };
+}
+
 /** Die Zeilen der Meldung „währenddessen“: Wichtiges hell, Routinen gedämpft, der Rest gezählt. */
 function meanwhileBody(data: CampaignData, result: TimeAdvanceResult, lead?: string): ReactNode {
-  // Schritte von Uhren meldet die Meldung nur mit „Fadenbrett und Geschichten“ (`tools.ts`).
-  const { lines, elsewhere } = meanwhile(
-    data,
-    currentTools().has('geschichten') ? result : { ...result, steps: [], blocked: [] },
-  );
+  const { lines, elsewhere } = meanwhile(data, shownAdvance(result));
   return (
     <>
       {lead && <div>{lead}</div>}
@@ -211,7 +215,7 @@ function meanwhileBody(data: CampaignData, result: TimeAdvanceResult, lead?: str
   );
 }
 
-const happened = hasNews;
+const happened = (result: TimeAdvanceResult) => hasNews(shownAdvance(result));
 
 /** Lässt Zeit vergehen und meldet, was dabei eingetreten ist – mit „Rückgängig“. */
 export function advanceAndReport(db: CampaignDb, to: WorldTime) {
@@ -225,7 +229,7 @@ export function advanceAndReport(db: CampaignDb, to: WorldTime) {
         ? meanwhileBody(db.getSnapshot(), result)
         : formatDateTime(db.getSnapshot().campaign.calendar, result.to),
       action: { label: 'Rückgängig', run: () => undoTimeAdvance(db) },
-      duration: result.steps.length ? 14000 : undefined,
+      duration: shownAdvance(result).steps.length ? 14000 : undefined,
     });
   } catch (error) {
     toast({ title: 'Zeit nicht geändert', body: String((error as Error).message), tone: 'danger' });
@@ -266,7 +270,8 @@ export function walkAndReport(
           </>
         ) : undefined,
       action: { label: 'Rückgängig', run: result.undo },
-      duration: result.advance?.steps.length || march ? 14000 : undefined,
+      duration:
+        (result.advance && shownAdvance(result.advance).steps.length) || march ? 14000 : undefined,
     });
   } catch (error) {
     toast({

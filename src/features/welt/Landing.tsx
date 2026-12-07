@@ -15,6 +15,7 @@ import {
 } from '../../domain/derive';
 import { openMoveParty } from '../../shell/commands';
 import { focusOn } from '../../shell/focus';
+import { pathAllowed, useTools } from '../../shell/tools';
 import { BlankPage, Button, Divider, KindIcon } from '../../ui';
 import { openNew } from './editor';
 import { OwnKindsPanel } from './OwnKindsPanel';
@@ -37,7 +38,9 @@ export function Landing() {
   const db = useDb();
   const counts = worldCounts(data);
   const total = WORLD_KINDS.reduce((sum, kind) => sum + counts[kind], 0);
-  const recent = recentWork(data, 7);
+  // Was zu einem ausgeschalteten Werkzeug gehört, steht nicht unter „Weiterarbeiten“.
+  const tools = useTools();
+  const recent = recentWork(data, 7, (href) => pathAllowed(tools, href));
   const [, navigate] = useLocation();
   const [showAllKinds, setShowAllKinds] = useState(false);
   const emptyKinds = WORLD_KINDS.filter((kind) => counts[kind] === 0).length;

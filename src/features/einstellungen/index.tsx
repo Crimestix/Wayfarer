@@ -45,13 +45,17 @@ export default function Page() {
   const problems = otherProblems(loadProblems).length;
   const copies = conflictPaths(loadProblems).length;
   const desktop = isDesktopApp();
-  const [group, setGroup] = useState<SettingsGroupId>('werkzeuge');
+  const [chosenGroup, setGroup] = useState<SettingsGroupId>('werkzeuge');
   const tools = useTools();
   // Abschnitte ausgeschalteter Werkzeuge stehen nicht da (`shell/tools.ts`).
   const sections = SETTINGS_SECTIONS.filter((section) =>
     allows(tools, TOOL_OF_SETTINGS[section.id]),
   );
   const groups = SETTINGS_GROUPS.filter((entry) => sections.some((s) => s.group === entry.id));
+  // Fällt die gewählte Gruppe weg (ihr Werkzeug ist eben aus), gilt die erste, die dasteht.
+  const group = groups.some((entry) => entry.id === chosenGroup)
+    ? chosenGroup
+    : (groups[0]?.id ?? 'werkzeuge');
   const [jumpTo, setJumpTo] = useState<SettingsSectionId | null>(null);
   // Die Suche („Würfeltabellen“, „Sicherung“) öffnet die Gruppe und springt zum Abschnitt.
   useFocus(['settings'], (focus) => {
