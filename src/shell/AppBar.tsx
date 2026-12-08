@@ -14,14 +14,15 @@
  *   Suche und „Festhalten“ – Messing nur am Spieltisch. Der frühere Umschalter „Vorbereiten |
  *   Spielen“ steht nur noch auf Hexkarten und Dungeons (lokal, 7. 12. 2026).
  */
-import { CalendarDays, Clock3, Feather, Search } from 'lucide-react';
+import { CalendarDays, Clock3, Feather } from 'lucide-react';
 import { useLocation } from 'wouter';
 import { useData } from '../data/hooks';
 import { formatClock, formatDate } from '../domain/time/calendar';
 import { WeatherChip } from '../features/wetter';
-import { Button, IconButton, MoonGlyph } from '../ui';
+import { Button, MoonGlyph } from '../ui';
 import { dateAside, nextPiece } from './barModel';
-import { openQuickLog, openSearch } from './commands';
+import { openQuickLog } from './commands';
+import { SearchField } from './SearchField';
 import { focusOn } from './focus';
 import { PartyPlace } from './PartyPlace';
 import { SessionMenu } from './SessionMenu';
@@ -109,9 +110,7 @@ export function AppBar({
       </div>
       <div className="wf-appbar__end">
         <FaceToggle />
-        <IconButton label="Suchen (Strg+K)" onClick={openSearch}>
-          <Search />
-        </IconButton>
+        <SearchField />
         <Button
           variant={atTable ? 'primary' : 'default'}
           icon={<Feather />}

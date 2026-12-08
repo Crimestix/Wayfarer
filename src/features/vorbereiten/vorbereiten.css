@@ -15,32 +15,33 @@
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: var(--s-4);
-  padding: 0 var(--s-5);
+  padding: 0 var(--s-4) 0 18px;
   border-bottom: 1px solid var(--line);
   background: var(--bg-0);
 }
 .wf-vorbereiten-bar__brand {
   display: flex;
   align-items: center;
-  gap: var(--s-3);
+  gap: 10px;
   font-size: var(--text-md);
   font-weight: 600;
   color: var(--ink);
 }
 .wf-vorbereiten-bar__brand img {
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius);
 }
 .wf-vorbereiten-bar__end {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: var(--s-2);
 }
 
 .wf-vorbereiten-body {
   display: grid;
-  grid-template-columns: clamp(320px, 26vw, 400px) minmax(0, 1fr);
+  grid-template-columns: clamp(270px, 21vw, 330px) minmax(0, 1fr);
   min-height: 0;
 }
 
@@ -60,20 +61,28 @@
 .wf-vorbereiten-tree__head {
   display: flex;
   flex-direction: column;
-  gap: var(--s-2);
-  padding: var(--s-4) var(--s-4) var(--s-3);
+  gap: var(--s-1);
+  padding: var(--s-3) var(--s-2) var(--s-2);
 }
-.wf-vorbereiten-tree__head .wf-input,
-.wf-vorbereiten-tree__head .wf-btn {
+.wf-vorbereiten-tree__head .wf-input {
   width: 100%;
-  font-size: var(--text-md);
+  min-height: 34px;
+  font-size: var(--text-sm);
+}
+/* „+ Neue Seite“ wie eine Zeile des Baums: leise, links bündig. */
+.wf-vorbereiten-tree__head .wf-vorbereiten-tree__new {
+  justify-content: flex-start;
+  width: 100%;
+  padding: 0 10px;
+  color: var(--ink-mute);
+  font-size: var(--text-sm);
 }
 .wf-vorbereiten-tree__list {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   padding-bottom: var(--s-4);
-  font-size: var(--text-md);
+  font-size: var(--text-sm);
 }
 /* Der Baum ist hier die ganze Navigation: lange Namen brechen um, statt abgeschnitten zu werden,
    und die Zeile wächst mit. */
@@ -110,17 +119,17 @@
   overflow-y: auto;
 }
 .wf-vorbereiten-sheet {
-  max-width: 1080px;
+  max-width: 1040px;
   margin: 0 auto;
-  padding: var(--s-6) var(--s-6) var(--s-7);
+  padding: 40px var(--s-6) var(--s-7);
 }
-/* Der Titel groß wie eine Seite in einem Buch. */
+/* Der Titel groß wie eine Seite in einem Buch – die einzige Stelle mit der alten Schrift. */
 .wf-vorbereiten-sheet .wf-lk-title {
-  font-size: var(--text-3xl);
+  font-size: 2.9rem;
   line-height: 1.1;
 }
 .wf-vorbereiten-sheet .wf-lk-path {
-  font-size: var(--text-md);
+  font-size: var(--text-sm);
 }
 .wf-vorbereiten-start {
   display: grid;

@@ -181,9 +181,9 @@ function NavRail({ narrow }: { narrow: boolean }) {
                 <area.icon />
                 {!narrow && (
                   <>
+                    {/* Wozu der Bereich da ist, steht im Titel – die Leiste bleibt eine ruhige Liste. */}
                     <span className="wf-nav__text">
                       <span className="wf-nav__label">{area.label}</span>
-                      <span className="wf-nav__hint">{area.hint}</span>
                     </span>
                     <span className="wf-nav__key">{key}</span>
                   </>

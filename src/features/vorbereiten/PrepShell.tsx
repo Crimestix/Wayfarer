@@ -20,6 +20,7 @@ import { NewArticleDialog } from '../wiki/ArticleTools';
 import { ArticleIcon } from '../wiki/icons';
 import { ErrorBoundary } from '../../shell/ErrorBoundary';
 import { FaceToggle } from '../../shell/FaceToggle';
+import { SearchField } from '../../shell/SearchField';
 import { TestModeSign } from '../../shell/TestModeSign';
 import { setFace } from '../../shell/face';
 import { noteResumeLocation, resumeOffer } from '../../shell/resume';
@@ -192,7 +193,12 @@ function PageTree({ current }: { current: string | undefined }) {
             if (e.key === 'Enter' && hits?.[0]) navigate(`/wiki/${hits[0].article.id}`);
           }}
         />
-        <Button icon={<FilePlus2 />} onClick={() => setCreating(true)}>
+        <Button
+          variant="ghost"
+          className="wf-vorbereiten-tree__new"
+          icon={<FilePlus2 />}
+          onClick={() => setCreating(true)}
+        >
           Neue Seite
         </Button>
       </div>
@@ -272,9 +278,7 @@ export function PrepShell() {
         </div>
         <FaceToggle />
         <div className="wf-vorbereiten-bar__end">
-          <IconButton label="Seite suchen (Strg+K)" onClick={openSearch}>
-            <Search />
-          </IconButton>
+          <SearchField label="Seite suchen …" />
           <IconButton
             label="Einstellungen (wechselt nach Leiten)"
             onClick={() => {

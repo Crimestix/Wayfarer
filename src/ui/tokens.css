@@ -206,7 +206,7 @@
 
   --rail-width: 212px;
   /* Der Kopf der App: eine Zeile für alle Seiten (30. 11. 2026). */
-  --bar-height: 56px;
+  --bar-height: 52px;
   /* Die schmale Leiste (Vorgabe überall) und die Spalte rechts am Spieltisch. */
   --rail-narrow: 60px;
   --tisch-side: clamp(380px, 29vw, 500px);

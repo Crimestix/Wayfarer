@@ -107,15 +107,19 @@
   display: flex;
   align-items: center;
   min-height: 28px;
+  margin: 0 var(--s-2);
   padding-right: var(--s-2);
-  border-left: 2px solid transparent;
+  border-radius: var(--radius);
 }
 .wf-wiki-row:hover {
   background: var(--bg-2);
 }
+/* Gewählt: eine leise getönte Fläche, wie in der Leiste – kein Strich am Rand. */
 .wf-wiki-row[data-current='true'] {
-  border-left-color: var(--gold);
   background: var(--gold-glow);
+}
+.wf-wiki-row[data-current='true'] .wf-wiki-row__title {
+  font-weight: 500;
 }
 .wf-wiki-row__toggle {
   flex: none;
@@ -209,8 +213,9 @@ button.wf-wiki-row__toggle:hover {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 7px var(--s-3) 7px var(--s-4);
-  border-left: 2px solid transparent;
+  margin: 0 var(--s-2);
+  padding: 7px var(--s-3);
+  border-radius: var(--radius);
   color: inherit;
   text-decoration: none;
 }
@@ -218,7 +223,6 @@ button.wf-wiki-row__toggle:hover {
   background: var(--bg-2);
 }
 .wf-wiki-hit[data-current='true'] {
-  border-left-color: var(--gold);
   background: var(--gold-glow);
 }
 .wf-wiki-hit__title {

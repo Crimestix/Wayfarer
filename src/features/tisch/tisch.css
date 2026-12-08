@@ -29,18 +29,22 @@
   min-height: 44px;
   min-width: 0;
 }
+/* Die Reiter der Bühne sind ein Segment wie jeder Umschalter: eine Fläche, das Gewählte heller. */
 .wf-tisch-stage__tabs {
   display: flex;
   flex: none;
   gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-2);
 }
 /* Ein Reiter ist eine Zeile: Zeichen und voller Name, nie gekürzt. */
 .wf-tisch-stage__tab {
   display: inline-flex;
   align-items: center;
-  gap: var(--s-2);
+  gap: 7px;
   flex: none;
-  height: 40px;
+  height: 30px;
   padding: 0 var(--s-3);
   border: 0;
   border-radius: var(--radius);
@@ -54,32 +58,32 @@
     background 0.12s var(--ease);
 }
 .wf-tisch-stage__tab:hover {
-  background: var(--bg-2);
+  background: var(--bg-3);
   color: var(--ink);
 }
 .wf-tisch-stage__tab[aria-pressed='true'] {
-  background: var(--bg-2);
-  color: var(--gold-bright);
+  background: var(--bg-0);
+  box-shadow: var(--shadow-raised);
+  color: var(--ink);
 }
 /* Der Kampf ist Gefahr: Blutrot statt Messing, solange er läuft. */
 .wf-tisch-stage__tab--fight {
   color: var(--blood-bright);
 }
 .wf-tisch-stage__tab--fight[aria-pressed='true'] {
-  background: var(--blood-wash);
+  background: var(--bg-0);
   color: var(--blood-bright);
 }
 .wf-tisch-stage__tab > svg {
   flex: none;
-  width: 18px;
-  height: 18px;
-  stroke-width: 1.6;
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.7;
 }
 .wf-tisch-stage__label {
   white-space: nowrap;
-  font-family: var(--font-body);
   font-size: var(--text-sm);
-  font-weight: 600;
+  font-weight: 500;
 }
 .wf-tisch-stage__aside {
   display: flex;
@@ -113,9 +117,6 @@
   .wf-tisch-stage__tab {
     padding: 0 var(--s-2);
     gap: 6px;
-  }
-  .wf-tisch-stage__label {
-    letter-spacing: 0.04em;
   }
 }
 /* Noch enger (1280 mit breiter Leiste): Nur der gewählte Reiter behält seinen Namen, die anderen
@@ -1858,31 +1859,35 @@ button.wf-tisch-story__title:enabled:hover b {
   opacity: 0.7;
 }
 
-/* ── Gefährten: flache Reihe unten über die Breite der Bühne (CompanionStrip) ── */
+/* ── Gefährten: flache Reihe unten über die Breite der Bühne (CompanionStrip) ──
+   Wie in der Probe: eine feine Linie darüber, darin jeder Gefährte als ruhige, runde Fläche. */
 .wf-tisch-party {
   flex: none;
   position: relative;
   display: flex;
+  align-items: center;
+  gap: var(--s-2);
   min-width: 0;
-  min-height: 64px;
+  min-height: 56px;
+  padding-top: var(--s-2);
   border: 0;
-  border-radius: var(--radius-lg);
-  background: var(--bg-1);
-  box-shadow: var(--shadow-raised);
+  border-top: 1px solid var(--line);
+  background: none;
 }
 .wf-tisch-party__label {
   flex: none;
   display: grid;
   place-items: center;
+  align-self: stretch;
   width: 26px;
-  border-right: 1px solid var(--line-faint);
-  background: var(--bg-inset);
-  color: var(--gold);
+  border-radius: var(--radius);
+  color: var(--ink-mute);
   text-decoration: none;
   transition: color 0.15s var(--ease);
 }
 .wf-tisch-party__label:hover {
-  color: var(--gold-bright);
+  background: var(--bg-2);
+  color: var(--ink);
 }
 .wf-tisch-party__label svg {
   width: 16px;
@@ -1895,6 +1900,7 @@ button.wf-tisch-story__title:enabled:hover b {
   /* Alle passen nebeneinander – nie seitlich rollen; wird es eng, rückt jeder zusammen
      (`@container` unten). */
   grid-template-columns: repeat(var(--mates), minmax(0, 1fr));
+  gap: 6px;
   min-width: 0;
   overflow: hidden;
 }
@@ -1902,8 +1908,6 @@ button.wf-tisch-story__title:enabled:hover b {
   flex: none;
   display: flex;
   align-items: center;
-  padding: 0 var(--s-2);
-  border-left: 1px solid var(--line-faint);
 }
 .wf-tisch-party__empty {
   flex: 1 1 auto;
@@ -1912,7 +1916,6 @@ button.wf-tisch-story__title:enabled:hover b {
   gap: var(--s-3);
   padding: 0 var(--s-4);
   font-size: var(--text-sm);
-  font-style: italic;
   color: var(--ink-mute);
 }
 .wf-tisch-party__empty svg {
@@ -1921,9 +1924,6 @@ button.wf-tisch-story__title:enabled:hover b {
   height: 20px;
   color: var(--ink-mute);
   stroke-width: 1.3;
-}
-.wf-tisch-party__empty .wf-btn {
-  font-style: normal;
 }
 /* Dritte Zeile, nur wenn etwas dasteht: Schicksal, abseits, Zustände, der ruhende Zweite. */
 .wf-tisch-mate__more {
@@ -2030,25 +2030,24 @@ button.wf-tisch-story__title:enabled:hover b {
   container-type: inline-size;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
-  padding: 6px;
-  border-left: 1px solid var(--line-faint);
+  padding: 5px 10px 5px 5px;
+  border-radius: 24px;
+  background: var(--bg-2);
 }
-.wf-tisch-mate:first-child {
-  border-left: 0;
-}
-/* Ein Zustand oder Erschöpfung: ein leiser roter Strich am Fuß, mit einem Blick zu sehen. */
+/* Ein Zustand oder Erschöpfung: ein leiser roter Rand, mit einem Blick zu sehen. */
 .wf-tisch-mate[data-tone='hurt'] {
-  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--blood) 70%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--blood-bright) 55%, transparent);
 }
 .wf-tisch-mate__face {
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
-  font-size: 1.25rem;
+  background: var(--line);
+  font-size: 1.1rem;
   line-height: 1;
-  color: var(--gold);
+  color: var(--ink-soft);
 }
 /* Bild als Verweis zum Charakterbogen, mit kleinem Zeichen in der Ecke */
 .wf-tisch-mate__sheet {
@@ -2066,8 +2065,8 @@ button.wf-tisch-story__title:enabled:hover b {
   padding: 2px;
   border: 1px solid var(--line-strong);
   border-radius: 50%;
-  background: var(--bg-1);
-  color: var(--gold);
+  background: var(--bg-2);
+  color: var(--ink-soft);
   stroke-width: 2;
   transition:
     color 0.15s var(--ease),
@@ -2099,9 +2098,8 @@ button.wf-tisch-story__title:enabled:hover b {
   border: 0;
   background: none;
   color: var(--ink);
-  font-family: var(--font-body);
-  font-size: 1.08rem;
-  font-weight: 600;
+  font-size: var(--text-md);
+  font-weight: 500;
   line-height: 1.2;
   text-align: left;
   text-overflow: ellipsis;

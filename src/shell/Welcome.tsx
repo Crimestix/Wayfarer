@@ -303,7 +303,7 @@ export function Welcome({
         <div className="wf-welcome__mark">
           <img src={emblem} alt="" draggable={false} />
           <h1 className="wf-welcome__title">Wayfarer</h1>
-          <p className="wf-mute wf-italic">Der Spielleiterschirm für eine lebendige Kampagne.</p>
+          <p className="wf-mute">Der Spielleiterschirm für eine lebendige Kampagne.</p>
         </div>
         <Panel title={title}>
           <div className="wf-col">
