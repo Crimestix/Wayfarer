@@ -29,7 +29,7 @@
 }
 .wf-karten-side__total {
   color: var(--ink-faint);
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-xs);
 }
 .wf-karten-side__new {
@@ -177,10 +177,9 @@
   border: 0;
   background: none;
   color: var(--ink-soft);
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-xs);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-weight: 600;
   cursor: pointer;
 }
 .wf-karten-tool + .wf-karten-tool {
@@ -391,11 +390,10 @@
   font-size: var(--text-sm);
 }
 .wf-karten-card__sort {
-  color: var(--gold);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  color: var(--ink-mute);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
 }
 .wf-karten-card__name {
   font-family: var(--font-display);

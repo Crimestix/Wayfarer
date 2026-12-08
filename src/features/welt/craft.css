@@ -86,11 +86,9 @@
 }
 .wf-welt-profsug__title {
   flex: 1 1 auto;
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-xs);
   font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
 }
 .wf-welt-profsug__lead {
   margin: 0;
@@ -130,10 +128,9 @@
 .wf-welt-profsug__sub {
   margin: var(--s-2) 0 0;
   color: var(--ink-soft);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
 }
 .wf-welt-profsug__more {
   display: grid;

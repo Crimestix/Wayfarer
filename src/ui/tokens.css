@@ -1,49 +1,54 @@
 /*
- * Gestaltungsgrundlage von Wayfarer: Dark Fantasy.
- * Geschwärztes Holz, Pergament als Schrift, angelaufenes Messing als Akzent, Blut für Gefahr.
- * Alle Farben, Schriften und Abstände kommen aus diesen Variablen – nirgends feste Werte.
+ * Gestaltungsgrundlage von Wayfarer: ruhig (Entscheidung des Spielleiters, 8. 12. 2026: „Erstmal
+ * deutlich simpler gestalten“ – Probe `docs/proben/ruhig.html`). Flächen statt Kästen, eine
+ * Schrift, Farbe sparsam: Gold nur für Gewähltes, Verweise und den einen Hauptknopf, Rot nur für
+ * Gefahr. Zwei Fassungen: dunkel (Vorgabe) und hell (`data-theme='light'` am Wurzelelement,
+ * Einstellung dieses Rechners, `shell/theme.ts`). Alle Farben, Schriften und Abstände kommen aus
+ * diesen Variablen – nirgends feste Werte.
  */
 :root {
   color-scheme: dark;
 
-  /* Flächen, von tief nach erhaben */
-  --bg-void: #070605;
-  --bg-0: #0c0a09;
-  --bg-1: #131010;
-  --bg-2: #1a1614;
-  --bg-3: #241e1a;
-  --bg-inset: #0a0808;
+  /* Flächen, von tief nach erhaben – jede Ebene nur ein wenig heller. */
+  --bg-void: #100f0e;
+  --bg-0: #151413;
+  --bg-1: #1b1a18;
+  --bg-2: #22201d;
+  --bg-3: #2a2824;
+  /* Felder und Eingaben: eine ruhige Fläche, kein Schacht. */
+  --bg-inset: #1f1d1b;
 
-  /* Linien */
-  --line-faint: #2b231d;
-  --line: #43362a;
-  --line-strong: #5a4830;
+  /* Linien: fein, nur zum Trennen. */
+  --line-faint: #262421;
+  --line: #2e2b27;
+  --line-strong: #3d3a34;
 
-  /* Schrift */
-  --ink: #e9dfc9;
-  --ink-soft: #c8bca3;
-  --ink-mute: #a09278;
-  --ink-faint: #928571; /* mind. 4,5 : 1 auf allen Flächen (F20) */
+  /* Schrift – jede mindestens 4,5 : 1 auf allen Flächen. */
+  --ink: #ece7df;
+  --ink-soft: #bdb5a8;
+  --ink-mute: #9a9285;
+  --ink-faint: #938b7e;
+  /* Schrift auf dem Akzent (Hauptknopf). */
+  --ink-on-accent: #1a1408;
 
-  /* Messing */
-  --gold: #c9a35b;
-  --gold-bright: #efd497;
-  --gold-deep: #8b6c34;
-  --gold-glow: rgba(201, 163, 91, 0.16);
+  /* Akzent: Gold, sparsam. */
+  --gold: #d1a85c;
+  --gold-bright: #e0bd78;
+  --gold-deep: #7d6435;
+  --gold-glow: rgba(209, 168, 92, 0.12);
 
   /* Bedeutungsfarben */
   --blood: #9d2f2a;
-  --blood-bright: #d9584c;
-  --blood-wash: rgba(157, 47, 42, 0.16);
-  --moss: #7ea873;
-  --moss-wash: rgba(126, 168, 115, 0.14);
-  --verdigris: #5fa39a;
-  --arcane: #9a90d6;
-  --arcane-wash: rgba(154, 144, 214, 0.14);
-  --ember: #d58c3c;
-  --ember-wash: rgba(213, 140, 60, 0.14);
+  --blood-bright: #e06a5c;
+  --blood-wash: rgba(224, 106, 92, 0.12);
+  --moss: #8fb882;
+  --moss-wash: rgba(143, 184, 130, 0.12);
+  --verdigris: #6fb3aa;
+  --arcane: #a59cdf;
+  --arcane-wash: rgba(165, 156, 223, 0.12);
+  --ember: #dd9a4f;
+  --ember-wash: rgba(221, 154, 79, 0.12);
 
-  /* Haltung von feindselig bis ergeben */
   /* Gelände auf Hexkarten: gedeckt, damit Markierungen und Schrift darauf lesbar bleiben. */
   --terrain-none: #1d1917;
   --terrain-grassland: #66743f;
@@ -157,6 +162,7 @@
   --map-chasm: #08070b;
   --map-glow: #7a62c4;
 
+  /* Haltung von feindselig bis ergeben */
   --att-n5: #e2463c;
   --att-n4: #d9584c;
   --att-n3: #d06a4c;
@@ -169,19 +175,18 @@
   --att-p4: #72b28a;
   --att-p5: #5fb39a;
 
-  /* Schriften */
+  /* Schriften: eine für alles; die alte Fantasy-Schrift nur für Seitentitel und große Namen. */
   --font-display: 'Cormorant Garamond Variable', 'Cormorant Garamond', Georgia, serif;
-  --font-caps: 'WF Caps Digits', 'Cinzel', 'Cormorant Garamond Variable', Georgia, serif;
-  --font-body: 'Crimson Pro Variable', 'Crimson Pro', Georgia, serif;
+  --font-body: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
 
-  --text-2xs: 0.74rem;
-  --text-xs: 0.82rem;
-  --text-sm: 0.92rem;
+  --text-2xs: 0.8rem;
+  --text-xs: 0.867rem;
+  --text-sm: 0.933rem;
   --text-md: 1rem;
-  --text-lg: 1.16rem;
-  --text-xl: 1.5rem;
-  --text-2xl: 2rem;
-  --text-3xl: 2.7rem;
+  --text-lg: 1.0667rem;
+  --text-xl: 1.333rem;
+  --text-2xl: 1.8rem;
+  --text-3xl: 2.4rem;
 
   /* Abstände */
   --s-1: 4px;
@@ -192,16 +197,70 @@
   --s-6: 32px;
   --s-7: 48px;
 
-  --radius: 2px;
-  --shadow-raised: inset 0 1px 0 rgba(239, 212, 151, 0.06), 0 10px 28px rgba(0, 0, 0, 0.5);
-  --shadow-float: 0 18px 60px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(0, 0, 0, 0.6);
-  --focus: 0 0 0 1px var(--bg-0), 0 0 0 2px var(--gold);
+  --radius: 6px;
+  --radius-lg: 8px;
+  --shadow-raised: 0 1px 2px rgba(0, 0, 0, 0.2);
+  --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--line);
+  --focus: 0 0 0 2px var(--gold);
 
   --rail-width: 212px;
   /* Der Kopf der App: eine Zeile für alle Seiten (30. 11. 2026). */
-  --bar-height: 62px;
+  --bar-height: 56px;
   /* Die schmale Leiste (Vorgabe überall) und die Spalte rechts am Spieltisch. */
   --rail-narrow: 60px;
   --tisch-side: clamp(380px, 29vw, 500px);
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+/* Die helle Fassung: dieselbe Gestaltung auf weißem Grund. Karten behalten ihre Farben. */
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --bg-void: #e8e5df;
+  --bg-0: #ffffff;
+  --bg-1: #f6f5f2;
+  --bg-2: #f0eee9;
+  --bg-3: #e8e5df;
+  --bg-inset: #f6f5f2;
+
+  --line-faint: #eeebe5;
+  --line: #e5e1da;
+  --line-strong: #d3cec4;
+
+  --ink: #1f1d1a;
+  --ink-soft: #4a463f;
+  --ink-mute: #665f55;
+  --ink-faint: #6b655b;
+  --ink-on-accent: #ffffff;
+
+  --gold: #875c18;
+  --gold-bright: #7a5214;
+  --gold-deep: #c9a86a;
+  --gold-glow: rgba(154, 107, 31, 0.1);
+
+  --blood: #b3382c;
+  --blood-bright: #b3382c;
+  --blood-wash: rgba(179, 56, 44, 0.08);
+  --moss: #446c38;
+  --moss-wash: rgba(68, 108, 56, 0.1);
+  --verdigris: #2f6f67;
+  --arcane: #5a4fa3;
+  --arcane-wash: rgba(90, 79, 163, 0.1);
+  --ember: #9a5a12;
+  --ember-wash: rgba(154, 90, 18, 0.1);
+
+  --att-n5: #b3271e;
+  --att-n4: #b3382c;
+  --att-n3: #a8472c;
+  --att-n2: #9c5524;
+  --att-n1: #8a6420;
+  --att-0: #6b655b;
+  --att-p1: #6e6e2a;
+  --att-p2: #557030;
+  --att-p3: #44703a;
+  --att-p4: #2f6f4c;
+  --att-p5: #23695b;
+
+  --shadow-raised: 0 1px 2px rgba(0, 0, 0, 0.08);
+  --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.14), 0 0 0 1px var(--line);
 }

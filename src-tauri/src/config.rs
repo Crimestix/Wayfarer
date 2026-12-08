@@ -40,6 +40,10 @@ pub struct AppConfig {
     /// nie im Spielstand. Fehlt die Liste, ist alles aus (und der Spieltisch weist darauf hin).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tools: Option<Vec<String>>,
+    /// Dunkel („dark“) oder hell („light“) – eine Ansicht dieses Rechners, nie im Spielstand
+    /// (`src/shell/theme.ts`). Fehlt sie, gilt dunkel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme: Option<String>,
 }
 
 /// Höchstens so viele Zeichen hat der Name eines Rechners (`MACHINE_NAME_MAX`).
@@ -92,7 +96,17 @@ pub fn merged(
         rail_wide: rail_wide.or(old.rail_wide),
         face: old.face.clone(),
         tools: old.tools.clone(),
+        theme: old.theme.clone(),
     }
+}
+
+/// Setzt dunkel oder hell, wenn `config_set` eines bringt; sonst bleibt das bisherige.
+/// Nur „dark“ und „light“ zählen.
+pub fn with_theme(mut config: AppConfig, theme: Option<String>) -> AppConfig {
+    if let Some(theme) = theme.filter(|theme| theme == "dark" || theme == "light") {
+        config.theme = Some(theme);
+    }
+    config
 }
 
 /// Setzt das Gesicht der App, wenn `config_set` eines bringt; sonst bleibt das bisherige.
@@ -181,6 +195,7 @@ mod tests {
             rail_wide: Some(true),
             face: Some("prep".into()),
             tools: Some(vec!["kampf".into()]),
+            theme: Some("light".into()),
         };
         let next = merged(&old, Some("D:/Neu".into()), None, None, None, None);
         assert_eq!(next.campaign_dir.as_deref(), Some("D:/Neu"));
@@ -203,6 +218,11 @@ mod tests {
             Some(vec!["hexkarten".to_string()])
         );
         assert_eq!(with_tools(next.clone(), Some(vec![])).tools, Some(vec![]));
+        // Dunkel oder hell bleibt ebenso; nur ein gültiges ersetzt es.
+        assert_eq!(next.theme.as_deref(), Some("light"));
+        assert_eq!(with_theme(next.clone(), Some("dark".into())).theme.as_deref(), Some("dark"));
+        assert_eq!(with_theme(next.clone(), Some("sepia".into())).theme.as_deref(), Some("light"));
+        assert_eq!(with_theme(next.clone(), None).theme.as_deref(), Some("light"));
         // Ein leerer Name heißt Vorgabe, Ränder und doppelte Leerzeichen fallen weg.
         let named = merged(&old, None, Some("/x".into()), None, Some("  Mein   Mac \n".into()), None);
         assert_eq!(named.machine_name.as_deref(), Some("Mein Mac"));

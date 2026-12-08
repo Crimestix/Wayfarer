@@ -23,10 +23,9 @@
 
 .wf-fort-group__label {
   color: var(--ink-mute);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
 }
 
 .wf-fort-row {
@@ -253,10 +252,9 @@ a.wf-fort-row__name:hover {
 
 .wf-fort-trip dt {
   color: var(--ink-mute);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   line-height: 1.9;
 }
 

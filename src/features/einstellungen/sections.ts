@@ -6,10 +6,18 @@
  */
 
 export type SettingsGroupId =
-  'werkzeuge' | 'kampagne' | 'schreiben' | 'sichern' | 'uebernehmen' | 'ki' | 'quellen';
+  | 'werkzeuge'
+  | 'darstellung'
+  | 'kampagne'
+  | 'schreiben'
+  | 'sichern'
+  | 'uebernehmen'
+  | 'ki'
+  | 'quellen';
 
 export type SettingsSectionId =
   | 'tools'
+  | 'look'
   | 'campaign'
   | 'calendar'
   | 'rules'
@@ -48,6 +56,11 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
     title: 'Werkzeuge',
     lead: 'Schalte ein, was du brauchst – ausgeschaltet steht es nirgends im Weg.',
   },
+  {
+    id: 'darstellung',
+    title: 'Darstellung',
+    lead: 'Wie Wayfarer auf diesem Rechner aussieht.',
+  },
   { id: 'kampagne', title: 'Kampagne', lead: 'Name, Ordner, Kalender und die Regeln eurer Runde.' },
   {
     id: 'schreiben',
@@ -78,6 +91,12 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     group: 'werkzeuge',
     title: 'Werkzeuge',
     words: ['einschalten', 'ausschalten', 'Module', 'Werkzeug'],
+  },
+  {
+    id: 'look',
+    group: 'darstellung',
+    title: 'Dunkel oder hell',
+    words: ['Darstellung', 'dunkel', 'hell', 'Farben', 'Aussehen'],
   },
   {
     id: 'campaign',

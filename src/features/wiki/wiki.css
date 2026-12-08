@@ -45,10 +45,9 @@
   color: var(--gold-bright);
 }
 .wf-wiki-side__total {
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--ink-faint);
 }
 .wf-wiki-search {
@@ -196,10 +195,9 @@ button.wf-wiki-row__toggle:hover {
   padding: 6px var(--s-2) 6px 12px;
   border: 0;
   background: none;
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--ink-mute);
 }
 .wf-wiki-templates__head:hover {
@@ -298,10 +296,9 @@ button.wf-wiki-row__toggle:hover {
   color: var(--ink-soft);
 }
 .wf-wiki-facts__label {
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--gold-deep);
 }
 .wf-wiki-facts__what {
@@ -409,10 +406,9 @@ button.wf-wiki-row__toggle:hover {
   border-right: 1px solid var(--line-faint);
   background: none;
   color: var(--ink-mute);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   white-space: nowrap;
 }
 .wf-wiki-mode button:last-child {

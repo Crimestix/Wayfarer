@@ -27,6 +27,7 @@ import {
 import { offerResume, routeMemory, setRouteMemory } from './shell/resume';
 import { loadRailMode, railMemory, railModeOfConfig } from './shell/railView';
 import { faceMemory, faceOfConfig, loadFace, useFace } from './shell/face';
+import { loadTheme, themeMemory, themeOfConfig } from './shell/theme';
 import {
   NO_TOOLS,
   loadTools,
@@ -70,7 +71,9 @@ const bootOnce = () => (booting ??= boot());
 
 async function boot(): Promise<Phase> {
   if (isDesktopApp()) {
-    const { campaignDir, lastRoute, railWide, face, tools } = await getConfig();
+    const { campaignDir, lastRoute, railWide, face, tools, theme } = await getConfig();
+    // Dunkel oder hell – eine Ansicht dieses Rechners, zuerst, damit nichts aufblitzt.
+    loadTheme(themeOfConfig(theme), themeMemory({ get: getConfig, set: setConfig }));
     // Die Breite der Leiste links ist eine Ansicht dieses Rechners (Konfiguration, nie Spielstand).
     loadRailMode(railModeOfConfig(railWide), railMemory({ get: getConfig, set: setConfig }));
     // Ebenso das Gesicht der App: Vorbereiten oder Leiten – beim Öffnen das zuletzt gewählte.

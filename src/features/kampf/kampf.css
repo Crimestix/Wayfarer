@@ -12,12 +12,10 @@
 
 .wf-kampf-h {
   margin: 0;
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-sm);
   font-weight: 600;
-  letter-spacing: 0.15em;
-  text-transform: uppercase;
-  color: var(--gold);
+  color: var(--ink-mute);
 }
 
 .wf-kampf-none {
@@ -55,10 +53,9 @@
 }
 .wf-kampf-bar__round small {
   display: block;
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-sm);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-weight: 600;
   color: var(--ink-faint);
 }
 .wf-kampf-bar__progress {
@@ -352,10 +349,9 @@ button.wf-kampf-tag {
   color: var(--ink);
 }
 .wf-kampf-stat span {
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-sm);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-weight: 600;
   color: var(--ink-faint);
 }
 
@@ -375,10 +371,9 @@ button.wf-kampf-tag {
   background: var(--bg-2);
 }
 .wf-kampf-alert > b {
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-sm);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-weight: 600;
   white-space: nowrap;
   color: var(--ember);
 }
@@ -620,9 +615,8 @@ button.wf-kampf-act__hit:hover {
 }
 .wf-kampf-log__line small {
   margin-right: 6px;
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-sm);
-  letter-spacing: 0.1em;
   color: var(--ink-faint);
 }
 .wf-kampf-log__line.is-turn {

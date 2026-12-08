@@ -126,11 +126,10 @@
   position: absolute;
   top: 6px;
   left: 6px;
-  color: var(--gold);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  color: var(--ink-mute);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   white-space: nowrap;
 }
 .wf-zeitleiste-evening-tag {
@@ -144,9 +143,8 @@
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--gold) 12%, var(--bg-1));
   color: var(--gold-bright);
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-2xs);
-  letter-spacing: 0.08em;
   line-height: 15px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -165,12 +163,10 @@
   background: linear-gradient(180deg, var(--gold-bright), var(--gold));
   box-shadow: 0 0 12px var(--gold-glow);
   color: var(--bg-0);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
   font-weight: 700;
-  letter-spacing: 0.12em;
   line-height: 17px;
-  text-transform: uppercase;
 }
 
 /* ── Was über allen Bahnen liegt ────────────────────────────────────────── */
@@ -340,10 +336,9 @@
 .wf-zeitleiste-head__sub {
   max-width: 100%;
   color: var(--ink-mute);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
 }
 .wf-zeitleiste-head__tools {
   position: absolute;
@@ -646,11 +641,10 @@
   pointer-events: none;
 }
 .wf-zeitleiste-tip__kind {
-  color: var(--gold);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  color: var(--ink-mute);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
 }
 .wf-zeitleiste-tip[data-tone='overdue'] .wf-zeitleiste-tip__kind {
   color: var(--blood-bright);
@@ -709,11 +703,10 @@
 }
 .wf-zeitleiste-chooser__title {
   margin-bottom: 2px;
-  color: var(--gold);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  color: var(--ink-mute);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
 }
 .wf-zeitleiste-chooser .wf-check {
   min-width: 0;
@@ -753,11 +746,10 @@
   border-left: 1px solid color-mix(in srgb, var(--ink-soft) 40%, transparent);
   background: color-mix(in srgb, var(--ink-soft) 9%, var(--bg-1));
   color: var(--ink-soft);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.12em;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   line-height: 17px;
-  text-transform: uppercase;
   white-space: nowrap;
   cursor: pointer;
 }

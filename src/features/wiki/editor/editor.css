@@ -96,12 +96,11 @@
 .wf-wiki-ed .wf-wiki-ed-h4,
 .wf-wiki-ed .wf-wiki-ed-h5,
 .wf-wiki-ed .wf-wiki-ed-h6 {
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-xs);
+  font-weight: 600;
   line-height: 2;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--gold);
+  color: var(--ink-mute);
 }
 .wf-wiki-ed .wf-wiki-ed-h5,
 .wf-wiki-ed .wf-wiki-ed-h6 {
@@ -213,10 +212,9 @@
 }
 .wf-wiki-ed .wf-wiki-ed-box-label {
   margin-right: var(--s-2);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.15em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--wf-wiki-ed-tone);
 }
 .wf-wiki-ed .wf-wiki-ed-box-title {
@@ -225,11 +223,10 @@
   font-weight: 600;
 }
 .wf-wiki-ed .wf-wiki-ed-fact {
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--gold);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--ink-mute);
 }
 
 /* ── Linie, Code, Tabellen ──────────────────────────────────────────────── */
@@ -268,11 +265,10 @@
 }
 .wf-wiki-ed .wf-wiki-ed-image-label__tag {
   margin-right: var(--s-2);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   font-style: normal;
-  letter-spacing: 0.15em;
-  text-transform: uppercase;
   color: var(--gold-deep);
 }
 .wf-wiki-ed .wf-wiki-ed-image {

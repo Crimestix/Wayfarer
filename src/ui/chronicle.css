@@ -31,10 +31,9 @@
   place-items: center;
   width: 27px;
   height: 27px;
-  border: 1px solid var(--line-strong);
   border-radius: 50%;
-  background: var(--bg-1);
-  color: var(--gold-deep);
+  background: var(--bg-2);
+  color: var(--ink-mute);
 }
 .wf-chron__mark svg {
   width: 13px;
@@ -45,7 +44,6 @@
 .wf-chron--whereabouts .wf-chron__mark,
 .wf-chron--discovery .wf-chron__mark {
   color: var(--verdigris);
-  border-color: #2f5651;
 }
 .wf-chron--attitude .wf-chron__mark,
 .wf-chron--meeting .wf-chron__mark,
@@ -55,21 +53,17 @@
 .wf-chron--reveal .wf-chron__mark,
 .wf-chron--knowledge .wf-chron__mark {
   color: var(--arcane);
-  border-color: #4a4477;
 }
 .wf-chron--event .wf-chron__mark {
   color: var(--ember);
-  border-color: #6e4a22;
 }
 .wf-chron--change .wf-chron__mark,
 .wf-chron--fate .wf-chron__mark,
 .wf-chron--fight .wf-chron__mark {
   color: var(--blood-bright);
-  border-color: #6d2a26;
 }
 .wf-chron--promise .wf-chron__mark {
   color: var(--gold-bright);
-  border-color: var(--gold-deep);
 }
 .wf-chron__body {
   flex: 1 1 auto;
@@ -82,17 +76,12 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px 10px;
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
   color: var(--ink-mute);
 }
-/* Die Versalienschrift zeichnet die 1 wie ein I („II:00“); Uhrzeiten stehen in der Textschrift. */
 .wf-chron__meta .wf-num {
   font-family: var(--font-body);
-  font-size: 1.22em;
-  letter-spacing: 0.04em;
   line-height: 1;
 }
 .wf-chron__meta .wf-entity-link {
@@ -100,8 +89,7 @@
 }
 .wf-chron__headline {
   margin-top: 2px;
-  font-family: var(--font-display);
-  font-size: var(--text-lg);
+  font-size: var(--text-md);
   font-weight: 600;
   line-height: 1.25;
 }
@@ -117,13 +105,11 @@
 .wf-chron--quote .wf-chron__text,
 .wf-chron--rumor .wf-chron__text {
   color: var(--ink-soft);
-  font-style: italic;
 }
 .wf-chron--writing .wf-chron__text {
   white-space: pre-wrap;
   padding-left: var(--s-3);
   border-left: 2px solid var(--line);
-  font-style: italic;
 }
 .wf-chron__activities {
   display: flex;
@@ -154,12 +140,13 @@
   width: 18px;
   height: 18px;
   padding: 0;
-  border: 1px solid var(--gold-deep);
-  background: var(--bg-inset);
-  color: var(--gold-bright);
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--bg-2);
+  color: var(--gold);
 }
 .wf-chron__check:hover {
-  border-color: var(--gold-bright);
+  border-color: var(--gold);
 }
 .wf-chron__check svg {
   width: 12px;
@@ -193,7 +180,6 @@
 /* Getrennte Wege: wer dabei war; Einträge anderer Teilgruppen stehen schwach in der Mitschrift. */
 .wf-chron__party {
   color: var(--ink-soft);
-  font-style: italic;
 }
 .wf-chron--other {
   opacity: 0.55;
@@ -295,7 +281,7 @@
   flex: none;
   width: 14px;
   height: 14px;
-  color: var(--gold-deep);
+  color: var(--ink-mute);
 }
 .wf-chron-conditions__text {
   flex: 1 1 auto;

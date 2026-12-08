@@ -155,11 +155,10 @@
   border-bottom: 1px solid var(--line);
 }
 .wf-best-bar__kind {
-  color: var(--gold);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
+  color: var(--ink-mute);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
 }
 .wf-best-scroll {
   flex: 1;
@@ -214,9 +213,8 @@
   color: var(--gold);
 }
 .wf-best-block__cr span {
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-2xs);
-  letter-spacing: 0.16em;
 }
 .wf-best-block__cr b {
   font-family: var(--font-display);
@@ -252,10 +250,9 @@
 }
 .wf-best-abilities th {
   color: var(--ink-mute);
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-2xs);
   font-weight: 400;
-  letter-spacing: 0.14em;
 }
 .wf-best-abilities tbody th {
   width: 54px;
@@ -287,12 +284,10 @@
   margin: var(--s-2) 0 0;
   padding-bottom: 2px;
   border-bottom: 1px solid var(--gold-deep);
-  color: var(--gold);
-  font-family: var(--font-caps);
+  color: var(--ink-mute);
+  font-family: var(--font-body);
   font-size: var(--text-xs);
   font-weight: 400;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
 }
 .wf-best-feature {
   display: flex;
@@ -843,10 +838,9 @@
   border: 0;
   background: none;
   color: var(--ink-mute);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   cursor: pointer;
 }
 .wf-best-edit__jump button:hover {
@@ -905,9 +899,8 @@
 }
 .wf-best-edit__ability > span {
   color: var(--gold);
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-2xs);
-  letter-spacing: 0.14em;
 }
 .wf-best-edit__ability .wf-input {
   width: 100%;
@@ -945,7 +938,6 @@
 .wf-best-edit__def em {
   font-size: var(--text-2xs);
   font-style: normal;
-  letter-spacing: 0.06em;
 }
 .wf-best-edit__def[data-state='resistant'] {
   border-color: var(--gold-deep);

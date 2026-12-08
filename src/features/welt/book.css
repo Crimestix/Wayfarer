@@ -23,10 +23,9 @@
 }
 .wf-welt-booksec__label {
   color: var(--ink-mute);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
 }
 .wf-welt-booksec__chips {
   display: flex;
@@ -62,10 +61,9 @@
 .wf-welt-booksec__group {
   padding: var(--s-2) 0 var(--s-1);
   color: var(--ink-mute);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
 }
 .wf-welt-booksec__page {
   display: flex;
@@ -133,12 +131,10 @@
 }
 .wf-welt-book__title {
   margin: 0 0 var(--s-4);
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-2xl);
   font-weight: 400;
-  letter-spacing: 0.08em;
   line-height: 1.25;
-  text-transform: uppercase;
 }
 .wf-welt-book__author {
   margin: 0;
@@ -151,12 +147,10 @@
 }
 .wf-welt-book__part {
   margin: 0 0 var(--s-3);
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-md);
   font-weight: 400;
-  letter-spacing: 0.14em;
   text-align: center;
-  text-transform: uppercase;
 }
 .wf-welt-book__group > .wf-welt-book__part {
   color: var(--map-paper);
@@ -182,9 +176,8 @@
   margin-top: var(--s-3);
 }
 .wf-welt-book__toc-group {
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-sm);
-  letter-spacing: 0.08em;
 }
 .wf-welt-book__toc ol {
   columns: 2;
@@ -213,10 +206,9 @@
   padding-bottom: var(--s-1);
   border-bottom: 1px solid var(--map-ink-soft);
   color: var(--map-ink-soft);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
 }
 .wf-welt-book__entry {
   margin: 0 0 var(--s-3);

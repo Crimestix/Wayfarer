@@ -46,12 +46,10 @@
   margin: 0;
   padding-bottom: var(--s-1);
   border-bottom: 1px solid var(--line);
-  color: var(--gold);
-  font-family: var(--font-caps);
+  color: var(--ink-mute);
+  font-family: var(--font-body);
   font-size: var(--text-xs);
   font-weight: 400;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
 }
 .wf-turn-section__title svg {
   width: 14px;
@@ -170,10 +168,9 @@
   padding: var(--s-1) 0;
   border-bottom: 1px solid var(--line);
   color: var(--ink-mute);
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-xs);
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
+  font-weight: 600;
   cursor: pointer;
 }
 .wf-turn-rest summary span {
@@ -275,10 +272,9 @@
 .wf-turn-since {
   margin: 0;
   color: var(--ink-mute);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.15em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
 }
 .wf-turn-faction {
   display: flex;
@@ -302,10 +298,9 @@
 }
 .wf-turn-faction__count {
   color: var(--ink-mute);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
 }
 .wf-turn-deeds {
   display: flex;

@@ -13,10 +13,9 @@
   display: inline-flex;
   align-items: center;
   gap: var(--s-1);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
 }
 .wf-welt-material svg {
   width: 13px;
@@ -50,10 +49,9 @@
   color: var(--ink);
 }
 .wf-welt-material__kind {
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--ink-mute);
 }
 .wf-welt-material__add {

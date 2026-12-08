@@ -22,10 +22,9 @@
   display: flex;
   align-items: center;
   gap: var(--s-2);
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-sm);
   font-weight: 600;
-  letter-spacing: 0.18em;
   color: var(--gold);
 }
 .wf-einstellungen-section__numeral::after {
@@ -283,12 +282,10 @@
   align-items: center;
   gap: var(--s-2);
   margin-bottom: var(--s-2);
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-xs);
   font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--gold);
+  color: var(--ink-mute);
 }
 .wf-einstellungen-report__title svg {
   width: 15px;
@@ -521,11 +518,10 @@
   position: absolute;
   top: 8px;
   right: 10px;
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--gold);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--ink-mute);
 }
 .wf-einstellungen-footnote {
   margin-top: var(--s-3);
@@ -808,10 +804,8 @@
 }
 .wf-einstellungen-rolltable th {
   text-align: left;
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
   color: var(--ink-mute);
   font-weight: 400;
   padding: 4px 6px;
@@ -873,10 +867,9 @@ td.wf-einstellungen-rolltable__nr {
   color: var(--gold);
 }
 .wf-einstellungen-nav__title {
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-xs);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-weight: 600;
 }
 .wf-einstellungen-nav__sub {
   font-size: var(--text-xs);
@@ -988,10 +981,8 @@ td.wf-einstellungen-rolltable__nr {
 }
 .wf-einstellungen-tools__title {
   margin: 0 0 var(--s-1);
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-xs);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--ink-mute);
   font-weight: 400;
 }
@@ -1059,4 +1050,12 @@ td.wf-einstellungen-rolltable__nr {
 .wf-einstellungen-switch[aria-checked='true'] .wf-einstellungen-switch__knob {
   transform: translateX(18px);
   background: var(--gold);
+}
+
+/* Darstellung: der Umschalter dunkel/hell, darunter ein Satz. */
+.wf-einstellungen-look {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-3);
 }

@@ -35,6 +35,7 @@ import { SyncSection } from '../abgleich/SyncSection';
 import { TestModeSection } from './TestModeSection';
 import { SECTION_LEAD } from '../abgleich/model';
 import { ToolsSection } from './ToolsSection';
+import { LookSection } from './LookSection';
 import { TOOL_OF_SETTINGS, allows, useTools } from '../../shell/tools';
 import './einstellungen.css';
 
@@ -161,6 +162,17 @@ function SectionOf({
           lead="Was du am Tisch und beim Vorbereiten brauchst. Einschalten wirkt sofort."
         >
           <ToolsSection />
+        </Section>
+      );
+    case 'look':
+      return (
+        <Section
+          numeral={numeral('look')}
+          anchor="look"
+          title="Dunkel oder hell"
+          lead="Dunkel ist die Vorgabe. Hell ist dieselbe ruhige Gestaltung auf weißem Grund – angenehm bei Tageslicht."
+        >
+          <LookSection />
         </Section>
       );
     case 'campaign':

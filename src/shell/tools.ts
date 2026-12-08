@@ -517,6 +517,7 @@ export const hitsWithTools = <H extends { sort: SearchSort }>(
 
 export const TOOL_OF_SETTINGS: Readonly<Record<SettingsSectionId, ToolKey | null>> = {
   tools: null,
+  look: null,
   campaign: null,
   calendar: null,
   rules: null,

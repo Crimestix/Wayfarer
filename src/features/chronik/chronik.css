@@ -77,7 +77,6 @@
   max-height: 58%;
 }
 .wf-chronik-side .wf-panel__title {
-  letter-spacing: 0.12em;
   white-space: nowrap;
 }
 
@@ -214,11 +213,10 @@
   z-index: 2;
 }
 .wf-chronik-day__weekday {
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.15em;
-  text-transform: uppercase;
-  color: var(--gold);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--ink-mute);
 }
 .wf-chronik-day__date {
   font-family: var(--font-display);
@@ -234,10 +232,9 @@
 }
 .wf-chronik-day__rel,
 .wf-chronik-day__count {
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--ink-mute);
 }
 .wf-chronik-day[data-today] .wf-chronik-day__rel {
@@ -282,11 +279,9 @@
 }
 .wf-chronik-marker__label {
   flex: none;
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
   font-weight: 600;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
   white-space: nowrap;
 }
 /* Titel und Datum: eine Zeile, lange Titel werden gekürzt. */
@@ -517,10 +512,9 @@ button.wf-chronik-marker:hover {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--blood-bright);
 }
 
@@ -538,12 +532,10 @@ button.wf-chronik-marker:hover {
   display: inline-flex;
   align-items: center;
   gap: var(--s-4);
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-xs);
   font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--gold);
+  color: var(--ink-mute);
 }
 .wf-chronik-detail__title {
   display: block;
@@ -584,10 +576,9 @@ button.wf-chronik-marker:hover {
   margin: var(--s-3) 0 0;
 }
 .wf-chronik-facts dt {
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--ink-mute);
 }
 .wf-chronik-facts dd {

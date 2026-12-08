@@ -2326,28 +2326,40 @@ nicht übernommen.
 
 ## Gestaltung
 
-Dark Fantasy: geschwärztes Holz, Pergament als Schrift, angelaufenes Messing als Akzent, Blutrot
-nur für Gefahr und Überfälliges. Es soll wie ein hochwertiges Werkzeug aus der Spielwelt wirken,
-nicht wie ein Admin-Dashboard.
+**Ruhig** (Entscheidung des Spielleiters, 8. 12. 2026: „Ein großer Punkt ist, wie überdesigned
+Wayfarer ist. Erstmal deutlich simpler gestalten. Die ursprüngliche Idee war ja auch LegendKeeper
+mit mehr Funktionen.“ – angenommene Probe `docs/proben/ruhig.html`: „Sie ist deutlich besser“).
+Ersetzt die frühere Dark-Fantasy-Gestaltung mit Holz, Leder und Messingecken.
 
-- Schriften: Cormorant Garamond (Namen, Überschriften), Cinzel (kleine Versalien für Etiketten und
-  Navigation), Crimson Pro (Fließtext und Bedienelemente).
-- Werkstoffe: Das Gerüst ist Holz (`tex-holz`), jede Fläche (`Panel`, Dialog) eine Unterlage aus
-  dunklem Leder (`tex-leder`) mit Messingbeschlägen an den vier Ecken. Messing als Fläche trägt
-  nur der Knopf für die eine wichtige Handlung einer Ansicht (`variant="primary"`) – höchstens
-  einer je Ansicht, sonst verliert er seinen Sinn. „Festhalten“ im Kopf ist deshalb
-  nur am Spieltisch aus Messing; Knöpfe in Leerzuständen, Listen und Reitern sind gewöhnliche,
-  wenn die Seite schon einen hat. Ein Dialog ist eine eigene Ansicht.
-- Umschalter: Knöpfe in einer `wf-btn-group` mit `aria-pressed` – der gewählte sitzt gedrückt
-  und trägt Messing als Schrift (`ui.css`); nie einen Umschalter ohne `aria-pressed` bauen.
-- Abschnittstitel in Versalien, Zierlinie (`Divider`).
-- **Keine Bilder als Schmuck in Arbeitsflächen** (Entscheidung des Spielleiters, 11. 11. 2026:
-  „Die Bilder stören mehr, als dass sie gut aussehen“). Ausnahme: die Texturen der Dungeonkarte
-  (18. 11. 2026) – sie sind der Werkstoff der Karte, kein Schmuck. Gemalt sind nur das Startbild und das
-  App-Symbol; alles Weitere kommt aus Werkstoff, Schrift und Abstand. Bildmaterial liegt in
-  `src/ui/assets`, ist mit Higgsfield erzeugt und zeigt nie etwas aus der Welt des Spielleiters.
-- Lesbarkeit: kein Schriftgrad unter `--text-2xs`; gedämpfte Schrift nur über `--ink-mute` und
-  `--ink-faint`, nie dunkler.
+- **Flächen statt Kästen:** kein Leder, kein Holz, keine Messingbeschläge, keine Zierlinien, keine
+  Rahmen um alles. Bereiche trennen sich durch Abstand, eine leicht hellere oder dunklere Fläche
+  (`--bg-0` … `--bg-3`) und eine feine Linie (`--line`). Kleine Radien (`--radius` 6 px,
+  `--radius-lg` 8 px). `Panel` ist eine Fläche, `Divider` eine feine Linie.
+- **Eine Schrift für alles:** Inter (`--font-body`). Cormorant Garamond (`--font-display`) nur für
+  den Titel einer Seite (`h1`, `.wf-page__title`) und Namen von Orten und Personen in großen
+  Überschriften – so bleibt der Charakter. Schrift im Inhalt etwa 15–16 px, nie unter `--text-2xs`.
+- **Keine Versalien mit Sperrung:** Etiketten und Abschnittstitel in normaler Schreibung, klein,
+  halbfett, gedämpft (`.wf-caps`, `.wf-section-title`, `.wf-field__label`).
+- **Farbe sparsam:** Gold (`--gold`) nur für Gewähltes, Verweise und den einen Hauptknopf; Rot
+  (`--blood-*`) nur für Gefahr und Überfälliges. Gewähltes ist eine leise getönte Fläche
+  (`--gold-glow`), nie ein Leuchten.
+- **Zwei Fassungen:** dunkel ist die Vorgabe, hell setzt `data-theme='light'` am Wurzelelement und
+  belegt dieselben Variablen neu (`ui/tokens.css`). Die Wahl ist eine Ansicht dieses Rechners
+  (Konfiguration `theme`, `shell/theme.ts`; Einstellungen → Darstellung). Text hat in beiden
+  Fassungen mindestens 4,5 : 1 Kontrast; gedämpfte Schrift nur über `--ink-mute` und
+  `--ink-faint`. Feste Farben im Drumherum gibt es nicht – sonst bricht die helle Fassung.
+- **Knöpfe:** ruhige Flächen ohne Rahmen (`.wf-btn`). Der eine Hauptknopf einer Ansicht
+  (`variant="primary"`) ist gefüllt im Akzent – höchstens einer je Ansicht, sonst verliert er
+  seinen Sinn. „Festhalten“ im Kopf ist deshalb nur am Spieltisch der Hauptknopf; Knöpfe in
+  Leerzuständen, Listen und Reitern sind gewöhnliche, wenn die Seite schon einen hat. Ein Dialog
+  ist eine eigene Ansicht.
+- **Umschalter** sind ein Segment: eine `wf-btn-group` mit `aria-pressed` – der gewählte Teil ist
+  eine hellere Taste in der Fläche (`ui.css`); nie einen Umschalter ohne `aria-pressed` bauen.
+- **Die Karten selbst** (Hexkarte, Dungeon, Weltkarte, Fläche des Fadenbretts) behalten ihre
+  gemalten Texturen und Farben (`--terrain-*`, `--map-*`, `--hex-*`) – nur das Drumherum ist
+  schlicht. Gemalt sind sonst nur das Startbild und das App-Symbol. **Keine Bilder als Schmuck in
+  Arbeitsflächen** (11. 11. 2026). Bildmaterial liegt in `src/ui/assets`, ist mit Higgsfield
+  erzeugt und zeigt nie etwas aus der Welt des Spielleiters.
 - Dichte: am Tisch muss man mit einem Blick finden, was man sucht. Lieber wenige, klar gegliederte
   Flächen als viele Kästen. Keine leeren Flächen ohne Hinweis, was hier hingehört.
 - Für Desktop gebaut: 1280 × 800 bis 1920 × 1080. Kein Mobil-Layout.

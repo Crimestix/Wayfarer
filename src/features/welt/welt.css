@@ -177,12 +177,10 @@
   align-items: baseline;
   gap: 8px;
   padding: var(--s-4) var(--s-4) 6px;
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
   font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--gold);
+  color: var(--ink-mute);
 }
 .wf-welt-group span {
   color: var(--ink-faint);
@@ -213,12 +211,10 @@
   padding: var(--s-3) var(--s-2) 6px var(--s-3);
   border: 0;
   background: none;
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
   font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--gold);
+  color: var(--ink-mute);
   text-align: left;
   cursor: pointer;
 }
@@ -281,11 +277,10 @@
   gap: var(--s-3);
 }
 .wf-welt-onlykind__what {
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--gold);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--ink-mute);
 }
 .wf-welt-onlykind__what span {
   color: var(--ink-faint);
@@ -496,11 +491,10 @@
   border: 0;
   background: none;
   color: var(--ink-mute);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.1em;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   white-space: nowrap;
-  text-transform: uppercase;
   cursor: pointer;
 }
 .wf-welt-layout button:hover {
@@ -604,12 +598,10 @@
   align-items: center;
   gap: var(--s-3);
   min-height: 22px;
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-xs);
   font-weight: 600;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--gold);
+  color: var(--ink-mute);
 }
 .wf-welt-hero__kind .wf-badge {
   font-family: var(--font-body);
@@ -681,10 +673,9 @@
   min-width: 0;
 }
 .wf-welt-fact dt {
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--ink-mute);
   white-space: nowrap;
 }
@@ -714,11 +705,9 @@
 }
 .wf-welt-att__label {
   flex: none;
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
   font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
   color: var(--ink-mute);
 }
 .wf-welt-att__value .wf-attitude {
@@ -899,7 +888,6 @@
   flex: none;
 }
 .wf-welt-cols__side .wf-section-title {
-  letter-spacing: 0.1em;
   gap: var(--s-2);
 }
 .wf-welt-sec__count {
@@ -994,10 +982,9 @@
 }
 .wf-welt-kindtag {
   flex: none;
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--ink-faint);
 }
 
@@ -1011,10 +998,9 @@
   display: flex;
   gap: 8px;
   margin: var(--s-1) 0 2px;
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--ink-mute);
 }
 .wf-welt-cast__label span {
@@ -1124,10 +1110,9 @@
   padding-bottom: 0;
 }
 .wf-welt-dates__when {
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--ember);
 }
 .wf-welt-dates__title {
@@ -1156,10 +1141,9 @@
 .wf-welt-trail__when {
   flex: none;
   width: 92px;
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--ink-mute);
 }
 .wf-welt-trail__change {
@@ -1216,11 +1200,9 @@
   color: var(--blood-bright);
 }
 .wf-welt-secret__title {
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-xs);
   font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
   color: var(--blood-bright);
 }
 .wf-welt-secret__note {
@@ -1340,9 +1322,8 @@
 }
 .wf-welt-tree__word {
   fill: var(--ink-soft);
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: 11px;
-  letter-spacing: 0.08em;
   paint-order: stroke;
   stroke: var(--bg-inset);
   stroke-width: 4px;
@@ -1494,10 +1475,9 @@
 }
 .wf-welt-kinhints__head {
   padding: var(--s-2) var(--s-3) 0;
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--arcane);
 }
 .wf-welt-kinhints__row {
@@ -1551,10 +1531,9 @@
   padding: 0 0 6px;
   line-height: 1.35;
   border-bottom-color: var(--line);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--ink-mute);
 }
 .wf-welt-rel__row--ended {
@@ -1567,11 +1546,10 @@
   min-width: 0;
 }
 .wf-welt-rel__label {
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
-  color: var(--gold);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--ink-mute);
 }
 /* „gehört zu“ bricht nicht mitten durch; die Umkehrung rückt bei Platzmangel als Ganzes nach unten. */
 .wf-welt-rel__label:not(.wf-welt-rel__label--free) .wf-welt-rel__main {
@@ -1855,12 +1833,10 @@
   text-align: center;
 }
 .wf-welt-landing__eyebrow {
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-xs);
   font-weight: 600;
-  letter-spacing: 0.3em;
-  text-transform: uppercase;
-  color: var(--gold);
+  color: var(--ink-mute);
 }
 .wf-welt-landing__title {
   margin-top: var(--s-2);
@@ -1953,10 +1929,9 @@
   font-variant-numeric: lining-nums;
 }
 .wf-welt-count__label {
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--ink-mute);
 }
 .wf-welt-count__add {
@@ -2165,11 +2140,10 @@
   color: var(--ink-mute);
 }
 .wf-welt-floor__name {
-  color: var(--gold);
-  font-family: var(--font-caps);
+  color: var(--ink-mute);
+  font-family: var(--font-body);
   font-size: var(--text-sm);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-weight: 600;
 }
 .wf-welt-floor__count {
   color: var(--ink-faint);
@@ -2340,10 +2314,9 @@
 .wf-welt-life__when {
   flex: none;
   width: 108px;
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--ink-mute);
 }
 .wf-welt-life__what {
@@ -2357,10 +2330,9 @@
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--ember);
 }
 .wf-welt-life__label svg,
@@ -2392,11 +2364,9 @@
 }
 .wf-welt-life__sub {
   margin: var(--s-4) 0 var(--s-1);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
   font-weight: 400;
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
   color: var(--ink-mute);
 }
 .wf-welt-life__holders li {
@@ -2519,12 +2489,10 @@
   gap: var(--s-2);
   padding-bottom: var(--s-1);
   border-bottom: 1px solid var(--line);
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-sm);
   font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--gold);
+  color: var(--ink-mute);
 }
 .wf-welt-lex__category span {
   color: var(--ink-mute);
@@ -2596,11 +2564,9 @@
   font-size: var(--text-sm);
 }
 .wf-welt-lex__facts b {
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
   font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: var(--ink-mute);
 }
 @container (max-width: 820px) {
@@ -2689,10 +2655,9 @@
   color: var(--gold-bright);
 }
 .wf-welt-scheme__pace {
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--ink-mute);
 }
 .wf-welt-scheme__pace[data-pace='running'] {
@@ -2734,12 +2699,10 @@
   flex: none;
   width: 116px;
   white-space: nowrap;
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
   font-weight: 400;
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
-  color: var(--gold);
+  color: var(--ink-mute);
 }
 .wf-welt-scheme__line span {
   flex: 1 1 180px;
@@ -2916,7 +2879,7 @@
 }
 .wf-welt-net__mono {
   fill: var(--gold);
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-weight: 600;
   text-anchor: middle;
   dominant-baseline: central;
@@ -2983,17 +2946,14 @@
 }
 .wf-welt-net__node--party .wf-welt-net__name {
   fill: var(--gold-bright);
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-weight: 400;
-  letter-spacing: 0.12em;
 }
 .wf-welt-net__sub {
   fill: var(--ink-mute);
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   text-anchor: middle;
   dominant-baseline: hanging;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
   paint-order: stroke;
   stroke: var(--bg-inset);
   stroke-width: 3px;
@@ -3074,7 +3034,7 @@
   border-radius: 50%;
   background: var(--bg-2);
   color: var(--gold);
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-2xs);
 }
 .wf-welt-netindex__seal[data-kind='family'] {
@@ -3118,11 +3078,10 @@
   border: 0;
   border-bottom: 1px solid var(--gold-deep);
   background: none;
-  color: var(--gold);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  color: var(--ink-mute);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
 }
 .wf-welt-gapslink:hover {
   border-bottom-color: var(--gold-bright);
@@ -3304,11 +3263,10 @@ button.wf-welt-gaps__count:hover {
   color: var(--gold-bright);
 }
 .wf-welt-gaps__where {
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--gold);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--ink-mute);
 }
 .wf-welt-gaps__where span {
   color: var(--ink-faint);
@@ -3468,11 +3426,10 @@ button.wf-welt-gaps__count:hover {
 }
 .wf-welt-box__row dt {
   padding-right: var(--s-4);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.14em;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   line-height: 24px;
-  text-transform: uppercase;
   color: var(--ink-mute);
 }
 .wf-welt-box__row dd {
@@ -3648,10 +3605,9 @@ button.wf-welt-gaps__count:hover {
   border-top: 1px solid var(--line-faint);
 }
 .wf-welt-addrow__label {
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--ink-mute);
 }
 .wf-welt-addrow__item {
@@ -3776,11 +3732,10 @@ button.wf-welt-gaps__count:hover {
 }
 .wf-welt-service__head {
   margin-bottom: var(--s-2);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--gold);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--ink-mute);
 }
 .wf-welt-service__head span {
   color: var(--ink-faint);
@@ -3827,10 +3782,9 @@ button.wf-welt-gaps__count:hover {
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--ink-mute);
 }
 .wf-welt-gallery__facet .wf-input,
@@ -4125,7 +4079,6 @@ button.wf-welt-gaps__count:hover {
 .wf-welt-count__base {
   color: var(--ink-faint);
   font-size: var(--text-2xs);
-  letter-spacing: 0.06em;
 }
 
 /* Kategorie und Unterkategorie nebeneinander; das Formular für eine neue rückt darunter. */

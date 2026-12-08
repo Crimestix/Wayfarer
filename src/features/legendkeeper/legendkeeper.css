@@ -183,10 +183,9 @@
   align-items: center;
   gap: 2px 7px;
   margin-bottom: 5px;
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--ink-mute);
 }
 .wf-lk-path button {
@@ -293,10 +292,9 @@
 }
 .wf-lk-jump__label {
   margin-right: var(--s-3);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--ink-faint);
 }
 .wf-lk-jump button {
@@ -473,11 +471,10 @@
   font-size: 1.17rem;
 }
 .wf-lk-h--4 {
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-xs);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--gold);
+  font-weight: 600;
+  color: var(--ink-mute);
 }
 .wf-lk-link {
   color: var(--gold-bright);
@@ -676,12 +673,10 @@
 }
 .wf-lk-table th {
   background: color-mix(in srgb, var(--gold) 7%, transparent);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
   font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--gold);
+  color: var(--ink-mute);
 }
 .wf-lk-table tr:nth-child(even) td {
   background: color-mix(in srgb, var(--ink) 1.5%, transparent);
@@ -798,12 +793,10 @@
 }
 .wf-lk-label {
   margin-bottom: 6px;
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
   font-weight: 600;
-  letter-spacing: 0.15em;
-  text-transform: uppercase;
-  color: var(--gold);
+  color: var(--ink-mute);
 }
 .wf-lk-facts {
   margin: 0;
@@ -885,10 +878,9 @@
   align-items: center;
   gap: 7px;
   margin-bottom: var(--s-2);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.15em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--arcane);
 }
 .wf-lk-secret__label svg {
@@ -1140,10 +1132,9 @@
   padding: 7px var(--s-4) 5px;
   border-bottom: 1px solid var(--line-faint);
   background: color-mix(in srgb, var(--bg-void) 25%, transparent);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.15em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--ink-mute);
 }
 /* Artikel, der schon zu einem anderen Eintrag gehört */
@@ -1253,7 +1244,6 @@
 .wf-lk-keyrow .wf-input {
   flex: 1 1 auto;
   min-width: 0;
-  letter-spacing: 0.08em;
 }
 .wf-lk-settings__error {
   color: var(--blood-bright);

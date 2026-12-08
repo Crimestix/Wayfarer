@@ -252,10 +252,9 @@
 }
 .wf-laden-stockhead {
   color: var(--ink-mute);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
 }
 .wf-laden-add {
   display: flex;
@@ -385,10 +384,9 @@
   padding: var(--s-2) 0 var(--s-1);
   background: var(--bg-inset);
   color: var(--ink-mute);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
 }
 .wf-laden-rules__row {
   display: grid;
@@ -434,10 +432,9 @@
   padding: var(--s-2) var(--s-3) var(--s-1);
   border-bottom: 1px solid var(--line-faint);
   color: var(--ink-mute);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
 }
 .wf-laden-ware--rule .wf-laden-ware__name b {
   color: var(--ink-soft);
@@ -464,10 +461,9 @@
   padding: var(--s-2) var(--s-3) var(--s-1);
   background: var(--bg-2);
   color: var(--ink-mute);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
 }
 .wf-laden-wares__name {
   color: var(--ink);
@@ -509,11 +505,10 @@
 /* Liste vorschlagen */
 .wf-laden-propose__head {
   padding: var(--s-3) 0 0;
-  color: var(--gold);
-  font-family: var(--font-caps);
+  color: var(--ink-mute);
+  font-family: var(--font-body);
   font-size: var(--text-xs);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-weight: 600;
 }
 .wf-laden-propose__sub {
   display: flex;

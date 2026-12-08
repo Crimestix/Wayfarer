@@ -81,10 +81,9 @@
 }
 .wf-tisch-stage__label {
   white-space: nowrap;
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-sm);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-weight: 600;
 }
 .wf-tisch-stage__aside {
   display: flex;
@@ -322,10 +321,9 @@
   display: flex;
   align-items: baseline;
   gap: var(--s-3);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--ink-mute);
 }
 .wf-tisch-hero__category {
@@ -451,10 +449,9 @@
   flex: none;
   margin-right: var(--s-2);
   white-space: nowrap;
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--ink-mute);
 }
 .wf-tisch-way {
@@ -607,12 +604,10 @@
 }
 .wf-tisch-stories__title {
   flex: 1;
-  color: var(--gold);
-  font-family: var(--font-caps);
+  color: var(--ink-mute);
+  font-family: var(--font-body);
   font-size: var(--text-xs);
   font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
 }
 .wf-tisch-stories__link {
   padding: 0;
@@ -697,12 +692,11 @@ button.wf-tisch-story__title:enabled:hover b {
 }
 .wf-tisch-story__line em {
   margin-right: var(--s-1);
-  color: var(--gold);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
+  color: var(--ink-mute);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   font-style: normal;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
 }
 .wf-tisch-story__line span {
   color: var(--ink-mute);
@@ -790,11 +784,10 @@ button.wf-tisch-story__title:enabled:hover b {
 .wf-tisch-gesch__next em {
   margin-right: var(--s-2);
   color: var(--ember);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   font-style: normal;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
 }
 .wf-tisch-gesch__brief {
   margin: 1px 0 0 19px;
@@ -874,10 +867,9 @@ button.wf-tisch-story__title:enabled:hover b {
 .wf-tisch-dazu__label {
   padding-top: 2px;
   color: var(--ink-mute);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   white-space: nowrap;
 }
 .wf-tisch-dazu__label[data-here] {
@@ -1025,11 +1017,9 @@ button.wf-tisch-story__title:enabled:hover b {
   stroke-width: 1.5;
 }
 .wf-tisch-since__title {
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-xs);
   font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
   color: var(--ember);
 }
 .wf-tisch-since__lead {
@@ -1104,10 +1094,9 @@ button.wf-tisch-story__title:enabled:hover b {
   font-weight: 400;
 }
 .wf-tisch-subtitle {
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--ink-mute);
 }
 .wf-tisch-hint {
@@ -1226,11 +1215,10 @@ button.wf-tisch-story__title:enabled:hover b {
   flex: none;
   padding: 0 5px;
   border: 1px dashed var(--line-strong);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.14em;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   line-height: 1.55;
-  text-transform: uppercase;
   color: var(--ink-mute);
 }
 .wf-tisch-cast__fate {
@@ -1298,10 +1286,9 @@ button.wf-tisch-story__title:enabled:hover b {
   align-items: center;
   gap: 7px;
   margin-bottom: 4px;
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--arcane);
 }
 .wf-tisch-secret__label svg {
@@ -1326,17 +1313,14 @@ button.wf-tisch-story__title:enabled:hover b {
   padding: var(--s-1) var(--s-3) 0 var(--s-4);
 }
 .wf-tisch-journal__title {
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-xs);
   font-weight: 600;
-  letter-spacing: 0.15em;
-  text-transform: uppercase;
-  color: var(--gold);
+  color: var(--ink-mute);
 }
 .wf-tisch-journal__session {
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-2xs);
-  letter-spacing: 0.12em;
   color: var(--ink-mute);
 }
 .wf-tisch-journal .wf-tisch-composer {
@@ -1454,12 +1438,10 @@ button.wf-tisch-story__title:enabled:hover b {
 }
 .wf-tisch-fold__label {
   flex: none;
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-xs);
   font-weight: 600;
-  letter-spacing: 0.15em;
-  text-transform: uppercase;
-  color: var(--gold);
+  color: var(--ink-mute);
 }
 .wf-tisch-fold__line {
   flex: 1 1 auto;
@@ -1472,7 +1454,7 @@ button.wf-tisch-story__title:enabled:hover b {
 }
 .wf-tisch-fold__count {
   flex: none;
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-xs);
   color: var(--ink-faint);
 }
@@ -1713,12 +1695,10 @@ button.wf-tisch-story__title:enabled:hover b {
   gap: var(--s-2);
   padding: 7px var(--s-4) 4px;
   background: linear-gradient(180deg, var(--bg-1) 78%, transparent);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
   font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--gold);
+  color: var(--ink-mute);
 }
 .wf-tisch-day__date {
   font-weight: 400;
@@ -1745,7 +1725,6 @@ button.wf-tisch-story__title:enabled:hover b {
   margin-left: var(--s-2);
   color: var(--blood-bright);
   font-weight: 400;
-  letter-spacing: 0.1em;
 }
 .wf-tisch-agenda__empty {
   display: flex;
@@ -1846,10 +1825,9 @@ button.wf-tisch-story__title:enabled:hover b {
   padding: var(--s-3) var(--s-4) 2px;
 }
 .wf-tisch-due__when {
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--ink-soft);
 }
 .wf-tisch-due[data-tone='today'] .wf-tisch-due__when {
@@ -2450,10 +2428,9 @@ button.wf-tisch-story__title:enabled:hover b {
   padding: 7px 12px 5px;
   border-bottom: 1px solid var(--line-faint);
   color: var(--ink-mute);
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
 }
 .wf-tisch-play__pick {
   overflow: auto;
@@ -2541,10 +2518,9 @@ button.wf-tisch-cast__who:focus-visible {
 }
 .wf-tisch-castpart__title {
   margin: 0 0 2px;
-  font-family: var(--font-caps);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--ink-mute);
 }
 

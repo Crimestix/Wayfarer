@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wayfarer ruhig</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Cormorant+Garamond:wght@600&display=swap">
+<style>
+  /* Zwei Fassungen derselben Gestaltung: dunkel und hell. Nur Fläche, Linie, Abstand und eine Schrift. */
+  .dark  { --bg:#151413; --side:#1b1a18; --raise:#22201d; --line:#2e2b27; --ink:#ece7df; --soft:#bdb5a8; --mute:#8f877b; --accent:#d1a85c; --accent-bg:rgba(209,168,92,.12); }
+  .light { --bg:#ffffff; --side:#f6f5f2; --raise:#f0eee9; --line:#e5e1da; --ink:#1f1d1a; --soft:#4a463f; --mute:#7a7368; --accent:#9a6b1f; --accent-bg:rgba(154,107,31,.10); }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#0b0b0a; color:#ddd; font-family:Inter, system-ui, sans-serif; padding:24px 16px 40px; }
+  .note { max-width:1440px; margin:0 auto 6px; color:#a39b8f; font-size:15px; line-height:1.55; }
+  .note b { color:#e3c27f; font-weight:600; }
+  h2.cap { max-width:1440px; margin:28px auto 10px; font-size:13px; font-weight:600; color:#c9b48a; letter-spacing:.02em; }
+  .wrap { overflow-x:auto; }
+  .screen { width:1440px; height:900px; margin:0 auto; background:var(--bg); color:var(--ink); display:flex; flex-direction:column; border-radius:8px; overflow:hidden; font-size:15px; }
+  .bar { height:52px; display:flex; align-items:center; gap:18px; padding:0 18px; border-bottom:1px solid var(--line); }
+  .logo { font-weight:600; font-size:15px; }
+  .seg { margin:0 auto; display:flex; background:var(--raise); border-radius:8px; padding:3px; }
+  .seg span { padding:6px 16px; border-radius:6px; font-size:14px; color:var(--mute); font-weight:500; }
+  .seg span.on { background:var(--bg); color:var(--ink); box-shadow:0 1px 2px rgba(0,0,0,.2); }
+  .search { width:220px; background:var(--raise); border-radius:6px; padding:7px 12px; color:var(--mute); font-size:14px; }
+  .btn { font-size:14px; font-weight:500; color:var(--ink); background:var(--raise); border-radius:6px; padding:6px 12px; white-space:nowrap; }
+  .btn.main { background:var(--accent); color:#fff; }
+  .dark .btn.main { color:#1a1408; }
+  .ghost { font-size:14px; color:var(--mute); }
+
+  .prep { flex:1; display:grid; grid-template-columns:270px 1fr; min-height:0; }
+  .tree { background:var(--side); border-right:1px solid var(--line); padding:12px 8px; overflow:hidden; font-size:14.5px; }
+  .tree .new { display:flex; align-items:center; gap:8px; padding:7px 10px; color:var(--mute); }
+  .tree div { padding:5px 10px; border-radius:6px; color:var(--soft); white-space:nowrap; }
+  .tree div.f { color:var(--mute); font-weight:500; margin-top:8px; }
+  .tree div.in { padding-left:24px; } .tree div.in2 { padding-left:38px; }
+  .tree div.on { background:var(--accent-bg); color:var(--ink); font-weight:500; }
+  .page { overflow:hidden; padding:40px 0 0; }
+  .inner { max-width:720px; margin:0 auto; }
+  .crumb { font-size:13.5px; color:var(--mute); }
+  .page h1 { font-family:'Cormorant Garamond', Georgia, serif; font-size:44px; font-weight:600; margin:4px 0 22px; letter-spacing:.005em; }
+  .pic { float:right; width:210px; height:250px; margin:4px 0 16px 28px; border-radius:8px; background:var(--raise); display:grid; place-items:center; color:var(--mute); font-size:13px; }
+  .facts { float:right; clear:right; width:210px; margin:0 0 16px 28px; font-size:14px; color:var(--soft); line-height:1.9; }
+  .facts span { color:var(--mute); display:inline-block; width:62px; }
+  .page h3 { font-size:17px; font-weight:600; margin:24px 0 6px; }
+  .page p { font-size:16px; line-height:1.7; color:var(--soft); margin:0 0 12px; }
+  .page a { color:var(--accent); text-decoration:none; }
+
+  .table { flex:1; display:grid; grid-template-columns:340px 1fr 320px; min-height:0; }
+  .col { padding:20px 22px; border-right:1px solid var(--line); overflow:hidden; }
+  .col:last-child { border-right:0; }
+  .lbl { font-size:12.5px; font-weight:600; color:var(--mute); margin:0 0 8px; }
+  .place h1 { font-family:'Cormorant Garamond', Georgia, serif; font-size:36px; font-weight:600; margin:0; }
+  .sub { color:var(--mute); font-size:14px; margin:2px 0 22px; }
+  .row { display:flex; align-items:center; gap:10px; padding:9px 0; font-size:15px; color:var(--soft); }
+  .row + .row { border-top:1px solid var(--line); }
+  .row b { color:var(--ink); font-weight:500; }
+  .row .sp { flex:1; } .row small { color:var(--mute); font-size:13.5px; }
+  .gap { height:22px; }
+  .input { background:var(--raise); border-radius:8px; padding:13px 15px; font-size:15.5px; color:var(--mute); min-height:64px; }
+  .entry { padding:12px 0; border-bottom:1px solid var(--line); }
+  .entry small { font-size:12.5px; color:var(--mute); }
+  .entry div { font-size:15.5px; line-height:1.55; color:var(--soft); margin-top:2px; }
+  .big { font-size:42px; font-weight:500; letter-spacing:-.02em; line-height:1; }
+  .date { font-size:15px; color:var(--soft); margin:6px 0 14px; }
+  .date small { color:var(--mute); }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:24px; }
+  .event { padding:9px 0; font-size:15px; color:var(--soft); }
+  .event + .event { border-top:1px solid var(--line); }
+  .event small { display:block; color:var(--mute); font-size:13px; }
+  .mates { height:60px; border-top:1px solid var(--line); display:flex; align-items:center; gap:8px; padding:0 16px; }
+  .mate { display:flex; align-items:center; gap:8px; padding:6px 12px 6px 6px; border-radius:20px; background:var(--raise); font-size:14.5px; }
+  .mate i { width:28px; height:28px; border-radius:50%; background:var(--line); display:inline-block; }
+  .mate small { color:var(--mute); font-size:13px; }
+  .callouts { max-width:1440px; margin:18px auto 0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+  .callouts div { background:#161514; border-radius:8px; padding:14px 16px; font-size:14.5px; line-height:1.55; color:#bdb5a8; }
+  .callouts h5 { margin:0 0 6px; font-size:13px; color:#e3c27f; font-weight:600; }
+  @media (max-width:900px) { .callouts { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<p class="note"><b>Probe, nicht eingebaut.</b> Wayfarer deutlich simpler gestaltet – „LegendKeeper mit mehr Funktionen“. Keine Leder- und Holzflächen, keine Messingecken, keine Versalien mit Zierlinien, keine Rahmen um alles. Eine Schrift für alles; die alte Fantasy-Schrift nur noch für Seitentitel und Ortsnamen. Gold nur für das eine Gewählte. Dein Spielstand, MacBook-Größe – oben dunkel, darunter dieselbe Seite hell.</p>
+
+<h2 class="cap">Welt-Seite · dunkel</h2>
+<div class="wrap"><div class="screen dark">
+  <div class="bar"><span class="logo">Wayfarer</span><span class="seg"><span class="on">Vorbereiten</span><span>Leiten</span></span><span class="search">Suchen …  Strg K</span></div>
+  <div class="prep">
+    <nav class="tree">
+      <div class="new">＋ Neue Seite</div>
+      <div class="f">Personen</div>
+      <div class="in">Belthara Orvyndra</div><div class="in">Gaius</div><div class="in on">Mordecai Duskryn</div><div class="in">Quenthel Orvyndra</div><div class="in">Thiala Zau</div>
+      <div class="f">Orte</div>
+      <div class="in">Unterreich</div><div class="in2">Gracklstugh</div><div class="in2">Menzoberranzan</div><div class="in2">Slubdoolbub</div><div class="in">Segenbruch</div>
+      <div class="f">Fraktionen</div><div class="f">Gegenstände</div>
+    </nav>
+    <main class="page"><div class="inner">
+      <div class="crumb">Personen</div>
+      <h1>Mordecai Duskryn</h1>
+      <div class="pic">Bild</div>
+      <div class="facts"><span>Status</span> tot<br><span>Haus</span> <a>Haus Duskryn</a></div>
+      <p>Mordecai ist der Kopf von <a>Haus Duskryn</a>, ein Halb-Dunkelelf mit menschlicher Abstammung. Er besitzt das <a>Zehnsternauge</a>, das er unter einer Augenklappe in seinem rechten Auge trägt.</p>
+      <h3>Erscheinungsbild</h3>
+      <p>Mordecai kleidet sich in feine, dunkle Anzüge. Er schmückt sich mit typischem Duskryn-Schmuck und hält sein Auftreten knapp. Seine Augenklappe ist aus schwarzem Leder und seine weißen Haare sind in einem Undercut nach hinten gekämmt.</p>
+      <h3>Persönlichkeit</h3>
+      <p>Er behandelt Verschleppung als Geschäft, setzt Drohungen gezielt ein und erwartet Gehorsam. Sein Besitzdenken ist wichtiger als seine Bereitschaft zu einem heldenhaften letzten Gefecht.</p>
+      <h3>Was er jetzt will</h3>
+      <p>Die Lieferung abschließen; Gefangene und Informationen behalten; seinen Geschäftsbetrieb schützen. Die persönliche Rechnung mit <a>Naelmira</a> ist beglichen.</p>
+    </div></main>
+  </div>
+</div></div>
+
+<h2 class="cap">Welt-Seite · hell</h2>
+<div class="wrap"><div class="screen light">
+  <div class="bar"><span class="logo">Wayfarer</span><span class="seg"><span class="on">Vorbereiten</span><span>Leiten</span></span><span class="search">Suchen …  Strg K</span></div>
+  <div class="prep">
+    <nav class="tree">
+      <div class="new">＋ Neue Seite</div>
+      <div class="f">Personen</div>
+      <div class="in">Belthara Orvyndra</div><div class="in">Gaius</div><div class="in on">Mordecai Duskryn</div><div class="in">Quenthel Orvyndra</div><div class="in">Thiala Zau</div>
+      <div class="f">Orte</div>
+      <div class="in">Unterreich</div><div class="in2">Gracklstugh</div><div class="in2">Menzoberranzan</div><div class="in2">Slubdoolbub</div><div class="in">Segenbruch</div>
+      <div class="f">Fraktionen</div><div class="f">Gegenstände</div>
+    </nav>
+    <main class="page"><div class="inner">
+      <div class="crumb">Personen</div>
+      <h1>Mordecai Duskryn</h1>
+      <div class="pic">Bild</div>
+      <div class="facts"><span>Status</span> tot<br><span>Haus</span> <a>Haus Duskryn</a></div>
+      <p>Mordecai ist der Kopf von <a>Haus Duskryn</a>, ein Halb-Dunkelelf mit menschlicher Abstammung. Er besitzt das <a>Zehnsternauge</a>, das er unter einer Augenklappe in seinem rechten Auge trägt.</p>
+      <h3>Erscheinungsbild</h3>
+      <p>Mordecai kleidet sich in feine, dunkle Anzüge. Er schmückt sich mit typischem Duskryn-Schmuck und hält sein Auftreten knapp. Seine Augenklappe ist aus schwarzem Leder und seine weißen Haare sind in einem Undercut nach hinten gekämmt.</p>
+      <h3>Persönlichkeit</h3>
+      <p>Er behandelt Verschleppung als Geschäft, setzt Drohungen gezielt ein und erwartet Gehorsam. Sein Besitzdenken ist wichtiger als seine Bereitschaft zu einem heldenhaften letzten Gefecht.</p>
+    </div></main>
+  </div>
+</div></div>
+
+<h2 class="cap">Spieltisch · dunkel</h2>
+<div class="wrap"><div class="screen dark">
+  <div class="bar"><span class="logo">Wayfarer</span><span class="ghost">13:00 · 23. Tauwind 701</span><span class="seg"><span>Vorbereiten</span><span class="on">Leiten</span></span><span class="search">Suchen …  Strg K</span><span class="btn main">Festhalten</span></div>
+  <div class="table">
+    <section class="col place">
+      <div class="lbl">Hier</div>
+      <h1>Gracklstugh</h1>
+      <div class="sub">Unterreich · dunkel</div>
+      <div class="lbl">Wer hier ist</div>
+      <div class="row"><b>Hemeth</b><span class="sp"></span><small>Schmied</small></div>
+      <div class="row"><b>Duergar-Wache</b><span class="sp"></span><small>misstrauisch</small></div>
+      <div class="gap"></div>
+      <div class="lbl">Wege</div>
+      <div class="row"><b>Slubdoolbub</b><span class="sp"></span><small>2 Std.</small><span class="btn">Hingehen</span></div>
+      <div class="row"><b>Der alte Anleger</b><span class="sp"></span><small>5 Std.</small><span class="btn">Hingehen</span></div>
+      <div class="row"><b>Markt der Grauen</b><span class="sp"></span><small>20 Min.</small><span class="btn">Hingehen</span></div>
+    </section>
+    <section class="col">
+      <div class="lbl">Mitschrift</div>
+      <div class="input">Was passiert gerade?</div>
+      <div class="entry"><small>13:00 · Gracklstugh</small><div>Gruppe wurde von 2 Truppen von jeweils 8 Duergar und 2 Basilisken in Gracklstugh begrüßt, die eine größere Stadt als Menzoberranzan ist.</div></div>
+      <div class="entry"><small>13:00 · Ortswechsel</small><div>Ankunft in Gracklstugh, von Slubdoolbub.</div></div>
+      <div class="entry"><small>11:00 · Slubdoolbub</small><div>Lange Rast abgeschlossen.</div></div>
+    </section>
+    <section class="col">
+      <div class="lbl">Zeit</div>
+      <div class="big">13:00</div>
+      <div class="date">23. Tauwind 701 <small>· Schwerttag</small></div>
+      <div class="chips"><span class="btn">+10 Min.</span><span class="btn">+1 Std.</span><span class="btn">Rast</span><span class="btn">Zurück</span></div>
+      <div class="lbl">Steht an</div>
+      <div class="event">Soldaten erreichen Fennmark<small>in 2 Tagen</small></div>
+      <div class="event">Vollmond Caldus<small>in 5 Tagen</small></div>
+    </section>
+  </div>
+  <div class="mates">
+    <span class="mate"><i></i>Corrin <small>15</small></span><span class="mate"><i></i>Naelmira <small>13</small></span><span class="mate"><i></i>Neil</span><span class="mate"><i></i>Nex</span><span class="mate"><i></i>Tomlin <small>14</small></span><span class="mate"><i></i>Veres <small>14</small></span>
+  </div>
+</div></div>
+
+<div class="callouts">
+  <div><h5>Fläche statt Kasten</h5>Bereiche trennen sich durch Abstand und eine feine Linie. Kein Rahmen, keine Ecken, keine Texturen.</div>
+  <div><h5>Eine Schrift</h5>Alles in einer klaren Schrift. Nur Seitentitel und Ortsnamen behalten die Fantasy-Schrift – so bleibt der Charakter.</div>
+  <div><h5>Gold sparsam</h5>Nur das Gewählte und der eine Hauptknopf tragen Farbe. Alles andere ist still.</div>
+</div>
+</body>
+</html>

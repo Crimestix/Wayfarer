@@ -1,24 +1,13 @@
+@import '@fontsource-variable/inter/index.css';
 @import '@fontsource-variable/cormorant-garamond/index.css';
 @import '@fontsource-variable/cormorant-garamond/wght-italic.css';
-@import '@fontsource-variable/crimson-pro/index.css';
-@import '@fontsource-variable/crimson-pro/wght-italic.css';
-@import '@fontsource/cinzel/400.css';
-@import '@fontsource/cinzel/600.css';
 @import './tokens.css';
 
 /*
- * Ziffern für die Versalienschrift: Cinzel zeichnet die 1 wie ein großes I („Session II“).
- * Diese Schriftfamilie deckt nur Ziffern und Zahlzeichen ab; --font-caps nennt sie vor Cinzel,
- * so stehen Zahlen in Etiketten überall in der lesbaren Textschrift.
+ * Eine Schrift für alles (Inter); Cormorant Garamond nur für Seitentitel (`h1`, `.wf-page__title`)
+ * und große Namen (`.wf-display`). Abschnittstitel und Etiketten in normaler Schreibung, klein,
+ * halbfett, gedämpft – nie Versalien mit Sperrung.
  */
-@font-face {
-  font-family: 'WF Caps Digits';
-  src: url('../../node_modules/@fontsource-variable/crimson-pro/files/crimson-pro-latin-wght-normal.woff2')
-    format('woff2-variations');
-  font-weight: 200 900;
-  font-display: swap;
-  unicode-range: U+0030-0039, U+002B, U+002D, U+002E, U+002C, U+003A, U+0025, U+2013, U+2212;
-}
 
 *,
 *::before,
@@ -27,7 +16,7 @@
 }
 
 html {
-  font-size: 16.5px;
+  font-size: 15px;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -40,12 +29,11 @@ body,
 }
 
 body {
-  background: var(--bg-void);
+  background: var(--bg-0);
   color: var(--ink);
   font-family: var(--font-body);
   font-size: var(--text-md);
-  line-height: 1.45;
-  font-variant-numeric: lining-nums;
+  line-height: 1.5;
   overflow: hidden;
 }
 
@@ -57,9 +45,14 @@ p {
   margin: 0;
 }
 
-h1,
 h2,
-h3 {
+h3,
+h4 {
+  font-weight: 600;
+  line-height: 1.25;
+}
+/* Der Titel einer Seite trägt die alte Schrift – so bleibt der Charakter. */
+h1 {
   font-family: var(--font-display);
   font-weight: 600;
   line-height: 1.1;
@@ -89,36 +82,37 @@ button {
 }
 
 ::selection {
-  background: rgba(201, 163, 91, 0.35);
-  color: #fff8e6;
+  background: color-mix(in srgb, var(--gold) 32%, transparent);
+  color: var(--ink);
 }
 
 /* Schmale, dunkle Rollbalken */
 * {
   scrollbar-width: thin;
-  scrollbar-color: var(--line) transparent;
+  scrollbar-color: var(--line-strong) transparent;
 }
 ::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--line);
+  border-radius: 6px;
+  background: var(--line-strong);
   border: 3px solid transparent;
   background-clip: padding-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--line-strong);
+  background: var(--ink-faint);
   border: 3px solid transparent;
   background-clip: padding-box;
 }
 
 /* Hilfsklassen für Schrift */
+/* Ein Etikett: klein, halbfett, gedämpft – in normaler Schreibung (der Name bleibt). */
 .wf-caps {
-  font-family: var(--font-caps);
+  font-family: var(--font-body);
   font-size: var(--text-xs);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-weight: 600;
   color: var(--ink-mute);
 }
 .wf-display {
