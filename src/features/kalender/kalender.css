@@ -450,8 +450,6 @@
   padding-right: var(--s-3);
   white-space: nowrap;
 }
-.wf-kal-strip .wf-panel__title {
-}
 /* Uhren */
 .wf-kal-timer--clock .wf-kal-timer__icon {
   color: var(--arcane);

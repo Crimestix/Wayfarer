@@ -282,18 +282,23 @@ button.wf-kampf-tag {
   cursor: pointer;
 }
 .wf-kampf-head[data-hurt] {
-  border-color: var(--ember);
+  background: var(--ember-wash);
+  color: var(--ember);
 }
 .wf-kampf-head[data-tone='low'] {
-  border-color: var(--blood-bright);
+  background: var(--blood-wash);
+  color: var(--blood-bright);
 }
 .wf-kampf-head[data-tone='down'] {
   text-decoration: line-through;
   opacity: 0.6;
 }
+/* Gewählt: ein feiner Ring, damit Verwundung und Gefahr (Fläche, Farbe) sichtbar bleiben. */
 .wf-kampf-head[aria-pressed='true'] {
-  border-color: var(--blood-bright);
-  background: var(--blood-wash);
+  box-shadow: inset 0 0 0 1.5px var(--ink-soft);
+  font-weight: 600;
+}
+.wf-kampf-head[aria-pressed='true']:not([data-hurt]):not([data-tone='low']) {
   color: var(--ink);
 }
 
@@ -526,7 +531,6 @@ button.wf-kampf-act__hit:hover {
 .wf-kampf-dock .wf-kampf-dock__num {
   width: 72px;
   height: 40px;
-  border-color: var(--gold);
   font-family: var(--font-body);
   font-variant-numeric: tabular-nums;
   font-size: var(--text-xl);

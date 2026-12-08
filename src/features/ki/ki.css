@@ -10,7 +10,7 @@
 .wf-ki-quote {
   margin-left: var(--s-3);
   color: var(--ink-mute);
-  font-style: italic;
+  font-style: normal;
   font-size: var(--text-xs);
   line-height: 1.35;
 }
@@ -76,7 +76,7 @@
 }
 .wf-ki-set__note {
   padding: var(--s-2) var(--s-3);
-  border-left: 2px solid var(--gold-deep);
+  border-radius: var(--radius);
   background: var(--bg-inset);
   font-size: var(--text-sm);
 }

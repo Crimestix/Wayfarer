@@ -290,7 +290,7 @@ export function Setup({ onClose }: { onClose: () => void }) {
             <strong>{empty.strong}</strong>
             {empty.after}
           </p>
-          {!second && <p className="wf-mute wf-italic">{STEP5_WRONG_REPO}</p>}
+          {!second && <p className="wf-mute">{STEP5_WRONG_REPO}</p>}
           <div>
             <Button
               variant="primary"

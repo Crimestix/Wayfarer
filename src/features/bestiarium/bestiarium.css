@@ -110,8 +110,7 @@
   background: var(--bg-2);
 }
 .wf-best-row[data-current='true'] {
-  border-left-color: var(--gold);
-  background: var(--bg-2);
+  background: var(--gold-glow);
 }
 .wf-best-row__name {
   font-family: var(--font-body);
@@ -486,7 +485,7 @@
 }
 .wf-best-form__math {
   padding: var(--s-2) var(--s-3);
-  border-left: 2px solid var(--gold);
+  border-radius: var(--radius);
   background: var(--bg-inset);
   color: var(--ink-soft);
 }
@@ -670,8 +669,7 @@
   background: var(--bg-1);
 }
 .wf-best-foe[data-current='true'] {
-  border-left-color: var(--gold);
-  background: var(--bg-2);
+  background: var(--gold-glow);
 }
 .wf-best-foe__main {
   display: flex;

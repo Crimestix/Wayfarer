@@ -105,16 +105,14 @@
   gap: var(--s-3);
   align-items: flex-start;
   padding: var(--s-2) var(--s-3);
-  border: 1px solid transparent;
-  border-left: 2px solid var(--line-strong);
+  border-radius: var(--radius);
   background: var(--bg-1);
 }
 .wf-turn-row--w3 {
-  border-left-color: var(--ember);
-  background: var(--bg-2);
+  background: var(--ember-wash);
 }
 .wf-turn-row--w2 {
-  border-left-color: var(--gold);
+  background: var(--bg-2);
 }
 .wf-turn-row > svg {
   flex: none;
@@ -281,13 +279,11 @@
   flex-direction: column;
   gap: var(--s-2);
   padding: var(--s-3) var(--s-4);
-  border: 1px solid transparent;
-  border-left: 2px solid var(--gold-deep);
+  border-radius: var(--radius);
   background: var(--bg-1);
 }
 .wf-turn-faction[data-watched='true'] {
-  border-left-color: var(--gold);
-  background: var(--bg-2);
+  background: var(--gold-glow);
 }
 .wf-turn-faction__head {
   display: flex;

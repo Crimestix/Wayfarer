@@ -578,8 +578,7 @@
 /* Was diesen Ort gerade berührt: Geschichten und Fäden */
 .wf-tisch-stories {
   flex: none;
-  border: 1px solid color-mix(in srgb, var(--gold) 30%, var(--line));
-  border-left: 2px solid var(--gold);
+  border-radius: var(--radius);
   background: var(--gold-glow);
 }
 .wf-tisch-stories__head {
@@ -713,11 +712,7 @@ button.wf-tisch-story__title:enabled:hover b {
 }
 .wf-tisch-gesch--open {
   padding-bottom: var(--s-4);
-  border-left-color: var(--gold-deep);
   background: var(--gold-glow);
-}
-.wf-tisch-gesch--open[data-near='here'] {
-  border-left-color: var(--gold);
 }
 .wf-tisch-gesch__head {
   display: flex;
@@ -765,7 +760,6 @@ button.wf-tisch-story__title:enabled:hover b {
   color: var(--gold);
 }
 .wf-tisch-gesch[data-lead]:not(.wf-tisch-gesch--open) {
-  border-left-color: var(--gold);
   background: var(--gold-glow);
 }
 .wf-tisch-gesch__next {
@@ -2615,7 +2609,7 @@ button.wf-tisch-cast__who:focus-visible {
   gap: 2px;
   margin: 0;
   padding: var(--s-2) var(--s-3);
-  border-left: 2px solid var(--gold-deep);
+  border-left: 2px solid var(--line-strong);
   list-style: none;
   color: var(--ink-soft);
 }
@@ -2726,9 +2720,6 @@ button.wf-tisch-cast__who:focus-visible {
 }
 
 /* Auf dem Storyboard: wo die Gruppe steht und wohin die Pfeile führen */
-.wf-tisch-board.wf-tisch-gesch--open {
-  border-left-color: var(--gold);
-}
 .wf-tisch-board__body {
   display: flex;
   flex-direction: column;

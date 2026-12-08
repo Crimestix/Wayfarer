@@ -195,7 +195,7 @@ function RelationLine({
                 Die Gruppe
               </Link>
             ) : (
-              <span className="wf-mute wf-italic">Gelöschter Eintrag</span>
+              <span className="wf-mute">Gelöschter Eintrag</span>
             )}
             {row.entity && (
               <span className="wf-welt-rel__kind">

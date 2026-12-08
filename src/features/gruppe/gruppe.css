@@ -1674,8 +1674,9 @@
 .wf-gruppe-rest__advantage {
   margin: 0;
   padding: 6px var(--s-3);
-  border-left: 2px solid var(--gold);
+  border-radius: var(--radius);
   color: var(--ink);
   font-family: var(--font-body);
   font-size: var(--text-md);
+  background: var(--bg-2);
 }

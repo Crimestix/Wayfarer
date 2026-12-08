@@ -12,7 +12,7 @@
  *   Seen, Abgründe und Glut als eigene Flächen. Die Regeln rechnen weiter mit Feldern und
  *   Ausgängen – das hier ist nur ihr Bild.
  */
-import { memo, useMemo } from 'react';
+import { memo, useId, useMemo } from 'react';
 import { HEX_DIRECTIONS, hexCenter, hexKey, type HexOrientation } from '../../domain/hex';
 import { SOLID_ROCK, WIDE_CAVE_KINDS, kindKeyOf } from '../../domain/hexKinds';
 import { linkSides, namedLines, type LineKind } from '../../domain/hexLines';
@@ -484,6 +484,8 @@ export const CaveLayer = memo(function CaveLayer({
   fog: boolean;
 }) {
   const under = useMemo(() => cells.filter((cell) => isUnderground(cell.hex)), [cells]);
+  // Schatten und weicher Auslauf reichen über die Wand hinaus: nie über den Rand der Karte.
+  const edgeClip = `wf-hexcave-edge-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const rockPath = useMemo(
     () => under.map((cell) => `M ${cell.points.replace(/ /g, ' L ')} Z`).join(' '),
     [under],
@@ -549,89 +551,102 @@ export const CaveLayer = memo(function CaveLayer({
       {/* Der Fels – und die Finsternis darüber: Fern der Höhlen sieht man ihn kaum. */}
       <path className="wf-hexcave__rock" d={rockPath} />
       <path className="wf-hexcave__dark" d={rockPath} />
-      {shapes.map((part) => {
-        const floor = outlinePath(part.floor, size);
-        const clip = `wf-hexcave-floor-${part.key}`;
-        return (
-          <g key={part.key} className="wf-hexcave__open" data-dim={part.dim || undefined}>
-            <clipPath id={clip}>
-              <path d={floor} clipRule="evenodd" />
-            </clipPath>
-            {/* An den Höhlen ist der Fels zu sehen: derselbe Stein noch einmal, ohne Finsternis,
+      <clipPath id={edgeClip}>
+        <path d={rockPath} />
+      </clipPath>
+      <g clipPath={`url(#${edgeClip})`}>
+        {shapes.map((part) => {
+          const floor = outlinePath(part.floor, size);
+          const clip = `wf-hexcave-floor-${part.key}`;
+          return (
+            <g key={part.key} className="wf-hexcave__open" data-dim={part.dim || undefined}>
+              <clipPath id={clip}>
+                <path d={floor} clipRule="evenodd" />
+              </clipPath>
+              {/* An den Höhlen ist der Fels zu sehen: derselbe Stein noch einmal, ohne Finsternis,
                 weich auslaufend. Ihre Wand hat Stärke: ein Band aus hellem, gebrochenem Stein mit
                 dunkler Kante. */}
-            {!part.dim && <Feather d={floor} paint="url(#wf-hex-rock)" scale={2.6} />}
-            <path className="wf-hexcave__shade" d={floor} />
-            <path className="wf-hexcave__rim-ink" d={floor} />
-            <path className="wf-hexcave__rim" d={floor} />
-            <path className="wf-hexcave__floor" d={floor} fillRule="evenodd" />
-            {part.grounds.length > 0 && (
-              // Der eigene Boden einer Geländeart: nie über die Höhlenwand hinaus.
-              <g clipPath={`url(#${clip})`}>
-                {part.grounds.map(({ kind, loops }) => {
-                  const d = outlinePath(loops, size);
-                  const paint = `url(#wf-hex-ground-${kind})`;
-                  return (
-                    <g key={kind}>
-                      <Feather d={d} paint={paint} scale={0.8} />
-                      <path className="wf-hexcave__ground" d={d} fill={paint} fillRule="evenodd" />
-                    </g>
-                  );
-                })}
-              </g>
-            )}
-            {/* Der Boden liegt tiefer als der Fels, das Licht kommt von oben links (wie bei allen
+              {!part.dim && <Feather d={floor} paint="url(#wf-hex-rock)" scale={2.6} />}
+              <path className="wf-hexcave__shade" d={floor} />
+              <path className="wf-hexcave__rim-ink" d={floor} />
+              <path className="wf-hexcave__rim" d={floor} />
+              <path className="wf-hexcave__floor" d={floor} fillRule="evenodd" />
+              {part.grounds.length > 0 && (
+                // Der eigene Boden einer Geländeart: nie über die Höhlenwand hinaus.
+                <g clipPath={`url(#${clip})`}>
+                  {part.grounds.map(({ kind, loops }) => {
+                    const d = outlinePath(loops, size);
+                    const paint = `url(#wf-hex-ground-${kind})`;
+                    return (
+                      <g key={kind}>
+                        <Feather d={d} paint={paint} scale={0.8} />
+                        <path
+                          className="wf-hexcave__ground"
+                          d={d}
+                          fill={paint}
+                          fillRule="evenodd"
+                        />
+                      </g>
+                    );
+                  })}
+                </g>
+              )}
+              {/* Der Boden liegt tiefer als der Fels, das Licht kommt von oben links (wie bei allen
                 gemalten Zeichen): Die Wand oben links wirft Schatten auf den Boden, die Wand unten
                 rechts steht im Licht. Derselbe Umriss, versetzt und auf den Boden beschnitten. */}
-            <g clipPath={`url(#${clip})`}>
-              <path className="wf-hexcave__wallshade" d={floor} />
-              <g transform={`translate(${fmt(size * 0.07)} ${fmt(size * 0.085)})`}>
-                <path className="wf-hexcave__cast wf-hexcave__cast--far" d={floor} />
-                <path className="wf-hexcave__cast" d={floor} />
-              </g>
-              <path
-                className="wf-hexcave__lit"
-                d={floor}
-                transform={`translate(${fmt(-size * 0.03)} ${fmt(-size * 0.04)})`}
-              />
-            </g>
-            <path className="wf-hexcave__edge" d={floor} />
-            {/* Was leuchtet, wirft seinen Schein auf Boden, Wand und Fels. */}
-            {part.glows.map((glow) => (
-              <circle
-                key={glow.key}
-                className="wf-hexcave__glow"
-                cx={fmt(glow.x * size)}
-                cy={fmt(glow.y * size)}
-                r={fmt(glow.reach * size)}
-                fill={`url(#wf-hex-glow-${glow.tone})`}
-              />
-            ))}
-            {part.pools.map(({ tone, loops }) => {
-              const d = outlinePath(loops, size);
-              return (
-                <g key={tone}>
-                  {/* Der Rand: am See nasser Boden, am Abgrund eine Kante aus Stein. */}
-                  <path className={`wf-hexcave__pool-lip wf-hexcave__pool-lip--${tone}`} d={d} />
-                  <path
-                    className={`wf-hexcave__pool wf-hexcave__pool--${tone}`}
-                    d={d}
-                    fillRule="evenodd"
-                  />
-                  <path className={`wf-hexcave__pool-edge wf-hexcave__pool-edge--${tone}`} d={d} />
+              <g clipPath={`url(#${clip})`}>
+                <path className="wf-hexcave__wallshade" d={floor} />
+                <g transform={`translate(${fmt(size * 0.07)} ${fmt(size * 0.085)})`}>
+                  <path className="wf-hexcave__cast wf-hexcave__cast--far" d={floor} />
+                  <path className="wf-hexcave__cast" d={floor} />
                 </g>
-              );
-            })}
-            {part.streams.map(([x1, y1, mx, my, x2, y2], index) => (
-              <path
-                key={index}
-                className="wf-hexcave__stream"
-                d={`M ${fmt(x1 * size)} ${fmt(y1 * size)} Q ${fmt(mx * size)} ${fmt(my * size)} ${fmt(x2 * size)} ${fmt(y2 * size)}`}
-              />
-            ))}
-          </g>
-        );
-      })}
+                <path
+                  className="wf-hexcave__lit"
+                  d={floor}
+                  transform={`translate(${fmt(-size * 0.03)} ${fmt(-size * 0.04)})`}
+                />
+              </g>
+              <path className="wf-hexcave__edge" d={floor} />
+              {/* Was leuchtet, wirft seinen Schein auf Boden, Wand und Fels. */}
+              {part.glows.map((glow) => (
+                <circle
+                  key={glow.key}
+                  className="wf-hexcave__glow"
+                  cx={fmt(glow.x * size)}
+                  cy={fmt(glow.y * size)}
+                  r={fmt(glow.reach * size)}
+                  fill={`url(#wf-hex-glow-${glow.tone})`}
+                />
+              ))}
+              {part.pools.map(({ tone, loops }) => {
+                const d = outlinePath(loops, size);
+                return (
+                  <g key={tone}>
+                    {/* Der Rand: am See nasser Boden, am Abgrund eine Kante aus Stein. */}
+                    <path className={`wf-hexcave__pool-lip wf-hexcave__pool-lip--${tone}`} d={d} />
+                    <path
+                      className={`wf-hexcave__pool wf-hexcave__pool--${tone}`}
+                      d={d}
+                      fillRule="evenodd"
+                    />
+                    <path
+                      className={`wf-hexcave__pool-edge wf-hexcave__pool-edge--${tone}`}
+                      d={d}
+                    />
+                  </g>
+                );
+              })}
+              {part.streams.map(([x1, y1, mx, my, x2, y2], index) => (
+                <path
+                  key={index}
+                  className="wf-hexcave__stream"
+                  d={`M ${fmt(x1 * size)} ${fmt(y1 * size)} Q ${fmt(mx * size)} ${fmt(my * size)} ${fmt(x2 * size)} ${fmt(y2 * size)}`}
+                />
+              ))}
+            </g>
+          );
+        })}
+      </g>
     </g>
   );
 });

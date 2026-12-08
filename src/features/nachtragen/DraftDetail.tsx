@@ -310,7 +310,7 @@ export function DraftDetail({
               </div>
             ))
           ) : (
-            <span className="wf-mute wf-italic">
+            <span className="wf-mute">
               Unter dieser Überschrift stehen keine Notizen.
             </span>
           )}

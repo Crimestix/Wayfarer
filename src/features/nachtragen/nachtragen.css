@@ -87,7 +87,6 @@
   background: var(--bg-3);
 }
 .wf-nachtragen-row[aria-current='true'] {
-  border-left-color: var(--gold);
   background: var(--gold-glow);
 }
 .wf-nachtragen-row:focus-visible {
@@ -458,7 +457,6 @@
 }
 .wf-nachtragen-prop--on,
 .wf-nachtragen-prop--on:hover {
-  border-left-color: var(--gold);
   background: var(--gold-glow);
 }
 /* Erledigt: gedämpft über die Schriftfarben, nie dunkler als --ink-faint. */
@@ -520,7 +518,7 @@
 }
 .wf-nachtragen-prop__quote {
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
   color: var(--ink-mute);
   overflow-wrap: anywhere;
   display: -webkit-box;
@@ -575,10 +573,10 @@
 .wf-nachtragen-dialog__quote {
   margin: 0;
   padding: var(--s-2) var(--s-3);
-  border-left: 2px solid var(--gold-deep);
+  border-left: 2px solid var(--line-strong);
   background: var(--bg-inset);
   color: var(--ink-mute);
-  font-style: italic;
+  font-style: normal;
   white-space: pre-wrap;
   max-height: 7.5em;
   overflow: auto;

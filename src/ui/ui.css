@@ -244,7 +244,7 @@
   width: 16px;
   height: 16px;
   margin: 0;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line-control);
   border-radius: 4px;
   background: var(--bg-2);
   display: grid;

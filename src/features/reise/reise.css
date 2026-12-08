@@ -187,8 +187,6 @@
   gap: 4px;
   margin: var(--s-2) var(--s-4);
   padding: var(--s-2) var(--s-3);
-  border: 1px solid var(--gold-deep);
-  border-left: 3px solid var(--gold);
   border-radius: var(--radius);
   background: var(--bg-2);
 }

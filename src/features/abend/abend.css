@@ -57,7 +57,6 @@
   border-bottom: 1px solid var(--line);
 }
 .wf-abend-fach--open {
-  border-left-color: var(--gold-deep);
   background: var(--gold-glow);
 }
 .wf-abend-fach__head {
@@ -232,7 +231,7 @@
 .wf-abend-carried {
   color: var(--ember);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-abend-left__acts {
   display: flex;
@@ -701,7 +700,7 @@ button.wf-abend-story__toggle:hover .wf-abend-name {
   flex-direction: column;
   gap: var(--s-2);
   padding: var(--s-3) var(--s-4);
-  border-left: 2px solid var(--gold-deep);
+  border-radius: var(--radius);
   background: var(--gold-glow);
 }
 .wf-abend-fach__body > .wf-abend-recap {
@@ -833,7 +832,7 @@ button.wf-abend-story__toggle:hover .wf-abend-name {
 .wf-abend-paper__none {
   color: var(--ink-mute);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 /* Auf Papier: Tinte auf Weiß, ohne Schmuck. */
 .wf-print-layer .wf-abend-paper {

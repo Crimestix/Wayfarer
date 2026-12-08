@@ -69,7 +69,6 @@
   background: var(--bg-2);
 }
 .wf-erk-row[aria-current='page'] {
-  border-left-color: var(--gold);
   background: var(--gold-glow);
 }
 .wf-erk-row__name {
@@ -841,7 +840,7 @@
 }
 .wf-erk-form__known {
   padding: var(--s-3);
-  border-left: 2px solid var(--gold-deep);
+  border-radius: var(--radius);
   background: color-mix(in srgb, var(--gold) 5%, transparent);
   color: var(--ink-soft);
   font-size: var(--text-sm);
@@ -1960,9 +1959,8 @@
   flex-direction: column;
   gap: var(--s-2);
   padding: var(--s-2);
-  border: 1px solid transparent;
   background: var(--bg-2);
-  border-left: 2px solid var(--gold);
+  border-radius: var(--radius);
 }
 .wf-erk-site[data-proposed] {
   border-style: dashed;

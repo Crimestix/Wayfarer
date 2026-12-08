@@ -697,7 +697,7 @@ export function Sessions({
                       aria-label="Aus deinen Notizen nachgetragen"
                     />
                   )}
-                  {title || real || <span className="wf-mute wf-italic">Ohne Titel</span>}
+                  {title || real || <span className="wf-mute">Ohne Titel</span>}
                 </span>
                 {(title || !real || span.running) && (
                   <span className="wf-chronik-session__real">

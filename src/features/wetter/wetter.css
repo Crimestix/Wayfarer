@@ -8,18 +8,17 @@
   max-width: 260px;
   height: 40px;
   padding: 0 8px;
-  /* Ohne Rahmen, solange niemand hinsieht: Die Leiste ist schon voll genug. */
-  border: 1px solid transparent;
+  border: 0;
+  border-radius: var(--radius);
   background: none;
   color: var(--ink-soft);
   transition:
-    border-color 0.15s var(--ease),
+    background 0.15s var(--ease),
     color 0.15s var(--ease);
 }
 .wf-wetter-chip:hover,
 .wf-wetter-chip[aria-expanded='true'] {
-  border-color: var(--gold-deep);
-  background: var(--bg-1);
+  background: var(--bg-2);
   color: var(--ink);
 }
 .wf-wetter-chip svg {
@@ -30,7 +29,7 @@
   stroke-width: 1.6;
 }
 .wf-wetter-chip--alert {
-  border-color: color-mix(in srgb, var(--ember) 60%, var(--line));
+  background: var(--ember-wash);
 }
 .wf-wetter-chip--alert svg {
   color: var(--ember);
@@ -75,7 +74,7 @@
   place-items: center;
   width: 52px;
   height: 52px;
-  border: 1px solid transparent;
+  border-radius: var(--radius-lg);
   background: var(--bg-2);
 }
 .wf-wetter__icon svg {
@@ -107,7 +106,7 @@
   gap: var(--s-2);
   margin: 0;
   padding: var(--s-3);
-  border: 1px solid color-mix(in srgb, var(--ember) 45%, var(--line));
+  border-radius: var(--radius);
   background: var(--ember-wash);
   list-style: none;
   font-size: var(--text-sm);
@@ -137,7 +136,8 @@
 .wf-wetter__parts {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  border: 1px solid transparent;
+  overflow: hidden;
+  border-radius: var(--radius);
   background: var(--line-faint);
   gap: 1px;
 }
@@ -329,7 +329,7 @@
   flex-direction: column;
   align-items: center;
   padding: 4px 2px;
-  border: 1px solid transparent;
+  border-radius: var(--radius);
   background: var(--bg-2);
 }
 .wf-wetter-day__parts span {
@@ -350,7 +350,7 @@
 .wf-wetter-day__effect {
   margin: var(--s-2) 0 0;
   padding: 4px var(--s-2);
-  border-left: 2px solid var(--ember);
+  border-radius: var(--radius);
   background: var(--ember-wash);
   color: var(--ink);
   display: -webkit-box;

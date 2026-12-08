@@ -288,7 +288,7 @@ button.wf-wiki-row__toggle:hover {
   gap: 4px;
   margin-top: var(--s-2);
   padding: 6px var(--s-3);
-  border-left: 2px solid var(--gold-deep);
+  border-radius: var(--radius);
   background: var(--bg-inset);
   font-size: var(--text-sm);
 }
@@ -898,7 +898,6 @@ button.wf-wiki-row__toggle:hover {
   background: var(--gold-glow);
 }
 .wf-wiki-versions__row--on {
-  border-left-color: var(--gold);
   background: var(--gold-glow);
   color: var(--ink);
 }

@@ -153,9 +153,9 @@
   font: inherit;
   text-align: left;
 }
-/* Was am Ort der Gruppe hängt, trägt eine Messingkante. */
+/* Was am Ort der Gruppe hängt, ist leise getönt. */
 .wf-faden-card[data-near='here'] {
-  border-top: 2px solid var(--gold);
+  background: linear-gradient(var(--gold-glow), var(--gold-glow)), var(--bg-2);
 }
 .wf-faden-card--thread {
   border-left: 3px solid var(--blood);
@@ -406,7 +406,7 @@
 .wf-faden-touchrow em {
   flex: none;
   color: var(--ink-faint);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-faden-touchrow em {
   color: var(--gold);
@@ -1222,9 +1222,9 @@
 .wf-faden-loose__row[draggable='true'] {
   cursor: grab;
 }
-/* Was am Ort der Gruppe hängt, trägt eine Messingkante – wie die Karten des Bretts. */
+/* Was am Ort der Gruppe hängt, ist leise getönt – wie die Karten des Bretts. */
 .wf-faden-loose__row[data-near='here'] {
-  border-left-color: var(--gold);
+  background: var(--bg-2);
 }
 .wf-faden-loose__row[data-on='true'] {
   background: var(--gold-glow);
@@ -1514,9 +1514,6 @@
   color: var(--ink-soft);
   font-size: var(--text-sm);
   font-style: normal;
-}
-.wf-faden-web__fit {
-  border-left-color: var(--gold-deep);
 }
 
 /* ── Das Netz auf dem Brett: Knoten, Schnüre, Griffe ─────────────────────── */

@@ -306,7 +306,7 @@
 .wf-welt-new__found {
   margin: 0;
   padding: 8px var(--s-3);
-  border-left: 2px solid var(--gold-deep);
+  border-radius: var(--radius);
   background: var(--gold-glow);
   color: var(--ink);
 }
@@ -455,8 +455,7 @@
   justify-content: space-between;
   margin-bottom: var(--s-4);
   padding: var(--s-3) var(--s-4);
-  border: 1px solid transparent;
-  border-left: 2px solid var(--gold);
+  border-radius: var(--radius);
   background: var(--bg-2);
 }
 .wf-welt-write p {
@@ -685,8 +684,7 @@
   gap: var(--s-4);
   margin-top: var(--s-5);
   padding: 10px var(--s-3) 10px var(--s-4);
-  border: 1px solid transparent;
-  border-left: 3px solid var(--att-color);
+  border-radius: var(--radius);
   background:
     linear-gradient(90deg, color-mix(in srgb, var(--att-color) 11%, transparent), transparent 55%),
     var(--bg-1);
@@ -749,7 +747,7 @@
 .wf-welt-fromarticle {
   margin: 0 0 var(--s-4);
   padding: var(--s-2) var(--s-3);
-  border-left: 2px solid var(--gold-deep);
+  border-radius: var(--radius);
   background: var(--bg-inset);
   color: var(--ink-mute);
   font-size: var(--text-sm);
@@ -1574,7 +1572,7 @@
 }
 .wf-welt-sentence {
   padding: 8px var(--s-3);
-  border-left: 2px solid var(--gold-deep);
+  border-radius: var(--radius);
   background: var(--gold-glow);
   font-size: var(--text-md);
   font-weight: 600;
@@ -1592,7 +1590,7 @@
   align-items: center;
   gap: var(--s-3);
   padding: 8px var(--s-3);
-  border-left: 2px solid var(--gold-deep);
+  border-radius: var(--radius);
   background: var(--gold-glow);
 }
 .wf-welt-quickrel__name {
@@ -1930,14 +1928,12 @@
   align-items: center;
   gap: var(--s-3);
   padding: var(--s-3) var(--s-4);
-  border: 1px solid transparent;
-  border-left: 3px solid var(--gold);
+  border-radius: var(--radius);
   background: color-mix(in srgb, var(--gold) 10%, var(--bg-1));
-  transition: border-color 0.15s var(--ease);
+  transition: background 0.15s var(--ease);
 }
 .wf-welt-here:hover {
-  border-color: var(--gold-deep);
-  border-left-color: var(--gold-bright);
+  background: color-mix(in srgb, var(--gold) 16%, var(--bg-1));
 }
 .wf-welt-here svg {
   flex: none;
@@ -2228,7 +2224,7 @@
 }
 .wf-welt-knows__layer--secret {
   padding: var(--s-2) var(--s-3);
-  border-left: 2px solid var(--gold-deep);
+  border-radius: var(--radius);
   background: var(--bg-inset);
 }
 
@@ -3454,8 +3450,6 @@ button.wf-welt-gaps__count:hover {
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
-  padding-left: var(--s-3);
-  border-left: 3px solid var(--att-color);
 }
 .wf-welt-attnow__line {
   display: flex;
@@ -3559,6 +3553,9 @@ button.wf-welt-gaps__count:hover {
 .wf-welt-addrow__item:hover svg {
   color: var(--gold-bright);
 }
+.wf-welt-box__known {
+  font-style: normal;
+}
 .wf-welt-box__row--blank .wf-welt-box__value .wf-welt-box__known {
   opacity: 1;
   color: var(--ink-mute);
@@ -3639,9 +3636,10 @@ button.wf-welt-gaps__count:hover {
   gap: var(--s-2) var(--s-3);
   margin-top: var(--s-3);
   padding: var(--s-2) var(--s-3);
-  border-left: 2px solid var(--gold-deep);
+  border-radius: var(--radius);
   color: var(--ink-mute);
   font-size: var(--text-sm);
+  background: var(--bg-2);
 }
 .wf-welt-housenote__icon {
   flex: none;
@@ -3860,8 +3858,6 @@ button.wf-welt-gaps__count:hover {
   gap: var(--s-3);
   margin: 0 0 var(--s-3);
   padding: var(--s-2) var(--s-3);
-  border: 1px solid transparent;
-  border-left: 2px solid var(--gold);
   border-radius: var(--radius);
   background: var(--bg-2);
   font-size: var(--text-sm);
@@ -3925,8 +3921,6 @@ button.wf-welt-gaps__count:hover {
 }
 .wf-welt-ownpanel__form {
   padding: var(--s-3);
-  border: 1px solid transparent;
-  border-left: 2px solid var(--gold);
   border-radius: var(--radius);
   background: var(--bg-2);
 }

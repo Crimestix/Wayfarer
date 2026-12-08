@@ -320,7 +320,7 @@ function Notes({
   }, [active]);
   if (!lines.length)
     return (
-      <span className="wf-mute wf-italic">
+      <span className="wf-mute">
         {session.source
           ? 'Unter dieser Überschrift standen keine Notizen.'
           : 'Diese Session wurde nicht aus Notizen nachgetragen.'}

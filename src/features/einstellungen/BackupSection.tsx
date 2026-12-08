@@ -211,7 +211,7 @@ export function BackupSection() {
           </Notice>
         )}
         {result && result.repaired > 0 && (
-          <p className="wf-mute wf-italic">
+          <p className="wf-mute">
             {result.repaired === 1
               ? 'Ein Verweis zeigte auf etwas, das in der Sicherung fehlt, und wird entfernt.'
               : `${result.repaired} Verweise zeigten auf etwas, das in der Sicherung fehlt, und werden entfernt.`}

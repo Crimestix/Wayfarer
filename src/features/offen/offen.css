@@ -31,13 +31,12 @@
 /* Passt nicht zusammen: der Satz, darunter die Verweise und der Eintrag der Chronik. */
 .wf-offen-issue {
   border-bottom: 1px solid var(--line-faint);
-  border-left: 2px solid var(--line);
 }
 .wf-offen-issue:last-child {
   border-bottom: 0;
 }
 .wf-offen-issue--warn {
-  border-left-color: var(--blood);
+  background: var(--blood-wash);
 }
 .wf-offen-issue__head {
   display: flex;
@@ -66,12 +65,16 @@
   gap: var(--s-2);
   margin-top: var(--s-3);
   padding: var(--s-2) var(--s-3);
-  border-left: 2px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--bg-2);
   color: var(--ink-mute);
   font-size: var(--text-sm);
 }
 .wf-offen-note--warn {
-  border-left-color: var(--blood);
+  background: var(--blood-wash);
+}
+.wf-offen-note--warn .wf-offen-note__icon {
+  color: var(--blood-bright);
 }
 .wf-offen-note__icon {
   flex: none;

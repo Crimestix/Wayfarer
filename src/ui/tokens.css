@@ -22,6 +22,8 @@
   --line-faint: #262421;
   --line: #2e2b27;
   --line-strong: #3d3a34;
+  /* Rand von Bedienelementen (Kästchen, Felder): mindestens 3 : 1 zur Fläche. */
+  --line-control: #7a7368;
 
   /* Schrift – jede mindestens 4,5 : 1 auf allen Flächen. */
   --ink: #ece7df;
@@ -227,6 +229,7 @@
   --line-faint: #eeebe5;
   --line: #e5e1da;
   --line-strong: #d3cec4;
+  --line-control: #857d70;
 
   --ink: #1f1d1a;
   --ink-soft: #4a463f;

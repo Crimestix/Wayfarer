@@ -324,7 +324,7 @@
   gap: 2px;
   margin: 0;
   padding-left: var(--s-3);
-  border-left: 2px solid var(--gold-deep);
+  border-left: 2px solid var(--line-strong);
 }
 .wf-sheet-advice__next--none {
   color: var(--ink-mute);

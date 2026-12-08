@@ -140,7 +140,7 @@
   width: 18px;
   height: 18px;
   padding: 0;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line-control);
   border-radius: 4px;
   background: var(--bg-2);
   color: var(--gold);

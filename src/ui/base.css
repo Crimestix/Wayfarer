@@ -131,9 +131,6 @@ button {
 .wf-num {
   font-variant-numeric: lining-nums tabular-nums;
 }
-.wf-italic {
-  font-style: italic;
-}
 .wf-clamp-1 {
   overflow: hidden;
   white-space: nowrap;

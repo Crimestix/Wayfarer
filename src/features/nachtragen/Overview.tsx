@@ -322,7 +322,7 @@ export function NotesOverview() {
                     <span className="wf-nachtragen-row__title wf-clamp-1">
                       {p.draft.vorspann
                         ? 'Vorspann'
-                        : p.draft.title || <span className="wf-mute wf-italic">Ohne Titel</span>}
+                        : p.draft.title || <span className="wf-mute">Ohne Titel</span>}
                     </span>
                     <span className="wf-nachtragen-row__sub wf-clamp-1">
                       {[
@@ -375,7 +375,7 @@ export function NotesOverview() {
                     <span className="wf-nachtragen-row__no wf-num">{session.number}</span>
                     <span className="wf-nachtragen-row__main">
                       <span className="wf-nachtragen-row__title wf-clamp-1">
-                        {session.title || <span className="wf-mute wf-italic">Ohne Titel</span>}
+                        {session.title || <span className="wf-mute">Ohne Titel</span>}
                       </span>
                       <span className="wf-nachtragen-row__sub wf-clamp-1">
                         {[

@@ -146,8 +146,7 @@
   align-items: center;
   gap: var(--s-4);
   padding: var(--s-4) var(--s-5);
-  border: 1px solid transparent;
-  border-left: 2px solid var(--gold-deep);
+  border-radius: var(--radius);
   background: var(--bg-1);
   color: var(--ink-soft);
   line-height: 1.45;
@@ -557,7 +556,7 @@
   border-left: 1px solid var(--line);
 }
 .wf-einstellungen-eras li:first-child {
-  border-left-color: var(--gold-deep);
+  border-left-color: var(--line-strong);
 }
 .wf-einstellungen-era__year {
   font-family: var(--font-body);

@@ -394,12 +394,14 @@ button.wf-chronik-marker:hover {
   color: var(--ink-mute);
   stroke-width: 1.6;
 }
-.wf-chronik-mention:hover,
+.wf-chronik-mention:hover {
+  background: var(--bg-2);
+  color: var(--ink);
+}
 .wf-chronik-mention[aria-pressed='true'] {
   background: var(--gold-glow);
   color: var(--gold-bright);
-}
-.wf-chronik-mention[aria-pressed='true'] {
+  font-weight: 600;
 }
 .wf-chronik-mention__count {
   font-size: var(--text-sm);
@@ -447,11 +449,14 @@ button.wf-chronik-marker:hover {
   text-align: left;
   transition: background 0.12s var(--ease);
 }
-.wf-chronik-session:hover,
+.wf-chronik-session:hover {
+  background: var(--bg-2);
+}
 .wf-chronik-session[aria-current='true'] {
   background: var(--gold-glow);
 }
-.wf-chronik-session[aria-current='true'] {
+.wf-chronik-session[aria-current='true'] .wf-chronik-session__title {
+  color: var(--gold-bright);
 }
 .wf-chronik-session__no {
   flex: none;

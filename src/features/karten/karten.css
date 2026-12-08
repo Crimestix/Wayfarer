@@ -70,7 +70,6 @@
   background: var(--gold-glow);
 }
 .wf-karten-row[data-current='true'] {
-  border-left-color: var(--gold);
   background: var(--gold-glow);
   color: var(--gold-bright);
 }
