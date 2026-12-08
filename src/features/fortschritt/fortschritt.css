@@ -21,7 +21,7 @@
   padding: var(--s-3) var(--s-4);
   color: var(--ink-mute);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 
 .wf-fortschritt-card {
@@ -45,7 +45,7 @@
 }
 .wf-fortschritt-card__name {
   min-width: 0;
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   font-weight: 600;
 }
@@ -125,7 +125,7 @@
   color: var(--ink-mute);
   font: inherit;
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
   cursor: pointer;
 }
 .wf-fortschritt-card__reopen:hover {

@@ -197,9 +197,7 @@
   padding: 7px var(--s-4) 6px;
   border-top: 1px solid var(--line-faint);
   border-bottom: 1px solid var(--line-faint);
-  background:
-    linear-gradient(90deg, color-mix(in srgb, var(--gold) 7%, transparent), transparent 60%),
-    var(--bg-1);
+  background: var(--bg-1);
 }
 .wf-chronik-timeline > .wf-chronik-day:first-child {
   border-top: 0;
@@ -241,7 +239,8 @@
 .wf-chronik-day__count {
   min-width: 22px;
   padding: 0 6px;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
+  background: var(--bg-2);
   font-family: var(--font-body);
   font-size: var(--text-xs);
   color: var(--ink-mute);
@@ -270,10 +269,10 @@
   flex: 1 1 0;
   min-width: var(--s-5);
   height: 1px;
-  background: linear-gradient(90deg, transparent, var(--gold-deep));
+  background: var(--line);
 }
 .wf-chronik-marker::after {
-  background: linear-gradient(90deg, var(--gold-deep), transparent);
+  background: var(--line);
 }
 .wf-chronik-marker__label {
   flex: none;
@@ -288,7 +287,7 @@
   min-width: 0;
   overflow: hidden;
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
   white-space: nowrap;
   text-overflow: ellipsis;
   color: var(--ink-mute);
@@ -297,10 +296,10 @@
   color: var(--ink-mute);
 }
 .wf-chronik-marker[data-edge='end']::before {
-  background: linear-gradient(90deg, transparent, var(--line));
+  background: var(--line);
 }
 .wf-chronik-marker[data-edge='end']::after {
-  background: linear-gradient(90deg, var(--line), transparent);
+  background: var(--line);
 }
 button.wf-chronik-marker:hover {
   color: var(--gold-bright);
@@ -397,15 +396,10 @@ button.wf-chronik-marker:hover {
 }
 .wf-chronik-mention:hover,
 .wf-chronik-mention[aria-pressed='true'] {
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--gold) 9%, transparent),
-    transparent 70%
-  );
+  background: var(--gold-glow);
   color: var(--gold-bright);
 }
 .wf-chronik-mention[aria-pressed='true'] {
-  box-shadow: inset 2px 0 0 var(--gold);
 }
 .wf-chronik-mention__count {
   font-size: var(--text-sm);
@@ -455,14 +449,9 @@ button.wf-chronik-marker:hover {
 }
 .wf-chronik-session:hover,
 .wf-chronik-session[aria-current='true'] {
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--gold) 9%, transparent),
-    transparent 70%
-  );
+  background: var(--gold-glow);
 }
 .wf-chronik-session[aria-current='true'] {
-  box-shadow: inset 2px 0 0 var(--gold);
 }
 .wf-chronik-session__no {
   flex: none;
@@ -470,8 +459,8 @@ button.wf-chronik-marker:hover {
   place-items: center;
   width: 44px;
   height: 44px;
-  border: 1px solid var(--line-strong);
-  background: var(--bg-inset);
+  border: 1px solid transparent;
+  background: var(--bg-2);
   font-family: var(--font-body);
   font-variant-numeric: tabular-nums;
   font-size: var(--text-xl);
@@ -490,7 +479,7 @@ button.wf-chronik-marker:hover {
   min-width: 0;
 }
 .wf-chronik-session__title {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   font-weight: 600;
   line-height: 1.2;
@@ -556,7 +545,7 @@ button.wf-chronik-marker:hover {
 }
 .wf-chronik-detail__title::placeholder {
   color: var(--ink-faint);
-  font-style: italic;
+  font-style: normal;
   font-weight: 400;
 }
 .wf-chronik-detail__title:hover {
@@ -619,7 +608,7 @@ input.wf-chronik-facts__date {
   align-items: center;
   gap: 5px;
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
   color: var(--ink-mute);
 }
 .wf-chronik-saved svg {
@@ -671,8 +660,8 @@ textarea.wf-chronik-summary {
   display: flex;
   gap: var(--s-3);
   padding: var(--s-3) var(--s-4);
-  border: 1px solid var(--line);
-  background: var(--bg-inset);
+  border: 1px solid transparent;
+  background: var(--bg-2);
 }
 .wf-chronik-dialog__auto > svg {
   flex: none;
@@ -691,7 +680,7 @@ textarea.wf-chronik-summary {
   margin-right: 2px;
 }
 .wf-chronik-dialog__headline {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   font-weight: 600;
   line-height: 1.25;

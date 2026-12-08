@@ -47,9 +47,9 @@
   flex-direction: column;
   height: min(46vh, 420px);
   overflow: auto;
-  border: 1px solid var(--line-faint);
+  border: 1px solid transparent;
   border-radius: var(--radius);
-  background: var(--bg-inset);
+  background: var(--bg-2);
 }
 .wf-laden-ware {
   display: flex;
@@ -88,7 +88,7 @@
   min-width: 0;
 }
 .wf-laden-ware__name b {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   font-weight: 600;
   line-height: 1.2;
@@ -119,7 +119,7 @@
   padding: var(--s-3);
   color: var(--ink-mute);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 
 /* Anderes dazu: aus der Welt, in Worten */
@@ -151,7 +151,7 @@
   flex-direction: column;
   gap: var(--s-2);
   padding: var(--s-3);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius);
   background: var(--bg-1);
 }
@@ -290,7 +290,8 @@
   flex-direction: column;
   max-height: 44vh;
   overflow: auto;
-  border: 1px solid var(--line-faint);
+  border: 1px solid transparent;
+  background: var(--bg-2);
   border-radius: var(--radius);
 }
 .wf-laden-plan__row {
@@ -332,7 +333,7 @@
 }
 .wf-laden-rules__chip {
   padding: 2px var(--s-2);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius);
   background: none;
   color: var(--ink-soft);
@@ -375,9 +376,9 @@
   height: clamp(200px, 100vh - 480px, 414px);
   overflow: auto;
   padding: 0 var(--s-3) var(--s-2);
-  border: 1px solid var(--line-faint);
+  border: 1px solid transparent;
   border-radius: var(--radius);
-  background: var(--bg-inset);
+  background: var(--bg-2);
 }
 .wf-laden-rules__sub {
   position: sticky;
@@ -449,7 +450,7 @@
 }
 .wf-laden-plan__price--rule {
   color: var(--gold);
-  font-style: italic;
+  font-style: normal;
 }
 
 /* Eine Ware wählen: alles, nach Art gruppiert */
@@ -482,7 +483,8 @@
   align-items: center;
   gap: var(--s-1);
   padding: 0 0 0 var(--s-2);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
+  background: var(--bg-2);
   border-radius: var(--radius);
   font-size: var(--text-sm);
 }
@@ -574,7 +576,7 @@
   color: var(--ink);
 }
 .wf-laden-templates__item b {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   font-weight: 600;
 }
@@ -605,7 +607,7 @@
 }
 .wf-laden-auction__bid {
   color: var(--gold-bright);
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   font-variant-numeric: lining-nums tabular-nums;
 }
@@ -660,28 +662,9 @@
   flex-direction: column;
   gap: var(--s-3);
   padding: var(--s-4) var(--s-5);
-  border: 1px solid var(--line-strong);
+  border: 1px solid transparent;
+  border-radius: var(--radius-lg);
   background: var(--bg-1);
-  box-shadow: var(--shadow-raised);
-}
-.wf-laden-lead::before,
-.wf-laden-lead::after {
-  content: '';
-  position: absolute;
-  width: 13px;
-  height: 13px;
-  border: solid var(--gold);
-  pointer-events: none;
-}
-.wf-laden-lead::before {
-  top: -1px;
-  left: -1px;
-  border-width: 1px 0 0 1px;
-}
-.wf-laden-lead::after {
-  right: -1px;
-  bottom: -1px;
-  border-width: 0 1px 1px 0;
 }
 .wf-laden-shop--lead .wf-laden-shop__title {
   font-size: var(--text-2xl);

@@ -12,7 +12,7 @@
 .wf-beute-head__sub {
   color: var(--ink-mute);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-beute-blank {
   display: grid;
@@ -61,7 +61,7 @@
   min-width: 0;
 }
 .wf-beute-row__what {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   font-weight: 600;
   line-height: 1.2;
@@ -90,7 +90,7 @@
 }
 .wf-beute-share__name {
   color: var(--ink);
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   font-weight: 600;
   text-decoration: none;
@@ -108,7 +108,7 @@ a.wf-beute-share__name:hover {
   padding: var(--s-3) var(--s-4);
   color: var(--ink-mute);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 
 /* Bereitgelegte Beute auf einem Blatt */
@@ -122,7 +122,7 @@ a.wf-beute-share__name:hover {
   flex-direction: column;
   gap: 2px;
   padding: var(--s-2) var(--s-3);
-  border: 1px solid var(--line-faint);
+  border: 1px solid transparent;
   border-radius: var(--radius);
   background: none;
   color: inherit;
@@ -135,7 +135,7 @@ a.wf-beute-share__name:hover {
   background: var(--bg-2);
 }
 .wf-beute-item__what {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   font-weight: 600;
   line-height: 1.2;

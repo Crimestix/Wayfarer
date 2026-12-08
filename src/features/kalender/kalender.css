@@ -298,18 +298,12 @@
 /* Heute: Messing */
 .wf-kal-day--today {
   background:
-    linear-gradient(180deg, var(--gold-glow), transparent 85%),
-    radial-gradient(
-      120% 90% at 0% 0%,
-      color-mix(in srgb, var(--gold) 10%, transparent),
-      transparent 70%
-    );
+    var(--gold-glow);
   box-shadow: inset 0 2px 0 var(--gold);
 }
 .wf-kal-day--today .wf-kal-day__num {
   color: var(--bg-0);
   background: var(--gold);
-  box-shadow: 0 0 12px var(--gold-glow);
 }
 /* Gewählter Tag: feiner Messingrahmen */
 .wf-kal-day--selected::after {
@@ -425,7 +419,7 @@
   padding: 0 8px;
   font-size: var(--text-xs);
   line-height: 20px;
-  font-style: italic;
+  font-style: normal;
   color: var(--ink-mute);
   white-space: nowrap;
   overflow: hidden;
@@ -530,7 +524,7 @@
 .wf-kal-hint {
   padding: var(--s-4);
   color: var(--ink-mute);
-  font-style: italic;
+  font-style: normal;
   font-size: var(--text-sm);
   line-height: 1.4;
 }
@@ -557,7 +551,7 @@
 .wf-kal-everyday summary span {
   font-family: var(--font-body);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
   letter-spacing: 0;
   text-transform: none;
 }
@@ -589,16 +583,12 @@
 }
 button.wf-kal-row:hover,
 .wf-kal-row--link:hover {
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--gold) 8%, transparent),
-    transparent 75%
-  );
+  background: var(--gold-glow);
 }
 .wf-kal-row--note {
   display: block;
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
   color: var(--ink-mute);
   line-height: 1.35;
 }
@@ -746,7 +736,7 @@ button.wf-kal-row:hover,
   border-bottom: 0;
 }
 .wf-kal-moonrow__name {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   font-weight: 600;
   line-height: 1.1;
@@ -802,7 +792,7 @@ button.wf-kal-row:hover,
   flex: none;
   padding: var(--s-4) var(--s-4) var(--s-3);
   border-bottom: 1px solid var(--line-faint);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 6%, transparent), transparent);
+  background: var(--gold-glow);
 }
 .wf-kal-side__when {
   display: flex;
@@ -895,7 +885,7 @@ button.wf-kal-row:hover,
 }
 .wf-kal-pass__preview {
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
   color: var(--ink-mute);
   line-height: 1.35;
 }
@@ -912,11 +902,7 @@ button.wf-kal-row:hover,
   border-bottom: 0;
 }
 .wf-kal-event:hover {
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--gold) 8%, transparent),
-    transparent 75%
-  );
+  background: var(--gold-glow);
 }
 .wf-kal-event__main {
   flex: 1 1 auto;
@@ -930,7 +916,7 @@ button.wf-kal-row:hover,
   display: flex;
   align-items: baseline;
   gap: 8px;
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   font-weight: 600;
   line-height: 1.2;
@@ -997,12 +983,12 @@ button.wf-kal-row:hover,
 .wf-kal-form__note {
   margin-top: -8px;
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
   color: var(--ink-mute);
 }
 .wf-kal-form__aside {
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
   color: var(--ink-mute);
   line-height: 1.3;
 }
@@ -1027,8 +1013,8 @@ button.wf-kal-row:hover,
   flex-direction: column;
   gap: 2px;
   padding: 8px 12px;
-  border: 1px solid var(--line);
-  background: var(--bg-inset);
+  border: 1px solid transparent;
+  background: var(--bg-2);
   text-align: left;
   transition:
     border-color 0.15s var(--ease),

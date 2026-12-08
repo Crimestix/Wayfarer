@@ -12,9 +12,9 @@
 .wf-wege-pill {
   height: 30px;
   padding: 0 11px;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius);
-  background: var(--bg-inset);
+  background: var(--bg-2);
   color: var(--ink-soft);
   font-size: var(--text-sm);
   white-space: nowrap;
@@ -48,9 +48,9 @@
   display: flex;
   gap: var(--s-3);
   padding: var(--s-3);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-left: 2px solid var(--gold);
-  background: var(--bg-inset);
+  background: var(--bg-2);
 }
 .wf-wege-route svg {
   flex: none;
@@ -61,7 +61,7 @@
   stroke-width: 1.6;
 }
 .wf-wege-route__main {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   font-weight: 600;
   line-height: 1.2;

@@ -78,7 +78,7 @@
   background: var(--ember-wash);
 }
 .wf-turn-ask__title {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   line-height: 1.2;
 }
@@ -96,7 +96,7 @@
   margin: 0;
   color: var(--ink-mute);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 
 /* Ein Eintrag */
@@ -105,7 +105,7 @@
   gap: var(--s-3);
   align-items: flex-start;
   padding: var(--s-2) var(--s-3);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-left: 2px solid var(--line-strong);
   background: var(--bg-1);
 }
@@ -131,7 +131,7 @@
   min-width: 0;
 }
 .wf-turn-row__title {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   line-height: 1.2;
 }
@@ -176,7 +176,7 @@
 .wf-turn-rest summary span {
   font-family: var(--font-body);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
   letter-spacing: 0;
   text-transform: none;
 }
@@ -190,7 +190,7 @@
   flex-direction: column;
   gap: var(--s-1);
   padding: var(--s-2) var(--s-3);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   background: var(--bg-1);
   color: var(--ink);
   font: inherit;
@@ -201,7 +201,7 @@
   border-color: var(--gold-deep);
 }
 .wf-turn-clock__title {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   line-height: 1.15;
 }
@@ -281,7 +281,7 @@
   flex-direction: column;
   gap: var(--s-2);
   padding: var(--s-3) var(--s-4);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-left: 2px solid var(--gold-deep);
   background: var(--bg-1);
 }
@@ -340,7 +340,7 @@
   margin-left: var(--s-2);
   color: var(--ink-mute);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-turn-deed__when {
   color: var(--ink-mute);
@@ -363,7 +363,7 @@
 }
 .wf-turn-next b {
   margin-right: var(--s-2);
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-md);
   font-weight: 600;
 }
@@ -375,7 +375,8 @@
   flex-direction: column;
   gap: 2px;
   padding: var(--s-2) var(--s-3);
-  border: 1px solid var(--line-faint);
+  border: 1px solid transparent;
+  background: var(--bg-2);
 }
 .wf-turn-quiet .wf-turn-next {
   padding-top: 0;

@@ -70,8 +70,8 @@
   align-items: center;
   min-height: 36px;
   padding: 6px 10px;
-  border: 1px solid var(--line-faint);
-  background: var(--bg-inset);
+  border: 1px solid transparent;
+  background: var(--bg-2);
 }
 .wf-einstellungen-path {
   overflow-wrap: anywhere;
@@ -81,7 +81,7 @@
 
 /* ── Handgriffe ─────────────────────────────────────────────────────────── */
 .wf-einstellungen-actions {
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   background: var(--bg-1);
 }
 .wf-einstellungen-action {
@@ -95,7 +95,7 @@
 }
 /* Einzelner Handgriff außerhalb einer Gruppe */
 .wf-einstellungen-stack > .wf-einstellungen-action {
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   background: var(--bg-1);
 }
 .wf-einstellungen-action__icon {
@@ -104,8 +104,8 @@
   place-items: center;
   width: 40px;
   height: 40px;
-  border: 1px solid var(--line);
-  background: var(--bg-inset);
+  border: 1px solid transparent;
+  background: var(--bg-2);
   color: var(--gold);
 }
 .wf-einstellungen-action__icon svg {
@@ -146,7 +146,7 @@
   align-items: center;
   gap: var(--s-4);
   padding: var(--s-4) var(--s-5);
-  border: 1px solid var(--line-faint);
+  border: 1px solid transparent;
   border-left: 2px solid var(--gold-deep);
   background: var(--bg-1);
   color: var(--ink-soft);
@@ -274,7 +274,7 @@
   content: '';
   flex: 1;
   height: 1px;
-  background: linear-gradient(90deg, var(--line), transparent);
+  background: var(--line);
 }
 .wf-einstellungen-report__count {
   color: var(--ink-mute);
@@ -326,8 +326,8 @@
   gap: 2px;
   width: 100%;
   padding: var(--s-4);
-  border: 1px solid var(--line);
-  background: var(--bg-inset);
+  border: 1px solid transparent;
+  background: var(--bg-2);
   text-align: left;
   transition:
     border-color 0.15s var(--ease),
@@ -395,8 +395,8 @@
   margin-top: var(--s-2);
   padding: var(--s-2) var(--s-3);
   overflow: auto;
-  border: 1px solid var(--line-faint);
-  background: var(--bg-inset);
+  border: 1px solid transparent;
+  background: var(--bg-2);
   font-size: var(--text-xs);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -428,7 +428,7 @@
   margin: var(--s-3) 0 0;
   padding: 0;
   list-style: none;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   background: var(--line-faint);
 }
 .wf-einstellungen-month {
@@ -520,7 +520,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
   gap: 1px;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   background: var(--line-faint);
 }
 .wf-einstellungen-weekdays li {
@@ -617,8 +617,8 @@
 .wf-einstellungen-progress__bar {
   flex: 1 1 auto;
   height: 6px;
-  border: 1px solid var(--line);
-  background: var(--bg-inset);
+  border: 1px solid transparent;
+  background: var(--bg-2);
 }
 .wf-einstellungen-progress__bar span {
   display: block;
@@ -727,8 +727,8 @@
   margin-top: var(--s-2);
   padding: var(--s-2) var(--s-3);
   overflow: auto;
-  border: 1px solid var(--line);
-  background: var(--bg-inset);
+  border: 1px solid transparent;
+  background: var(--bg-2);
   color: var(--ink-soft);
   font-size: var(--text-sm);
   line-height: 1.5;
@@ -998,9 +998,9 @@ td.wf-einstellungen-rolltable__nr {
   height: 20px;
   margin-top: 3px;
   padding: 0;
-  border: 1px solid var(--line-strong);
+  border: 1px solid transparent;
   border-radius: 10px;
-  background: var(--bg-inset);
+  background: var(--bg-3);
   cursor: pointer;
   transition:
     background 0.15s var(--ease),

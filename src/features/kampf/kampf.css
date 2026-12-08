@@ -143,7 +143,6 @@
 }
 .wf-kampf-row.is-now {
   background: var(--gold-glow);
-  box-shadow: inset 3px 0 var(--gold);
 }
 .wf-kampf-row.is-target {
   background: var(--blood-wash);

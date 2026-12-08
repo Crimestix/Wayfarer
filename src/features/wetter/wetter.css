@@ -36,7 +36,7 @@
   color: var(--ember);
 }
 .wf-wetter-chip__temp {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   font-weight: 600;
   color: var(--ink);
@@ -75,8 +75,8 @@
   place-items: center;
   width: 52px;
   height: 52px;
-  border: 1px solid var(--line);
-  background: var(--bg-inset);
+  border: 1px solid transparent;
+  background: var(--bg-2);
 }
 .wf-wetter__icon svg {
   width: 28px;
@@ -85,7 +85,7 @@
   stroke-width: 1.4;
 }
 .wf-wetter__summary {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-xl);
   font-weight: 600;
   line-height: 1.15;
@@ -98,7 +98,7 @@
 .wf-wetter__note {
   margin-top: 2px;
   color: var(--ink-soft);
-  font-style: italic;
+  font-style: normal;
   font-size: var(--text-sm);
 }
 .wf-wetter__effects {
@@ -137,7 +137,7 @@
 .wf-wetter__parts {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   background: var(--line-faint);
   gap: 1px;
 }
@@ -153,11 +153,7 @@
   font-variant-numeric: tabular-nums;
 }
 .wf-wetter__part[data-current='true'] {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--gold) 14%, transparent),
-    color-mix(in srgb, var(--gold) 4%, transparent)
-  );
+  background: var(--gold-glow);
   color: var(--ink);
 }
 .wf-wetter__part svg,
@@ -246,7 +242,7 @@
   margin: 0;
   color: var(--ink-mute);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 
 /* Am Spieltisch: eine Zeile im Kopf des Ortes */
@@ -333,8 +329,8 @@
   flex-direction: column;
   align-items: center;
   padding: 4px 2px;
-  border: 1px solid var(--line-faint);
-  background: var(--bg-inset);
+  border: 1px solid transparent;
+  background: var(--bg-2);
 }
 .wf-wetter-day__parts span {
   font-family: var(--font-body);

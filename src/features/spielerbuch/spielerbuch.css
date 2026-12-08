@@ -11,7 +11,7 @@
 }
 .wf-spielerbuch-head__sub {
   color: var(--ink-mute);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-spielerbuch-blank {
   display: grid;
@@ -59,14 +59,14 @@
   border-left: 1px solid var(--line);
 }
 .wf-spielerbuch-handout__title {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   font-weight: 600;
 }
 .wf-spielerbuch-handout__text {
   margin-top: var(--s-1);
   color: var(--ink-soft);
-  font-style: italic;
+  font-style: normal;
 }
 
 /* Dinge: Name, die letzten Zeilen, die Vermutungen */
@@ -88,7 +88,7 @@
 .wf-spielerbuch-thing__name {
   align-self: flex-start;
   color: var(--ink);
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   font-weight: 600;
   text-decoration: none;
@@ -103,12 +103,12 @@
 .wf-spielerbuch-thing__magic {
   color: var(--ink-mute);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-spielerbuch-thing__older {
   color: var(--ink-faint);
   font-size: var(--text-xs);
-  font-style: italic;
+  font-style: normal;
 }
 
 /* Vermutungen */
@@ -133,7 +133,7 @@
   color: var(--arcane);
 }
 .wf-spielerbuch-guess__text {
-  font-style: italic;
+  font-style: normal;
 }
 .wf-spielerbuch-guess__note {
   color: var(--ink-mute);
@@ -169,7 +169,8 @@
 .wf-spielerbuch-truth {
   display: flex;
   flex: none;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
+  background: var(--bg-2);
   border-radius: var(--radius);
 }
 .wf-spielerbuch-truth__btn {

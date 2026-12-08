@@ -21,7 +21,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  border: 1px solid var(--line-faint);
+  border: 1px solid transparent;
   background: radial-gradient(
     ellipse at 50% 0%,
     color-mix(in srgb, var(--gold) 5%, transparent),
@@ -73,7 +73,7 @@
   gap: var(--s-3);
   padding: var(--s-5) 0;
   color: var(--ink-mute);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-lk-spin {
   flex: none;
@@ -122,7 +122,7 @@
   align-items: center;
   gap: var(--s-3);
   padding: var(--s-2) var(--s-3);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-left: 2px solid var(--gold);
   background: var(--gold-glow);
 }
@@ -148,8 +148,8 @@
   position: relative;
   height: 128px;
   overflow: hidden;
-  border: 1px solid var(--line);
-  background: var(--bg-inset);
+  border: 1px solid transparent;
+  background: var(--bg-2);
 }
 .wf-lk-banner img {
   width: 100%;
@@ -227,7 +227,7 @@
   font-size: var(--text-sm);
 }
 .wf-lk-meta__alias {
-  font-style: italic;
+  font-style: normal;
 }
 .wf-lk-head__actions {
   flex: none;
@@ -261,8 +261,8 @@
   height: 30px;
   margin: 0 -1px -1px 0;
   padding: 0 14px;
-  border: 1px solid var(--line);
-  background: var(--bg-inset);
+  border: 1px solid transparent;
+  background: var(--bg-2);
   color: var(--ink-mute);
   font-size: var(--text-sm);
 }
@@ -272,11 +272,7 @@
 .wf-lk-pages button[aria-selected='true'] {
   position: relative;
   border-color: var(--gold-deep);
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--gold) 16%, transparent),
-    color-mix(in srgb, var(--gold) 4%, transparent)
-  );
+  background: var(--gold-glow);
   color: var(--gold-bright);
 }
 .wf-lk-pages svg {
@@ -342,7 +338,7 @@
   gap: var(--s-4);
   min-width: 0;
   padding: var(--s-4);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   background: var(--bg-1);
   box-shadow: var(--shadow-raised);
 }
@@ -445,7 +441,7 @@
   font-weight: 650;
 }
 .wf-lk-h {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 600;
   line-height: 1.15;
   color: var(--ink);
@@ -459,17 +455,13 @@
   margin-top: 0.5em;
 }
 .wf-lk-h--1 {
-  padding-bottom: 7px;
-  border-bottom: 1px solid var(--line);
-  font-size: 1.7rem;
-  color: var(--gold-bright);
+  font-size: 1.4rem;
 }
 .wf-lk-h--2 {
-  font-size: 1.38rem;
-  color: var(--gold-bright);
+  font-size: 1.2rem;
 }
 .wf-lk-h--3 {
-  font-size: 1.17rem;
+  font-size: 1.07rem;
 }
 .wf-lk-h--4 {
   font-family: var(--font-body);
@@ -479,7 +471,7 @@
 }
 .wf-lk-link {
   color: var(--gold-bright);
-  border-bottom: 1px solid var(--gold-deep);
+  border-bottom: 1px solid transparent;
 }
 .wf-lk-link:hover {
   border-bottom-color: var(--gold-bright);
@@ -551,14 +543,14 @@
 }
 .wf-lk-inline-code {
   padding: 1px 5px;
-  border: 1px solid var(--line-faint);
-  background: var(--bg-inset);
+  border: 1px solid transparent;
+  background: var(--bg-2);
 }
 .wf-lk-code {
   padding: var(--s-3) var(--s-4);
-  border: 1px solid var(--line-faint);
+  border: 1px solid transparent;
   border-left: 2px solid var(--line-strong);
-  background: var(--bg-inset);
+  background: var(--bg-2);
   color: var(--ink-soft);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -613,7 +605,7 @@
 }
 .wf-lk-list--ordered > li::marker {
   color: var(--gold);
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 600;
 }
 .wf-lk-list .wf-lk-list {
@@ -636,8 +628,8 @@
   flex: none;
   width: 11px;
   height: 11px;
-  border: 1px solid var(--line-strong);
-  background: var(--bg-inset);
+  border: 1px solid transparent;
+  background: var(--bg-3);
   transform: translateY(1px);
 }
 .wf-lk-tasks li[data-checked='true'] i {
@@ -651,7 +643,8 @@
 /* Tabellen */
 .wf-lk-table-wrap {
   overflow-x: auto;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
+  background: var(--bg-2);
 }
 .wf-lk-table {
   width: 100%;
@@ -726,13 +719,13 @@
   --wash: var(--blood-wash);
 }
 .wf-lk-expand {
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   background: color-mix(in srgb, var(--ink) 1.2%, transparent);
 }
 .wf-lk-expand summary {
   padding: 8px var(--s-4);
   cursor: pointer;
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   font-weight: 600;
   color: var(--ink-soft);
@@ -778,14 +771,14 @@
   max-width: 100%;
   max-height: 560px;
   object-fit: contain;
-  border: 1px solid var(--line);
-  background: var(--bg-inset);
+  border: 1px solid transparent;
+  background: var(--bg-2);
 }
 .wf-lk-figure figcaption {
   margin-top: 6px;
   color: var(--ink-mute);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 
 /* Fakten, Anzeigen, Verweise */
@@ -845,8 +838,8 @@
 }
 .wf-lk-meters__bar {
   height: 6px;
-  border: 1px solid var(--line);
-  background: var(--bg-inset);
+  border: 1px solid transparent;
+  background: var(--bg-2);
 }
 .wf-lk-meters__bar i {
   display: block;
@@ -859,12 +852,12 @@
 }
 .wf-lk-links__gone {
   color: var(--ink-faint);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-lk-infobox {
   max-width: 420px;
   padding: var(--s-4);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   background: var(--bg-1);
 }
 
@@ -896,7 +889,7 @@
   gap: 8px;
   color: var(--ink-mute);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-lk-note > svg {
   flex: none;
@@ -916,7 +909,7 @@
   margin-bottom: 4px;
   color: var(--ink-mute);
   font-size: var(--text-xs);
-  font-style: italic;
+  font-style: normal;
 }
 
 /* Fuß des Artikels */
@@ -943,7 +936,7 @@
 }
 .wf-lk-children__more {
   color: var(--ink-mute);
-  font-style: italic;
+  font-style: normal;
 }
 
 .wf-lk-foot {
@@ -965,12 +958,12 @@
 }
 .wf-lk-foot__stamp {
   margin-left: auto;
-  font-style: italic;
+  font-style: normal;
 }
 .wf-lk-blank {
   padding: var(--s-5) 0;
   color: var(--ink-mute);
-  font-style: italic;
+  font-style: normal;
 }
 
 /* ── Artikel finden ─────────────────────────────────────────────────────── */
@@ -1023,8 +1016,8 @@
 }
 .wf-lk-finder__hint kbd {
   padding: 0 5px;
-  border: 1px solid var(--line);
-  background: var(--bg-inset);
+  border: 1px solid transparent;
+  background: var(--bg-2);
   font: inherit;
   color: var(--ink-mute);
 }
@@ -1032,7 +1025,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-style: italic;
+  font-style: normal;
 }
 .wf-lk-finder__busy .wf-lk-spin {
   width: 12px;
@@ -1042,7 +1035,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   background: var(--bg-1);
 }
 .wf-lk-hit {
@@ -1056,12 +1049,7 @@
   border-bottom: 0;
 }
 .wf-lk-hit[data-active='true'] {
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--gold) 10%, transparent),
-    transparent 75%
-  );
-  box-shadow: inset 2px 0 0 var(--gold);
+  background: var(--gold-glow);
 }
 .wf-lk-hit__main {
   flex: 1 1 auto;
@@ -1081,7 +1069,7 @@
   display: flex;
   align-items: center;
   gap: var(--s-2);
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   font-weight: 600;
   line-height: 1.2;
@@ -1121,7 +1109,7 @@
   margin-top: 2px;
   color: var(--ink-soft);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-lk-hit__snippet mark {
   padding: 0 2px;
@@ -1146,7 +1134,7 @@
   color: var(--ink-mute);
   font-family: var(--font-body);
   font-size: var(--text-xs);
-  font-style: italic;
+  font-style: normal;
   font-weight: 400;
   letter-spacing: 0;
 }
@@ -1161,13 +1149,13 @@
   border-top: 1px solid var(--line-faint);
   color: var(--ink-faint);
   font-size: var(--text-xs);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-lk-finder__none {
   padding: var(--s-5) var(--s-4);
   border: 1px dashed var(--line);
   color: var(--ink-mute);
-  font-style: italic;
+  font-style: normal;
   text-align: center;
 }
 .wf-lk-finder__none strong {
@@ -1188,7 +1176,7 @@
   align-items: center;
   gap: var(--s-4);
   padding: var(--s-4);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-left: 2px solid var(--tone);
   background: linear-gradient(
     90deg,
@@ -1229,7 +1217,7 @@
   }
 }
 .wf-lk-status__title {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   font-weight: 600;
   line-height: 1.2;
@@ -1252,7 +1240,8 @@
 }
 .wf-lk-settings__notice {
   padding: var(--s-3) var(--s-4);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
+  background: var(--bg-2);
   border-left: 2px solid var(--gold-deep);
   color: var(--ink-soft);
 }
@@ -1271,7 +1260,7 @@
 }
 .wf-lk-howto ol li::marker {
   color: var(--gold);
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 600;
 }
 .wf-lk-howto em {
@@ -1295,7 +1284,7 @@
 
 /* Baum von LegendKeeper zum Durchblättern */
 .wf-lk-tree {
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   background: var(--bg-1);
 }
 .wf-lk-tree__head {
@@ -1333,11 +1322,7 @@
 }
 .wf-lk-tree__row:hover,
 .wf-lk-tree__row:focus-within {
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--gold) 8%, transparent),
-    transparent 75%
-  );
+  background: var(--gold-glow);
 }
 .wf-lk-tree__toggle {
   flex: none;
@@ -1367,7 +1352,7 @@ button.wf-lk-tree__toggle:hover {
   border: 0;
   background: none;
   text-align: left;
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   font-weight: 600;
   line-height: 1.2;

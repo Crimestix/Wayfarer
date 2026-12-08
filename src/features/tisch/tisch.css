@@ -150,7 +150,7 @@
 .wf-tisch-stage__surface > .wf-netz--stage,
 .wf-tisch-stage__board {
   position: relative;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   background: var(--bg-0);
   overflow: hidden;
 }
@@ -175,7 +175,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--line-faint);
+  border: 1px solid transparent;
   background: var(--bg-1);
 }
 /* Der Kurzblick legt sich über die Bühne. */
@@ -204,7 +204,7 @@
   gap: 1px;
   max-width: 280px;
   padding: var(--s-2) var(--s-3);
-  border: 1px solid var(--line-strong);
+  border: 1px solid transparent;
   background: color-mix(in srgb, var(--bg-1) 92%, transparent);
   box-shadow: var(--shadow-raised);
   color: var(--ink-soft);
@@ -220,7 +220,7 @@
   display: flex;
   align-items: center;
   gap: var(--s-1);
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   color: var(--ink);
 }
@@ -358,7 +358,7 @@
   margin-top: 6px;
   overflow: hidden;
   font-size: var(--text-lg);
-  font-style: italic;
+  font-style: normal;
   line-height: 1.3;
   color: var(--ink-soft);
 }
@@ -403,7 +403,7 @@
   max-height: calc(100vh - 340px);
 }
 .wf-tisch-peek__around {
-  font-style: italic;
+  font-style: normal;
 }
 .wf-tisch-wiki .wf-prose {
   margin: 0;
@@ -453,7 +453,7 @@
   gap: 7px;
   height: 30px;
   padding: 0 10px;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius);
   background: var(--bg-1);
   color: var(--ink);
@@ -497,7 +497,7 @@
   align-self: center;
   color: var(--ink-mute);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -609,7 +609,7 @@
   color: var(--ink-mute);
   font: inherit;
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
   cursor: pointer;
 }
 .wf-tisch-stories__link:hover {
@@ -669,14 +669,14 @@ button.wf-tisch-story__title:enabled:hover b {
   flex: none;
 }
 .wf-tisch-story__title b {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   font-weight: 600;
 }
 .wf-tisch-story__title span {
   color: var(--ink-mute);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-tisch-story__line {
   color: var(--ink-soft);
@@ -703,7 +703,7 @@ button.wf-tisch-story__title:enabled:hover b {
   margin: 0;
   padding: var(--s-4);
   color: var(--ink-mute);
-  font-style: italic;
+  font-style: normal;
   line-height: 1.45;
 }
 .wf-tisch-gesch {
@@ -743,7 +743,7 @@ button.wf-tisch-story__title:enabled:hover b {
 .wf-tisch-gesch__title {
   flex: 1 1 auto;
   min-width: 0;
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   font-weight: 600;
   line-height: 1.2;
@@ -830,7 +830,7 @@ button.wf-tisch-story__title:enabled:hover b {
   border-bottom: 1px solid var(--line-faint);
   color: var(--ink-mute);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-tisch-abend--blank > a,
 .wf-tisch-abend--blank > button {
@@ -955,7 +955,7 @@ button.wf-tisch-story__title:enabled:hover b {
   color: var(--ink-mute);
   font: inherit;
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
   cursor: pointer;
 }
 .wf-tisch-dazu__foot button:hover {
@@ -1019,7 +1019,7 @@ button.wf-tisch-story__title:enabled:hover b {
   flex: 1 1 auto;
   min-width: 0;
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
   color: var(--ink-mute);
 }
 .wf-tisch-since .wf-chron-list {
@@ -1043,7 +1043,7 @@ button.wf-tisch-story__title:enabled:hover b {
   background: none;
   color: var(--ink-mute);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
   text-align: center;
 }
 .wf-tisch-more:hover {
@@ -1095,7 +1095,7 @@ button.wf-tisch-story__title:enabled:hover b {
 .wf-tisch-hint {
   max-width: 62ch;
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
   color: var(--ink-mute);
 }
 .wf-tisch-hint a {
@@ -1141,7 +1141,7 @@ button.wf-tisch-story__title:enabled:hover b {
   padding: 0 var(--s-3);
   overflow: hidden;
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
   line-height: 1.3;
   color: var(--ink-mute);
   -webkit-box-orient: vertical;
@@ -1194,7 +1194,7 @@ button.wf-tisch-story__title:enabled:hover b {
 .wf-tisch-cast__name {
   flex: 0 1 auto;
   min-width: 4ch;
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   font-weight: 600;
   line-height: 1.18;
@@ -1524,7 +1524,7 @@ button.wf-tisch-story__title:enabled:hover b {
   border-bottom: 1px solid var(--line-faint);
   background: var(--bg-inset);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
   line-height: 1.3;
   color: var(--ink-mute);
 }
@@ -1549,9 +1549,9 @@ button.wf-tisch-story__title:enabled:hover b {
 .wf-tisch-composer__box {
   display: flex;
   align-items: flex-start;
-  border: 1px solid var(--line-strong);
+  border: 1px solid transparent;
   border-radius: var(--radius);
-  background: var(--bg-inset);
+  background: var(--bg-2);
   transition:
     border-color 0.15s var(--ease),
     box-shadow 0.15s var(--ease);
@@ -1587,7 +1587,7 @@ button.wf-tisch-story__title:enabled:hover b {
 }
 .wf-tisch-composer__field::placeholder {
   color: var(--ink-mute);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-tisch-composer__send {
   flex: none;
@@ -1746,7 +1746,7 @@ button.wf-tisch-story__title:enabled:hover b {
   place-items: center;
   width: 27px;
   height: 27px;
-  border: 1px solid var(--line-strong);
+  border: 1px solid transparent;
   border-radius: 50%;
   background: var(--bg-1);
   color: var(--ink-mute);
@@ -1769,7 +1769,7 @@ button.wf-tisch-story__title:enabled:hover b {
   min-width: 0;
 }
 .wf-tisch-due__title {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   font-weight: 600;
   line-height: 1.2;
@@ -2014,7 +2014,8 @@ button.wf-tisch-story__title:enabled:hover b {
   gap: var(--s-3);
   margin: 0;
   padding: var(--s-3) var(--s-4);
-  border: 1px solid var(--line-faint);
+  border: 1px solid transparent;
+  background: var(--bg-2);
 }
 .wf-tisch-splitrow__remove {
   position: absolute;
@@ -2061,7 +2062,7 @@ button.wf-tisch-story__title:enabled:hover b {
   width: 15px;
   height: 15px;
   padding: 2px;
-  border: 1px solid var(--line-strong);
+  border: 1px solid transparent;
   border-radius: 50%;
   background: var(--bg-2);
   color: var(--ink-soft);
@@ -2387,14 +2388,14 @@ button.wf-tisch-story__title:enabled:hover b {
   max-width: 72ch;
   margin: 0;
   color: var(--ink-mute);
-  font-style: italic;
+  font-style: normal;
   line-height: 1.45;
 }
 .wf-tisch-rules__editor {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius);
   background: var(--bg-1);
 }
@@ -2410,7 +2411,7 @@ button.wf-tisch-story__title:enabled:hover b {
   padding: 2px var(--s-2) 4px;
   color: var(--ink-faint);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-tisch-rules__state[data-dirty='true'] {
   color: var(--gold);
@@ -2449,7 +2450,7 @@ button.wf-tisch-story__title:enabled:hover b {
   padding: 4px 12px 8px;
   color: var(--ink-mute);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 
 /* Wer hier ist: Ein Klick öffnet den Kurzblick (Knopf statt Verweis) */
@@ -2480,9 +2481,9 @@ button.wf-tisch-cast__who:focus-visible {
   align-items: center;
   gap: var(--s-2);
   padding: 4px var(--s-2);
-  border: 1px solid var(--line-strong);
+  border: 1px solid transparent;
   border-radius: var(--radius);
-  background: var(--bg-inset);
+  background: var(--bg-2);
 }
 .wf-tisch-castsearch:focus-within {
   border-color: var(--gold);
@@ -2507,7 +2508,7 @@ button.wf-tisch-cast__who:focus-visible {
 }
 .wf-tisch-castsearch input::placeholder {
   color: var(--ink-mute);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-tisch-castsearch__more {
   flex: none;
@@ -2599,7 +2600,7 @@ button.wf-tisch-cast__who:focus-visible {
 }
 .wf-tisch-peek__tagline {
   margin: 0;
-  font-style: italic;
+  font-style: normal;
   color: var(--ink-soft);
 }
 .wf-tisch-peek__actions {
@@ -2699,7 +2700,7 @@ button.wf-tisch-cast__who:focus-visible {
   color: var(--ink-soft);
   font: inherit;
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2750,7 +2751,7 @@ button.wf-tisch-cast__who:focus-visible {
   border: 0;
   background: none;
   color: var(--ink);
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-md);
   font-weight: 600;
   text-align: left;
@@ -2769,7 +2770,7 @@ button.wf-tisch-cast__who:focus-visible {
   margin: 0;
   color: var(--ink-mute);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-tisch-board__next {
   display: flex;

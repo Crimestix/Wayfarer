@@ -396,9 +396,9 @@ button.wf-wiki-row__toggle:hover {
 /* Umschalter Lesen / Schreiben / Quelltext */
 .wf-wiki-mode {
   display: flex;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius);
-  background: var(--bg-inset);
+  background: var(--bg-2);
 }
 .wf-wiki-mode button {
   display: flex;
@@ -486,7 +486,7 @@ button.wf-wiki-row__toggle:hover {
   gap: 2px;
   margin-bottom: var(--s-3);
   padding: 4px 6px;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   background: var(--bg-2);
   box-shadow: var(--shadow-raised);
 }
@@ -552,8 +552,8 @@ button.wf-wiki-row__toggle:hover {
   flex-direction: column;
   max-height: min(52vh, 420px);
   overflow: auto;
-  border: 1px solid var(--line);
-  background: var(--bg-inset);
+  border: 1px solid transparent;
+  background: var(--bg-2);
 }
 .wf-wiki-pick__row {
   display: grid;
@@ -639,7 +639,7 @@ button.wf-wiki-row__toggle:hover {
   align-items: center;
   gap: 2px var(--s-3);
   padding: var(--s-3) var(--s-4);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   background: var(--bg-1);
   color: inherit;
   text-decoration: none;
@@ -657,7 +657,7 @@ button.wf-wiki-row__toggle:hover {
 }
 .wf-wiki-book__title {
   overflow: hidden;
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   font-weight: 600;
   text-overflow: ellipsis;
@@ -691,7 +691,7 @@ button.wf-wiki-row__toggle:hover {
 }
 .wf-wiki-map__menuhead {
   padding: 6px 12px 4px;
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   font-weight: 600;
   color: var(--ink);
@@ -708,8 +708,8 @@ button.wf-wiki-row__toggle:hover {
   max-height: calc(100vh - 250px);
   min-height: 240px;
   overflow: auto;
-  border: 1px solid var(--line);
-  background: var(--bg-inset);
+  border: 1px solid transparent;
+  background: var(--bg-2);
 }
 .wf-wiki-map__sheet {
   position: relative;
@@ -835,7 +835,7 @@ button.wf-wiki-row__toggle:hover {
 }
 .wf-wiki-pin__label {
   padding: 0 5px;
-  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  border: 1px solid transparent;
   background: color-mix(in srgb, var(--bg-0) 82%, transparent);
   font-size: var(--text-xs);
   line-height: 1.5;
@@ -876,8 +876,8 @@ button.wf-wiki-row__toggle:hover {
   padding: 0;
   overflow: auto;
   list-style: none;
-  border: 1px solid var(--line);
-  background: var(--bg-inset);
+  border: 1px solid transparent;
+  background: var(--bg-2);
 }
 .wf-wiki-versions__row {
   display: flex;
@@ -929,7 +929,7 @@ button.wf-wiki-row__toggle:hover {
   gap: var(--s-3);
 }
 .wf-wiki-versions__stand {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   font-weight: 600;
   color: var(--ink);
@@ -946,8 +946,8 @@ button.wf-wiki-row__toggle:hover {
   max-height: min(56vh, 480px);
   padding: var(--s-3) var(--s-4);
   overflow: auto;
-  border: 1px solid var(--line);
-  background: var(--bg-inset);
+  border: 1px solid transparent;
+  background: var(--bg-2);
   color: var(--ink-soft);
   line-height: 1.5;
   white-space: pre-wrap;
@@ -958,8 +958,8 @@ button.wf-wiki-row__toggle:hover {
 .wf-wiki-diff {
   max-height: min(52vh, 440px);
   overflow: auto;
-  border: 1px solid var(--line);
-  background: var(--bg-inset);
+  border: 1px solid transparent;
+  background: var(--bg-2);
   line-height: 1.45;
 }
 .wf-wiki-diff__line {

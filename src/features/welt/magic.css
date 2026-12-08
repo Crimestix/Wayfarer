@@ -64,7 +64,7 @@
 }
 .wf-welt-recharge__roll {
   color: var(--ink);
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
 }
 .wf-welt-recharge__row {

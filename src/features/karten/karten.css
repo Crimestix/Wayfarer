@@ -164,9 +164,9 @@
 }
 .wf-karten-tools {
   display: flex;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius);
-  background: var(--bg-inset);
+  background: var(--bg-2);
 }
 .wf-karten-tool {
   display: inline-flex;
@@ -213,7 +213,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-karten-chips {
   display: flex;
@@ -226,7 +226,7 @@
   gap: 6px;
   min-height: 30px;
   padding: 0 10px;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius);
   background: none;
   color: var(--ink-soft);
@@ -358,12 +358,13 @@
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ember) 40%, transparent);
 }
 .wf-karten-peek__hint {
-  font-style: italic;
+  font-style: normal;
 }
 .wf-karten-peek__stage {
   flex: none;
   height: min(calc(100vh - 300px), 660px);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
+  background: var(--bg-2);
 }
 
 /* Was das Gewählte bedeutet */
@@ -376,7 +377,7 @@
   gap: var(--s-2);
   width: min(340px, calc(100% - 84px));
   padding: var(--s-3) var(--s-4) var(--s-4);
-  border: 1px solid var(--line-strong);
+  border: 1px solid transparent;
   border-radius: var(--radius);
   background: var(--bg-2);
   box-shadow: var(--shadow-float);

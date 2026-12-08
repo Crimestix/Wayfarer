@@ -36,7 +36,7 @@
   padding: var(--s-3) var(--s-4);
   color: var(--ink-mute);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-dungeon-side__list {
   flex: 1 1 auto;
@@ -61,7 +61,7 @@
   background: var(--gold-glow);
 }
 .wf-dungeon-item__name {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   font-weight: 600;
   color: var(--ink);
@@ -311,7 +311,7 @@
 .wf-dungeon-size button {
   width: 1.5rem;
   height: 1.5rem;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius);
   background: transparent;
   color: var(--ink-mute);
@@ -336,7 +336,7 @@
   align-items: center;
   gap: var(--s-2);
   padding: 5px var(--s-2);
-  border: 1px solid var(--line-faint);
+  border: 1px solid transparent;
   border-radius: var(--radius);
   background: transparent;
   color: var(--ink-soft);
@@ -542,7 +542,7 @@
 }
 .wf-dungeon-halt__title {
   margin: 0;
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   font-weight: 600;
   color: var(--ink);

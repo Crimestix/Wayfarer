@@ -35,8 +35,8 @@
 }
 .wf-abgleich-probe__grid button {
   padding: 4px 6px;
-  border: 1px solid var(--line);
-  background: var(--bg-inset);
+  border: 1px solid transparent;
+  background: var(--bg-2);
   color: var(--ink-soft);
   font: inherit;
   text-align: left;

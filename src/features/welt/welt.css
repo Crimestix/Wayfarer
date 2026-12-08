@@ -90,7 +90,7 @@
 .wf-welt-filter {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   background: var(--line-faint);
   gap: 1px;
 }
@@ -122,11 +122,7 @@
 .wf-welt-filter button[aria-selected='true'],
 .wf-welt-filter button[aria-checked='true'] {
   color: var(--gold-bright);
-  background: linear-gradient(
-    180deg,
-    var(--gold-glow),
-    color-mix(in srgb, var(--gold) 6%, transparent)
-  );
+  background: var(--gold-glow);
   box-shadow: inset 0 -1px 0 var(--gold);
 }
 .wf-welt-filter button[aria-selected='true'] span {
@@ -190,7 +186,7 @@
   margin-left: auto;
   font-family: var(--font-body);
   font-size: var(--text-xs);
-  font-style: italic;
+  font-style: normal;
   letter-spacing: 0;
   text-transform: none;
 }
@@ -240,7 +236,7 @@
   min-width: 0;
   font-family: var(--font-body);
   font-size: var(--text-xs);
-  font-style: italic;
+  font-style: normal;
   font-weight: 400;
   letter-spacing: 0;
   text-transform: none;
@@ -329,12 +325,7 @@
   background: color-mix(in srgb, var(--ink) 4%, transparent);
 }
 .wf-welt-row[aria-current='page'] {
-  background: linear-gradient(
-    90deg,
-    var(--gold-glow),
-    color-mix(in srgb, var(--gold) 3%, transparent)
-  );
-  box-shadow: inset 2px 0 0 var(--gold);
+  background: var(--gold-glow);
 }
 .wf-welt-row[aria-current='page'] .wf-welt-row__name {
   color: var(--gold-bright);
@@ -349,8 +340,8 @@
   width: 28px;
   height: 28px;
   overflow: hidden;
-  border: 1px solid var(--line);
-  background: var(--bg-inset);
+  border: 1px solid transparent;
+  background: var(--bg-2);
   color: var(--ink-mute);
 }
 .wf-welt-row__icon svg {
@@ -423,12 +414,7 @@
 }
 /* Im Baum leuchtet die ganze Zeile samt Einzug – sonst klebte der Messingstrich am Namen. */
 .wf-welt-tree__row:has(> .wf-welt-row[aria-current='page']) {
-  background: linear-gradient(
-    90deg,
-    var(--gold-glow),
-    color-mix(in srgb, var(--gold) 3%, transparent)
-  );
-  box-shadow: inset 2px 0 0 var(--gold);
+  background: var(--gold-glow);
 }
 .wf-welt-row--place[aria-current='page'] {
   background: none;
@@ -469,9 +455,9 @@
   justify-content: space-between;
   margin-bottom: var(--s-4);
   padding: var(--s-3) var(--s-4);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-left: 2px solid var(--gold);
-  background: var(--bg-inset);
+  background: var(--bg-2);
 }
 .wf-welt-write p {
   margin: 0;
@@ -588,29 +574,8 @@
 }
 .wf-welt-hero__image {
   position: relative;
-  padding: 5px;
-  border: 1px solid var(--line);
-  background: var(--bg-inset);
-  box-shadow: var(--shadow-raised);
-}
-.wf-welt-hero__image::before,
-.wf-welt-hero__image::after {
-  content: '';
-  position: absolute;
-  width: 11px;
-  height: 11px;
-  border: solid var(--gold);
-  pointer-events: none;
-}
-.wf-welt-hero__image::before {
-  top: -1px;
-  left: -1px;
-  border-width: 1px 0 0 1px;
-}
-.wf-welt-hero__image::after {
-  right: -1px;
-  bottom: -1px;
-  border-width: 0 1px 1px 0;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
 }
 .wf-welt-hero__image .wf-portrait {
   display: grid;
@@ -646,13 +611,13 @@
 .wf-welt-hero__alias {
   margin-top: 2px;
   color: var(--ink-mute);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-welt-hero__tagline {
   margin-top: 6px;
   max-width: 62ch;
   font-size: var(--text-lg);
-  font-style: italic;
+  font-style: normal;
   line-height: 1.35;
   color: var(--ink-soft);
 }
@@ -720,7 +685,7 @@
   gap: var(--s-4);
   margin-top: var(--s-5);
   padding: 10px var(--s-3) 10px var(--s-4);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-left: 3px solid var(--att-color);
   background:
     linear-gradient(90deg, color-mix(in srgb, var(--att-color) 11%, transparent), transparent 55%),
@@ -750,7 +715,7 @@
   min-width: 0;
   color: var(--ink-mute);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-welt-pips {
   flex: none;
@@ -812,28 +777,9 @@
   position: relative;
   gap: var(--s-5);
   padding: var(--s-4);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
+  border-radius: var(--radius-lg);
   background: var(--bg-1);
-  box-shadow: var(--shadow-raised);
-}
-.wf-welt-cols__side::before,
-.wf-welt-cols__side::after {
-  content: '';
-  position: absolute;
-  width: 9px;
-  height: 9px;
-  border: solid var(--gold-deep);
-  pointer-events: none;
-}
-.wf-welt-cols__side::before {
-  top: -1px;
-  left: -1px;
-  border-width: 1px 0 0 1px;
-}
-.wf-welt-cols__side::after {
-  right: -1px;
-  bottom: -1px;
-  border-width: 0 1px 1px 0;
 }
 @container (max-width: 860px) {
   .wf-welt-cols {
@@ -924,7 +870,7 @@
 }
 .wf-welt-lead {
   color: var(--ink-mute);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-welt-hint {
   display: flex;
@@ -936,7 +882,7 @@
 .wf-welt-hint p {
   flex: 1 1 auto;
   min-width: 0;
-  font-style: italic;
+  font-style: normal;
 }
 .wf-welt-hint > :not(p) {
   flex: none;
@@ -952,7 +898,7 @@
 }
 .wf-welt-keys {
   font-size: var(--text-xs);
-  font-style: italic;
+  font-style: normal;
   color: var(--ink-mute);
 }
 
@@ -975,11 +921,7 @@
   border-bottom: 0;
 }
 .wf-welt-entry:hover {
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--gold) 9%, transparent),
-    transparent 80%
-  );
+  background: var(--gold-glow);
 }
 .wf-welt-entry:hover .wf-welt-entry__name {
   color: var(--gold-bright);
@@ -1181,7 +1123,7 @@
   flex: 1 1 200px;
   min-width: 0;
   color: var(--ink-soft);
-  font-style: italic;
+  font-style: normal;
 }
 @container (max-width: 860px) {
   .wf-welt-trail__change {
@@ -1230,7 +1172,7 @@
   flex: 1 1 auto;
   min-width: 0;
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
   color: var(--ink-mute);
 }
 .wf-welt-secret--empty {
@@ -1305,15 +1247,15 @@
 .wf-welt-kin__derived {
   color: var(--ink-faint);
   font-size: var(--text-xs);
-  font-style: italic;
+  font-style: normal;
 }
 
 /* ── Stammbaum (Genogramm) ──────────────────────────────────────────────── */
 .wf-welt-tree__scroll {
   overflow: auto;
   max-height: calc(100vh - 330px);
-  border: 1px solid var(--line);
-  background: var(--bg-inset);
+  border: 1px solid transparent;
+  background: var(--bg-2);
 }
 .wf-welt-tree__sheet {
   position: relative;
@@ -1487,7 +1429,7 @@
 /* ── Vorschläge zur Verwandtschaft ──────────────────────────────────────── */
 .wf-welt-kinhints {
   margin: var(--s-3) 0;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-left: 2px solid var(--arcane);
   background: var(--arcane-wash);
 }
@@ -1580,7 +1522,7 @@
   overflow: hidden;
   font-family: var(--font-body);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
   letter-spacing: 0;
   text-transform: none;
   color: var(--gold);
@@ -1613,7 +1555,7 @@
 .wf-welt-rel__note {
   margin-top: 2px;
   color: var(--ink-soft);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-welt-rel__none {
   color: var(--ink-faint);
@@ -1625,7 +1567,7 @@
   min-height: 36px;
 }
 .wf-welt-relpair__self {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-xl);
   font-weight: 600;
   line-height: 1.1;
@@ -1714,7 +1656,7 @@
 .wf-welt-form__kindhint {
   margin-top: var(--s-2);
   color: var(--ink-mute);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-welt-form__check {
   display: flex;
@@ -1731,7 +1673,7 @@
 }
 .wf-welt-form__status {
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
   color: var(--ink-mute);
 }
 .wf-welt-form__problem {
@@ -1762,7 +1704,7 @@
 .wf-welt-gallery__note {
   margin-top: calc(-1 * var(--s-3));
   color: var(--ink-mute);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-welt-gallery__grid {
   display: grid;
@@ -1772,7 +1714,7 @@
 .wf-welt-card {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   background: var(--bg-1);
   transition: border-color 0.15s var(--ease);
 }
@@ -1862,7 +1804,7 @@
   margin-top: var(--s-2);
   color: var(--ink-mute);
   font-size: var(--text-lg);
-  font-style: italic;
+  font-style: normal;
 }
 /* Die leere Seite zum Losschreiben gleich unter dem Namen der Welt. */
 .wf-welt-landing__write {
@@ -1905,7 +1847,7 @@
 .wf-welt-counts {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   background: var(--line-faint);
   gap: 1px;
 }
@@ -1988,7 +1930,7 @@
   align-items: center;
   gap: var(--s-3);
   padding: var(--s-3) var(--s-4);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-left: 3px solid var(--gold);
   background: color-mix(in srgb, var(--gold) 10%, var(--bg-1));
   transition: border-color 0.15s var(--ease);
@@ -2064,7 +2006,6 @@
 }
 .wf-welt-room--open {
   background: var(--gold-glow);
-  box-shadow: inset 2px 0 0 var(--gold);
 }
 .wf-welt-room__head {
   display: flex;
@@ -2260,7 +2201,7 @@
 .wf-welt-knows__more {
   color: var(--ink-faint);
   font-size: var(--text-xs);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-welt-knows__magic {
   color: var(--ink-soft);
@@ -2302,7 +2243,7 @@
   flex: 1 1 280px;
   min-width: 0;
   color: var(--ink-mute);
-  font-style: italic;
+  font-style: normal;
   font-size: var(--text-sm);
 }
 .wf-welt-life,
@@ -2369,7 +2310,7 @@
 .wf-welt-life__ready {
   margin: var(--s-2) 0 0;
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
   color: var(--ink-mute);
 }
 .wf-welt-life__sub {
@@ -2420,9 +2361,9 @@
   gap: var(--s-1);
   align-items: center;
   padding: 1px var(--s-1) 1px var(--s-2);
-  border: 1px solid var(--line-strong);
+  border: 1px solid transparent;
   border-radius: var(--radius);
-  background: var(--bg-inset);
+  background: var(--bg-2);
   color: var(--ink);
   font-size: var(--text-sm);
 }
@@ -2485,7 +2426,7 @@
 }
 .wf-welt-lex__none {
   color: var(--ink-mute);
-  font-style: italic;
+  font-style: normal;
   text-align: center;
 }
 .wf-welt-lex__group {
@@ -2563,7 +2504,7 @@
 .wf-welt-lex__line {
   color: var(--ink-soft);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-welt-lex__facts {
   display: flex;
@@ -2598,7 +2539,7 @@
   align-items: center;
   gap: var(--s-3);
   padding: var(--s-2) var(--s-3);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   background: var(--bg-1);
   color: inherit;
   text-decoration: none;
@@ -2727,7 +2668,7 @@
   grid-column: 1 / -1;
   color: var(--ink-mute);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-welt-scheme-add {
   margin-top: calc(-1 * var(--s-3));
@@ -2902,7 +2843,7 @@
 }
 .wf-welt-net__node--person .wf-welt-net__mono {
   fill: var(--ink-soft);
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   letter-spacing: 0;
 }
 .wf-welt-net__node--person[data-leader='true'] .wf-welt-net__disc {
@@ -2975,7 +2916,7 @@
   gap: 1px;
   width: max-content;
   padding: 4px 10px;
-  border: 1px solid var(--line-strong);
+  border: 1px solid transparent;
   border-radius: var(--radius);
   background: var(--bg-1);
   box-shadow: var(--shadow-raised);
@@ -3021,7 +2962,7 @@
   margin: 0;
   color: var(--ink-mute);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 
 /* Die Liste neben dem Netz */
@@ -3072,7 +3013,7 @@
   margin: var(--s-2) var(--s-3) var(--s-4);
   color: var(--ink-mute);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 
 /* Noch zu schreiben */
@@ -3117,7 +3058,7 @@
   background: none;
   color: var(--ink-mute);
   font-size: var(--text-xs);
-  font-style: italic;
+  font-style: normal;
   text-align: left;
 }
 .wf-welt-gaps__more:hover {
@@ -3126,7 +3067,7 @@
 .wf-welt-gaps__none {
   padding: var(--s-4);
   color: var(--ink-mute);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-welt-gaps .wf-welt-sec {
   margin-top: var(--s-6);
@@ -3206,12 +3147,12 @@ button.wf-welt-gaps__count:hover {
 }
 .wf-welt-gaps__count--none {
   color: var(--ink-faint);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-welt-gaps__kind {
   color: var(--ink-faint);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 /* Platzhalter: Art und der eine Satz – und aus welcher Geschichte */
 .wf-welt-gaps__stubline {
@@ -3223,7 +3164,7 @@ button.wf-welt-gaps__count:hover {
   flex: none;
   color: var(--ink-mute);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-welt-gaps__from:hover {
   color: var(--gold-bright);
@@ -3283,7 +3224,7 @@ button.wf-welt-gaps__count:hover {
   max-width: 90ch;
   color: var(--ink-mute);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 
 /* „Familien aus Nachnamen“ mit „×“ daneben */
@@ -3337,7 +3278,7 @@ button.wf-welt-gaps__count:hover {
   box-shadow: none;
   font-family: var(--font-body);
   font-size: var(--text-lg);
-  font-style: italic;
+  font-style: normal;
   color: var(--ink-soft);
 }
 .wf-welt-hero__more .wf-welt-hero__taglineinput:hover {
@@ -3362,7 +3303,7 @@ button.wf-welt-gaps__count:hover {
   margin: 0;
   color: var(--ink-mute);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-welt-linkish {
   display: inline-flex;
@@ -3393,28 +3334,9 @@ button.wf-welt-gaps__count:hover {
 .wf-welt-box {
   position: relative;
   padding: var(--s-4) var(--s-5) var(--s-3);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
+  border-radius: var(--radius-lg);
   background: var(--bg-1);
-  box-shadow: var(--shadow-raised);
-}
-.wf-welt-box::before,
-.wf-welt-box::after {
-  content: '';
-  position: absolute;
-  width: 11px;
-  height: 11px;
-  border: solid var(--gold-deep);
-  pointer-events: none;
-}
-.wf-welt-box::before {
-  top: -1px;
-  left: -1px;
-  border-width: 1px 0 0 1px;
-}
-.wf-welt-box::after {
-  right: -1px;
-  bottom: -1px;
-  border-width: 0 1px 1px 0;
 }
 .wf-welt-box__rows {
   display: grid;
@@ -3465,7 +3387,7 @@ button.wf-welt-gaps__count:hover {
 .wf-welt-box__row--blank .wf-welt-box__value {
   color: var(--ink-faint);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-welt-box__row--blank .wf-welt-box__value span {
   opacity: 0;
@@ -3514,7 +3436,7 @@ button.wf-welt-gaps__count:hover {
   margin: var(--s-2) 0 0;
   color: var(--ink-faint);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 
 /* Text auf derselben Seite */
@@ -3558,7 +3480,7 @@ button.wf-welt-gaps__count:hover {
 .wf-welt-attnow__note {
   color: var(--ink-mute);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-welt-ties {
   display: flex;
@@ -3699,7 +3621,7 @@ button.wf-welt-gaps__count:hover {
 /* „Vergangenheit“ unter einer Art: leiser als die Gruppe darüber, eingerückt. */
 .wf-welt-past .wf-welt-fold__head {
   padding-left: calc(var(--s-3) + 12px);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-welt-gallery__past {
   margin-top: var(--s-5);
@@ -3773,7 +3695,7 @@ button.wf-welt-gaps__count:hover {
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--s-2);
-  font-style: italic;
+  font-style: normal;
 }
 
 /* Filter der Kachelansicht: je Kategorie, was sie ausmacht – leise Auswahlen in einer Zeile. */
@@ -3813,7 +3735,8 @@ button.wf-welt-gaps__count:hover {
   gap: var(--s-2);
   margin-bottom: var(--s-5);
   padding: var(--s-3);
-  border: 1px solid var(--line-faint);
+  border: 1px solid transparent;
+  background: var(--bg-2);
 }
 .wf-welt-history__form .wf-welt-history__line {
   grid-column: 1 / 5;
@@ -3937,10 +3860,10 @@ button.wf-welt-gaps__count:hover {
   gap: var(--s-3);
   margin: 0 0 var(--s-3);
   padding: var(--s-2) var(--s-3);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-left: 2px solid var(--gold);
   border-radius: var(--radius);
-  background: var(--bg-inset);
+  background: var(--bg-2);
   font-size: var(--text-sm);
   color: var(--ink-soft);
 }
@@ -3955,7 +3878,7 @@ button.wf-welt-gaps__count:hover {
   padding: 4px var(--s-4) var(--s-2);
   color: var(--ink-mute);
   font-size: var(--text-xs);
-  font-style: italic;
+  font-style: normal;
 }
 /* Das kleine Formular „Eigene Kategorie anlegen“ – in einer Zeile, bricht um, wenn es eng wird. */
 .wf-welt-ownform {
@@ -4002,10 +3925,10 @@ button.wf-welt-gaps__count:hover {
 }
 .wf-welt-ownpanel__form {
   padding: var(--s-3);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-left: 2px solid var(--gold);
   border-radius: var(--radius);
-  background: var(--bg-inset);
+  background: var(--bg-2);
 }
 .wf-welt-ownpanel__suggest {
   display: flex;
@@ -4017,9 +3940,9 @@ button.wf-welt-gaps__count:hover {
 .wf-welt-ownchip {
   display: inline-flex;
   align-items: center;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: 999px;
-  background: var(--bg-inset);
+  background: var(--bg-2);
 }
 .wf-welt-ownchip > button:first-child {
   padding: 2px 4px 2px 10px;
@@ -4166,9 +4089,9 @@ button.wf-welt-gaps__count:hover {
 }
 .wf-welt-ownchip__solo {
   padding: 2px 10px;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: 999px;
-  background: var(--bg-inset);
+  background: var(--bg-2);
   color: var(--ink-soft);
   font: inherit;
   font-size: var(--text-sm);

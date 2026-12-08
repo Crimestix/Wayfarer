@@ -48,7 +48,7 @@
   padding: var(--s-3) var(--s-4);
   color: var(--ink-mute);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-erk-side__list {
   flex: 1 1 auto;
@@ -73,7 +73,7 @@
   background: var(--gold-glow);
 }
 .wf-erk-row__name {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   font-weight: 600;
   color: var(--ink);
@@ -525,7 +525,7 @@
 }
 .wf-hexmap__place text {
   fill: var(--ink);
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 600;
   paint-order: stroke;
   stroke: var(--bg-0);
@@ -596,7 +596,7 @@
   display: flex;
   align-items: center;
   gap: var(--s-2);
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   color: var(--ink);
 }
@@ -606,7 +606,7 @@
   align-items: flex-start;
   gap: var(--s-2);
   color: var(--ink-mute);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-erk-travel__where svg,
 .wf-erk-travel__here svg {
@@ -693,8 +693,8 @@
   flex-direction: column;
   gap: 6px;
   padding: var(--s-3);
-  border: 1px solid var(--line);
-  background: var(--bg-inset);
+  border: 1px solid transparent;
+  background: var(--bg-2);
   font-size: var(--text-sm);
   line-height: 1.4;
   color: var(--ink-soft);
@@ -733,7 +733,7 @@
 }
 .wf-erk-detail__where {
   color: var(--ink-mute);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-erk-legend {
   display: flex;
@@ -887,7 +887,7 @@
   left: calc(3.25rem + var(--s-4));
   bottom: var(--s-3);
   padding: 4px var(--s-3);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--bg-1) 88%, transparent);
   color: var(--ink-mute);
@@ -959,7 +959,7 @@
 .wf-erk-size button {
   width: 1.6rem;
   height: 1.6rem;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius);
   background: transparent;
   color: var(--ink-soft);
@@ -1018,7 +1018,7 @@
   gap: 6px;
   min-width: 0;
   padding: 3px 6px 3px 3px;
-  border: 1px solid var(--line-faint);
+  border: 1px solid transparent;
   border-radius: var(--radius);
   background: var(--bg-1);
   color: var(--ink-soft);
@@ -1216,7 +1216,7 @@
 .wf-erk-proposal__text {
   margin: 0;
   color: var(--ink-mute);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-erk-proposal__more {
   color: var(--ink-faint);
@@ -1342,7 +1342,7 @@
 }
 .wf-hexline__name {
   font-family: var(--font-display);
-  font-style: italic;
+  font-style: normal;
   font-weight: 600;
   paint-order: stroke;
   stroke: var(--bg-inset);
@@ -1626,7 +1626,8 @@
   flex-direction: column;
   gap: 2px;
   padding: var(--s-2);
-  border: 1px solid var(--line-faint);
+  border: 1px solid transparent;
+  background: var(--bg-2);
   border-left: 2px solid var(--ember);
 }
 /* Ein vorgeschlagener Bau: gestrichelt wie ein Feld mit Vorschlag, bis er angenommen ist. */
@@ -1690,7 +1691,8 @@
   justify-content: space-between;
   gap: var(--s-2);
   padding: var(--s-2) var(--s-3);
-  border: 1px solid var(--line-faint);
+  border: 1px solid transparent;
+  background: var(--bg-2);
   color: var(--ink-soft);
   font-size: var(--text-sm);
 }
@@ -1790,9 +1792,9 @@
   padding: var(--s-1) 0;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--line-faint);
+  border: 1px solid transparent;
   border-radius: var(--radius);
-  background: var(--bg-inset);
+  background: var(--bg-2);
 }
 .wf-erk-add__row {
   display: flex;
@@ -1872,7 +1874,7 @@
 }
 .wf-hexmap__drop text {
   fill: var(--ink);
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 600;
   paint-order: stroke;
   stroke: var(--bg-0);
@@ -1908,7 +1910,7 @@
   cursor: pointer;
 }
 .wf-hexmap__lair text {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 600;
   fill: var(--ember);
   paint-order: stroke;
@@ -1917,7 +1919,7 @@
   stroke-linejoin: round;
 }
 .wf-hexmap__lair[data-proposed] text {
-  font-style: italic;
+  font-style: normal;
   fill-opacity: 0.8;
 }
 /* Die ruhige Zeile für das Feld unter dem Zeiger – immer gleich hoch, nie ein Tooltip. */
@@ -1958,7 +1960,8 @@
   flex-direction: column;
   gap: var(--s-2);
   padding: var(--s-2);
-  border: 1px solid var(--line-faint);
+  border: 1px solid transparent;
+  background: var(--bg-2);
   border-left: 2px solid var(--gold);
 }
 .wf-erk-site[data-proposed] {
@@ -2041,7 +2044,7 @@
 }
 .wf-erk-head__title {
   min-width: 0;
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   color: var(--ink);
 }
@@ -2054,7 +2057,7 @@
   bottom: var(--s-3);
   z-index: 3;
   width: min(320px, 45%);
-  border: 1px solid var(--line-strong);
+  border: 1px solid transparent;
   background: var(--bg-1);
   box-shadow: var(--shadow-float);
 }
@@ -2070,7 +2073,7 @@
   gap: var(--s-2);
   max-width: calc(100% - 2 * var(--s-3));
   padding: 6px var(--s-3);
-  border: 1px solid var(--line-strong);
+  border: 1px solid transparent;
   background: var(--bg-1);
   box-shadow: var(--shadow-float);
   color: var(--ink);

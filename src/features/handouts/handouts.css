@@ -53,13 +53,12 @@
 }
 .wf-handouts-item--on {
   background: var(--gold-glow);
-  box-shadow: inset 2px 0 0 var(--gold);
 }
 .wf-handouts-item--given {
   opacity: 0.6;
 }
 .wf-handouts-item__title {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   font-weight: 600;
 }
@@ -83,8 +82,8 @@
   min-height: 0;
   overflow: auto;
   padding: var(--s-4);
-  border: 1px solid var(--line);
-  background: var(--bg-inset);
+  border: 1px solid transparent;
+  background: var(--bg-2);
 }
 
 /* ── Das Blatt ── */
@@ -97,7 +96,7 @@
     radial-gradient(ellipse at 20% 10%, rgba(255, 255, 255, 0.35), transparent 60%),
     radial-gradient(ellipse at 80% 90%, var(--map-paper-edge), transparent 70%), var(--map-paper);
   color: var(--map-ink);
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: 1.18rem;
   line-height: 1.55;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);

@@ -37,7 +37,7 @@
 .wf-unter__none {
   color: var(--ink-mute);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-unter__lights {
   display: flex;
@@ -61,7 +61,7 @@
   stroke-width: 1.6;
 }
 .wf-unter__light-name {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   font-weight: 600;
 }
@@ -92,7 +92,7 @@
   margin-top: 4px;
   color: var(--ink-mute);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-unter__select {
   margin-top: var(--s-2);

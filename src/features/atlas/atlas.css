@@ -98,7 +98,7 @@
   margin: 0;
   padding: var(--s-4);
   color: var(--ink-mute);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-atlas-row {
   display: grid;
@@ -155,7 +155,7 @@
   background: var(--bg-1);
 }
 .wf-atlas-card__name {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   font-weight: 600;
   color: var(--ink);
@@ -232,7 +232,7 @@
   justify-content: space-between;
   gap: var(--s-4);
   padding: 5px var(--s-3);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   background: color-mix(in srgb, var(--bg-void) 78%, transparent);
   color: var(--ink-soft);
   font-size: var(--text-sm);
@@ -254,7 +254,7 @@
   left: var(--s-3);
   bottom: 46px;
   display: flex;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius);
   background: var(--bg-1);
 }
@@ -296,7 +296,7 @@
   margin: 0;
   transform: translate(-50%, -50%);
   color: var(--ink-mute);
-  font-style: italic;
+  font-style: normal;
   text-align: center;
 }
 
@@ -322,8 +322,8 @@
   place-items: center;
   max-height: 62vh;
   overflow: auto;
-  border: 1px solid var(--line);
-  background: var(--bg-inset);
+  border: 1px solid transparent;
+  background: var(--bg-2);
 }
 .wf-atlas-trace__canvas {
   display: block;
@@ -357,8 +357,8 @@
 .wf-atlas-trace__modes button {
   height: 28px;
   padding: 0 12px;
-  border: 1px solid var(--line);
-  background: var(--bg-inset);
+  border: 1px solid transparent;
+  background: var(--bg-2);
   color: var(--ink-mute);
 }
 .wf-atlas-trace__modes button + button {
@@ -383,8 +383,8 @@ details.wf-atlas-lands[open] {
   margin-left: auto;
   padding: 0 var(--s-2);
   height: 22px;
-  border: 1px solid var(--line);
-  background: var(--bg-inset);
+  border: 1px solid transparent;
+  background: var(--bg-2);
   color: var(--ink-mute);
   font-size: var(--text-xs);
   white-space: nowrap;
@@ -450,7 +450,7 @@ details.wf-atlas-lands[open] {
   font-size: var(--text-sm);
 }
 .wf-atlas-fit__title {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   font-weight: 600;
   color: var(--gold-bright);
@@ -465,8 +465,8 @@ details.wf-atlas-lands[open] {
   flex: 1;
   height: 28px;
   padding: 0 var(--s-2);
-  border: 1px solid var(--line);
-  background: var(--bg-inset);
+  border: 1px solid transparent;
+  background: var(--bg-2);
   color: var(--ink-mute);
 }
 .wf-atlas-fit__kinds button + button {

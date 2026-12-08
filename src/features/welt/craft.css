@@ -94,7 +94,7 @@
   margin: 0;
   color: var(--ink-mute);
   font-size: var(--text-sm);
-  font-style: italic;
+  font-style: normal;
 }
 .wf-welt-profsug__list {
   display: flex;
