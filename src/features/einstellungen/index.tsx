@@ -83,23 +83,26 @@ export default function Page() {
       <div className="wf-page__body">
         <div className="wf-einstellungen-layout">
           <nav className="wf-einstellungen-nav" aria-label="Gruppen der Einstellungen">
-            {groups.map((entry) => (
-              <button
-                key={entry.id}
-                type="button"
-                className="wf-einstellungen-nav__item"
-                aria-pressed={entry.id === group}
-                onClick={() => setGroup(entry.id)}
-              >
-                <span className="wf-einstellungen-nav__title">{entry.title}</span>
-                <span className="wf-einstellungen-nav__sub">
-                  {sections
-                    .filter((s) => s.group === entry.id)
-                    .map((s) => s.title)
-                    .join(' · ')}
-                </span>
-              </button>
-            ))}
+            {groups.map((entry) => {
+              // Die Abschnitte der Gruppe als Unterzeile – nicht, wenn sie nur den Titel wiederholt.
+              const sub = sections
+                .filter((s) => s.group === entry.id)
+                .map((s) => s.title)
+                .filter((title) => title !== entry.title)
+                .join(' · ');
+              return (
+                <button
+                  key={entry.id}
+                  type="button"
+                  className="wf-einstellungen-nav__item"
+                  aria-pressed={entry.id === group}
+                  onClick={() => setGroup(entry.id)}
+                >
+                  <span className="wf-einstellungen-nav__title">{entry.title}</span>
+                  {sub && <span className="wf-einstellungen-nav__sub">{sub}</span>}
+                </button>
+              );
+            })}
           </nav>
           <div className="wf-einstellungen">
             {copies > 0 && (

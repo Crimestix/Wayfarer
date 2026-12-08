@@ -185,8 +185,8 @@ function PageTree({ current }: { current: string | undefined }) {
         <Input
           type="search"
           value={query}
-          placeholder="Seiten durchsuchen …"
-          aria-label="Seiten durchsuchen"
+          placeholder="Baum filtern …"
+          aria-label="Seiten im Baum filtern"
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Escape') setQuery('');
@@ -278,8 +278,9 @@ export function PrepShell() {
         </div>
         <FaceToggle />
         <div className="wf-vorbereiten-bar__end">
-          <SearchField label="Seite suchen …" />
+          <SearchField label="Suchen …" />
           <IconButton
+            variant="ghost"
             label="Einstellungen (wechselt nach Leiten)"
             onClick={() => {
               setFace('lead');

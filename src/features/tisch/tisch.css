@@ -291,9 +291,6 @@
   padding: var(--s-4) var(--s-5) var(--s-4);
   overflow: hidden;
   border-bottom: 1px solid var(--line-faint);
-  background:
-    radial-gradient(90% 160% at 0% 0%, var(--gold-glow), transparent 62%),
-    linear-gradient(180deg, var(--bg-2), transparent);
 }
 .wf-tisch-hero__image {
   position: absolute;
@@ -325,7 +322,6 @@
 }
 .wf-tisch-hero__category {
   flex: none;
-  color: var(--gold);
 }
 .wf-tisch-hero__path::before {
   content: '◆';
@@ -1900,7 +1896,7 @@ button.wf-tisch-story__title:enabled:hover b {
   /* Alle passen nebeneinander – nie seitlich rollen; wird es eng, rückt jeder zusammen
      (`@container` unten). */
   grid-template-columns: repeat(var(--mates), minmax(0, 1fr));
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
   overflow: hidden;
 }
@@ -2030,10 +2026,12 @@ button.wf-tisch-story__title:enabled:hover b {
   container-type: inline-size;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
-  padding: 5px 10px 5px 5px;
-  border-radius: 24px;
+  /* Alle Flächen der Reihe sind gleich hoch (so hoch wie der Gefährte mit den meisten Zeilen):
+     ein kleiner Radius statt einer Pille, damit auch drei Zeilen ruhig aussehen. */
+  padding: 6px 6px 6px 5px;
+  border-radius: var(--radius-lg);
   background: var(--bg-2);
 }
 /* Ein Zustand oder Erschöpfung: ein leiser roter Rand, mit einem Blick zu sehen. */
@@ -2287,13 +2285,21 @@ button.wf-tisch-story__title:enabled:hover b {
   }
 }
 /* Ganz eng (sechs Gefährten neben breiter Leiste bei 1280): Das Bild fällt weg, damit der Name
-   lesbar bleibt; der Charakterbogen bleibt als kleines Zeichen. */
-@container (max-width: 110px) {
+   lesbar bleibt; der Charakterbogen bleibt als kleines Zeichen. Die Marken rücken zusammen, damit
+   auch der letzte Gefährte samt Zahl ganz in seine Fläche passt. */
+@container (max-width: 96px) {
   .wf-tisch-mate .wf-tisch-mate__face {
     display: none;
   }
   .wf-tisch-mate .wf-tisch-mate__sheet > svg {
     position: static;
+  }
+  .wf-tisch-mate .wf-tisch-pip {
+    width: 8px;
+  }
+  .wf-tisch-mate .wf-tisch-pip i {
+    width: 6px;
+    height: 6px;
   }
 }
 

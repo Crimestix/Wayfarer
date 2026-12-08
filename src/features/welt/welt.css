@@ -370,9 +370,8 @@
   flex-direction: column;
 }
 .wf-welt-row__name {
-  font-family: var(--font-display);
-  font-size: 1.1rem;
-  font-weight: 600;
+  font-size: var(--text-md);
+  font-weight: 500;
   line-height: 1.2;
   color: var(--ink);
 }
@@ -480,44 +479,71 @@
 }
 
 /* Drei Blicke auf die Welt: nach Art, in Ordnern oder als Netz */
+/* Oben ein Segment (Nach Art, Ordner, Netz, Geschichte), darunter „Noch zu schreiben“ und
+   „Ohne Kategorie“ als ruhige Zeilen mit Zahl – nie ein umbrechendes Segment. */
 .wf-welt-layout {
-  display: grid;
-  grid-template-columns: auto auto auto;
+  display: flex;
+  flex-direction: column;
   gap: 2px;
-  padding: 2px;
-  border-radius: var(--radius);
+}
+.wf-welt-layout__seg {
+  display: flex;
+  gap: 2px;
+  margin-bottom: var(--s-1);
+  padding: 3px;
+  border-radius: var(--radius-lg);
   background: var(--bg-2);
 }
-.wf-welt-layout button {
-  padding: 4px var(--s-1);
+.wf-welt-layout__seg button {
+  flex: 1 1 auto;
+  height: 28px;
+  padding: 0 var(--s-1);
   border: 0;
-  border-radius: calc(var(--radius) - 2px);
+  border-radius: var(--radius);
   background: none;
   color: var(--ink-mute);
   font-family: var(--font-body);
   font-size: var(--text-xs);
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
 }
-.wf-welt-layout button:hover {
+.wf-welt-layout__seg button:hover {
+  background: var(--bg-3);
   color: var(--ink);
 }
-.wf-welt-layout button[aria-selected='true'] {
+.wf-welt-layout__seg button[aria-selected='true'] {
   background: var(--bg-0);
-  color: var(--gold-bright);
+  box-shadow: var(--shadow-raised);
+  color: var(--ink);
 }
-/* Zweite Reihe: „Geschichte“ und „Noch zu schreiben“ (über zwei Spalten). */
-.wf-welt-layout .wf-welt-layout__wide {
-  grid-column: span 2;
+.wf-welt-layout .wf-welt-layout__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  height: 30px;
+  padding: 0 var(--s-2);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--ink-soft);
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
 }
-.wf-welt-layout .wf-welt-layout__full {
-  grid-column: span 3;
+.wf-welt-layout .wf-welt-layout__row:hover {
+  background: var(--bg-2);
+  color: var(--ink);
 }
-.wf-welt-layout__full span,
-.wf-welt-layout__wide span {
-  margin-left: 6px;
-  color: var(--ink-faint);
+.wf-welt-layout .wf-welt-layout__row[aria-selected='true'] {
+  background: var(--bg-2);
+  color: var(--ink);
+}
+.wf-welt-layout__row span {
+  color: var(--ink-mute);
+  font-size: var(--text-xs);
 }
 
 .wf-welt-stage {
@@ -965,8 +991,7 @@
   flex-direction: column;
 }
 .wf-welt-entry__name {
-  font-family: var(--font-display);
-  font-size: var(--text-lg);
+  font-size: var(--text-md);
   font-weight: 600;
   line-height: 1.2;
 }
@@ -1028,8 +1053,7 @@
   filter: drop-shadow(0 0 8px color-mix(in srgb, var(--gold) 45%, transparent));
 }
 .wf-welt-party__state {
-  font-family: var(--font-display);
-  font-size: var(--text-lg);
+  font-size: var(--text-md);
   font-weight: 600;
   line-height: 1.2;
 }
@@ -1114,8 +1138,7 @@
   color: var(--ember);
 }
 .wf-welt-dates__title {
-  font-family: var(--font-display);
-  font-size: var(--text-lg);
+  font-size: var(--text-md);
   font-weight: 600;
   line-height: 1.2;
 }
@@ -1243,8 +1266,7 @@
   color: var(--ink-soft);
 }
 .wf-welt-kin__who {
-  font-family: var(--font-display);
-  font-size: var(--text-lg);
+  font-size: var(--text-md);
   font-weight: 600;
   color: var(--ink);
 }
@@ -1403,9 +1425,8 @@
   background: var(--bg-inset);
 }
 .wf-welt-tree__name {
-  font-family: var(--font-display);
   font-size: var(--text-md);
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.15;
 }
 .wf-welt-tree__node:hover .wf-welt-tree__name {
@@ -1573,8 +1594,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 2px 10px;
-  font-family: var(--font-display);
-  font-size: 1.28rem;
+  font-size: var(--text-md);
   font-weight: 600;
   line-height: 1.2;
 }
@@ -1614,8 +1634,7 @@
   padding: 8px var(--s-3);
   border-left: 2px solid var(--gold-deep);
   background: var(--gold-glow);
-  font-family: var(--font-display);
-  font-size: var(--text-lg);
+  font-size: var(--text-md);
   font-weight: 600;
 }
 
@@ -1635,8 +1654,7 @@
   background: var(--gold-glow);
 }
 .wf-welt-quickrel__name {
-  font-family: var(--font-display);
-  font-size: var(--text-lg);
+  font-size: var(--text-md);
   font-weight: 600;
   line-height: 1.15;
   max-width: 170px;
@@ -1779,8 +1797,7 @@
   box-shadow: var(--focus);
 }
 .wf-welt-card__name {
-  font-family: var(--font-display);
-  font-size: var(--text-lg);
+  font-size: var(--text-md);
   font-weight: 600;
   line-height: 1.15;
   color: var(--ink);
@@ -1989,8 +2006,7 @@
 }
 .wf-welt-here__name {
   display: block;
-  font-family: var(--font-display);
-  font-size: var(--text-xl);
+  font-size: var(--text-md);
   font-weight: 600;
   line-height: 1.15;
 }
@@ -2071,8 +2087,7 @@
   color: var(--ink-mute);
 }
 .wf-welt-room__name {
-  font-family: var(--font-display);
-  font-size: var(--text-lg);
+  font-size: var(--text-md);
   font-weight: 600;
 }
 .wf-welt-room__line {
@@ -2530,8 +2545,7 @@
   min-width: 0;
 }
 .wf-welt-lex__name {
-  font-family: var(--font-display);
-  font-size: var(--text-lg);
+  font-size: var(--text-md);
   font-weight: 600;
   line-height: 1.2;
   color: var(--ink);
@@ -2603,8 +2617,7 @@
 }
 .wf-welt-combat__name {
   display: block;
-  font-family: var(--font-display);
-  font-size: var(--text-lg);
+  font-size: var(--text-md);
   font-weight: 600;
   color: var(--ink);
 }
@@ -2640,8 +2653,7 @@
   border: 0;
   background: none;
   color: var(--ink);
-  font-family: var(--font-display);
-  font-size: var(--text-lg);
+  font-size: var(--text-md);
   font-weight: 600;
   text-align: left;
   cursor: pointer;
@@ -3163,8 +3175,7 @@
   border: 0;
   background: none;
   color: var(--ink);
-  font-family: var(--font-display);
-  font-size: var(--text-lg);
+  font-size: var(--text-md);
   text-align: left;
 }
 .wf-welt-gaps__create:hover,
@@ -4226,8 +4237,7 @@ button.wf-welt-gaps__count:hover {
 .wf-welt-unsorted__title {
   overflow: hidden;
   color: var(--ink);
-  font-family: var(--font-display);
-  font-size: var(--text-lg);
+  font-size: var(--text-md);
   font-weight: 600;
   text-decoration: none;
   text-overflow: ellipsis;

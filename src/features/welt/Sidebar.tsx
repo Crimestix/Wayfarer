@@ -784,52 +784,53 @@ export function Sidebar({
           )}
         </div>
         <div className="wf-welt-layout" role="tablist" aria-label="Ansicht der Übersicht">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={layout === 'kinds'}
-            title="Orte, Personen, Fraktionen … nach Art geordnet"
-            onClick={() => setLayout('kinds')}
-          >
-            Nach Art
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={layout === 'tree'}
-            title="Alle Artikel in ihren Ordnern – so, wie sie geschrieben sind"
-            onClick={() => setLayout('tree')}
-          >
-            Ordner
-          </button>
-          {netOn && (
+          <div className="wf-welt-layout__seg">
             <button
               type="button"
               role="tab"
-              aria-selected={layout === 'net'}
-              title="Fraktionen, Familien und ihre Leute als Netz – wer mit wem verbündet oder verfeindet ist"
-              onClick={() => setLayout('net')}
+              aria-selected={layout === 'kinds'}
+              title="Orte, Personen, Fraktionen … nach Art geordnet"
+              onClick={() => setLayout('kinds')}
             >
-              Netz
+              Nach Art
             </button>
-          )}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={layout === 'tree'}
+              title="Alle Artikel in ihren Ordnern – so, wie sie geschrieben sind"
+              onClick={() => setLayout('tree')}
+            >
+              Ordner
+            </button>
+            {netOn && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={layout === 'net'}
+                title="Fraktionen, Familien und ihre Leute als Netz – wer mit wem verbündet oder verfeindet ist"
+                onClick={() => setLayout('net')}
+              >
+                Netz
+              </button>
+            )}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={layout === 'history'}
+              title="Was war: Verstorbene, untergegangene Orte, Ereignisse – nach Zeitaltern"
+              onClick={() => {
+                setLayout('history');
+                navigate('/welt');
+              }}
+            >
+              Geschichte
+            </button>
+          </div>
           <button
             type="button"
             role="tab"
-            className="wf-welt-layout__row2"
-            aria-selected={layout === 'history'}
-            title="Was war: Verstorbene, untergegangene Orte, Ereignisse – nach Zeitaltern"
-            onClick={() => {
-              setLayout('history');
-              navigate('/welt');
-            }}
-          >
-            Geschichte
-          </button>
-          <button
-            type="button"
-            role="tab"
-            className="wf-welt-layout__wide"
+            className="wf-welt-layout__row"
             aria-selected={layout === 'gaps'}
             title="Was im Wiki erwähnt wird, aber noch fehlt – und was noch kurz ist"
             onClick={() => setLayout('gaps')}
@@ -841,7 +842,7 @@ export function Sidebar({
             <button
               type="button"
               role="tab"
-              className="wf-welt-layout__full"
+              className="wf-welt-layout__row"
               aria-selected={layout === 'unsorted'}
               title="Artikel, die noch zu keinem Eintrag der Welt gehören – einordnen oder löschen"
               onClick={() => {
