@@ -101,6 +101,130 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+/* Die Zeilen: ziehen, Rechtsklick, Tastatur. */
+.wf-vorbereiten-tree__rows {
+  position: relative;
+  user-select: none;
+}
+.wf-vorbereiten-tree__rows[data-dragging] {
+  cursor: grabbing;
+  user-select: none;
+}
+.wf-vorbereiten-tree__row {
+  position: relative;
+  outline: none;
+}
+.wf-vorbereiten-tree__row:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--gold);
+}
+.wf-vorbereiten-tree__row[data-faint] .wf-wiki-row__link {
+  color: var(--ink-mute);
+}
+.wf-vorbereiten-tree__row[data-dragging] {
+  opacity: 0.45;
+}
+/* Ablegen: eine Linie davor oder danach, hinein tönt die Zeile. */
+.wf-vorbereiten-tree__row[data-drop='before']::before,
+.wf-vorbereiten-tree__row[data-drop='after']::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 4px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--gold);
+  pointer-events: none;
+}
+.wf-vorbereiten-tree__row[data-drop='before']::before {
+  top: -1px;
+}
+.wf-vorbereiten-tree__row[data-drop='after']::after {
+  bottom: -1px;
+}
+.wf-vorbereiten-tree__row[data-drop='inside'] {
+  background: var(--gold-glow);
+  box-shadow: inset 0 0 0 1px var(--gold);
+}
+.wf-vorbereiten-tree__name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.wf-vorbereiten-tree__snippet {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: var(--text-xs);
+  color: var(--ink-mute);
+}
+/* „+“ an der Zeile: erst beim Darüberfahren. */
+.wf-vorbereiten-tree__add {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--ink-mute);
+  opacity: 0;
+}
+.wf-vorbereiten-tree__row:hover .wf-vorbereiten-tree__add,
+.wf-vorbereiten-tree__row:focus-within .wf-vorbereiten-tree__add {
+  opacity: 1;
+}
+.wf-vorbereiten-tree__rows[data-dragging] .wf-vorbereiten-tree__add {
+  opacity: 0;
+}
+.wf-vorbereiten-tree__add:hover {
+  background: var(--bg-3);
+  color: var(--ink);
+}
+.wf-vorbereiten-tree__add svg {
+  width: 14px;
+  height: 14px;
+}
+.wf-vorbereiten-tree__typing {
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+.wf-vorbereiten-tree__input {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--gold);
+  border-radius: var(--radius);
+  background: var(--bg-0);
+  color: var(--ink);
+  font: inherit;
+  outline: none;
+}
+.wf-vorbereiten-tree__ghost {
+  position: fixed;
+  z-index: 1000;
+  max-width: 240px;
+  padding: 4px 10px;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--bg-3);
+  box-shadow: var(--shadow-float);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.wf-vorbereiten-tree__anchor {
+  position: fixed;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
 .wf-vorbereiten-tree__none {
   padding: var(--s-3) var(--s-4);
   color: var(--ink-mute);

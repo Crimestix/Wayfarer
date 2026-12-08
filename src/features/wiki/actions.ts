@@ -37,6 +37,7 @@ import {
   withFirstWords,
 } from './text';
 import { flushEdits, requestFocusEnd } from './editing';
+import { placePlan, type Placement } from './treeOrder';
 
 export interface AppliedLkImport {
   at: string;
@@ -508,6 +509,87 @@ export function moveArticle(db: CampaignDb, articleId: string, parentId: string 
     order: orderAfterLast(articles, parentId, articleId),
   });
   return true;
+}
+
+/**
+ * Setzt eine Seite im Baum an eine Stelle – unter eine andere, davor oder dahinter (Ziehen im Baum,
+ * `treeOrder.ts`). Ein Schritt; gibt `undo` zurück, das nur zurücknimmt, was seither niemand
+ * verschoben hat. Null, wenn es nicht geht oder sie schon dort steht.
+ */
+export function placeArticle(
+  db: CampaignDb,
+  articleId: string,
+  place: Placement,
+): (() => void) | null {
+  const articles = db.getSnapshot().articles;
+  const plan = placePlan(articles, articleId, place);
+  if (!plan?.length) return null;
+  const before = plan.map((w) => articles[w.id]!);
+  db.batch(() => {
+    for (const w of plan) {
+      const current = db.getSnapshot().articles[w.id];
+      if (current) db.put('articles', { ...current, parentId: w.parentId, order: w.order });
+    }
+  });
+  return () =>
+    db.batch(() => {
+      const now = db.getSnapshot().articles;
+      plan.forEach((w, i) => {
+        const current = now[w.id];
+        const was = before[i]!;
+        if (current && current.parentId === w.parentId && current.order === w.order)
+          db.put('articles', { ...current, parentId: was.parentId, order: was.order });
+      });
+    });
+}
+
+/**
+ * Legt eine neue Seite an einer Stelle des Baums an (Vorbereiten: „+“ an der Zeile, „Neue Seite
+ * daneben“). Gehört der Titel schon einem Eintrag der Welt, wird er verbunden, nie ein zweiter
+ * angelegt (`createArticleOfKind`). Gibt die Seite und `undo` zurück (löscht sie ganz, solange
+ * niemand darin schrieb).
+ */
+export function createArticleAt(
+  db: CampaignDb,
+  title: string,
+  place: Placement,
+): { article: Article; undo: () => void } | null {
+  const linkedBefore = new Map(
+    Object.values(db.getSnapshot().entities).map((entity) => [entity.id, entity.lk]),
+  );
+  const created = db.batch(() => {
+    const made = createArticleOfKind(db, {
+      title,
+      parentId: place.parentId,
+      kind: null,
+      scaffold: false,
+    });
+    if (!made) return null;
+    if (place.beforeId) placeArticle(db, made.article.id, place);
+    return made;
+  });
+  if (!created) return null;
+  const id = created.article.id;
+  return {
+    article: db.getSnapshot().articles[id] ?? created.article,
+    undo: () =>
+      db.batch(() => {
+        const now = db.getSnapshot();
+        const article = now.articles[id];
+        if (!article) return;
+        const written = article.docs.some((doc) => doc.text.trim());
+        if (written) {
+          deleteArticle(db, id);
+          return;
+        }
+        for (const entity of Object.values(now.entities))
+          if (entity.lk?.resourceId === id && linkedBefore.has(entity.id))
+            db.put('entities', { ...entity, lk: linkedBefore.get(entity.id) ?? null });
+        for (const child of Object.values(now.articles))
+          if (child.parentId === id) db.put('articles', { ...child, parentId: article.parentId });
+        db.remove('articles', id);
+      }),
+  };
 }
 
 /**

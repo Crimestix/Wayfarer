@@ -20,7 +20,7 @@ export const asNodes = (nodes: readonly Record<string, unknown>[]): ArticleNode[
 type Articles = CampaignData['articles'];
 
 /** Geschwister in der Reihenfolge von LegendKeeper (Zeichen für Zeichen), dann nach Titel. */
-const byOrder = (a: Article, b: Article): number =>
+export const byOrder = (a: Article, b: Article): number =>
   a.order < b.order ? -1 : a.order > b.order ? 1 : a.title.localeCompare(b.title, 'de');
 
 export interface TreeNode {

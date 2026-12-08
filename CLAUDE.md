@@ -120,8 +120,17 @@ nicht übernommen.
   `shell/face.ts`: `useFace`, `setFace` – gibt vorher offene Editoren und Felder ab; gemerkt je
   Rechner in der Konfiguration `face`, nie im Spielstand; Vorgabe Leiten). `App.tsx` wählt die
   Hülle: **Leiten** = `AppShell`, unverändert; **Vorbereiten** = `features/vorbereiten/PrepShell`:
-  links der Baum der Seiten (`ArticleTree`, Suche über `useArticleHits`, „+ Neue Seite“ =
-  `NewArticleDialog askKind={false}`), rechts die Seite (`PrepPage`: `ArticlePage slim` – Pfad,
+  links der Baum der Seiten (`vorbereiten/PrepTree`, Wunsch 8. 12.: „Die Ordnerstruktur links ist
+  ganz wichtig“ – wie LegendKeeper, jede Seite kann Unterseiten haben, keine Sorte „Ordner“):
+  neue Seite an Ort und Stelle („+“ an der Zeile, Rechtsklick „darin“/„daneben“, oben „+ Neue
+  Seite“ – eine Zeile zum Tippen, kein Dialog; `createArticleAt`, Titel eines Eintrags verbindet
+  über `createArticleOfKind`), umbenennen per Doppelklick oder F2 (`renameArticle`, Verweise ziehen
+  mit), ziehen davor/danach/hinein (`placeArticle` mit Rückgängig; Reihenfolge ist `article.order`,
+  Schlüssel aus `keyBetween`/`placePlan` in `wiki/treeOrder.ts`, nie in den eigenen Unterbaum),
+  Tastatur nur im Baum (Pfeile, Eingabe, F2, Entf → Papierkorb mit Rückgängig). Gerechnet in
+  `vorbereiten/tree.ts` (`visibleRows`, `dropPlacement`, `treeKeyAction`, `filteredNodes` – der
+  Filter behält den Weg zu den Treffern); aufgeklappt bleibt bis zum Neustart, nie im Spielstand),
+  rechts die Seite (`PrepPage`: `ArticlePage slim` – Pfad,
   Titel, Text im vorhandenen Editor, Steckbrief nur als kleiner Kasten, das eine Bild
   `PrepImage`). Nichts sonst: keine Leiste, kein Kopf mit Zeit/Ort/Session, keine Fenster des
   Spieltischs (`PrepRequests` lässt nur die Suche nach Seiten zu), Kürzel nur Strg+K und Strg+E.

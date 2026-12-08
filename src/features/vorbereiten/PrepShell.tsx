@@ -5,9 +5,9 @@
  * mit Zeit, Ort und Session, keine Fenster des Spieltischs. Abgleich, Speichern und Schließen
  * laufen in `App.tsx` für beide Gesichter gleich.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FilePlus2, Search, Settings } from 'lucide-react';
-import { Link, Route, Switch, useLocation } from 'wouter';
+import { Route, Switch, useLocation } from 'wouter';
 import { useData, useSaveStatus } from '../../data/hooks';
 import { useTestMode } from '../../data/testMode';
 import { ConfirmHost, Dialog, IconButton, Input, MenuItem, Toaster, Button } from '../../ui';
@@ -15,8 +15,7 @@ import { ConflictDialog } from '../abgleich/ConflictDialog';
 import { ClosingPanel, SyncSign } from '../abgleich/SyncSign';
 import { LkNameSync } from '../import/NameSync';
 import { TwinSync } from '../wiki/TwinSync';
-import { ArticleTree, openForWriting, useArticleHits } from '../wiki';
-import { NewArticleDialog } from '../wiki/ArticleTools';
+import { useArticleHits } from '../wiki';
 import { ArticleIcon } from '../wiki/icons';
 import { ErrorBoundary } from '../../shell/ErrorBoundary';
 import { FaceToggle } from '../../shell/FaceToggle';
@@ -34,6 +33,7 @@ import {
 import emblem from '../../ui/assets/emblem.webp';
 import { isPrepRoute, prepRouteOf } from './model';
 import { PrepArticleRoute, PrepEntityRoute, PrepStart } from './PrepPage';
+import { PrepTree } from './PrepTree';
 import './vorbereiten.css';
 
 const SAVE_LABEL: Record<string, string> = {
@@ -152,16 +152,15 @@ function PrepRequests() {
   return request?.type === 'search' ? <PageSearchDialog /> : null;
 }
 
-/** Links: Suche, „+ Neue Seite“ und der Baum der Seiten. */
+/** Links: Filter, „+ Neue Seite“ und der Baum der Seiten (`PrepTree`). */
 function PageTree({ current }: { current: string | undefined }) {
-  const data = useData();
   const [, navigate] = useLocation();
   const [query, setQuery] = useState('');
-  const [creating, setCreating] = useState(false);
+  const [newAtTop, setNewAtTop] = useState<{ title: string } | null>(null);
   const hits = useArticleHits(query);
-  const parent = current ? (data.articles[current] ?? null) : null;
-  // Die offene Seite ganz ins Bild holen – nach dem Aufklappen des Baums (`ArticleTree`): Steht sie
-  // am Rand oder halb darüber hinaus, rückt sie in die Mitte.
+  const handled = useCallback(() => setNewAtTop(null), []);
+  // Die offene Seite ganz ins Bild holen – nach dem Aufklappen des Baums: Steht sie am Rand oder
+  // halb darüber hinaus, rückt sie in die Mitte.
   const searching = hits !== null;
   useEffect(() => {
     if (!current || searching) return;
@@ -197,49 +196,18 @@ function PageTree({ current }: { current: string | undefined }) {
           variant="ghost"
           className="wf-vorbereiten-tree__new"
           icon={<FilePlus2 />}
-          onClick={() => setCreating(true)}
+          onClick={() => {
+            const title = hits && !hits.length ? query.trim() : '';
+            setQuery('');
+            setNewAtTop({ title });
+          }}
         >
           Neue Seite
         </Button>
       </div>
       <div className="wf-vorbereiten-tree__list">
-        {hits ? (
-          hits.length ? (
-            hits.slice(0, 60).map((hit) => (
-              <Link
-                key={hit.article.id}
-                href={`/wiki/${hit.article.id}`}
-                className="wf-wiki-hit"
-                data-current={hit.article.id === current}
-              >
-                <span className="wf-wiki-hit__title">
-                  <ArticleIcon icon={hit.article.icon} />
-                  {hit.article.title}
-                </span>
-                {hit.snippet && <span className="wf-wiki-hit__sub">{hit.snippet}</span>}
-              </Link>
-            ))
-          ) : (
-            <p className="wf-vorbereiten-tree__none">Keine Seite gefunden.</p>
-          )
-        ) : (
-          <ArticleTree current={current} />
-        )}
+        <PrepTree current={current} hits={hits} newAtTop={newAtTop} onNewHandled={handled} />
       </div>
-      {creating && (
-        <NewArticleDialog
-          parent={parent?.template ? null : parent}
-          initialTitle={hits && !hits.length ? query.trim() : ''}
-          askKind={false}
-          onClose={() => setCreating(false)}
-          onCreated={(article) => {
-            setCreating(false);
-            setQuery('');
-            openForWriting();
-            navigate(`/wiki/${article.id}`);
-          }}
-        />
-      )}
     </nav>
   );
 }
