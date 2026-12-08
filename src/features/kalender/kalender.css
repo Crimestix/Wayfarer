@@ -121,7 +121,7 @@
   font-family: var(--font-body);
   font-size: var(--text-xs);
   font-weight: 600;
-  color: var(--gold-deep);
+  color: var(--ink-mute);
 }
 .wf-kal-weekdays > span[data-today='true'] {
   color: var(--gold-bright);
@@ -194,7 +194,8 @@
   min-width: 22px;
   height: 21px;
   padding: 0 3px;
-  font-family: var(--font-display);
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
   font-size: 1.16rem;
   font-weight: 600;
   line-height: 1;
@@ -214,7 +215,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--gold-deep);
+  color: var(--ink-mute);
 }
 .wf-kal-day__marks svg {
   width: 12px;
@@ -307,7 +308,7 @@
 }
 .wf-kal-day--today .wf-kal-day__num {
   color: var(--bg-0);
-  background: linear-gradient(180deg, var(--gold-bright), var(--gold));
+  background: var(--gold);
   box-shadow: 0 0 12px var(--gold-glow);
 }
 /* Gewählter Tag: feiner Messingrahmen */
@@ -399,11 +400,11 @@
   height: 11px;
   color: var(--kind);
 }
-.wf-kal-bar--past {
-  opacity: 0.55;
-}
+/* Vergangenes tritt zurück – über die Schrift, nie über Durchsichtigkeit (Lesbarkeit). */
+.wf-kal-bar--past,
 .wf-kal-bar--done {
-  opacity: 0.5;
+  background: color-mix(in srgb, var(--kind) 7%, transparent);
+  color: var(--ink-mute);
 }
 /* Erledigte Vorhaben und Fristen sind durchgestrichen; ein eingetretenes Weltereignis ist nur vorbei. */
 .wf-kal-bar--done:not(.wf-kal-kind--world) .wf-kal-bar__title {
@@ -466,7 +467,7 @@
   font-family: var(--font-body);
   font-size: var(--text-xs);
   font-weight: 600;
-  color: var(--gold-deep);
+  color: var(--ink-mute);
 }
 .wf-kal-clock__step {
   display: flex;

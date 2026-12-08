@@ -26,8 +26,8 @@
   /* Schrift – jede mindestens 4,5 : 1 auf allen Flächen. */
   --ink: #ece7df;
   --ink-soft: #bdb5a8;
-  --ink-mute: #9a9285;
-  --ink-faint: #938b7e;
+  --ink-mute: #a39b8e;
+  --ink-faint: #9e9689;
   /* Schrift auf dem Akzent (Hauptknopf). */
   --ink-on-accent: #1a1408;
 
@@ -39,7 +39,7 @@
 
   /* Bedeutungsfarben */
   --blood: #9d2f2a;
-  --blood-bright: #e06a5c;
+  --blood-bright: #e87668;
   --blood-wash: rgba(224, 106, 92, 0.12);
   --moss: #8fb882;
   --moss-wash: rgba(143, 184, 130, 0.12);
@@ -201,7 +201,8 @@
   --radius-lg: 8px;
   --shadow-raised: 0 1px 2px rgba(0, 0, 0, 0.2);
   --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--line);
-  --focus: 0 0 0 2px var(--gold);
+  /* Abgesetzt, damit er auch an gefüllten Flächen im Akzent (Hauptknopf, Häkchen) sichtbar bleibt. */
+  --focus: 0 0 0 2px var(--bg-0), 0 0 0 4px var(--gold);
 
   --rail-width: 212px;
   /* Der Kopf der App: eine Zeile für alle Seiten (30. 11. 2026). */
@@ -230,7 +231,7 @@
   --ink: #1f1d1a;
   --ink-soft: #4a463f;
   --ink-mute: #665f55;
-  --ink-faint: #6b655b;
+  --ink-faint: #635d53;
   --ink-on-accent: #ffffff;
 
   --gold: #875c18;
@@ -246,7 +247,7 @@
   --verdigris: #2f6f67;
   --arcane: #5a4fa3;
   --arcane-wash: rgba(90, 79, 163, 0.1);
-  --ember: #9a5a12;
+  --ember: #864e0e;
   --ember-wash: rgba(154, 90, 18, 0.1);
 
   --att-n5: #b3271e;

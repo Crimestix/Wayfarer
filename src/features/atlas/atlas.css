@@ -124,7 +124,7 @@
 .wf-atlas-row svg {
   width: 14px;
   height: 14px;
-  color: var(--gold-deep);
+  color: var(--ink-mute);
 }
 .wf-atlas-row .wf-atlas-row__inherited {
   color: var(--ink-faint);

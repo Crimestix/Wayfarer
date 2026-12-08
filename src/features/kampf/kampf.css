@@ -39,13 +39,15 @@
   align-items: center;
   gap: var(--s-3);
   padding: var(--s-2) var(--s-3);
-  border: 1px solid var(--line);
+  border: 0;
+  border-radius: var(--radius-lg);
   background: var(--bg-1);
 }
 .wf-kampf-bar__round {
   flex: none;
   min-width: 2.2em;
-  font-family: var(--font-display);
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
   font-size: var(--text-2xl);
   line-height: 1;
   text-align: center;
@@ -80,7 +82,7 @@
   color: var(--ink-soft);
 }
 .wf-kampf-bar__who b {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: var(--text-lg);
   font-weight: 600;
   color: var(--ink);
@@ -101,7 +103,8 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border: 1px solid var(--line);
+  border: 0;
+  border-radius: var(--radius-lg);
   background: var(--bg-1);
 }
 .wf-kampf-order__head {
@@ -139,7 +142,7 @@
   border-bottom: 1px solid var(--line-faint);
 }
 .wf-kampf-row.is-now {
-  background: linear-gradient(90deg, var(--gold-glow), transparent 80%);
+  background: var(--gold-glow);
   box-shadow: inset 3px 0 var(--gold);
 }
 .wf-kampf-row.is-target {
@@ -162,7 +165,8 @@
 }
 .wf-kampf-row__ini,
 .wf-kampf-row .wf-kampf-row__ini-input {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
   font-size: var(--text-lg);
   text-align: right;
   color: var(--ink-mute);
@@ -249,8 +253,9 @@
 }
 .wf-kampf-tag {
   padding: 0 6px;
-  border: 1px solid var(--line);
-  background: none;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--bg-2);
   color: var(--ink-mute);
   font-family: var(--font-body);
   font-size: var(--text-sm);
@@ -269,7 +274,8 @@ button.wf-kampf-tag {
 
 .wf-kampf-head {
   padding: 1px 7px;
-  border: 1px solid var(--line-faint);
+  border: 0;
+  border-radius: var(--radius);
   background: var(--bg-2);
   color: var(--ink-soft);
   font: inherit;
@@ -315,6 +321,7 @@ button.wf-kampf-tag {
 .wf-kampf-actor__name small {
   display: block;
   margin-top: var(--s-1);
+  line-height: 1.4;
   font-family: var(--font-body);
   font-size: var(--text-sm);
   font-weight: 400;
@@ -343,7 +350,8 @@ button.wf-kampf-tag {
 }
 .wf-kampf-stat b {
   display: block;
-  font-family: var(--font-display);
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
   font-size: var(--text-xl);
   line-height: 1;
   color: var(--ink);
@@ -367,7 +375,8 @@ button.wf-kampf-tag {
   align-items: center;
   gap: var(--s-2) var(--s-3);
   padding: var(--s-2) var(--s-3);
-  border: 1px solid var(--line);
+  border: 0;
+  border-radius: var(--radius-lg);
   background: var(--bg-2);
 }
 .wf-kampf-alert > b {
@@ -389,7 +398,8 @@ button.wf-kampf-tag {
   min-width: 0;
 }
 .wf-kampf-alert__dc {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
   font-size: var(--text-lg);
   white-space: nowrap;
   color: var(--gold-bright);
@@ -414,7 +424,8 @@ button.wf-kampf-tag {
   color: var(--ink);
 }
 .wf-kampf-act__roll {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
   font-size: var(--text-lg);
   white-space: nowrap;
   color: var(--gold-bright);
@@ -428,9 +439,11 @@ button.wf-kampf-tag {
 }
 .wf-kampf-act__hit {
   padding: 1px 8px;
-  border: 1px solid var(--line);
+  border: 0;
+  border-radius: var(--radius);
   background: var(--bg-inset);
-  font-family: var(--font-display);
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
   font-size: var(--text-lg);
   color: var(--ink);
 }
@@ -451,7 +464,8 @@ button.wf-kampf-act__hit:hover {
 }
 .wf-kampf-act__toggle {
   padding: 2px 8px;
-  border: 1px solid var(--line);
+  border: 0;
+  border-radius: var(--radius);
   background: var(--bg-2);
   color: var(--ink-faint);
   font: inherit;
@@ -500,7 +514,8 @@ button.wf-kampf-act__hit:hover {
   align-items: center;
   gap: var(--s-2);
   padding: var(--s-2) var(--s-3);
-  border: 1px solid var(--gold-deep);
+  border: 0;
+  border-radius: var(--radius-lg);
   background: var(--bg-1);
 }
 .wf-kampf-dock > * {
@@ -513,7 +528,8 @@ button.wf-kampf-act__hit:hover {
   width: 72px;
   height: 40px;
   border-color: var(--gold);
-  font-family: var(--font-display);
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
   font-size: var(--text-xl);
   text-align: center;
 }

@@ -130,7 +130,7 @@
   box-shadow: inset 0 -1px 0 var(--gold);
 }
 .wf-welt-filter button[aria-selected='true'] span {
-  color: var(--gold-deep);
+  color: var(--ink-mute);
 }
 .wf-welt-filter button:focus-visible {
   position: relative;
@@ -351,7 +351,7 @@
   overflow: hidden;
   border: 1px solid var(--line);
   background: var(--bg-inset);
-  color: var(--gold-deep);
+  color: var(--ink-mute);
 }
 .wf-welt-row__icon svg {
   width: 14px;
@@ -457,7 +457,7 @@
   height: 14px;
 }
 .wf-welt-row__party--below {
-  color: var(--gold-deep);
+  color: var(--ink-mute);
   filter: none;
 }
 
@@ -483,12 +483,15 @@
 .wf-welt-layout {
   display: grid;
   grid-template-columns: auto auto auto;
-  border: 1px solid var(--line-strong);
+  gap: 2px;
+  padding: 2px;
   border-radius: var(--radius);
+  background: var(--bg-2);
 }
 .wf-welt-layout button {
   padding: 4px var(--s-1);
   border: 0;
+  border-radius: calc(var(--radius) - 2px);
   background: none;
   color: var(--ink-mute);
   font-family: var(--font-body);
@@ -501,26 +504,20 @@
   color: var(--ink);
 }
 .wf-welt-layout button[aria-selected='true'] {
-  background: var(--bg-3);
+  background: var(--bg-0);
   color: var(--gold-bright);
 }
 /* Zweite Reihe: „Geschichte“ und „Noch zu schreiben“ (über zwei Spalten). */
 .wf-welt-layout .wf-welt-layout__wide {
   grid-column: span 2;
-  border-top: 1px solid var(--line);
-}
-.wf-welt-layout .wf-welt-layout__row2 {
-  border-top: 1px solid var(--line);
 }
 .wf-welt-layout .wf-welt-layout__full {
   grid-column: span 3;
-  border-top: 1px solid var(--line);
 }
 .wf-welt-layout__full span,
 .wf-welt-layout__wide span {
   margin-left: 6px;
   color: var(--ink-faint);
-  letter-spacing: 0;
 }
 
 .wf-welt-stage {
@@ -712,7 +709,8 @@
 }
 .wf-welt-att__value .wf-attitude {
   gap: 10px;
-  font-family: var(--font-display);
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
   font-size: 1.55rem;
   font-weight: 600;
   line-height: 1;
@@ -789,7 +787,7 @@
   gap: var(--s-5);
   padding: var(--s-4);
   border: 1px solid var(--line);
-  background: linear-gradient(180deg, var(--bg-2) 0%, var(--bg-1) 100%);
+  background: var(--bg-1);
   box-shadow: var(--shadow-raised);
 }
 .wf-welt-cols__side::before,
@@ -1184,7 +1182,7 @@
   padding: var(--s-3) var(--s-4) var(--s-4);
   border: 1px solid color-mix(in srgb, var(--blood) 42%, var(--bg-0));
   border-left: 3px solid var(--blood);
-  background: linear-gradient(90deg, var(--blood-wash), transparent 70%), var(--bg-inset);
+  background: color-mix(in srgb, var(--blood-bright) 10%, var(--bg-inset));
 }
 .wf-welt-secret__head {
   display: flex;
@@ -1345,8 +1343,7 @@
   flex: none;
   overflow: hidden;
   border: 2px solid var(--gold);
-  background: linear-gradient(180deg, #2b241e 0%, #1c1815 100%);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  background: var(--bg-2);
   transition:
     border-color 0.15s var(--ease),
     box-shadow 0.15s var(--ease);
@@ -1709,7 +1706,7 @@
 .wf-welt-form__secret {
   padding: var(--s-3) var(--s-3) var(--s-3) var(--s-4);
   border-left: 3px solid var(--blood);
-  background: linear-gradient(90deg, var(--blood-wash), transparent 80%);
+  background: var(--blood-wash);
 }
 .wf-welt-form__secret .wf-field__label {
   color: var(--blood-bright);
@@ -1842,10 +1839,7 @@
   margin-top: var(--s-2);
   font-size: 3.4rem;
   line-height: 1.05;
-  background: linear-gradient(180deg, var(--gold-bright), var(--gold));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--ink);
 }
 .wf-welt-landing__lead {
   margin-top: var(--s-2);
@@ -1902,7 +1896,7 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  background: linear-gradient(180deg, var(--bg-2), var(--bg-1));
+  background: var(--bg-1);
 }
 .wf-welt-count__show {
   display: flex;
@@ -1918,14 +1912,15 @@
   width: 18px;
   height: 18px;
   stroke-width: 1.4;
-  color: var(--gold-deep);
+  color: var(--ink-mute);
 }
 .wf-welt-count__n {
-  font-family: var(--font-display);
-  font-size: 2.6rem;
-  font-weight: 500;
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.9rem;
+  font-weight: 600;
   line-height: 1;
-  color: var(--gold-bright);
+  color: var(--ink);
   font-variant-numeric: lining-nums;
 }
 .wf-welt-count__label {
@@ -1978,7 +1973,7 @@
   padding: var(--s-3) var(--s-4);
   border: 1px solid var(--line);
   border-left: 3px solid var(--gold);
-  background: linear-gradient(90deg, var(--gold-glow), transparent 70%), var(--bg-1);
+  background: color-mix(in srgb, var(--gold) 10%, var(--bg-1));
   transition: border-color 0.15s var(--ease);
 }
 .wf-welt-here:hover {
@@ -2052,7 +2047,7 @@
   border-bottom: 1px solid var(--line-faint);
 }
 .wf-welt-room--open {
-  background: linear-gradient(90deg, var(--gold-glow), transparent 75%);
+  background: var(--gold-glow);
   box-shadow: inset 2px 0 0 var(--gold);
 }
 .wf-welt-room__head {
@@ -2523,7 +2518,7 @@
 .wf-welt-lex__icon {
   display: inline-flex;
   justify-content: center;
-  color: var(--gold-deep);
+  color: var(--ink-mute);
 }
 .wf-welt-lex__icon svg {
   width: 18px;
@@ -2604,7 +2599,7 @@
 .wf-welt-combat > svg {
   width: 16px;
   height: 16px;
-  color: var(--gold-deep);
+  color: var(--ink-mute);
 }
 .wf-welt-combat__name {
   display: block;
@@ -3156,7 +3151,7 @@
 .wf-welt-gaps__icon {
   display: inline-flex;
   flex: none;
-  color: var(--gold-deep);
+  color: var(--ink-mute);
 }
 .wf-welt-gaps__icon svg {
   width: 15px;
@@ -3388,7 +3383,7 @@ button.wf-welt-gaps__count:hover {
   position: relative;
   padding: var(--s-4) var(--s-5) var(--s-3);
   border: 1px solid var(--line);
-  background: linear-gradient(180deg, var(--bg-2) 0%, var(--bg-1) 100%);
+  background: var(--bg-1);
   box-shadow: var(--shadow-raised);
 }
 .wf-welt-box::before,
@@ -3589,7 +3584,7 @@ button.wf-welt-gaps__count:hover {
 .wf-welt-shophere li > svg {
   width: 16px;
   height: 16px;
-  color: var(--gold-deep);
+  color: var(--ink-mute);
 }
 .wf-welt-shophere__sub {
   margin-left: var(--s-2);

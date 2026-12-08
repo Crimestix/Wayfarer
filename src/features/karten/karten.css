@@ -77,7 +77,7 @@
 .wf-karten-row svg {
   width: 15px;
   height: 15px;
-  color: var(--gold-deep);
+  color: var(--ink-mute);
 }
 .wf-karten-row__text {
   display: grid;

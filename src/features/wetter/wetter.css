@@ -164,7 +164,7 @@
 .wf-wetter__day svg {
   width: 18px;
   height: 18px;
-  color: var(--gold-deep);
+  color: var(--ink-mute);
   stroke-width: 1.6;
 }
 .wf-wetter__part[data-current='true'] svg {
@@ -259,7 +259,7 @@
 .wf-wetter-line svg {
   width: 15px;
   height: 15px;
-  color: var(--gold-deep);
+  color: var(--ink-mute);
 }
 .wf-wetter-line--alert,
 .wf-wetter-line--alert svg {

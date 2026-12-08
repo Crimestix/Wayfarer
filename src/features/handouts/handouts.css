@@ -52,7 +52,7 @@
   background: var(--bg-2);
 }
 .wf-handouts-item--on {
-  background: linear-gradient(90deg, var(--gold-glow), transparent 80%);
+  background: var(--gold-glow);
   box-shadow: inset 2px 0 0 var(--gold);
 }
 .wf-handouts-item--given {

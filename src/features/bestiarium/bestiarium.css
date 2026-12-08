@@ -703,7 +703,8 @@
 }
 .wf-best-foe__hp b {
   color: var(--ink);
-  font-family: var(--font-display);
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
   font-size: var(--text-xl);
   line-height: 1;
 }

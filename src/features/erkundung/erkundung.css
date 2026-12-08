@@ -658,7 +658,7 @@
   flex: none;
   width: 15px;
   height: 15px;
-  color: var(--gold-deep);
+  color: var(--ink-mute);
 }
 /* Lange Ortsnamen: Der Knopf bricht um, statt aus der schmalen Spalte zu ragen. */
 .wf-btn.wf-erk-wrap {
@@ -941,7 +941,10 @@
   bottom: 0;
   font-family: var(--font-body);
   font-size: var(--text-2xs);
-  color: var(--ink-faint);
+  color: var(--ink-mute);
+}
+.wf-erk-rail__tool[aria-pressed='true'] kbd {
+  color: inherit;
 }
 /* Rechts: das Werkzeug und seine Palette */
 .wf-erk-toolpanel {

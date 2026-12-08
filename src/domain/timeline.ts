@@ -1226,7 +1226,7 @@ export function fitView(cal: CalendarDef, view: TimelineView, window: TimeWindow
 
 // ── Auslegen einer Bahn ────────────────────────────────────────────────────
 
-/** Ungefähre Breite eines Zeichens der Beschriftung in Bildpunkten (Crimson Pro, klein). */
+/** Ungefähre Breite eines Zeichens der Beschriftung in Bildpunkten (Inter, klein). */
 export const CHAR_PX = 7;
 /** Halbe Breite einer Marke und Abstand bis zur Schrift. */
 export const MARK_HALF = 7;

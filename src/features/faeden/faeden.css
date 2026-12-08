@@ -1763,7 +1763,7 @@
 .wf-faden-search__hit svg {
   width: 14px;
   height: 14px;
-  color: var(--gold-deep);
+  color: var(--ink-mute);
 }
 .wf-faden-search__hit em {
   color: var(--ink-mute);
@@ -1787,7 +1787,7 @@
   padding-bottom: 1px;
 }
 .wf-faden-pin--article svg {
-  color: var(--gold-deep);
+  color: var(--ink-mute);
 }
 /* Frei hingelegt: Noch hängt nichts daran */
 .wf-faden-pin[data-free='true'] {
@@ -1977,7 +1977,7 @@
   flex: none;
   width: 11px;
   height: 11px;
-  color: var(--gold-deep);
+  color: var(--ink-mute);
 }
 .wf-faden-card__now {
   display: inline-flex;

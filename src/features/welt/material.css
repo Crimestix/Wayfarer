@@ -28,7 +28,7 @@
   padding: 2px var(--s-1) 2px var(--s-2);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: rgba(0, 0, 0, 0.18);
+  background: var(--bg-2);
 }
 .wf-welt-material__item a {
   color: var(--ink);

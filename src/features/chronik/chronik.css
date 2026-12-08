@@ -105,7 +105,6 @@
 /* Gesetzte Filter tragen Messing, damit man sie auf einen Blick sieht. */
 .wf-chronik-filter [data-active] > .wf-picker > .wf-picker__value,
 .wf-chronik-filter select[data-active] {
-  border-color: var(--gold-deep);
   background-color: var(--gold-glow);
   color: var(--gold-bright);
 }
@@ -158,14 +157,13 @@
   gap: 6px;
   height: 28px;
   padding: 0 11px;
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: var(--radius);
-  background: var(--bg-inset);
+  background: var(--bg-2);
   color: var(--ink-mute);
   font-size: var(--text-sm);
   white-space: nowrap;
   transition:
-    border-color 0.15s var(--ease),
     color 0.15s var(--ease),
     background 0.15s var(--ease);
 }
@@ -177,12 +175,11 @@
   opacity: 0.75;
 }
 .wf-chronik-chip:hover {
-  border-color: var(--line-strong);
+  background: var(--bg-3);
   color: var(--ink);
 }
 .wf-chronik-chip[aria-pressed='true'] {
-  border-color: var(--chip-color);
-  background: color-mix(in srgb, var(--chip-color) 13%, transparent);
+  background: color-mix(in srgb, var(--chip-color) 18%, var(--bg-2));
   color: var(--ink);
 }
 .wf-chronik-chip[aria-pressed='true'] svg {
@@ -219,7 +216,8 @@
   color: var(--ink-mute);
 }
 .wf-chronik-day__date {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
   font-size: var(--text-lg);
   font-weight: 600;
   line-height: 1.1;
@@ -344,7 +342,7 @@ button.wf-chronik-marker:hover {
 }
 .wf-chronik-promise--late {
   box-shadow: inset 2px 0 0 var(--blood);
-  background: linear-gradient(90deg, var(--blood-wash), transparent 70%);
+  background: var(--blood-wash);
 }
 .wf-chronik-promise__body {
   flex: 1 1 auto;
@@ -394,7 +392,7 @@ button.wf-chronik-marker:hover {
   flex: none;
   width: 14px;
   height: 14px;
-  color: var(--gold-deep);
+  color: var(--ink-mute);
   stroke-width: 1.6;
 }
 .wf-chronik-mention:hover,
@@ -474,7 +472,8 @@ button.wf-chronik-marker:hover {
   height: 44px;
   border: 1px solid var(--line-strong);
   background: var(--bg-inset);
-  font-family: var(--font-display);
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
   font-size: var(--text-xl);
   font-weight: 600;
   color: var(--ink-soft);
@@ -680,7 +679,7 @@ textarea.wf-chronik-summary {
   width: 18px;
   height: 18px;
   margin-top: 3px;
-  color: var(--gold-deep);
+  color: var(--ink-mute);
   stroke-width: 1.6;
 }
 .wf-chronik-dialog__auto .wf-mute {
@@ -714,7 +713,7 @@ textarea.wf-chronik-summary {
   flex: none;
   width: 15px;
   height: 15px;
-  color: var(--gold-deep);
+  color: var(--ink-mute);
 }
 .wf-chronik-dialog__promise {
   display: flex;
@@ -773,7 +772,7 @@ textarea.wf-chronik-summary {
   width: 14px;
   height: 14px;
   margin-right: 6px;
-  color: var(--gold-deep);
+  color: var(--ink-mute);
   vertical-align: -1px;
 }
 .wf-chronik-source {

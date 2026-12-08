@@ -88,7 +88,7 @@
 }
 .wf-nachtragen-row[aria-current='true'] {
   border-left-color: var(--gold);
-  background: linear-gradient(90deg, var(--gold-glow), transparent 75%);
+  background: var(--gold-glow);
 }
 .wf-nachtragen-row:focus-visible {
   outline: none;
@@ -99,7 +99,8 @@
   font-style: italic;
 }
 .wf-nachtragen-row__no {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
   font-size: var(--text-xl);
   color: var(--gold);
   white-space: nowrap;
@@ -458,7 +459,7 @@
 .wf-nachtragen-prop--on,
 .wf-nachtragen-prop--on:hover {
   border-left-color: var(--gold);
-  background: linear-gradient(90deg, var(--gold-glow), transparent 70%);
+  background: var(--gold-glow);
 }
 /* Erledigt: gedämpft über die Schriftfarben, nie dunkler als --ink-faint. */
 .wf-nachtragen-prop--done .wf-nachtragen-prop__what {

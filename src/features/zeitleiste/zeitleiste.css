@@ -61,7 +61,7 @@
   display: flex;
   height: 66px;
   border-bottom: 1px solid var(--line-strong);
-  background: linear-gradient(180deg, var(--bg-3), var(--bg-1));
+  background: var(--bg-1);
   box-shadow: 0 6px 14px color-mix(in srgb, var(--bg-void) 70%, transparent);
 }
 .wf-zeitleiste-corner {
@@ -160,7 +160,7 @@
   height: 17px;
   padding: 0 7px;
   border-radius: var(--radius);
-  background: linear-gradient(180deg, var(--gold-bright), var(--gold));
+  background: var(--gold);
   box-shadow: 0 0 12px var(--gold-glow);
   color: var(--bg-0);
   font-family: var(--font-body);
@@ -516,7 +516,7 @@
 .wf-zeitleiste-mark[data-kind='milestone'] .wf-zeitleiste-mark__glyph::before {
   width: 11px;
   height: 11px;
-  background: linear-gradient(135deg, var(--gold-bright), var(--gold));
+  background: var(--gold);
   box-shadow: 0 0 10px var(--gold-glow);
 }
 .wf-zeitleiste-mark[data-kind='event'] .wf-zeitleiste-mark__glyph::before {
@@ -636,7 +636,7 @@
   max-width: 320px;
   padding: var(--s-2) var(--s-3);
   border: 1px solid var(--line-strong);
-  background: linear-gradient(180deg, var(--bg-3), var(--bg-2));
+  background: var(--bg-2);
   box-shadow: var(--shadow-float);
   pointer-events: none;
 }
@@ -799,7 +799,8 @@
 }
 .wf-zeitleiste-pickbox__day {
   color: var(--ink);
-  font-family: var(--font-display);
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
   font-size: var(--text-lg);
   font-weight: 600;
 }

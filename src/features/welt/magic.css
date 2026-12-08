@@ -22,7 +22,8 @@
 .wf-welt-magic__count {
   min-width: 2ch;
   color: var(--ink);
-  font-family: var(--font-display);
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
   font-size: var(--text-lg);
   text-align: center;
 }

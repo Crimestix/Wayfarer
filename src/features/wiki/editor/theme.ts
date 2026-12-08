@@ -166,7 +166,7 @@ const shared = [
   { tag: tags.string, color: 'var(--ink-mute)' },
   { tag: tags.labelName, color: 'var(--ink-mute)' },
   { tag: tags.escape, color: 'var(--ink-mute)' },
-  { tag: tags.contentSeparator, color: 'var(--gold-deep)' },
+  { tag: tags.contentSeparator, color: 'var(--ink-mute)' },
   { tag: tags.atom, color: 'var(--gold)' },
 ];
 
