@@ -17,7 +17,6 @@ import { ChevronRight, EyeOff, FilePlus2, FolderPlus, Pencil, Plus, Trash2 } fro
 import { Link, useLocation } from 'wouter';
 import { useData, useDb } from '../../data/hooks';
 import { KIND_LABEL } from '../../domain/derive';
-import { roomArticleIds } from '../../domain/rooms';
 import { MenuItem, Popover, cx, toast, useHoldDraft } from '../../ui';
 import { openForWriting } from '../wiki';
 import { createArticleAt, deleteArticle, placeArticle, renameArticle } from '../wiki/actions';
@@ -33,6 +32,7 @@ import {
   filteredNodes,
   parentIds,
   placeBeside,
+  rollStep,
   treeKeyAction,
   visibleRows,
   type DropZone,
@@ -64,15 +64,12 @@ function TitleInput({
   initial,
   depth,
   label,
-  escapeKeeps = false,
   onDone,
 }: {
   initial: string;
   depth: number;
   label: string;
-  /** Escape behält, was getippt ist (neue Seite); sonst verwirft es (Umbenennen). */
-  escapeKeeps?: boolean;
-  /** `null` = verworfen. */
+  /** `null` = verworfen (Escape). Verlassen des Felds übernimmt, was getippt ist. */
   onDone: (title: string | null) => void;
 }) {
   const [value, setValue] = useState(initial);
@@ -99,7 +96,7 @@ function TitleInput({
             finish(value);
           } else if (e.key === 'Escape') {
             e.preventDefault();
-            finish(escapeKeeps && value.trim() ? value : null);
+            finish(null);
           }
         }}
         onBlur={() => finish(value)}
@@ -153,14 +150,9 @@ export function PrepTree({
     () => new Map((hits ?? []).map((hit) => [hit.article.id, hit.snippet ?? ''])),
     [hits],
   );
-  // Die Räume eines Ortes stehen auf seiner Seite, nicht im Baum – außer der offene und Treffer.
-  const hidden = useMemo(() => {
-    const ids = roomArticleIds(data);
-    if (current) ids.delete(current);
-    for (const id of hitIds ?? []) ids.delete(id);
-    return ids;
-  }, [data, current, hitIds]);
-  const tree = useMemo(() => articleTree(articles, hidden), [articles, hidden]);
+  // Hier steht jede Seite im Baum, auch die Räume eines Ortes: Vorbereiten zeigt sie nirgends sonst,
+  // und so hängt jede Unterseite an ihrem echten Platz.
+  const tree = useMemo(() => articleTree(articles), [articles]);
   const nodes = useMemo(
     () => (hitIds ? filteredNodes(tree.roots, hitIds) : tree.roots),
     [tree, hitIds],
@@ -247,18 +239,31 @@ export function PrepTree({
     focusRow(id);
     if (typed === null) return;
     flushEdits();
+    const before = title(id);
     const result = renameArticle(db, id, typed);
     if (result === 'empty')
       toast({ title: 'Ohne Titel geht es nicht', body: 'Der bisherige Titel bleibt.', slot: 'baum' });
-    else if (result !== 'missing' && result.relinked > 0)
+    else if (result !== 'missing') {
+      const now = db.getSnapshot().articles[id]?.title ?? '';
+      if (!now || now === before) return;
       toast({
-        title: 'Umbenannt',
-        body:
-          result.relinked === 1
-            ? 'Die Verweise in einer Seite sind mitgezogen.'
-            : `Die Verweise in ${result.relinked} Seiten sind mitgezogen.`,
+        title: `Umbenannt in „${now}“`,
+        ...(result.relinked > 0 && {
+          body:
+            result.relinked === 1
+              ? 'Die Verweise in einer Seite sind mitgezogen.'
+              : `Die Verweise in ${result.relinked} Seiten sind mitgezogen.`,
+        }),
         slot: 'baum',
+        action: {
+          label: 'Rückgängig',
+          run: () => {
+            flushEdits();
+            if (db.getSnapshot().articles[id]?.title === now) renameArticle(db, id, before);
+          },
+        },
       });
+    }
   };
 
   const trash = (id: string) => {
@@ -267,12 +272,18 @@ export function PrepTree({
     flushEdits();
     const back = article.parentId;
     const wasOpen = current === id;
+    const kids = Object.values(articles).filter((a) => a.parentId === id && !a.template).length;
     const undo = deleteArticle(db, id);
     if (wasOpen) navigate(back ? `/wiki/${back}` : '/wiki');
     if (undo)
       toast({
         title: 'In den Papierkorb gelegt',
-        body: article.title,
+        body:
+          kids === 0
+            ? article.title
+            : kids === 1
+              ? `${article.title} – ihre Unterseite steht jetzt an ihrer Stelle.`
+              : `${article.title} – ihre ${kids} Unterseiten stehen jetzt an ihrer Stelle.`,
         slot: 'baum',
         action: {
           label: 'Rückgängig',
@@ -292,7 +303,7 @@ export function PrepTree({
     const parent = where.parentId ? title(where.parentId) : null;
     toast({
       title: `„${title(id)}“ verschoben`,
-      body: parent ? `Jetzt unter „${parent}“.` : 'Jetzt ganz oben.',
+      body: parent ? `Jetzt unter „${parent}“.` : 'Jetzt auf der obersten Ebene.',
       slot: 'baum',
       action: { label: 'Rückgängig', run: undo },
     });
@@ -313,9 +324,29 @@ export function PrepTree({
       if (unfold.current) clearTimeout(unfold.current.timer);
       unfold.current = null;
     };
+    // Am oberen oder unteren Rand der Liste rollt sie beim Ziehen von selbst.
+    let pointerY = 0;
+    let roll: ReturnType<typeof setInterval> | null = null;
+    const stopRoll = () => {
+      if (roll) clearInterval(roll);
+      roll = null;
+    };
+    const startRoll = () => {
+      if (roll) return;
+      roll = setInterval(() => {
+        const list = listRef.current;
+        const scroller = list?.closest<HTMLElement>('.wf-vorbereiten-tree__list') ?? list?.parentElement;
+        if (!scroller || !dragRef.current) return;
+        const box = scroller.getBoundingClientRect();
+        const step = rollStep(pointerY, box.top, box.bottom);
+        if (step) scroller.scrollTop += step;
+      }, 16);
+    };
     const onMove = (e: PointerEvent) => {
       const start = press.current;
       if (!start) return;
+      pointerY = e.clientY;
+      startRoll();
       const current = dragRef.current;
       if (!current) {
         if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < 5) return;
@@ -365,6 +396,7 @@ export function PrepTree({
       const finished = dragRef.current;
       press.current = null;
       clearUnfold();
+      stopRoll();
       if (!finished) return;
       justDragged.current = true;
       setTimeout(() => (justDragged.current = false), 0);
@@ -375,6 +407,7 @@ export function PrepTree({
       if (e.key !== 'Escape' || !dragRef.current) return;
       press.current = null;
       clearUnfold();
+      stopRoll();
       setDrag(null);
     };
     window.addEventListener('pointermove', onMove);
@@ -385,6 +418,7 @@ export function PrepTree({
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('keydown', onKey);
       clearUnfold();
+      stopRoll();
     };
   }, [db, setExpanded]);
 
@@ -394,7 +428,9 @@ export function PrepTree({
     // Nie aus einem Textfeld heraus; ein Klick lässt den Fokus auch auf dem Verweis der Zeile.
     if (target.closest('input, textarea, [contenteditable="true"]')) return;
     const id = target.closest<HTMLElement>('[data-tree-id]')?.dataset.treeId;
-    if (!id || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!id || e.ctrlKey || e.altKey) return;
+    // Am Mac heißt die Löschtaste „Backspace“ (auch mit ⌘ wie im Finder).
+    if (e.metaKey && e.key !== 'Backspace') return;
     const action = treeKeyAction(rows, id, e.key);
     if (!action) return;
     e.preventDefault();
@@ -457,7 +493,8 @@ export function PrepTree({
         style={{ paddingLeft: 8 + row.depth * 14 }}
         onFocus={() => setFocusId(row.id)}
         onPointerDown={(e) => {
-          if (e.button !== 0 || (e.target as HTMLElement).closest('button, input')) return;
+          // Beim Filtern fehlen Geschwister im Bild – dort wird nicht gezogen (wie nicht umbenannt).
+          if (hitIds || e.button !== 0 || (e.target as HTMLElement).closest('button, input')) return;
           press.current = { id: row.id, x: e.clientX, y: e.clientY };
         }}
         onClickCapture={(e) => {
@@ -529,7 +566,6 @@ export function PrepTree({
         initial={draft.title}
         depth={slot.depth}
         label="Titel der neuen Seite"
-        escapeKeeps
         onDone={finishNew}
       />,
     );

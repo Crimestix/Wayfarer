@@ -186,8 +186,18 @@ export function planLkImport(
     const docs = incoming.docs.map((doc) =>
       doc.mapId && mapIdOf.has(doc.mapId) ? { ...doc, mapId: mapIdOf.get(doc.mapId)! } : doc,
     );
+    // Wo eine Seite im Baum steht, bestimmt Wayfarer: Eine schon übernommene Seite behält ihren
+    // Platz und ihre Reihenfolge, auch wenn sie in Wayfarer verschoben wurde (Ordnerbaum) – nur
+    // neue Seiten kommen an ihre Stelle aus dem Export.
     raw[incoming.id] = old
-      ? { ...incoming, docs, created: old.created, rev: old.rev + 1 }
+      ? {
+          ...incoming,
+          docs,
+          parentId: old.parentId,
+          order: old.order,
+          created: old.created,
+          rev: old.rev + 1,
+        }
       : { ...incoming, docs };
   }
   // Erst wenn alle Titel bekannt sind, lassen sich die Verweise als Text schreiben.

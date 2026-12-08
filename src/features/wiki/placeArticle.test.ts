@@ -3,7 +3,7 @@ import { CampaignDb } from '../../data/db';
 import { elarisCampaign } from '../../data/seed';
 import { MemoryStore } from '../../data/store';
 import { createEntity } from '../../domain/schema';
-import { createArticle, createArticleAt, placeArticle } from './actions';
+import { createArticle, createArticleAt, deleteArticle, placeArticle } from './actions';
 import { siblingsOf } from './treeOrder';
 
 async function setup() {
@@ -57,5 +57,31 @@ describe('createArticleAt', () => {
     expect(db.getSnapshot().entities[entity.id]!.lk?.resourceId).toBe(made.article.id);
     made.undo();
     expect(db.getSnapshot().entities[entity.id]!.lk).toBeNull();
+  });
+});
+
+describe('deleteArticle', () => {
+  it('setzt die Unterseiten an die Stelle der gelöschten und nimmt es zurück', async () => {
+    const { db, make, order } = await setup();
+    make('Vorher');
+    const folder = make('Ordner');
+    make('Nachher');
+    make('Erste Unterseite', folder.id);
+    make('Zweite Unterseite', folder.id);
+    const undo = deleteArticle(db, folder.id)!;
+    expect(order(null)).toEqual(['Vorher', 'Erste Unterseite', 'Zweite Unterseite', 'Nachher']);
+    undo();
+    expect(order(null)).toEqual(['Vorher', 'Ordner', 'Nachher']);
+    expect(order(folder.id)).toEqual(['Erste Unterseite', 'Zweite Unterseite']);
+  });
+  it('setzt Unterseiten einer Unterseite in ihre Reihe', async () => {
+    const { db, make, order } = await setup();
+    const top = make('Oben');
+    make('A', top.id);
+    const mid = make('Mitte', top.id);
+    make('B', top.id);
+    make('Innen', mid.id);
+    deleteArticle(db, mid.id);
+    expect(order(top.id)).toEqual(['A', 'Innen', 'B']);
   });
 });

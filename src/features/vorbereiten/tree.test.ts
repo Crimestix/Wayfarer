@@ -7,6 +7,7 @@ import {
   dropZone,
   filteredNodes,
   placeBeside,
+  rollStep,
   treeKeyAction,
   visibleRows,
 } from './tree';
@@ -106,7 +107,17 @@ describe('Tastatur', () => {
     expect(treeKeyAction(rows, 'a2', 'Enter')).toEqual({ type: 'open', id: 'a2' });
     expect(treeKeyAction(rows, 'a2', 'F2')).toEqual({ type: 'rename', id: 'a2' });
     expect(treeKeyAction(rows, 'a2', 'Delete')).toEqual({ type: 'delete', id: 'a2' });
+    expect(treeKeyAction(rows, 'a2', 'Backspace')).toEqual({ type: 'delete', id: 'a2' });
     expect(treeKeyAction(rows, 'a2', 'x')).toBeNull();
+  });
+});
+
+describe('Rollen beim Ziehen', () => {
+  it('rollt nur am Rand, näher am Rand schneller', () => {
+    expect(rollStep(300, 100, 700)).toBe(0);
+    expect(rollStep(102, 100, 700)).toBeLessThan(0);
+    expect(rollStep(698, 100, 700)).toBeGreaterThan(rollStep(670, 100, 700));
+    expect(rollStep(102, 100, 150)).toBe(0);
   });
 });
 

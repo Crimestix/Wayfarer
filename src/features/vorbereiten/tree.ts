@@ -152,6 +152,7 @@ export function treeKeyAction(
     case 'F2':
       return { type: 'rename', id: row.id };
     case 'Delete':
+    case 'Backspace': // die Löschtaste am Mac
       return { type: 'delete', id: row.id };
     default:
       return null;
@@ -184,4 +185,12 @@ export function parentIds(nodes: readonly TreeNode[]): Set<string> {
   };
   walk(nodes);
   return ids;
+}
+
+/** Wie weit die Liste beim Ziehen am Rand rollt (je Takt): näher am Rand schneller, sonst 0. */
+export function rollStep(y: number, top: number, bottom: number, edge = 36, max = 14): number {
+  if (bottom - top < edge * 3) return 0;
+  if (y < top + edge) return -Math.ceil(max * Math.min(1, (top + edge - y) / edge));
+  if (y > bottom - edge) return Math.ceil(max * Math.min(1, (y - (bottom - edge)) / edge));
+  return 0;
 }

@@ -127,9 +127,15 @@ nicht übernommen.
   über `createArticleOfKind`), umbenennen per Doppelklick oder F2 (`renameArticle`, Verweise ziehen
   mit), ziehen davor/danach/hinein (`placeArticle` mit Rückgängig; Reihenfolge ist `article.order`,
   Schlüssel aus `keyBetween`/`placePlan` in `wiki/treeOrder.ts`, nie in den eigenen Unterbaum),
-  Tastatur nur im Baum (Pfeile, Eingabe, F2, Entf → Papierkorb mit Rückgängig). Gerechnet in
+  Tastatur nur im Baum (Pfeile, Eingabe, F2, Entf oder am Mac die Löschtaste → Papierkorb mit
+  Rückgängig; die Unterseiten treten an die Stelle der gelöschten, `deleteArticle`). Escape beim
+  Tippen verwirft immer; Umbenennen hat Rückgängig. Hier steht **jede** Seite im Baum, auch die
+  Räume eines Ortes (Vorbereiten zeigt sie sonst nirgends). Beim Filtern wird nicht gezogen und
+  nicht umbenannt. Beim Ziehen rollt die Liste am Rand (`rollStep`). Gerechnet in
   `vorbereiten/tree.ts` (`visibleRows`, `dropPlacement`, `treeKeyAction`, `filteredNodes` – der
-  Filter behält den Weg zu den Treffern); aufgeklappt bleibt bis zum Neustart, nie im Spielstand),
+  Filter behält den Weg zu den Treffern); aufgeklappt bleibt bis zum Neustart, nie im Spielstand.
+  **Der Baum gehört Wayfarer:** Eine erneute Übernahme aus LegendKeeper lässt Platz und
+  Reihenfolge schon übernommener Seiten stehen (`planLkImport`), nur neue kommen an ihre Stelle),
   rechts die Seite (`PrepPage`: `ArticlePage slim` – Pfad,
   Titel, Text im vorhandenen Editor, Steckbrief nur als kleiner Kasten, das eine Bild
   `PrepImage`). Nichts sonst: keine Leiste, kein Kopf mit Zeit/Ort/Session, keine Fenster des

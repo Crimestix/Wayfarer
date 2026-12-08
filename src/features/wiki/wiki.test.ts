@@ -428,6 +428,20 @@ describe('Übernahme in den Spielstand', () => {
     expect(article.docs.find((d) => d.kind === 'map')?.mapId).toBe('alt');
   });
 
+  it('lässt beim zweiten Einlesen Platz und Reihenfolge, die in Wayfarer verschoben wurden', () => {
+    const first = planLkImport(elarisCampaign(), conversion());
+    const moved = Object.values(first.data.articles).find((a) => a.parentId)!;
+    const data = {
+      ...first.data,
+      articles: {
+        ...first.data.articles,
+        [moved.id]: { ...moved, parentId: null, order: 'V0001' },
+      },
+    };
+    const second = planLkImport(data, conversion());
+    expect(second.data.articles[moved.id]).toMatchObject({ parentId: null, order: 'V0001' });
+  });
+
   it('legt ohne Erkennung nur Wiki und Karten an', () => {
     const base = elarisCampaign();
     const plan = planLkImport(base, conversion(), { recognize: false });

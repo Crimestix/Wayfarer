@@ -37,7 +37,8 @@ import {
   withFirstWords,
 } from './text';
 import { flushEdits, requestFocusEnd } from './editing';
-import { placePlan, type Placement } from './treeOrder';
+import { byOrder } from './model';
+import { placePlan, siblingsOf, type Placement } from './treeOrder';
 
 export interface AppliedLkImport {
   at: string;
@@ -593,7 +594,8 @@ export function createArticleAt(
 }
 
 /**
- * Löscht einen Artikel. Unterartikel rücken eine Ebene nach oben; Einträge der Welt bleiben,
+ * Löscht einen Artikel. Unterartikel rücken eine Ebene nach oben, an seine Stelle (in ihrer
+ * Reihenfolge, `placePlan`) – nie irgendwohin zwischen die Seiten darüber; Einträge der Welt bleiben,
  * verlieren aber die Verknüpfung. Verweise auf den Artikel bleiben als Name stehen. `undo`
  * stellt alles wieder her, was seither niemand angefasst hat.
  */
@@ -601,13 +603,37 @@ export function deleteArticle(db: CampaignDb, articleId: string): (() => void) |
   const data = db.getSnapshot();
   const article = data.articles[articleId];
   if (!article) return null;
-  const children = Object.values(data.articles).filter((a) => a.parentId === articleId);
+  const children = Object.values(data.articles)
+    .filter((a) => a.parentId === articleId)
+    .sort(byOrder);
+  // Die Seite, vor der die Unterseiten stehen sollen: die nächste neben der gelöschten.
+  const above = article.parentId && data.articles[article.parentId] ? article.parentId : null;
+  const row = siblingsOf(data.articles, above);
+  const next = article.template ? undefined : row[row.findIndex((a) => a.id === articleId) + 1];
   const owners = Object.values(data.entities).filter((e) => e.lk?.resourceId === articleId);
   const firstPage = article.docs.find((d) => d.kind === 'page');
   const trash = db.batch(() => {
-    for (const child of children) db.put('articles', { ...child, parentId: article.parentId });
     for (const owner of owners) db.put('entities', { ...owner, lk: null });
     db.remove('articles', articleId);
+    // Von hinten nach vorn, jede vor die zuletzt gesetzte: So bleiben sie beisammen und in ihrer
+    // Reihenfolge, auch solange die übrigen noch auf die gelöschte Seite zeigen.
+    let before = next?.id ?? null;
+    for (const child of [...children].reverse()) {
+      const plan = placePlan(db.getSnapshot().articles, child.id, {
+        parentId: above,
+        beforeId: before,
+      });
+      if (!child.template) before = child.id;
+      if (plan?.length)
+        for (const w of plan) {
+          const current = db.getSnapshot().articles[w.id];
+          if (current) db.put('articles', { ...current, parentId: w.parentId, order: w.order });
+        }
+      else {
+        const current = db.getSnapshot().articles[child.id];
+        if (current) db.put('articles', { ...current, parentId: article.parentId });
+      }
+    }
     // Der Artikel bleibt im Papierkorb, bis er wiederhergestellt oder endgültig entfernt wird.
     return db.put(
       'versions',
@@ -629,8 +655,8 @@ export function deleteArticle(db: CampaignDb, articleId: string): (() => void) |
       if (!now.articles[articleId]) db.put('articles', { ...article, rev: 0 });
       for (const child of children) {
         const current = now.articles[child.id];
-        if (current && current.parentId === article.parentId)
-          db.put('articles', { ...current, parentId: articleId });
+        if (current && (current.parentId === above || current.parentId === article.parentId))
+          db.put('articles', { ...current, parentId: articleId, order: child.order });
       }
       for (const owner of owners) {
         const current = now.entities[owner.id];
