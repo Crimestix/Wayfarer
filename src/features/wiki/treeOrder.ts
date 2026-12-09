@@ -44,15 +44,37 @@ export function evenKeys(count: number): string[] {
   return Array.from({ length: count }, (_, i) => `V${String(i + 1).padStart(width, '0')}`);
 }
 
-/** Die Unterseiten von `parentId` (null = ganz oben) in der Reihenfolge des Baums, ohne Vorlagen. */
-export function siblingsOf(articles: Articles, parentId: string | null): Article[] {
+/**
+ * Der Platz einer Seite im Baum: ihre übergeordnete Seite, wenn es sie gibt und sie auf derselben
+ * Seite des Baums steht – Vorlagen hängen nur unter Vorlagen, gewöhnliche Seiten nur unter
+ * gewöhnlichen; sonst steht sie ganz oben ihres Bereichs.
+ */
+export function treeParentOf(articles: Articles, article: Article): string | null {
+  const parent = article.parentId ? articles[article.parentId] : undefined;
+  if (!parent || parent.id === article.id) return null;
+  return parent.template === article.template ? parent.id : null;
+}
+
+/**
+ * Die Unterseiten von `parentId` (null = ganz oben) in der Reihenfolge des Baums – die
+ * gewöhnlichen Seiten oder, mit `template`, die Vorlagen.
+ */
+export function siblingsOf(
+  articles: Articles,
+  parentId: string | null,
+  template = false,
+): Article[] {
   return Object.values(articles)
-    .filter((a) => !a.template && (a.parentId && articles[a.parentId] ? a.parentId : null) === parentId)
+    .filter((a) => a.template === template && treeParentOf(articles, a) === parentId)
     .sort(byOrder);
 }
 
 /** Liegt `candidate` unter `ancestorId` (oder ist es dieselbe Seite)? */
-export function isInside(articles: Articles, candidate: string | null, ancestorId: string): boolean {
+export function isInside(
+  articles: Articles,
+  candidate: string | null,
+  ancestorId: string,
+): boolean {
   const seen = new Set<string>();
   let current = candidate;
   while (current && !seen.has(current)) {
@@ -82,19 +104,26 @@ export interface PlaceWrite {
  * die gezogene Seite einen Schlüssel; gibt es zwischen den Nachbarn keinen (gleiche Schlüssel aus
  * einer Übernahme), wird die Reihe neu nummeriert – in der Reihenfolge, die man sieht.
  */
-export function placePlan(articles: Articles, articleId: string, place: Placement): PlaceWrite[] | null {
+export function placePlan(
+  articles: Articles,
+  articleId: string,
+  place: Placement,
+): PlaceWrite[] | null {
   const article = articles[articleId];
-  if (!article || article.template) return null;
+  if (!article) return null;
   const parentId = place.parentId;
   if (parentId !== null && (!articles[parentId] || isInside(articles, parentId, articleId)))
     return null;
+  // Vorlagen und gewöhnliche Seiten bleiben je in ihrem Bereich.
+  if (parentId !== null && articles[parentId]!.template !== article.template) return null;
   if (place.beforeId === articleId) return [];
-  const others = siblingsOf(articles, parentId).filter((a) => a.id !== articleId);
+  const side = article.template;
+  const others = siblingsOf(articles, parentId, side).filter((a) => a.id !== articleId);
   let at = place.beforeId ? others.findIndex((a) => a.id === place.beforeId) : others.length;
   if (at < 0) at = others.length;
-  const currentParent = article.parentId && articles[article.parentId] ? article.parentId : null;
+  const currentParent = treeParentOf(articles, article);
   if (currentParent === parentId) {
-    const now = siblingsOf(articles, parentId).findIndex((a) => a.id === articleId);
+    const now = siblingsOf(articles, parentId, side).findIndex((a) => a.id === articleId);
     if (now === at) return [];
   }
   const low = others[at - 1]?.order ?? '';

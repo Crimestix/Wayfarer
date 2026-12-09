@@ -15,7 +15,7 @@ import { ConflictDialog } from '../abgleich/ConflictDialog';
 import { ClosingPanel, SyncSign } from '../abgleich/SyncSign';
 import { LkNameSync } from '../import/NameSync';
 import { TwinSync } from '../wiki/TwinSync';
-import { useArticleHits } from '../wiki';
+import { useArticleHits, useTemplateHits } from '../wiki';
 import { ArticleIcon } from '../wiki/icons';
 import { ErrorBoundary } from '../../shell/ErrorBoundary';
 import { FaceToggle } from '../../shell/FaceToggle';
@@ -157,7 +157,13 @@ function PageTree({ current }: { current: string | undefined }) {
   const [, navigate] = useLocation();
   const [query, setQuery] = useState('');
   const [newAtTop, setNewAtTop] = useState<{ title: string } | null>(null);
-  const hits = useArticleHits(query);
+  // Der Filter findet auch Vorlagen – sie stehen dann im Bereich „Vorlagen“.
+  const pageHits = useArticleHits(query);
+  const templateHits = useTemplateHits(query);
+  const hits = useMemo(
+    () => (pageHits && templateHits ? [...pageHits, ...templateHits] : pageHits),
+    [pageHits, templateHits],
+  );
   const handled = useCallback(() => setNewAtTop(null), []);
   // Die offene Seite ganz ins Bild holen – nach dem Aufklappen des Baums: Steht sie am Rand oder
   // halb darüber hinaus, rückt sie in die Mitte.

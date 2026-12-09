@@ -134,6 +134,19 @@ nicht übernommen.
   nicht umbenannt. Beim Ziehen rollt die Liste am Rand (`rollStep`). Gerechnet in
   `vorbereiten/tree.ts` (`visibleRows`, `dropPlacement`, `treeKeyAction`, `filteredNodes` – der
   Filter behält den Weg zu den Treffern); aufgeklappt bleibt bis zum Neustart, nie im Spielstand.
+  **Vorlagen sind Seiten** (Wunsch 9. 12. 2026: „Die Wiki soll im Endeffekt Legendkeeper komplett
+  nachbauen“): `article.template`, unten im Baum ein zugeklappter Bereich „Vorlagen“ (Baum
+  `templateTree`, `wiki/templates.ts`) – öffnen, schreiben, umbenennen, Unterseiten, ziehen,
+  Papierkorb wie jede Seite, „+“ legt eine Vorlage an (`createTemplateAt`). Ziehen nie zwischen
+  Vorlagen und Seiten (`placePlan`, `dropPlacement`; Platz über `treeParentOf`). Eine neue Seite
+  („+“, Rechtsklick, „Neue Seite“) fragt erst „Leere Seite“ oder Vorlage (`TemplatePick`,
+  `templateChoices`, zuletzt benutzte vorn, nur im Arbeitsspeicher) und bekommt deren Textseiten
+  und Symbol (`createArticleAt(…, { from })`, `copiedPages`; Karten, Titelbild, Eintrag der
+  Vorlage und `template` nie). „Als Vorlage merken“ (Rechtsklick) kopiert eine Seite als Vorlage:
+  Steckbrief-Felder bleiben, ihre Werte leer (`withBlankFacts`), der Text bleibt zum Kürzen. Eine
+  Vorlage wird nie ein Eintrag (kein `linkTwins`, nie in Welt, Suche, „Noch zu schreiben“); der
+  Filter oben findet sie (`useTemplateHits`). Die „Vorlagen durch Merken“ für Leiten
+  (`campaign.pageTemplates`) bleiben davon getrennt.
   **Der Baum gehört Wayfarer:** Eine erneute Übernahme aus LegendKeeper lässt Platz und
   Reihenfolge schon übernommener Seiten stehen (`planLkImport`), nur neue kommen an ihre Stelle),
   rechts die Seite (`PrepPage`: `ArticlePage slim` – Pfad,

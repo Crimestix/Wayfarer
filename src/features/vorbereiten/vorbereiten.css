@@ -229,6 +229,94 @@
   padding: var(--s-3) var(--s-4);
   color: var(--ink-mute);
 }
+/* Der Bereich „Vorlagen“ unten im Baum: eine leise Kopfzeile, darunter die Vorlagen als Seiten. */
+.wf-vorbereiten-tree__section {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: var(--s-3);
+  padding: var(--s-2) 4px 0 6px;
+  border-top: 1px solid var(--line);
+}
+.wf-vorbereiten-tree__section-head {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 26px;
+  padding: 0 4px 0 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--ink-mute);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.wf-vorbereiten-tree__section-head:hover:not(:disabled) {
+  color: var(--ink);
+}
+.wf-vorbereiten-tree__section-head:disabled {
+  cursor: default;
+}
+.wf-vorbereiten-tree__section-head .wf-wiki-row__chevron {
+  flex: none;
+  margin: 0 3px;
+  color: var(--ink-faint);
+}
+.wf-vorbereiten-tree__count {
+  color: var(--ink-faint);
+  font-weight: 400;
+}
+.wf-vorbereiten-tree__section:hover .wf-vorbereiten-tree__section-add,
+.wf-vorbereiten-tree__section:focus-within .wf-vorbereiten-tree__section-add {
+  opacity: 1;
+}
+/* Die Wahl vor einer neuen Seite: „Leere Seite“ oder eine Vorlage. */
+.wf-vorbereiten-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 6px 4px 0;
+  padding: 4px;
+  border-radius: var(--radius);
+  background: var(--bg-2);
+}
+.wf-vorbereiten-pick > .wf-vorbereiten-tree__input {
+  flex: none;
+}
+.wf-vorbereiten-pick__list {
+  max-height: 260px;
+  overflow-y: auto;
+}
+.wf-vorbereiten-pick__item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border-radius: var(--radius);
+  color: var(--ink);
+  cursor: pointer;
+}
+.wf-vorbereiten-pick__item svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--ink-mute);
+}
+.wf-vorbereiten-pick__item:hover {
+  background: var(--bg-3);
+}
+.wf-vorbereiten-pick__item[data-marked] {
+  background: var(--gold-glow);
+}
+.wf-vorbereiten-pick__label {
+  padding: 4px 6px 2px;
+  color: var(--ink-faint);
+  font-size: var(--text-xs);
+}
 .wf-vorbereiten-foot {
   display: flex;
   flex-direction: column;

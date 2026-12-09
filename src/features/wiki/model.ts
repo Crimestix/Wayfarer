@@ -169,10 +169,13 @@ export interface SearchIndexEntry {
   plain: string;
 }
 
-/** Bereitet alle Artikel für die Suche vor. Einmal je Stand des Wikis. */
-export function searchIndex(articles: Articles): SearchIndexEntry[] {
+/**
+ * Bereitet alle Artikel für die Suche vor – ohne Vorlagen, mit `templates` nur die Vorlagen (der
+ * Filter des Baums in Vorbereiten). Einmal je Stand des Wikis.
+ */
+export function searchIndex(articles: Articles, templates = false): SearchIndexEntry[] {
   return Object.values(articles)
-    .filter((article) => !article.template)
+    .filter((article) => article.template === templates)
     .map((article) => {
       const plain = [...articleNodes(articles, article).map(nodeText)]
         .join(' ')

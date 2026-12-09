@@ -38,7 +38,8 @@ import {
 } from './text';
 import { flushEdits, requestFocusEnd } from './editing';
 import { byOrder } from './model';
-import { placePlan, siblingsOf, type Placement } from './treeOrder';
+import { copiedPages } from './templates';
+import { placePlan, siblingsOf, treeParentOf, type Placement } from './treeOrder';
 
 export interface AppliedLkImport {
   at: string;
@@ -320,7 +321,14 @@ const emptyPage = (title = ''): ArticleDoc => ({
  */
 export function createArticle(
   db: CampaignDb,
-  input: { title: string; parentId?: string | null; text?: string },
+  input: {
+    title: string;
+    parentId?: string | null;
+    text?: string;
+    /** Die Textseiten fertig (aus einer Vorlage, `templates.ts`) – statt `text`. */
+    docs?: ArticleDoc[];
+    icon?: string;
+  },
 ): Article | null {
   const title = input.title.replace(/\s+/g, ' ').trim();
   if (!title) return null;
@@ -337,7 +345,8 @@ export function createArticle(
         title,
         parentId,
         order: orderAfterLast(before, parentId),
-        docs: [{ ...emptyPage(), text: input.text ?? '' }],
+        docs: input.docs?.length ? input.docs : [{ ...emptyPage(), text: input.text ?? '' }],
+        ...(input.icon ? { icon: input.icon } : {}),
         source: 'wayfarer',
       }),
     );
@@ -366,6 +375,9 @@ export function createArticleOfKind(
     entityId?: string;
     /** Die eigene Vorlage des Spielleiters (`domain/pageTemplate.ts`) – statt des Gerüsts. */
     template?: string;
+    /** Die Textseiten einer Vorlage-Seite (`templates.ts`) – statt Gerüst und Text. */
+    docs?: ArticleDoc[];
+    icon?: string;
   },
 ): { article: Article; entity: Entity | null } | null {
   const { kind } = input;
@@ -376,6 +388,8 @@ export function createArticleOfKind(
       title: input.title,
       parentId: input.parentId ?? null,
       text: input.template?.trim() ? `${input.template.trim()}\n` : scaffoldText(labels),
+      ...(input.docs ? { docs: input.docs } : {}),
+      ...(input.icon ? { icon: input.icon } : {}),
     });
     if (!article) return null;
     const data = db.getSnapshot();
@@ -547,50 +561,122 @@ export function placeArticle(
 /**
  * Legt eine neue Seite an einer Stelle des Baums an (Vorbereiten: „+“ an der Zeile, „Neue Seite
  * daneben“). Gehört der Titel schon einem Eintrag der Welt, wird er verbunden, nie ein zweiter
- * angelegt (`createArticleOfKind`). Gibt die Seite und `undo` zurück (löscht sie ganz, solange
- * niemand darin schrieb).
+ * angelegt (`createArticleOfKind`). Mit `from` (eine Vorlage, `article.template`) bekommt sie
+ * deren Textseiten und Symbol (`copiedPages`) – nie die Eigenschaft „Vorlage“ und nie einen
+ * Eintrag der Vorlage. Gibt die Seite und `undo` zurück (löscht sie ganz, solange niemand darin
+ * schrieb; sonst in den Papierkorb).
  */
 export function createArticleAt(
   db: CampaignDb,
   title: string,
   place: Placement,
+  options: { from?: string } = {},
 ): { article: Article; undo: () => void } | null {
+  const data = db.getSnapshot();
   const linkedBefore = new Map(
-    Object.values(db.getSnapshot().entities).map((entity) => [entity.id, entity.lk]),
+    Object.values(data.entities).map((entity) => [entity.id, entity.lk]),
   );
+  const source = options.from ? data.articles[options.from] : undefined;
+  const fromTemplate = source?.template ? source : undefined;
   const created = db.batch(() => {
     const made = createArticleOfKind(db, {
       title,
       parentId: place.parentId,
       kind: null,
       scaffold: false,
+      ...(fromTemplate && {
+        docs: copiedPages(data.articles, fromTemplate),
+        icon: fromTemplate.icon,
+      }),
     });
     if (!made) return null;
     if (place.beforeId) placeArticle(db, made.article.id, place);
     return made;
   });
   if (!created) return null;
-  const id = created.article.id;
-  return {
-    article: db.getSnapshot().articles[id] ?? created.article,
-    undo: () =>
-      db.batch(() => {
-        const now = db.getSnapshot();
-        const article = now.articles[id];
-        if (!article) return;
-        const written = article.docs.some((doc) => doc.text.trim());
-        if (written) {
-          deleteArticle(db, id);
-          return;
-        }
-        for (const entity of Object.values(now.entities))
-          if (entity.lk?.resourceId === id && linkedBefore.has(entity.id))
-            db.put('entities', { ...entity, lk: linkedBefore.get(entity.id) ?? null });
-        for (const child of Object.values(now.articles))
-          if (child.parentId === id) db.put('articles', { ...child, parentId: article.parentId });
-        db.remove('articles', id);
+  const article = db.getSnapshot().articles[created.article.id] ?? created.article;
+  return { article, undo: undoCreated(db, article, linkedBefore) };
+}
+
+/**
+ * Nimmt eine eben angelegte Seite zurück: ganz, solange ihr Text noch so dasteht wie beim Anlegen
+ * (Verknüpfungen der Welt wie vorher, Unterseiten rücken hoch); hat jemand darin geschrieben, in
+ * den Papierkorb (`deleteArticle`).
+ */
+function undoCreated(
+  db: CampaignDb,
+  created: Article,
+  linkedBefore: ReadonlyMap<string, Entity['lk']> = new Map(),
+): () => void {
+  const id = created.id;
+  const textOf = (article: Article) => article.docs.map((doc) => doc.text);
+  const initial = JSON.stringify(textOf(created));
+  return () =>
+    db.batch(() => {
+      const now = db.getSnapshot();
+      const article = now.articles[id];
+      if (!article) return;
+      if (JSON.stringify(textOf(article)) !== initial) {
+        deleteArticle(db, id);
+        return;
+      }
+      for (const entity of Object.values(now.entities))
+        if (entity.lk?.resourceId === id && linkedBefore.has(entity.id))
+          db.put('entities', { ...entity, lk: linkedBefore.get(entity.id) ?? null });
+      for (const child of Object.values(now.articles))
+        if (child.parentId === id) db.put('articles', { ...child, parentId: article.parentId });
+      db.remove('articles', id);
+    });
+}
+
+/**
+ * Legt eine Vorlage im Bereich „Vorlagen“ an – leer oder als Kopie einer Seite („Als Vorlage
+ * merken“, `from`): deren Textseiten und Symbol, die Werte des Steckbriefs leer, die Felder
+ * bleiben; der Text bleibt, gekürzt wird in der Vorlage. Eine Vorlage wird nie ein Eintrag der
+ * Welt und zieht keine Verweise um. Ist `place.parentId` keine Vorlage, kommt sie ganz oben hin.
+ */
+export function createTemplateAt(
+  db: CampaignDb,
+  title: string,
+  place: Placement,
+  options: { from?: string } = {},
+): { article: Article; undo: () => void } | null {
+  const clean = title.replace(/\s+/g, ' ').trim();
+  if (!clean) return null;
+  const data = db.getSnapshot();
+  const parent = place.parentId ? data.articles[place.parentId] : undefined;
+  const parentId = parent?.template ? parent.id : null;
+  const source = options.from ? data.articles[options.from] : undefined;
+  const stamp = nowIso();
+  const article = db.batch(() => {
+    const made = db.put(
+      'articles',
+      ArticleSchema.parse({
+        id: newId(),
+        created: stamp,
+        updated: stamp,
+        title: clean,
+        parentId,
+        template: true,
+        order: '',
+        icon: source?.icon ?? '',
+        docs: source
+          ? copiedPages(data.articles, source, { blankFacts: !source.template })
+          : [{ ...emptyPage(), text: '' }],
+        source: 'wayfarer',
       }),
-  };
+    );
+    const plan = placePlan(db.getSnapshot().articles, made.id, {
+      parentId,
+      beforeId: parentId === place.parentId ? place.beforeId : null,
+    });
+    for (const w of plan ?? []) {
+      const current = db.getSnapshot().articles[w.id];
+      if (current) db.put('articles', { ...current, parentId: w.parentId, order: w.order });
+    }
+    return db.getSnapshot().articles[made.id] ?? made;
+  });
+  return { article, undo: undoCreated(db, article) };
 }
 
 /**
@@ -607,9 +693,10 @@ export function deleteArticle(db: CampaignDb, articleId: string): (() => void) |
     .filter((a) => a.parentId === articleId)
     .sort(byOrder);
   // Die Seite, vor der die Unterseiten stehen sollen: die nächste neben der gelöschten.
-  const above = article.parentId && data.articles[article.parentId] ? article.parentId : null;
-  const row = siblingsOf(data.articles, above);
-  const next = article.template ? undefined : row[row.findIndex((a) => a.id === articleId) + 1];
+  // Vorlagen rücken innerhalb der Vorlagen nach, gewöhnliche Seiten innerhalb der Seiten.
+  const above = treeParentOf(data.articles, article);
+  const row = siblingsOf(data.articles, above, article.template);
+  const next = row[row.findIndex((a) => a.id === articleId) + 1];
   const owners = Object.values(data.entities).filter((e) => e.lk?.resourceId === articleId);
   const firstPage = article.docs.find((d) => d.kind === 'page');
   const trash = db.batch(() => {
@@ -623,7 +710,7 @@ export function deleteArticle(db: CampaignDb, articleId: string): (() => void) |
         parentId: above,
         beforeId: before,
       });
-      if (!child.template) before = child.id;
+      if (child.template === article.template) before = child.id;
       if (plan?.length)
         for (const w of plan) {
           const current = db.getSnapshot().articles[w.id];

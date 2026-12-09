@@ -301,16 +301,27 @@ export function WikiStart() {
 
 /** Die Artikel, in denen die Suche etwas findet – auch mitten im Text. Null ohne Suche. */
 export function useArticleHits(query: string) {
+  return useHits(query, indexCache, false);
+}
+
+const templateIndexCache = new WeakMap<object, SearchIndexEntry[]>();
+
+/** Dasselbe für die Vorlagen (Filter des Baums in Vorbereiten). */
+export function useTemplateHits(query: string) {
+  return useHits(query, templateIndexCache, true);
+}
+
+function useHits(query: string, cache: WeakMap<object, SearchIndexEntry[]>, templates: boolean) {
   const articles = useData().articles;
   return useMemo(() => {
     if (!query.trim()) return null;
-    let index = indexCache.get(articles);
+    let index = cache.get(articles);
     if (!index) {
-      index = searchIndex(articles);
-      indexCache.set(articles, index);
+      index = searchIndex(articles, templates);
+      cache.set(articles, index);
     }
     return searchArticles(index, query);
-  }, [articles, query]);
+  }, [articles, query, cache, templates]);
 }
 
 /**

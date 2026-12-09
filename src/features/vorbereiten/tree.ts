@@ -48,8 +48,9 @@ export function dropZone(fraction: number): DropZone {
 
 /**
  * Wohin `draggedId` kommt, wenn sie über `overId` in `zone` losgelassen wird. Null, wenn das nicht
- * geht – auf sich selbst, in den eigenen Unterbaum. „Danach“ unter einer aufgeklappten Seite
- * meint ihre erste Unterseite (dort steht die Linie); „hinein“ legt ans Ende.
+ * geht – auf sich selbst, in den eigenen Unterbaum, zwischen Vorlagen und gewöhnlichen Seiten.
+ * „Danach“ unter einer aufgeklappten Seite meint ihre erste Unterseite (dort steht die Linie);
+ * „hinein“ legt ans Ende. `rows` sind die Zeilen des Bereichs, in dem gezogen wird.
  */
 export function dropPlacement(
   articles: Articles,
@@ -61,7 +62,11 @@ export function dropPlacement(
   if (overId === draggedId) return null;
   const at = rows.findIndex((row) => row.id === overId);
   const row = rows[at];
-  if (!row || !articles[draggedId]) return null;
+  const dragged = articles[draggedId];
+  if (!row || !dragged) return null;
+  // Vorlagen und gewöhnliche Seiten bleiben je in ihrem Bereich – zur Vorlage wird eine Seite nur
+  // über „Als Vorlage merken“.
+  if (articles[overId]?.template !== dragged.template) return null;
   let place: Placement;
   if (zone === 'inside') place = { parentId: overId, beforeId: null };
   else if (zone === 'before') place = { parentId: row.parentId, beforeId: overId };
