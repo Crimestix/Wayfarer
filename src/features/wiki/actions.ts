@@ -1306,6 +1306,10 @@ export function forgetPageTemplate(db: CampaignDb, key: string): (() => void) | 
  * des Artikels, und der Editor, der sich gleich öffnet, schreibt am Ende weiter.
  */
 export function continueWriting(db: CampaignDb, articleId: string, typed: string): void {
+  if (!db.getSnapshot().articles[articleId]) return;
+  // Ein Artikel ganz ohne Textseite (etwa eine übernommene, leere Vorlage) bekommt hier seine erste.
+  if (!db.getSnapshot().articles[articleId]?.docs.some((d) => d.kind === 'page'))
+    addPage(db, articleId);
   const article = db.getSnapshot().articles[articleId];
   const doc = article?.docs.find((d) => d.kind === 'page');
   if (!article || !doc) return;

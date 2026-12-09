@@ -100,10 +100,12 @@ export function linkIndex(articles: Articles): LinkIndex {
   const targetOf: LinkIndex['targetOf'] = (id) => {
     const article = articles[id];
     if (!article) return null;
-    return {
-      title: article.title,
-      unique: (byTitle.get(titleKey(article.title))?.length ?? 0) <= 1,
-    };
+    // Ein Titel führt zuerst zu einer gewöhnlichen Seite (`sorted`): Eine Vorlage gleichen Titels
+    // macht ihn für die Seite nicht mehrdeutig – sonst schriebe jedes Umbenennen irgendwo die
+    // Verweise auf die Seite mit Kennung um. Die Vorlage selbst braucht dann die Kennung.
+    const same = byTitle.get(titleKey(article.title)) ?? [];
+    const rivals = article.template ? same : same.filter((other) => !other.template);
+    return { title: article.title, unique: rivals.length <= 1 };
   };
   const index: LinkIndex = {
     resolve: (target) => {

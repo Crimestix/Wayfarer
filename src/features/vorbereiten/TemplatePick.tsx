@@ -18,8 +18,11 @@ export function TemplatePick({
   onPick,
 }: {
   depth: number;
-  /** Die Vorlage, null = leere Seite; `undefined` = abgebrochen. */
-  onPick: (from: string | null | undefined) => void;
+  /**
+   * Die Vorlage, null = leere Seite; `undefined` = abgebrochen. `title`: Was getippt war und zu
+   * keiner Vorlage passt, ist der Titel der leeren Seite – so geht nichts verloren.
+   */
+  onPick: (from: string | null | undefined, title?: string) => void;
 }) {
   const articles = useData().articles;
   const [query, setQuery] = useState('');
@@ -31,12 +34,15 @@ export function TemplatePick({
   const [marked, setMarked] = useState(0);
   const at = Math.min(marked, choices.length);
   const done = useRef(false);
-  const finish = (from: string | null | undefined) => {
+  const finish = (from: string | null | undefined, title?: string) => {
     if (done.current) return;
     done.current = true;
-    onPick(from);
+    onPick(from, title);
   };
-  const take = (index: number) => finish(index === 0 ? null : (choices[index - 1]?.id ?? null));
+  // Passt nichts, war das Getippte wohl schon der Titel der neuen Seite.
+  const typed = choices.length === 0 ? query.replace(/\s+/g, ' ').trim() : '';
+  const take = (index: number) =>
+    index === 0 ? finish(null, typed || undefined) : finish(choices[index - 1]?.id ?? null);
   const keep = (e: { preventDefault: () => void }) => e.preventDefault();
   return (
     <div
@@ -93,7 +99,7 @@ export function TemplatePick({
           onClick={() => take(0)}
         >
           <File aria-hidden />
-          <span>Leere Seite</span>
+          <span>{typed ? `Leere Seite „${typed}“` : 'Leere Seite'}</span>
         </div>
         {choices.length > 0 && <div className="wf-vorbereiten-pick__label">Aus einer Vorlage</div>}
         {choices.map((article, i) => (
@@ -114,9 +120,7 @@ export function TemplatePick({
             <span>{article.title}</span>
           </div>
         ))}
-        {query.trim() && !choices.length && (
-          <div className="wf-vorbereiten-pick__label">Keine Vorlage gefunden.</div>
-        )}
+        {typed && <div className="wf-vorbereiten-pick__label">Keine Vorlage mit diesem Namen.</div>}
       </div>
     </div>
   );

@@ -235,8 +235,14 @@
   align-items: center;
   gap: 2px;
   margin-top: var(--s-3);
-  padding: var(--s-2) 4px 0 6px;
+  padding: var(--s-2) 4px 2px 6px;
   border-top: 1px solid var(--line);
+  /* Unten angeheftet: Wer im langen Baum oben steht, sieht trotzdem, dass es Vorlagen gibt. */
+  position: sticky;
+  /* Bis an den unteren Rand – der Abstand unter der Liste steht sonst darunter frei. */
+  bottom: calc(-1 * var(--s-4));
+  z-index: 2;
+  background: var(--bg-1);
 }
 .wf-vorbereiten-tree__section-head {
   display: flex;

@@ -143,7 +143,9 @@ nicht übernommen.
   `templateChoices`, zuletzt benutzte vorn, nur im Arbeitsspeicher) und bekommt deren Textseiten
   und Symbol (`createArticleAt(…, { from })`, `copiedPages`; Karten, Titelbild, Eintrag der
   Vorlage und `template` nie). „Als Vorlage merken“ (Rechtsklick) kopiert eine Seite als Vorlage:
-  Steckbrief-Felder bleiben, ihre Werte leer (`withBlankFacts`), der Text bleibt zum Kürzen. Eine
+  Steckbrief-Felder bleiben, ihre Werte leer, Bilder darin fallen weg – auf jeder Textseite
+  (`withBlankFacts`), der Text bleibt zum Kürzen. Eine Vorlage macht den Titel einer Seite nie
+  mehrdeutig (`linkIndex`: Verweise führen zur Seite, die Vorlage braucht die Kennung). Eine
   Vorlage wird nie ein Eintrag (kein `linkTwins`, nie in Welt, Suche, „Noch zu schreiben“); der
   Filter oben findet sie (`useTemplateHits`). Die „Vorlagen durch Merken“ für Leiten
   (`campaign.pageTemplates`) bleiben davon getrennt.

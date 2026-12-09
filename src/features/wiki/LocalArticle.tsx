@@ -347,7 +347,9 @@ export function LocalArticle({
               aria-label="Platz in den Ordnern"
               title={[...path.map((step) => step.title), article.title].join(' › ')}
             >
-              <span className="wf-lk-path__source">{slim ? 'Seiten' : 'Artikel'}</span>
+              <span className="wf-lk-path__source">
+                {article.template ? 'Vorlagen' : slim ? 'Seiten' : 'Artikel'}
+              </span>
               {path.length > steps.length && (
                 <>
                   <span className="wf-lk-path__sep" aria-hidden>

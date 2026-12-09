@@ -599,6 +599,12 @@ button.wf-item:hover {
   background: var(--bg-3);
   color: var(--ink);
 }
+/* Was gerade nicht geht, steht gedämpft da und reagiert nicht. */
+.wf-menu-item:disabled {
+  background: none;
+  color: var(--ink-faint);
+  cursor: default;
+}
 .wf-menu-item svg {
   width: 15px;
   height: 15px;

@@ -7,6 +7,7 @@ import { dropPlacement, visibleRows } from '../vorbereiten/tree';
 import {
   createArticle,
   createArticleAt,
+  continueWriting,
   createTemplateAt,
   deleteArticle,
   placeArticle,
@@ -19,6 +20,7 @@ import {
   templateTree,
   withBlankFacts,
 } from './templates';
+import { linkIndex } from './text';
 import { placePlan, siblingsOf } from './treeOrder';
 
 const article = (id: string, extra: Partial<Article> = {}): Article =>
@@ -44,6 +46,13 @@ describe('withBlankFacts', () => {
       '> [!steckbrief]\n> Einwohner: \n> Herrscher: \n\nDer Text bleibt.\n',
     );
     expect(withBlankFacts('Nur Text.')).toBe('Nur Text.');
+  });
+  it('lässt Bilder im Steckbrief weg, Bilder im Text bleiben', () => {
+    const text =
+      '> [!steckbrief]\n> ![Porträt](wfmedia://bild.webp)\n> ![[Wappen.png]]\n> Spezies: Mensch\n\n![Karte](wfmedia://karte.webp)\n';
+    expect(withBlankFacts(text)).toBe(
+      '> [!steckbrief]\n> Spezies: \n\n![Karte](wfmedia://karte.webp)\n',
+    );
   });
 });
 
@@ -110,6 +119,63 @@ describe('copiedPages', () => {
       ['n1', '', false, '> [!steckbrief]\n> Art: \n'],
       ['n2', 'Geheim', true, 'Zweite'],
     ]);
+  });
+  it('leert beim Merken den Steckbrief jeder Textseite', () => {
+    const source = article('s', {
+      docs: [
+        ...pageWith('Erste Seite.'),
+        {
+          id: 'd2',
+          title: 'Werwolf',
+          kind: 'page',
+          hidden: false,
+          text: '> [!steckbrief]\n> Größe: groß\n\nText.',
+          nodes: [],
+          mapId: null,
+        },
+      ],
+    });
+    const docs = copiedPages({ s: source }, source, { blankFacts: true });
+    expect(docs.map((d) => d.text)).toEqual([
+      'Erste Seite.',
+      '> [!steckbrief]\n> Größe: \n\nText.',
+    ]);
+  });
+});
+
+describe('Vorlage und Seite gleichen Titels', () => {
+  it('eine Vorlage macht den Titel einer Seite nicht mehrdeutig', () => {
+    const articles = {
+      p: article('p', { title: 'Burg' }),
+      t: article('t', { title: 'Burg', template: true }),
+    };
+    const index = linkIndex(articles);
+    expect(index.resolve('Burg')?.id).toBe('p');
+    expect(index.targetOf('p')?.unique).toBe(true);
+    expect(index.linkTo('p')).toBe('[[Burg]]');
+    // Wer die Vorlage meint, braucht die Kennung.
+    expect(index.targetOf('t')?.unique).toBe(false);
+    expect(index.linkTo('t')).toBe('[[Burg~t]]');
+  });
+  it('Merken mit gleichem Titel, dann eine andere Seite umbenennen: die Verweise bleiben', async () => {
+    const { db } = await setup();
+    const page = createArticle(db, { title: 'Eine Burg', text: 'Alter Text.' })!;
+    const other = createArticle(db, { title: 'Nachbar', text: 'Siehe [[Eine Burg]].' })!;
+    createTemplateAt(db, 'Eine Burg', { parentId: null, beforeId: null }, { from: page.id });
+    const third = createArticle(db, { title: 'Dritte', text: '' })!;
+    renameArticle(db, third.id, 'Dritte Seite');
+    expect(db.getSnapshot().articles[other.id]!.docs[0]!.text).toBe('Siehe [[Eine Burg]].');
+  });
+});
+
+describe('continueWriting', () => {
+  it('gibt einer Vorlage ohne Textseite ihre erste', async () => {
+    const db = await CampaignDb.create(new MemoryStore(), elarisCampaign());
+    db.put('articles', article('leer', { title: 'Kontinent', template: true, docs: [] }));
+    continueWriting(db, 'leer', 'E');
+    const docs = db.getSnapshot().articles.leer!.docs;
+    expect(docs.filter((d) => d.kind === 'page')).toHaveLength(1);
+    expect(docs[0]!.text).toContain('E');
   });
 });
 

@@ -84,12 +84,31 @@ export function noteRecent(recent: readonly string[], id: string, max = 5): stri
   return [id, ...recent.filter((other) => other !== id)].slice(0, max);
 }
 
+const BOX_HEAD = /^>\s*\[!(?:steckbrief|infobox)\]/i;
+/** Ein Bild als ganze Zeile eines Kastens: `> ![Porträt](…)` oder `> ![[Bild]]`. */
+const BOX_PICTURE = /^>\s*!\[(?:\[[^\]\n]*\]\]|[^\]\n]*\]\([^)\n]*\))\s*$/;
+
+/**
+ * Die Bilder im Steckbrief fallen weg – das Porträt einer Person gehört nicht in die Vorlage, nach
+ * der die nächste Person entsteht. Bilder im übrigen Text bleiben.
+ */
+function withoutBoxPictures(text: string): string {
+  const lines = text.split('\n');
+  let inBox = false;
+  const kept = lines.filter((line) => {
+    if (BOX_HEAD.test(line)) inBox = true;
+    else if (!line.startsWith('>')) inBox = false;
+    return !(inBox && BOX_PICTURE.test(line));
+  });
+  return kept.length === lines.length ? text : kept.join('\n');
+}
+
 /**
  * Der Steckbrief mit leeren Werten: Jedes Feld bleibt als „> Feld: “ stehen, der übrige Text
  * Zeichen für Zeichen (`setSteckbriefField`). Ohne Steckbrief bleibt der Text, wie er ist.
  */
 export function withBlankFacts(text: string): string {
-  let out = text;
+  let out = withoutBoxPictures(text);
   for (const field of steckbriefFields(text))
     if (field.value) out = setSteckbriefField(out, field.label, '');
   return out;
@@ -98,8 +117,8 @@ export function withBlankFacts(text: string): string {
 /**
  * Die Textseiten einer Seite als Kopie für eine neue: neue Kennungen, der Text, wie er dasteht
  * (auch aus der alten Form gelesen, `pageText`). Karten bleiben bei ihrer Seite – eine Kopie
- * würde dieselbe Karte meinen. Mit `blankFacts` werden die Werte des ersten Steckbriefs leer
- * („Als Vorlage merken“). Ohne Textseite eine leere.
+ * würde dieselbe Karte meinen. Mit `blankFacts` werden auf jeder Textseite die Werte des
+ * Steckbriefs leer und seine Bilder fallen weg („Als Vorlage merken“). Ohne Textseite eine leere.
  */
 export function copiedPages(
   articles: Articles,
@@ -108,14 +127,14 @@ export function copiedPages(
 ): ArticleDoc[] {
   const makeId = options.makeId ?? newId;
   const pages = source.docs.filter((doc) => doc.kind === 'page');
-  const docs = pages.map((doc, i) => {
+  const docs = pages.map((doc) => {
     const text = pageText(articles, source, doc);
     return {
       id: makeId(),
       title: doc.title,
       kind: 'page' as const,
       hidden: doc.hidden,
-      text: options.blankFacts && i === 0 ? withBlankFacts(text) : text,
+      text: options.blankFacts ? withBlankFacts(text) : text,
       nodes: [],
       mapId: null,
     };

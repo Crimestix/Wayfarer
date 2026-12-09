@@ -297,13 +297,15 @@ export function PrepTree({
     });
   };
 
-  const finishPick = (from: string | null | undefined) => {
+  const finishPick = (from: string | null | undefined, typed?: string) => {
     if (from === undefined) {
       setDraft(null);
       return;
     }
     if (from) recentTemplates.ids = noteRecent(recentTemplates.ids, from);
-    setDraft((before) => before && { ...before, from, picking: false });
+    setDraft(
+      (before) => before && { ...before, from, picking: false, title: typed ?? before.title },
+    );
   };
 
   const finishTemplate = (wanted: Draft, clean: string) => {
@@ -317,6 +319,7 @@ export function PrepTree({
     );
     if (!created) return;
     setTemplatesOpen(true);
+    openForWriting();
     navigate(`/wiki/${created.article.id}`);
     toast({
       title: `Vorlage „${created.article.title}“ angelegt`,
@@ -807,6 +810,8 @@ export function PrepTree({
             {!menuTemplate && (
               <MenuItem
                 icon={<LayoutTemplate />}
+                // Beim Filtern ist der Bereich der Vorlagen nicht zu sehen – wie beim Umbenennen.
+                disabled={hitIds !== null}
                 onClick={() => {
                   setMenu(null);
                   startRemember(menu.id);

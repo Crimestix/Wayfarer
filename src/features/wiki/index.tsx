@@ -538,15 +538,11 @@ export function ArticlePage({
         slim={slim}
         picture={picture}
         pictureShown={pictureShown}
-        onWrite={
-          article.template
-            ? undefined
-            : (typed) => {
-                flushEdits();
-                if (typed !== undefined) continueWriting(db, article.id, typed);
-                setMode((current) => (current === 'read' ? lastEdit.current : current));
-              }
-        }
+        onWrite={(typed) => {
+          flushEdits();
+          if (typed !== undefined) continueWriting(db, article.id, typed);
+          setMode((current) => (current === 'read' ? lastEdit.current : current));
+        }}
         actions={
           <>
             <ModeSwitch
